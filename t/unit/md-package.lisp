@@ -12,3 +12,7 @@
                   (mapcar #'code-char '(#x7f #x80 #x7ff #x800 #xffff #x10000 #x10ffff)))
           'string)
   "Text characters covering ASCII plus both ends of each UTF-8 width class.")
+
+(defparameter *md-text-alphabet*
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789日本"
+  "ASCII letters and digits plus two non-ASCII characters.")

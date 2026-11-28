@@ -77,9 +77,9 @@
 
 (describe "Markdown commands through the loaded dispatcher"
   (cl-weave:it-property "lists duplicate headings and reads each selected section completely"
-      ((heading (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789日本"))
- (child (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789日本"))
- (body (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789日本"))
+      ((heading (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet aitools.md.test::*md-text-alphabet*))
+ (child (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet aitools.md.test::*md-text-alphabet*))
+ (body (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet aitools.md.test::*md-text-alphabet*))
  (missing (cl-weave:gen-integer :min 4 :max 104)))
     (aitools.test.support:with-workspace (root state :chdir t)
       (declare (ignore state))
@@ -158,7 +158,6 @@
                                            "internal.unexpected"
                                            "argument.invalid"))))))))
     (expect (aitools.md.application::%md-section-number nil) :to-be nil))
-
   (it "reports unparsable ordinals, unknown sections and missing files from the read flow"
     (aitools.test.support:with-workspace (root state :chdir t)
       (declare (ignore state))
@@ -174,8 +173,7 @@
     (loop for number from -100 to 100
           for expected = (and (plusp number) number)
           do (expect (aitools.md.application::%md-section-number number) :to-be expected)
-             (expect (aitools.md.application::%md-section-number (write-to-string number))
-                     :to-be expected)))
+             (expect (aitools.md.application::%md-section-number (write-to-string number)) :to-be expected)))
   (cl-weave:it-property "rejects non-ASCII or non-numeric ordinal strings"
       ((input (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "x３")))
     (expect (aitools.md.application::%md-section-number input) :to-be nil))
@@ -225,10 +223,8 @@
             (expect (getf fields :code) :to-equal "input.unparsable")
             (expect (not (null (getf fields :diagnostics))) :to-be (not (null offset))))))))
   (cl-weave:it-property "dispatches replace dry-run and write options in process"
-      ((old (cl-weave:gen-string :min-length 0 :max-length 20
-                                :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789日本"))
-       (new (cl-weave:gen-string :min-length 0 :max-length 20
-                                :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789日本")))
+      ((old (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet aitools.md.test::*md-text-alphabet*))
+       (new (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet aitools.md.test::*md-text-alphabet*)))
     (aitools.test.support:with-workspace (root state :chdir t)
       (declare (ignore state))
       (let* ((source (format nil "# One~%~A~%" old))
