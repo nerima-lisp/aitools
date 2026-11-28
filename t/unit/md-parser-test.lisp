@@ -73,8 +73,9 @@
      (replace octets encoded :start1 2)
      (multiple-value-bind (document code message offset)
          (aitools.md.application::%md-parse-octets #'aitools.md.infrastructure:parse-md-source octets)
-       (declare (ignore document message offset))
-       (expect code :to-equal "input.not-utf8"))))
+       (declare (ignore document message))
+       (expect code :to-equal "input.not-utf8")
+       (expect offset :to-be 0))))
 
   (it "accepts every nesting depth up to the limit and rejects the next depth"
     (loop for depth from 1 to (1+ cl-markdown-kit::+default-max-nesting-depth+)

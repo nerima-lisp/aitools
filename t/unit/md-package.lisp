@@ -16,3 +16,11 @@
 (defparameter *md-text-alphabet*
   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789日本"
   "ASCII letters and digits plus two non-ASCII characters.")
+
+(defun md-title-generator ()
+  "Titles of one to four non-empty words joined by single spaces: no leading,
+trailing or consecutive spaces."
+  (cl-weave:gen-map (lambda (words) (format nil "~{~A~^ ~}" words))
+                    (cl-weave:gen-list
+                     (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "abcXYZ019日本é")
+                     :min-length 1 :max-length 4)))
