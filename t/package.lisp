@@ -132,9 +132,8 @@ the reported path."
 
 (defun %allowed-unrun-p (event)
   (let ((status (if (string= (%event-field event "status") "skip") :skip :todo))
-        (reason (let ((value (%event-field event "reason")))
-                  (if (stringp value) value "")))
-        (path (or (%event-field event "pathString") "")))
+        (reason (%event-field event "reason"))
+        (path (%event-field event "pathString")))
     (find-if (lambda (entry)
                (destructuring-bind (entry-status text why &optional env-var env-mode match-mode host-mode) entry
                  (declare (ignore why host-mode))

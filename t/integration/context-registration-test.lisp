@@ -38,18 +38,7 @@
              (aitools.test.support:write-text (namestring alternate) "")
              (expect (%test-context-from-source-file (namestring alternate) index)
                      :to-equal context))))
-       :prefix "aitools-context-source-alias")))
-  (it "includes shared edit support only for dependent test systems"
-    (let* ((root (asdf:system-source-directory "aitools"))
-           (file (namestring (truename (merge-pathnames "t/unit/edit/boundaries.lisp" root))))
-           (index (%registered-test-source-index))
-           (owner (%test-context-from-source-file file index)))
-      (expect owner :to-equal :test-support/edit)
-      (expect (member owner (%selected-test-system-owners "edit")) :to-be-truthy)
-      (expect (member owner (%selected-test-system-owners "org")) :to-be-truthy)
-      (expect (member owner (%selected-test-system-owners "env")) :to-equal nil)
-      (expect (member :base (%selected-test-system-owners "edit")) :to-be-truthy)
-      (expect (member :base (%selected-test-system-owners "org")) :to-be-truthy))))
+       :prefix "aitools-context-source-alias"))))
 
 (describe "Feature command registration"
   (it "registers every feature presentation in CLI dependency order"

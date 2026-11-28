@@ -1,10 +1,5 @@
 (in-package #:aitools/test)
 
-(defun %registered-test-contexts ()
-  (loop for name in (uiop:symbol-call :asdf-user :%registered-aitools-test-systems)
-        unless (string= name "aitools/test/base")
-          collect (intern (string-upcase (subseq name (length "aitools/test/"))) :keyword)))
-
 (defun %test-system-owner (system)
   (let ((context-prefix "aitools/test/"))
     (intern (string-upcase
@@ -13,26 +8,17 @@
                               (length "aitools/"))))
             :keyword)))
 
+(defun %registered-test-contexts ()
+  (loop for name in (uiop:symbol-call :asdf-user :%registered-aitools-test-systems)
+        unless (string= name "aitools/test/base")
+          collect (%test-system-owner name)))
+
 (defun %registered-test-source-index ()
   (let ((root (merge-pathnames "t/" (asdf:system-source-directory "aitools/test/base"))))
     (%make-test-context-source-index
      (loop for (path . system) in (%test-file-registrations)
            collect (cons (%test-system-owner system)
                          (namestring (truename (merge-pathnames path root))))))))
-
-(defun %selected-test-system-owners (context)
-  (let ((owners nil))
-    (labels ((visit (system)
-               (let ((owner (%test-system-owner system)))
-                 (unless (member owner owners)
-                   (push owner owners)
-                   (dolist (dependency (asdf:system-depends-on (asdf:find-system system)))
-                     (when (and (stringp dependency)
-                                (or (uiop:string-prefix-p "aitools/test/" dependency)
-                                    (uiop:string-prefix-p "aitools/test-support/" dependency)))
-                       (visit dependency)))))))
-      (visit (format nil "aitools/test/~A" context)))
-    owners))
 
 (defun %snapshot-specs ()
   (let ((root (cl-weave::snapshot-suite cl-weave::*root-suite*)))
@@ -55,7 +41,6 @@
 
 (defun %spec-key (file path)
   (and (stringp file) (%test-source-path-key file)
-       (consp path) (every #'stringp path)
        (cons (%test-source-path-key file) path)))
 
 (defun %event-spec-key (event)
@@ -69,34 +54,26 @@
          (files (make-hash-table :test (function equal)))
          (counts (make-hash-table :test (function equal)))
          (index (or source-index (%registered-test-source-index)))
-         (selected (and context (%selected-test-system-owners context)))
+         (context-counts (unless context
+                           (loop for owner in (%registered-test-contexts)
+                                 collect (cons owner 0))))
          (problems nil)
          (executed 0))
-    (labels ((in-scope-p (file)
-               (let ((owner (and (stringp file) (%test-context-from-source-file file index))))
-                 (or (null selected) (null owner) (member owner selected)))))
-      (setf snapshot (remove-if-not (lambda (entry) (in-scope-p (car entry))) snapshot)
-            events (remove-if-not
-                    (lambda (event)
-                      (let ((location (%event-field event "location")))
-                        (in-scope-p (and (hash-table-p location)
-                                         (%event-field location "file")))))
-                    events)))
     (dolist (entry snapshot)
-      (when (car entry)
-        (let* ((file (car entry))
-               (key (%spec-key file (cdr entry)))
-               (owner (and (stringp file) (%test-context-from-source-file file index))))
-          (if (and key owner)
-              (progn (incf (gethash key pending 0))
-                     (push key (gethash (car key) files)))
-            (push (format nil "registered spec ~S has no matching test source file ~S"
-                          (cdr entry) file) problems)))))
+      (let* ((file (car entry))
+             (key (%spec-key file (cdr entry)))
+             (owner (and (stringp file) (%test-context-from-source-file file index))))
+        (if (and key owner)
+            (progn (incf (gethash key pending 0))
+                   (push key (gethash (car key) files)))
+          (push (format nil "registered spec ~S has no matching test source file ~S"
+                        (cdr entry) file) problems))))
     (unless snapshot (push "No registered specs were found" problems))
     (dolist (event events)
       (let* ((status (%event-field event "status"))
              (location (%event-field event "location"))
              (file (and (hash-table-p location) (%event-field location "file")))
+             (owner (and (stringp file) (%test-context-from-source-file file index)))
              (key (%event-spec-key event))
              (available (and key (gethash key pending 0))))
         (when (member status (list "skip" "todo") :test (function string=))
@@ -104,10 +81,12 @@
             (push (format nil "~A was not run (~A: ~A) and is not in *ALLOWED-UNRUN-SPECS*"
                           (%event-field event "pathString") status
                           (%event-field event "reason")) problems)))
-        (cond ((not (member status (list "pass" "fail" "error" "skip" "todo") :test (function string=)))
-               (push (format nil "spec event ~A has invalid status ~S"
-                             (%event-field event "pathString") status) problems))
-              ((null file) nil)
+        (when (member status (list "pass" "fail" "error") :test (function string=))
+          (let ((entry (assoc owner context-counts)))
+            (when entry (incf (cdr entry)))))
+        (cond ((not owner)
+               (push (format nil "spec event ~A has no matching test source file ~S"
+                             (%event-field event "pathString") file) problems))
               ((or (null available) (zerop available))
                (push (format nil "spec event ~A has no matching registration"
                              (%event-field event "pathString")) problems))
@@ -123,16 +102,4 @@
            (push (format nil "test file ~A has no executed spec or allowed skip for every spec"
                          file) problems))))
      files)
-    (let ((context-counts
-            (unless context
-              (loop for owner in (%registered-test-contexts)
-                    collect (cons owner 0)))))
-      (when context-counts
-        (dolist (event events)
-          (when (member (%event-field event "status") (list "pass" "fail" "error") :test (function string=))
-            (let* ((location (%event-field event "location"))
-                   (file (and (hash-table-p location) (%event-field location "file")))
-                   (owner (and (stringp file) (%test-context-from-source-file file index)))
-                   (entry (assoc owner context-counts)))
-              (when entry (incf (cdr entry)))))))
-      (values (nreverse problems) executed context-counts))))
+    (values (nreverse problems) executed context-counts)))
