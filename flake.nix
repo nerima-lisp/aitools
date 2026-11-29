@@ -14,7 +14,7 @@
     # Sibling package inputs use release tags; only their source trees are
     # needed by the lispDerivation outputs below.
     cl-cli = {
-      url = "github:nerima-lisp/cl-cli/v1.4.0";
+      url = "github:nerima-lisp/cl-cli/v1.5.0";
       flake = false;
     };
 
