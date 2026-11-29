@@ -14,7 +14,7 @@
     # Sibling package inputs use release tags; only their source trees are
     # needed by the lispDerivation outputs below.
     cl-cli = {
-      url = "github:nerima-lisp/cl-cli/v1.4.0";
+      url = "github:nerima-lisp/cl-cli/v1.5.0";
       flake = false;
     };
 
@@ -77,7 +77,7 @@
     };
 
     cl-weave = {
-      url = "github:nerima-lisp/cl-weave/v1.6.0";
+      url = "github:nerima-lisp/cl-weave/v1.7.0";
       flake = false;
     };
 
@@ -87,7 +87,7 @@
     };
 
     cl-deflate-kit = {
-      url = "github:nerima-lisp/cl-deflate-kit/v0.4.0";
+      url = "github:nerima-lisp/cl-deflate-kit/v0.5.0";
       flake = false;
     };
 
