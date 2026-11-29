@@ -20,7 +20,7 @@ a0* 16384 <Link#1> 8 9 700 11 12 1000 0
 
 (describe "aitools.env.domain metrics parsers"
   #+linux
-(cl-weave:it-property "computes CPU utilization from generated counters"
+  (cl-weave:it-property "computes CPU utilization from generated counters"
     ((base (cl-weave:gen-integer :min 0 :max 100000))
      (user (cl-weave:gen-integer :min 1 :max 100000))
      (system (cl-weave:gen-integer :min 0 :max 100000))
@@ -31,12 +31,16 @@ a0* 16384 <Link#1> 8 9 700 11 12 1000 0
          (after (parse-cpu-counters
                  (format nil "cpu ~D 0 ~D ~D ~D 0 0 0 20 0"
                          (+ base user) (+ base system) (+ base idle) (+ base wait)))))
-    (expect (length before) :to-be 8)
-    (expect (cpu-busy-percent nil after) :to-be nil)
-    (expect (cpu-busy-percent before before) :to-be nil)
-    (expect (cpu-busy-percent after before) :to-be nil)
     (expect (cpu-busy-percent before after)
             :to-equal (float (* 100 (/ (+ user system) (+ user system idle wait))) 1d0))))
+  #+linux
+  (it "handles missing, unchanged, and reversed CPU samples"
+    (let* ((before (parse-cpu-counters "cpu 10 0 10 70 10 0 0 0"))
+           (after (parse-cpu-counters "cpu 30 0 20 120 30 0 0 0")))
+      (expect (length before) :to-be 8)
+      (expect (cpu-busy-percent nil after) :to-be nil)
+      (expect (cpu-busy-percent before before) :to-be nil)
+      (expect (cpu-busy-percent after before) :to-be nil)))
   #+linux
   (it-each (("") ("cpu 1") ("cpu x 0 0 0 0 0 0 0") ("cpu0 1 2 3 4 5 6 7 8"))
       "rejects malformed aggregate CPU input ~S" (text)
@@ -61,13 +65,12 @@ a0* 16384 <Link#1> 8 9 700 11 12 1000 0
   (cl-weave:it-property "converts generated process metrics to bytes and basename"
     ((pid (cl-weave:gen-integer :min 1 :max 99999))
      (cpu (cl-weave:gen-integer :min 0 :max 999))
-     (fraction (cl-weave:gen-integer :min 0 :max 9))
      (rss (cl-weave:gen-integer :min 0 :max 1000000))
      (name (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")))
   (let ((record (first (parse-process-metrics
-                        (format nil "~D ~D.~D ~D /usr/bin/~A" pid cpu fraction rss name)))))
+                        (format nil "~D ~D.5 ~D /usr/bin/~A" pid cpu rss name)))))
     (expect (getf record :pid) :to-be pid)
-    (expect (getf record :cpu-percent) :to-equal (float (+ cpu (/ fraction 10)) 1d0))
+    (expect (getf record :cpu-percent) :to-equal (float (+ cpu 1/2) 1d0))
     (expect (getf record :rss-bytes) :to-be (* rss 1024))
     (expect (getf record :command) :to-equal name)))
   (it "reads every decimal digit in process CPU percentages"
@@ -110,7 +113,6 @@ a0* 16384 <Link#1> 8 9 700 11 12 1000 0
       (expect (split-fields (format nil "~{~A~^ ~}" tokens))
               :to-equal tokens))))
 
-(progn
 (describe "aitools.env.domain host values at their edges"
   (cl-weave:it-property "joins generated command names onto an empty directory"
     ((name (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")))
@@ -219,4 +221,4 @@ a0* 16384 <Link#1> 8 9 700 11 12 1000 0
             (cl-weave:benchmark (:warmup 0 :samples 1 :iterations 1)
               (parse-network-counters *network-linux-text* :linux))))
       (expect (cl-weave:benchmark-result-iterations result) :to-be 1)
-      (expect (length (cl-weave:benchmark-result-samples result)) :to-be 1)))))
+      (expect (length (cl-weave:benchmark-result-samples result)) :to-be 1))))

@@ -36,66 +36,64 @@
 
 (describe "aitools.env.application sys info"
   #+darwin
-(cl-weave:it-property "fills Darwin sys info and preserves generated shell and disk capacity"
-    ((shell (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"))
-     (available (cl-weave:gen-integer :min 0 :max 1000000))
-     (used (cl-weave:gen-integer :min 0 :max 1000000)))
-  (let ((host (darwin-host)) (shell-path (format nil "/bin/~A" shell)))
-    (multiple-value-bind (kind fields)
-        (run-flow (function sys-info/k)
-                  (make-fake-env-boundaries
-                   :host host :space (list (+ available used) available)
-                   :environment (list (cons "SHELL" shell-path))))
-      (expect kind :to-be :ok)
-      (expect (mapcar (function car) fields) :to-equal *info-fields*)
-      (expect (field fields "os") :to-equal "darwin")
-      (expect (field fields "arch") :to-equal "arm64")
-      (expect (field fields "cpus") :to-be 16)
-      (expect (field fields "uid") :to-be 1000)
-      (expect (field fields "shell") :to-equal shell-path)
-      (expect (field fields "uptime_seconds") :to-equal 72951400.125d0)
-      (expect (object-field (field fields "memory") "total") :to-be 137438953472)
-      (expect (object-field (field fields "memory") "available") :to-be (* 16384 (+ 2508908 2336582 97304)))
-      (expect (object-field (field fields "disk") "total") :to-be (+ available used))
-      (expect (object-field (field fields "disk") "available") :to-be available))))
+  (cl-weave:it-property "fills Darwin sys info and preserves generated shell and disk capacity"
+      ((shell (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"))
+       (available (cl-weave:gen-integer :min 0 :max 1000000))
+       (used (cl-weave:gen-integer :min 0 :max 1000000)))
+    (let ((host (darwin-host)) (shell-path (format nil "/bin/~A" shell)))
+      (multiple-value-bind (kind fields)
+          (run-flow (function sys-info/k)
+                    (make-fake-env-boundaries
+                     :host host :space (list (+ available used) available)
+                     :environment (list (cons "SHELL" shell-path))))
+        (expect kind :to-be :ok)
+        (expect (mapcar (function car) fields) :to-equal *info-fields*)
+        (expect (field fields "os") :to-equal "darwin")
+        (expect (field fields "arch") :to-equal "arm64")
+        (expect (field fields "shell") :to-equal shell-path)
+        (expect (field fields "uptime_seconds") :to-equal 72951400.125d0)
+        (expect (object-field (field fields "memory") "total") :to-be 137438953472)
+        (expect (object-field (field fields "memory") "available") :to-be (* 16384 (+ 2508908 2336582 97304)))
+        (expect (object-field (field fields "disk") "total") :to-be (+ available used))
+        (expect (object-field (field fields "disk") "available") :to-be available))))
 
   #+linux
-(cl-weave:it-property "fills sys info from generated Linux proc values"
-    ((cpus (cl-weave:gen-integer :min 1 :max 32))
-     (uptime (cl-weave:gen-integer :min 0 :max 1000000))
-     (available (cl-weave:gen-integer :min 0 :max 20000000)))
-  (let ((cpuinfo (with-output-to-string (out)
-                   (dotimes (index cpus) (format out "processor : ~D~%" index)))))
-    (multiple-value-bind (kind fields)
-        (run-flow (function sys-info/k)
-                  (make-fake-env-boundaries
-                   :identity *linux-identity*
-                   :files (list (cons "/proc/cpuinfo" cpuinfo)
-                                (cons "/proc/uptime" (format nil "~D.~D 0.0" (floor uptime 10) (mod uptime 10)))
-                                (cons "/proc/meminfo" (format nil "MemTotal: 20000000 kB~%MemAvailable: ~D kB~%" available)))))
-      (expect kind :to-be :ok)
-      (expect (mapcar (function car) fields) :to-equal *info-fields*)
-      (expect (field fields "os") :to-equal "linux")
-      (expect (field fields "cpus") :to-be cpus)
-      (expect (field fields "uptime_seconds") :to-equal (float (/ uptime 10) 1d0))
-      (expect (object-field (field fields "memory") "available") :to-be (* available 1024)))))
+  (cl-weave:it-property "fills sys info from generated Linux proc values"
+      ((cpus (cl-weave:gen-integer :min 1 :max 32))
+       (uptime (cl-weave:gen-integer :min 0 :max 1000000))
+       (available (cl-weave:gen-integer :min 0 :max 20000000)))
+    (let ((cpuinfo (with-output-to-string (out)
+                     (dotimes (index cpus) (format out "processor : ~D~%" index)))))
+      (multiple-value-bind (kind fields)
+          (run-flow (function sys-info/k)
+                    (make-fake-env-boundaries
+                     :identity *linux-identity*
+                     :files (list (cons "/proc/cpuinfo" cpuinfo)
+                                  (cons "/proc/uptime" (format nil "~D.~D 0.0" (floor uptime 10) (mod uptime 10)))
+                                  (cons "/proc/meminfo" (format nil "MemTotal: 20000000 kB~%MemAvailable: ~D kB~%" available)))))
+        (expect kind :to-be :ok)
+        (expect (mapcar (function car) fields) :to-equal *info-fields*)
+        (expect (field fields "os") :to-equal "linux")
+        (expect (field fields "cpus") :to-be cpus)
+        (expect (field fields "uptime_seconds") :to-equal (float (/ uptime 10) 1d0))
+        (expect (object-field (field fields "memory") "available") :to-be (* available 1024)))))
   #+linux
-(it "preserves Linux sys info at CPU, uptime, and memory boundaries"
-  (dolist (values (list (list 1 0 0) (list 2 1 1) (list 16 500000 10000000) (list 32 1000000 20000000)))
-    (destructuring-bind (cpus uptime available) values
-      (let ((cpuinfo (with-output-to-string (out)
-                       (dotimes (index cpus) (format out "processor : ~D~%" index)))))
-        (multiple-value-bind (kind fields)
-            (run-flow (function sys-info/k)
-                      (make-fake-env-boundaries
-                       :identity *linux-identity*
-                       :files (list (cons "/proc/cpuinfo" cpuinfo)
-                                    (cons "/proc/uptime" (format nil "~D.0 0.0" uptime))
-                                    (cons "/proc/meminfo" (format nil "MemTotal: 20000000 kB~%MemAvailable: ~D kB~%" available)))))
-          (expect kind :to-be :ok)
-          (expect (field fields "cpus") :to-be cpus)
-          (expect (field fields "uptime_seconds") :to-equal (float uptime 1d0))
-          (expect (object-field (field fields "memory") "available") :to-be (* available 1024)))))))
+  (it "preserves Linux sys info at CPU, uptime, and memory boundaries"
+    (dolist (values (list (list 1 0 0) (list 2 1 1) (list 16 500000 10000000) (list 32 1000000 20000000)))
+      (destructuring-bind (cpus uptime available) values
+        (let ((cpuinfo (with-output-to-string (out)
+                         (dotimes (index cpus) (format out "processor : ~D~%" index)))))
+          (multiple-value-bind (kind fields)
+              (run-flow (function sys-info/k)
+                        (make-fake-env-boundaries
+                         :identity *linux-identity*
+                         :files (list (cons "/proc/cpuinfo" cpuinfo)
+                                      (cons "/proc/uptime" (format nil "~D.0 0.0" uptime))
+                                      (cons "/proc/meminfo" (format nil "MemTotal: 20000000 kB~%MemAvailable: ~D kB~%" available)))))
+            (expect kind :to-be :ok)
+            (expect (field fields "cpus") :to-be cpus)
+            (expect (field fields "uptime_seconds") :to-equal (float uptime 1d0))
+            (expect (object-field (field fields "memory") "available") :to-be (* available 1024)))))))
 
   (it "returns environment.unavailable when uptime is missing or unsupported"
     (dolist (boundaries
@@ -112,7 +110,7 @@
   (cl-weave:it-property "filters generated names and masks secret values"
       ((suffix (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
        (value (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "plain 漢abc123")))
-    (let* ((name (concatenate 'string "P" suffix))
+    (let* ((name (concatenate 'string "Pq" suffix))
            (long-name (concatenate 'string name "Z"))
            (environment (list (cons name value) (cons long-name value) (cons "P" "short")
                               (cons "DB_PASSWORD" value) (cons "GITHUB_TOKEN" value))))
@@ -123,12 +121,12 @@
         (expect (mapcar (lambda (item) (object-field item "name")) (field fields "items"))
                 :to-equal (list name long-name))
         (expect (mapcar (lambda (item) (object-field item "value")) (field fields "items"))
-                :to-equal (list (if (member name (list "PASSWORD" "PASSWD") :test (function equal)) aitools.protocol.domain::+redacted-secret+ value) value)))
+                :to-equal (list value value)))
       (multiple-value-bind (kind fields)
           (run-flow #'sys-env/k (make-fake-env-boundaries :environment environment))
         (expect kind :to-be :ok)
         (expect (field fields "total") :to-be 5)
-        (expect (field fields "redactions") :to-be (+ 2 (if (member name (list "PASSWORD" "PASSWD") :test (function equal)) 1 0)))
+        (expect (field fields "redactions") :to-be 2)
         (dolist (item (field fields "items"))
           (when (member (object-field item "name") '("DB_PASSWORD" "GITHUB_TOKEN") :test #'string=)
             (expect (object-field item "value") :to-equal "[REDACTED_SECRET]"))))))

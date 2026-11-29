@@ -56,6 +56,7 @@
      (:file "unit/env/host-values-test")
      (:file "unit/env/host-system-parsers-test")
      (:file "unit/env/host-system-parsers-property-test")
+     (:file "unit/env/host-system-ipv6-test")
      (:file "unit/env/time-flows-test")
      (:file "unit/env/time-property-boundaries-test")
      (:file "unit/env/sys-flows-test")

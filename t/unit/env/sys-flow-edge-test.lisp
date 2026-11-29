@@ -87,19 +87,19 @@
       (expect (getf (first (getf (cddr error) :repairs)) :command) :to-equal repair)))
 
   #+linux
-(cl-weave:it-property "reports null CPU and memory alongside generated uptime"
-    ((uptime (cl-weave:gen-integer :min 0 :max 1000000)))
-  (multiple-value-bind (kind fields)
-      (run-flow (function sys-info/k)
-                (make-fake-env-boundaries
-                 :identity *linux-identity*
-                 :files (list (cons "/proc/cpuinfo" "")
-                              (cons "/proc/uptime" (format nil "~D.0 3.0" uptime)))))
-    (expect kind :to-be :ok)
-    (expect (null-or (field fields "cpus")) :to-be nil)
-    (expect (null-or (object-field (field fields "memory") "total")) :to-be nil)
-    (expect (null-or (object-field (field fields "memory") "available")) :to-be nil)
-    (expect (field fields "uptime_seconds") :to-equal (float uptime 1d0))))
+  (cl-weave:it-property "reports null CPU and memory alongside generated uptime"
+      ((uptime (cl-weave:gen-integer :min 0 :max 1000000)))
+    (multiple-value-bind (kind fields)
+        (run-flow (function sys-info/k)
+                  (make-fake-env-boundaries
+                   :identity *linux-identity*
+                   :files (list (cons "/proc/cpuinfo" "")
+                                (cons "/proc/uptime" (format nil "~D.0 3.0" uptime)))))
+      (expect kind :to-be :ok)
+      (expect (null-or (field fields "cpus")) :to-be nil)
+      (expect (null-or (object-field (field fields "memory") "total")) :to-be nil)
+      (expect (null-or (object-field (field fields "memory") "available")) :to-be nil)
+      (expect (field fields "uptime_seconds") :to-equal (float uptime 1d0))))
 
   (cl-weave:it-property "takes generated version text from stderr when stdout is blank"
       ((suffix (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "0123456789.")))
@@ -117,13 +117,16 @@
         (expect (object-field (first (field fields "items")) "version") :to-equal version))))
 
   (cl-weave:it-property "keeps generated unknown UIDs and null process metadata"
-    ((uid (cl-weave:gen-integer :min 0 :max 100000)))
+    ((uid (cl-weave:gen-integer :min 0 :max 100000))
+     (effective (cl-weave:gen-integer :min 0 :max 100000))
+     (saved (cl-weave:gen-integer :min 0 :max 100000))
+     (filesystem (cl-weave:gen-integer :min 0 :max 100000)))
   (multiple-value-bind (kind fields)
       (run-flow (function sys-procs/k)
                 (make-fake-env-boundaries
                  :identity *linux-identity*
                  :files (list (cons "/proc/5/stat" "5 (a) S 1 5 5 0 -1 0 1 0 0 0 1 1 0 0 20 0 1 0 5 1 1")
-                              (cons "/proc/5/status" (format nil "Uid: ~D ~D ~D ~D~%" uid uid uid uid))
+                              (cons "/proc/5/status" (format nil "Uid: ~D ~D ~D ~D~%" uid (+ uid 1 effective) (+ uid 2 effective saved) (+ uid 3 effective saved filesystem)))
                               (cons "/proc/6/stat" "6 (b) S 1 6 6 0 -1 0 1 0 0 0 1 1 0 0 20 0 1 0 5 1 1")
                               (cons "/proc/8/stat" "garbage"))
                  :directories (list (list "/proc" "5" "6" "7" "8" "self"))))
@@ -158,21 +161,21 @@
       (expect (mapcar (lambda (item) (object-field item "pid")) (field fields "items"))
               :to-equal (list pid)))))
   #+linux
-(cl-weave:it-property "keeps generated metrics when another ps row is incomplete"
-    ((pid (cl-weave:gen-integer :min 1 :max 99999))
-     (name (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")))
-  (let ((boundaries
-          (cl-boundary-kit:boundary-context-with
-           (linux-metrics-boundaries)
-           :env-run-program
-           (lambda (program arguments &key timeout)
-             (declare (ignore program arguments timeout))
-             (values :exited 0 (format nil "~D 120.0 100 ~A~%11 50.0~%" pid name) "")))))
-    (multiple-value-bind (kind fields) (run-flow (function sys-metrics/k) boundaries)
-      (expect kind :to-be :ok)
-      (expect (mapcar (lambda (item) (list (object-field item "pid") (object-field item "command")))
-                      (field fields "items"))
-              :to-equal (list (list pid name))))))
+  (cl-weave:it-property "keeps generated metrics when another ps row is incomplete"
+      ((pid (cl-weave:gen-integer :min 1 :max 99999))
+       (name (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")))
+    (let ((boundaries
+            (cl-boundary-kit:boundary-context-with
+             (linux-metrics-boundaries)
+             :env-run-program
+             (lambda (program arguments &key timeout)
+               (declare (ignore program arguments timeout))
+               (values :exited 0 (format nil "~D 120.0 100 ~A~%11 50.0~%" pid name) "")))))
+      (multiple-value-bind (kind fields) (run-flow (function sys-metrics/k) boundaries)
+        (expect kind :to-be :ok)
+        (expect (mapcar (lambda (item) (list (object-field item "pid") (object-field item "command")))
+                        (field fields "items"))
+                :to-equal (list (list pid name))))))
 
   (cl-weave:it-property "attributes a shared socket to the first generated process"
     ((pid (cl-weave:gen-integer :min 1 :max 99998))

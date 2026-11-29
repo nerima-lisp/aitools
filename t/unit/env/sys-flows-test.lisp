@@ -1,5 +1,14 @@
 (in-package #:aitools.env.test)
 
+#+darwin
+(describe "aitools.env.application Darwin sys info"
+  (it "reports the fixed Darwin fixture CPU count and UID"
+    (multiple-value-bind (kind fields)
+        (run-flow (function sys-info/k) (make-fake-env-boundaries :host (darwin-host)))
+      (expect kind :to-be :ok)
+      (expect (field fields "cpus") :to-be 16)
+      (expect (field fields "uid") :to-be 1000))))
+
 #+linux
 (describe "aitools.env.application sys metrics Linux unavailable load average"
   (it "fails when load average is unavailable"

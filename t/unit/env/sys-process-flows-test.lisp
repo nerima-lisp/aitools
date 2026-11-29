@@ -58,30 +58,23 @@
       (expect (fake-host-runs host) :to-equal nil)))
 
   (describe "process limits"
-    (cl-weave:it-property "bounds generated process lists and preserves their order"
-        ((count (cl-weave:gen-integer :min 1 :max 60))
-         (limit (cl-weave:gen-integer :min 1 :max 70)))
-      (let* ((output (with-output-to-string (stream)
-                       (loop for pid from count downto 1
-                             do (format stream "~D 1 tester 00:01 worker~D~%" pid pid))))
-             (host (make-fake-host :programs (list (cons "/bin/ps" (exits-with output))))))
-        (multiple-value-bind (kind fields)
-            (run-flow #'sys-procs/k (make-fake-env-boundaries :host host) :limit limit)
-          (expect kind :to-be (if (> count limit) :partial :ok))
-          (expect (field fields "total") :to-be count)
-          (expect (mapcar (lambda (item) (object-field item "pid")) (field fields "items"))
-                  :to-equal (loop for pid from 1 to (min count limit) collect pid))
-          (when (> count limit)
-            (expect (field fields "truncated") :to-be t)
-            (expect (field fields "next_commands")
-                    :to-equal (list (format nil "aitools sys procs --limit ~D" count)))))))
-    (it "accepts exact limits and truncates below the count"
-      (dolist (limit '(1 2 3 4))
-        (multiple-value-bind (kind fields)
-            (run-flow #'sys-procs/k (make-fake-env-boundaries :host (darwin-host)) :limit limit)
-          (expect kind :to-be (if (< limit 3) :partial :ok))
-          (expect (length (field fields "items")) :to-be (min limit 3))
-          (expect (field fields "total") :to-be 3))))
+    (it "bounds every process count and limit and preserves order"
+      (loop for count from 1 to 60 do
+        (loop for limit from 1 to 70 do
+          (let* ((output (with-output-to-string (stream)
+                           (loop for pid from count downto 1
+                                 do (format stream "~D 1 tester 00:01 worker~D~%" pid pid))))
+                 (host (make-fake-host :programs (list (cons "/bin/ps" (exits-with output))))))
+            (multiple-value-bind (kind fields)
+                (run-flow (function sys-procs/k) (make-fake-env-boundaries :host host) :limit limit)
+              (expect kind :to-be (if (> count limit) :partial :ok))
+              (expect (field fields "total") :to-be count)
+              (expect (mapcar (lambda (item) (object-field item "pid")) (field fields "items"))
+                      :to-equal (loop for pid from 1 to (min count limit) collect pid))
+              (when (> count limit)
+                (expect (field fields "truncated") :to-be t)
+                (expect (field fields "next_commands")
+                        :to-equal (list (format nil "aitools sys procs --limit ~D" count)))))))))
     (it "uses the default process limit"
       (let* ((output (with-output-to-string (stream)
                        (loop for pid from 1 to 51
@@ -118,8 +111,8 @@
       (expect (field fields "total") :to-be 2)
       (expect (field fields "next_commands") :to-equal '("aitools sys procs / --limit 2")))))
 (describe "process list size boundaries"
-  (it "bounds empty, single, small, and maximum generated-size lists"
-    (dolist (count '(0 1 2 60))
+  (it "bounds empty process lists across representative limits"
+    (dolist (count '(0))
       (dolist (limit '(1 2 60 70))
         (let* ((output (with-output-to-string (stream)
                          (loop for pid from count downto 1

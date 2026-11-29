@@ -21,7 +21,7 @@
                       (list "rx_bytes" "rx_packets" "rx_errors" "tx_bytes" "tx_packets" "tx_errors"))
               :to-equal (list rx-bytes rx-packets rx-errors tx-bytes tx-packets tx-errors)))))
   #+darwin
-(cl-weave:it-property "extracts generated Darwin link counters without duplicating address rows"
+  (cl-weave:it-property "extracts generated Darwin link counters without duplicating address rows"
     ((rx (cl-weave:gen-integer :min 0 :max 1000000))
      (tx (cl-weave:gen-integer :min 0 :max 1000000))
      (packets (cl-weave:gen-integer :min 0 :max 1000000)))
@@ -139,7 +139,7 @@
 
 (describe "aitools.env.application network and disk"
   #+linux
-(cl-weave:it-property "applies generated network limits to sorted interfaces"
+  (cl-weave:it-property "applies generated network limits to sorted interfaces"
     ((limit (cl-weave:gen-integer :min 1 :max 1000)))
   (multiple-value-bind (kind fields)
       (run-flow (function sys-network/k)
@@ -156,7 +156,7 @@
     (expect (length (field fields "items")) :to-be (min limit 2))
     (expect (object-field (first (field fields "items")) "name") :to-equal "a0")))
   #+linux
-(it "uses the default limit and accepts the network limit boundaries"
+  (it "uses the default limit and accepts the network limit boundaries"
   (let ((boundaries (make-fake-env-boundaries
                      :identity *linux-identity*
                      :files (list (cons "/proc/net/dev" *network-linux-text*)))))
@@ -171,22 +171,21 @@
         (expect (length (field fields "items")) :to-be (min 2 limit))))))
 
   #+darwin
-(cl-weave:it-property "ignores a generated PATH containing a counterfeit netstat"
-    ((directory (cl-weave:gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")))
-  (let* ((path (format nil "/~A" directory))
-         (counterfeit (format nil "~A/netstat" path))
-         (host (make-fake-host
-                :programs (list (cons "/usr/sbin/netstat" (exits-with *network-darwin-text*))
-                                (cons counterfeit (exits-with "invalid"))))))
-    (expect (run-flow (function sys-network/k)
-                      (make-fake-env-boundaries :host host :environment (list (cons "PATH" path))
-                                                :executables (list counterfeit)))
-            :to-be :ok)
-    (expect (find counterfeit (fake-host-runs host) :key (function first) :test (function equal))
-            :to-be nil)
-    (expect (fake-host-runs host) :to-equal (list (list "/usr/sbin/netstat" (list "-ibn"))))))
+  (it "ignores a counterfeit netstat on PATH"
+    (let* ((path "/untrusted/bin")
+           (counterfeit "/untrusted/bin/netstat")
+           (host (make-fake-host
+                  :programs (list (cons "/usr/sbin/netstat" (exits-with *network-darwin-text*))
+                                  (cons counterfeit (exits-with "invalid"))))))
+      (expect (run-flow (function sys-network/k)
+                        (make-fake-env-boundaries :host host :environment (list (cons "PATH" path))
+                                                  :executables (list counterfeit)))
+              :to-be :ok)
+      (expect (find counterfeit (fake-host-runs host) :key (function first) :test (function equal))
+              :to-be nil)
+      (expect (fake-host-runs host) :to-equal (list (list "/usr/sbin/netstat" (list "-ibn"))))))
   #+darwin
-(cl-weave:it-property "applies generated Darwin network limits using trusted netstat"
+  (cl-weave:it-property "applies generated Darwin network limits using trusted netstat"
     ((limit (cl-weave:gen-integer :min 1 :max 1000)))
   (let ((host (make-fake-host :programs (list (cons "/usr/sbin/netstat"
                                                    (exits-with *network-darwin-text*))))))
@@ -201,7 +200,7 @@
       (expect (object-field (first (field fields "items")) "rx_bytes") :to-be 700)
       (expect (fake-host-runs host) :to-equal (list (list "/usr/sbin/netstat" (list "-ibn")))))))
   #+darwin
-(it "accepts Darwin network limit boundaries"
+  (it "accepts Darwin network limit boundaries"
   (dolist (limit (list 1 2 3 999 1000))
     (let ((host (make-fake-host :programs (list (cons "/usr/sbin/netstat"
                                                      (exits-with *network-darwin-text*))))))
@@ -230,13 +229,7 @@
       (expect (field fields "total_bytes") :to-be total)
       (expect (field fields "available_bytes") :to-be available)
       (expect (field fields "available_basis") :to-equal "unprivileged_available_blocks"))))
-  (it "accepts disk capacity boundaries and rejects inconsistent values"
-    (dolist (space (list (list 0 0) (list 1 0) (list 1 1) (list 100 100)))
-      (multiple-value-bind (kind fields)
-          (run-flow (function sys-disk/k) (make-fake-env-boundaries :space space))
-        (expect kind :to-be :ok)
-        (expect (field fields "total_bytes") :to-be (first space))
-        (expect (field fields "available_bytes") :to-be (second space))))
+  (it "rejects inconsistent disk capacity values"
     (dolist (space (list nil (list 100 101) (list 100 -1)))
       (multiple-value-bind (kind error)
           (run-flow (function sys-disk/k) (make-fake-env-boundaries :space space))

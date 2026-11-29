@@ -99,9 +99,11 @@
               (expect (first fields) :to-equal "environment.unavailable")))))))
     (cl-weave:it-property "uses generated Linux iowait and memory values"
         ((iowait (cl-weave:gen-integer :min 0 :max 1000))
-         (total (cl-weave:gen-integer :min 250 :max 1000000))
-         (available (cl-weave:gen-integer :min 0 :max 250)))
-      (check-linux "/fixture/bin/ps" :ok iowait total available))
+         (available (cl-weave:gen-integer :min 0 :max 1000000))
+         (used (cl-weave:gen-integer :min 0 :max 1000000)))
+      (let* ((used (if (zerop (+ available used)) 1 used))
+             (total (+ available used)))
+        (check-linux "/fixture/bin/ps" :ok iowait total available)))
     (it "covers Linux counter and memory boundaries"
       (dolist (iowait (quote (0 9 10 11 30 1000)))
         (dolist (memory (quote ((250 0) (250 250) (1000 250) (1000000 250))))
@@ -110,13 +112,10 @@
       (check-linux nil :error 30 1000 250)
       (check-linux "/fixture/bin/ps" :error 30 0 250)))
   #+linux
-(describe "default metrics process limit"
-  (cl-weave:it-property "bounds generated process lists at the default limit"
-      ((count (cl-weave:gen-integer :min 1 :max 60)))
-    (check-default-metrics-limit count))
-  (it "covers both sides of the default limit"
-    (dolist (count '(1 19 20 21 60))
-      (check-default-metrics-limit count))))
+  (describe "default metrics process limit"
+    (it "bounds every process list size from one through sixty"
+      (loop for count from 1 to 60
+            do (check-default-metrics-limit count))))
   #+darwin
   (it "bounds sampling and process output across all fixture limits"
     (loop for limit from 1 to 4
@@ -150,12 +149,9 @@
         (expect (first error) :to-equal "environment.unavailable"))))
   #+darwin
   (describe "Darwin CPU samples"
-    (cl-weave:it-property "calculates generated CPU busy percentages from two samples"
-        ((busy (cl-weave:gen-integer :min 1 :max 100)))
-      (check-darwin-cpu-sample busy))
-    (it "covers minimum, original, midpoint, and maximum CPU deltas"
-      (dolist (busy '(1 10 50 100))
-        (check-darwin-cpu-sample busy))))
+    (it "calculates busy percentages for every delta from one through one hundred"
+      (loop for busy from 1 to 100
+            do (check-darwin-cpu-sample busy))))
   #+darwin
   (it-each ((nil) (((0 0 0 0 0 0 0 0)))
             (((0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0)))

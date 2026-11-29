@@ -102,20 +102,37 @@
                       pid command ppid ticks)))
             :to-equal (list pid command ppid ticks))))
 
-  (cl-weave:it-property "reads generated boot time, uid, passwd name, and NUL-separated command"
-    ((boot (cl-weave:gen-integer :min 0 :max 2000000000))
-     (uid (cl-weave:gen-integer :min 1 :max 99999))
-     (name (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
-     (argument (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")))
-  (expect (parse-proc-boot-time (format nil "cpu 1 2 3~%btime ~D~%processes 5~%" boot))
-          :to-be boot)
-  (expect (parse-proc-status-uid (format nil "Name: x~%Uid: ~D ~D ~D ~D~%" uid uid uid uid))
-          :to-be uid)
-  (expect (parse-passwd (format nil "root:x:0:0:root:/root:/bin/sh~%~A:x:~D:100::/home/x:/bin/sh~%"
-                                name uid))
-          :to-equal (list (cons 0 "root") (cons uid name)))
-  (expect (proc-cmdline-command (format nil "~A~C~A~C" name (code-char 0) argument (code-char 0)) name)
-          :to-equal (format nil "~A ~A" name argument)))
+  (progn
+    (cl-weave:it-property "reads generated proc boot times"
+        ((boot (cl-weave:gen-integer :min 0 :max 2000000000)))
+      (expect (parse-proc-boot-time (format nil "cpu 1 2 3~%btime ~D~%processes 5~%" boot))
+              :to-be boot))
+    (cl-weave:it-property "reads the real UID from four distinct generated status fields"
+        ((real (cl-weave:gen-integer :min 0 :max 99999))
+         (effective-delta (cl-weave:gen-integer :min 1 :max 99999))
+         (saved-delta (cl-weave:gen-integer :min 1 :max 99999))
+         (filesystem-delta (cl-weave:gen-integer :min 1 :max 99999)))
+      (let* ((effective (+ real effective-delta))
+             (saved (+ effective saved-delta))
+             (filesystem (+ saved filesystem-delta)))
+        (expect (parse-proc-status-uid
+                 (format nil "Name: x~%Uid: ~D ~D ~D ~D~%" real effective saved filesystem))
+                :to-be real)))
+    (cl-weave:it-property "reads generated user names and IDs from passwd"
+        ((uid (cl-weave:gen-integer :min 1 :max 99999))
+         (name (cl-weave:gen-string :min-length 1 :max-length 12
+                                    :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")))
+      (expect (parse-passwd
+               (format nil "root:x:0:0:root:/root:/bin/sh~%~A:x:~D:100::/home/x:/bin/sh~%"
+                       name uid))
+              :to-equal (list (cons 0 "root") (cons uid name))))
+    (cl-weave:it-property "joins generated NUL-separated command arguments"
+        ((name (cl-weave:gen-string :min-length 1 :max-length 12
+                                    :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
+         (argument (cl-weave:gen-string :min-length 1 :max-length 12
+                                        :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")))
+      (expect (proc-cmdline-command (format nil "~A~C~A~C" name (code-char 0) argument (code-char 0)) name)
+              :to-equal (format nil "~A ~A" name argument))))
   (cl-weave:it-property "uses a generated bracketed command for an empty proc cmdline"
     ((name (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")))
   (expect (proc-cmdline-command "" name) :to-equal (format nil "[~A]" name)))
@@ -137,13 +154,6 @@
             :to-equal (list (list :address "::1" :port port :inode inode)
                             (list :address "::" :port port :inode inode)))))
 
-  (cl-weave:it-property "compresses the first longest zero run in generated IPv6 groups"
-    ((a (cl-weave:gen-integer :min 1 :max 65535))
-     (b (cl-weave:gen-integer :min 1 :max 65535))
-     (c (cl-weave:gen-integer :min 1 :max 65535))
-     (d (cl-weave:gen-integer :min 1 :max 65535)))
-  (expect (format-ipv6 (list a b 0 0 c 0 0 d))
-          :to-equal (format nil "~(~X:~X::~X:0:0:~X~)" a b c d)))
   (it "does not compress any single zero group and compresses eight zero groups"
     (loop for index below 8
           for groups = (make-list 8 :initial-element 1)
@@ -179,7 +189,7 @@
     (expect (sort-and-deduplicate-ports (list second first (copy-list second)))
             :to-equal (list first second))))
   #+linux
-(cl-weave:it-property "reads generated uptime and load averages"
+  (cl-weave:it-property "reads generated uptime and load averages"
     ((a (cl-weave:gen-integer :min 0 :max 100000))
      (b (cl-weave:gen-integer :min 0 :max 100000))
      (c (cl-weave:gen-integer :min 0 :max 100000)))
@@ -192,7 +202,7 @@
             :to-equal (list (float (/ a 100) 1d0) (float (/ b 100) 1d0)
                             (float (/ c 1000) 1d0)))))
   #+linux
-(it "rejects malformed uptime and load averages"
+  (it "rejects malformed uptime and load averages"
   (expect (parse-proc-uptime "100.25") :to-be nil)
   (expect (parse-proc-uptime "-1.0 2.0") :to-be nil)
   (expect (parse-proc-load-average nil) :to-be nil)
@@ -200,4 +210,17 @@
                       "0.75 1.0 2.5 bad 99" "0.75 1.0 2.5 bad/120 99"
                       "0.75 1.0 2.5 3/2 99" "0.75 1.0 2.5 1/bad 99"
                       "0.75 1.0 2.5 1/120 bad" "-0.75 1.0 2.5 1/120 99"))
-    (expect (parse-proc-load-average text) :to-be nil))))
+    (expect (parse-proc-load-average text) :to-be nil)))
+
+  (it "accepts leading spaces and tabs before ps fields"
+    (dolist (prefix (list " " (string #\Tab) (format nil " ~C " #\Tab)))
+      (let ((row (first (parse-ps-output (format nil "~A42 1 user 00:05 /bin/tool~%" prefix)))))
+        (expect (getf row :pid) :to-be 42)
+        (expect (getf row :ppid) :to-be 1)
+        (expect (getf row :command) :to-equal "/bin/tool"))))
+
+  (it "reads the first of four distinct UID fields at real-ID boundaries"
+    (dolist (real (list 0 1 99999))
+      (expect (parse-proc-status-uid
+               (format nil "Uid: ~D ~D ~D ~D~%" real (+ real 1) (+ real 2) (+ real 3)))
+              :to-be real))))

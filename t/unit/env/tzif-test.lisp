@@ -75,24 +75,25 @@
       (let ((octets (octets-from-hex *tokyo-tzif-hex*)))
         (signals tzif-format-error
           (parse-tzif "truncated" (subseq octets 0 60)))))))
-(it "applies fixed zone offsets at their extrema and zero"
-  (dolist (offset (quote (-64800 -1 0 1 64800)))
-    (let ((zone (make-fixed-zone "fixed" offset)))
-      (dolist (instant (quote (-1 0 1)))
-        (expect (offset-at zone instant) :to-equal (list offset nil "fixed"))
-        (expect (zone-local-to-epoch-milliseconds zone instant)
-                :to-be (- instant (* offset 1000)))))))
-(it "covers transition and wall-time boundaries"
-  (dolist (year-transition (quote ((2026 3 8) (2040 3 11))))
-    (destructuring-bind (year month day) year-transition
-      (let ((transition (utc-ms year month day 7 0 0)))
-        (expect (offset-at *new-york* (1- transition)) :to-equal (quote (-18000 nil "EST")))
-        (dolist (delta (quote (0 1)))
-          (expect (offset-at *new-york* (+ transition delta)) :to-equal (quote (-14400 t "EDT")))))))
-  (expect (offset-at *new-york* (utc-ms 2040 11 4 6 0 0))
-          :to-equal (quote (-18000 nil "EST")))
-  (dolist (delta (quote (0 1 1800000 3599998 3599999)))
-    (expect (zone-local-to-epoch-milliseconds *new-york* (+ (utc-ms 2026 3 8 2 0 0) delta))
-            :to-be (+ (utc-ms 2026 3 8 7 0 0) delta))
-    (expect (zone-local-to-epoch-milliseconds *new-york* (+ (utc-ms 2026 11 1 1 0 0) delta))
-            :to-be (+ (utc-ms 2026 11 1 5 0 0) delta))))
+(describe "TZif offset and transition boundaries"
+  (it "applies fixed zone offsets at their extrema and zero"
+    (dolist (offset (quote (-64800 -1 0 1 64800)))
+      (let ((zone (make-fixed-zone "fixed" offset)))
+        (dolist (instant (quote (-1 0 1)))
+          (expect (offset-at zone instant) :to-equal (list offset nil "fixed"))
+          (expect (zone-local-to-epoch-milliseconds zone instant)
+                  :to-be (- instant (* offset 1000)))))))
+  (it "covers transition and wall-time boundaries"
+    (dolist (year-transition (quote ((2026 3 8) (2040 3 11))))
+      (destructuring-bind (year month day) year-transition
+        (let ((transition (utc-ms year month day 7 0 0)))
+          (expect (offset-at *new-york* (1- transition)) :to-equal (quote (-18000 nil "EST")))
+          (dolist (delta (quote (0 1)))
+            (expect (offset-at *new-york* (+ transition delta)) :to-equal (quote (-14400 t "EDT")))))))
+    (expect (offset-at *new-york* (utc-ms 2040 11 4 6 0 0))
+            :to-equal (quote (-18000 nil "EST")))
+    (dolist (delta (quote (0 1 1800000 3599998 3599999)))
+      (expect (zone-local-to-epoch-milliseconds *new-york* (+ (utc-ms 2026 3 8 2 0 0) delta))
+              :to-be (+ (utc-ms 2026 3 8 7 0 0) delta))
+      (expect (zone-local-to-epoch-milliseconds *new-york* (+ (utc-ms 2026 11 1 1 0 0) delta))
+              :to-be (+ (utc-ms 2026 11 1 5 0 0) delta)))))

@@ -84,13 +84,13 @@
                             :sub (list (format nil "~Ds" sub)))
             :to-be (* 1000 (+ start add-a add-b (- sub)))))
 
-  (cl-weave:it-property "reads generated offset-less inputs in the selected zone"
-      ((hour (cl-weave:gen-integer :min 0 :max 23))
-       (minute (cl-weave:gen-integer :min 0 :max 59)))
-    (let ((text (format nil "2026-03-08T~2,'0D:~2,'0D:00" hour minute))
-          (wall (civil-to-epoch-milliseconds 2026 3 8 hour minute 0 0)))
-      (expect (convert-result text :tz "Asia/Tokyo" :to "epoch_ms")
-              :to-be (- wall (* 9 3600000)))))
+  (it "reads every hour and minute in the selected zone"
+    (loop for hour from 0 to 23 do
+      (loop for minute from 0 to 59
+            for text = (format nil "2026-03-08T~2,'0D:~2,'0D:00" hour minute)
+            for wall = (civil-to-epoch-milliseconds 2026 3 8 hour minute 0 0)
+            do (expect (convert-result text :tz "Asia/Tokyo" :to "epoch_ms")
+                       :to-be (- wall (* 9 3600000))))))
 
   (cl-weave:it-property "converts now from the generated clock boundary"
       ((now (cl-weave:gen-integer :min aitools.env.domain::*minimum-epoch-milliseconds*
@@ -148,19 +148,9 @@
         (expect (field fields "diff_ms") :to-be (* (- delta) 1000))
         (expect (field fields "human") :to-equal (format-human-duration (* (- delta) 1000))))))
 
-  (cl-weave:it-property "spans a DST change in generated wall-clock inputs"
-      ((first-minute (cl-weave:gen-integer :min 0 :max 59))
-       (last-minute (cl-weave:gen-integer :min 0 :max 59)))
-    (multiple-value-bind (kind fields)
-        (run-flow (function time-diff/k)
-                  (make-fake-env-boundaries :environment (list (cons "TZ" "America/New_York")))
-                  (format nil "2026-03-08T00:~2,'0D:00" first-minute)
-                  (format nil "2026-03-08T04:~2,'0D:00" last-minute))
-      (expect kind :to-be :ok)
-      (expect (field fields "diff_ms") :to-be (* 60000 (+ 180 last-minute (- first-minute))))))
-  (it "computes DST-spanning differences at both minute boundaries"
-    (dolist (first-minute (list 0 1 58 59))
-      (dolist (last-minute (list 0 1 58 59))
+  (it "computes DST-spanning differences for every pair of minutes"
+    (loop for first-minute from 0 to 59 do
+      (loop for last-minute from 0 to 59 do
         (multiple-value-bind (kind fields)
             (run-flow (function time-diff/k)
                       (make-fake-env-boundaries :environment (list (cons "TZ" "America/New_York")))
@@ -224,15 +214,16 @@
                   :tz "")
       (expect kind :to-be :error)
       (expect (first error) :to-equal "argument.invalid"))))
-(it "covers zero and boundary second differences"
-  (dolist (delta (quote (0 1 43200 86399 86400)))
-    (let ((a "1700000000") (b (princ-to-string (+ 1700000000 delta))))
-      (dolist (pair (list (list a b delta) (list b a (- delta))))
-        (multiple-value-bind (kind fields)
-            (run-flow (function time-diff/k) (make-fake-env-boundaries) (first pair) (second pair))
-          (expect kind :to-be :ok)
-          (expect (field fields "diff_ms") :to-be (* (third pair) 1000)))))))
-(it "treats a malformed zone file as an unknown zone"
-  (let ((bad (make-fake-env-boundaries :files (list (cons "/usr/share/zoneinfo/Asia/Tokyo" "not a tzif file")))))
-    (expect (first (nth-value 1 (run-flow (function time-now/k) bad :tz "Asia/Tokyo")))
-            :to-equal "argument.invalid")))
+(describe "time flow boundaries and malformed zones"
+  (it "covers zero and boundary second differences"
+    (dolist (delta (quote (0 1 43200 86399 86400)))
+      (let ((a "1700000000") (b (princ-to-string (+ 1700000000 delta))))
+        (dolist (pair (list (list a b delta) (list b a (- delta))))
+          (multiple-value-bind (kind fields)
+              (run-flow (function time-diff/k) (make-fake-env-boundaries) (first pair) (second pair))
+            (expect kind :to-be :ok)
+            (expect (field fields "diff_ms") :to-be (* (third pair) 1000)))))))
+  (it "treats a malformed zone file as an unknown zone"
+    (let ((bad (make-fake-env-boundaries :files (list (cons "/usr/share/zoneinfo/Asia/Tokyo" "not a tzif file")))))
+      (expect (first (nth-value 1 (run-flow (function time-now/k) bad :tz "Asia/Tokyo")))
+              :to-equal "argument.invalid"))))

@@ -22,12 +22,16 @@
 (describe "aitools.env.domain time input detection"
   (cl-weave:it-property "reads generated seconds, fractions, and milliseconds by digit count"
       ((seconds (cl-weave:gen-integer :min 0 :max 99999999999))
-       (fraction (cl-weave:gen-integer :min 0 :max 999))
+       (fraction (cl-weave:gen-integer :min 0 :max 999999999))
        (milliseconds (cl-weave:gen-integer :min 100000000000 :max 253402300799999)))
     (expect (parsed (princ-to-string seconds))
             :to-equal (list :instant "epoch_s" (* seconds 1000)))
-    (expect (parsed (format nil "~D.~3,'0D" seconds fraction))
-            :to-equal (list :instant "epoch_s" (+ (* seconds 1000) fraction)))
+    (let ((digits (format nil "~9,'0D" fraction)))
+      (loop for precision from 1 to 9
+            for text = (subseq digits 0 precision)
+            for expected = (floor (* (parse-integer text) 1000) (expt 10 precision))
+            do (expect (parsed (format nil "~D.~A" seconds text))
+                       :to-equal (list :instant "epoch_s" (+ (* seconds 1000) expected)))))
     (expect (parsed (princ-to-string milliseconds))
             :to-equal (list :instant "epoch_ms" milliseconds)))
 
@@ -168,32 +172,27 @@
     (expect (rejection-reason (make-string 65 :initial-element #\1)) :to-equal "empty or too long")))
 
 (describe "aitools.env.domain pre-epoch time input"
-  (cl-weave:it-property "keeps generated fractional milliseconds before the Unix epoch"
-      ((milliseconds (cl-weave:gen-integer :min -999 :max -1)))
-    (let* ((text (format-iso8601 milliseconds 0 :utc-designator t))
-           (input (parse-time-input text)))
-      (expect (time-input-kind input) :to-be :instant)
-      (expect (time-input-milliseconds input) :to-be milliseconds)))
-  (it "round-trips the epoch and adjacent milliseconds"
-    (dolist (milliseconds (quote (-1000 -999 -1 0 1)))
-      (expect (time-input-milliseconds
-               (parse-time-input (format-iso8601 milliseconds 0 :utc-designator t)))
-              :to-be milliseconds))))
-(it "reports malformed and out-of-range clock fields"
-  (dolist (pair (quote (("2026-03-08T2x:30:00" "invalid time of day")
-                        ("2026-03-08T01x30:00" "expected HH:MM")
-                        ("2026-03-08T01:3x:00" "invalid time of day")
-                        ("2026-03-08T25:30:00" "invalid time of day")
-                        ("2026-03-08T01:30:60" "invalid time of day"))))
-    (expect (rejection-reason (first pair)) :to-equal (second pair))))
-(it "accepts calendar and clock boundary values"
-  (dolist (date (quote ((0 1 1) (2024 2 29) (2026 4 30) (2026 12 31) (9999 12 31))))
-    (destructuring-bind (year month day) date
-      (dolist (clock (quote ((0 0 0 0) (23 59 59 999))))
-        (destructuring-bind (hour minute second millisecond) clock
-          (let ((text (format nil "~4,'0D-~2,'0D-~2,'0DT~2,'0D:~2,'0D:~2,'0D.~3,'0DZ"
-                              year month day hour minute second millisecond)))
-            (expect (parsed text) :to-equal
-                    (list :instant "iso8601"
-                          (civil-to-epoch-milliseconds year month day hour minute second millisecond))))))))
-  (signals time-syntax-error (parse-time-input "2025-02-29T00:00:00Z")))
+  (it "round-trips the epoch and every adjacent negative millisecond"
+    (loop for milliseconds from -1000 to 1
+          do (expect (time-input-milliseconds
+                      (parse-time-input (format-iso8601 milliseconds 0 :utc-designator t)))
+                     :to-be milliseconds))))
+(describe "time input calendar and clock boundaries"
+  (it "reports malformed and out-of-range clock fields"
+    (dolist (pair (quote (("2026-03-08T2x:30:00" "invalid time of day")
+                          ("2026-03-08T01x30:00" "expected HH:MM")
+                          ("2026-03-08T01:3x:00" "invalid time of day")
+                          ("2026-03-08T25:30:00" "invalid time of day")
+                          ("2026-03-08T01:30:60" "invalid time of day"))))
+      (expect (rejection-reason (first pair)) :to-equal (second pair))))
+  (it "accepts calendar and clock boundary values"
+    (dolist (date (quote ((0 1 1) (2024 2 29) (2026 4 30) (2026 12 31) (9999 12 31))))
+      (destructuring-bind (year month day) date
+        (dolist (clock (quote ((0 0 0 0) (23 59 59 999))))
+          (destructuring-bind (hour minute second millisecond) clock
+            (let ((text (format nil "~4,'0D-~2,'0D-~2,'0DT~2,'0D:~2,'0D:~2,'0D.~3,'0DZ"
+                                year month day hour minute second millisecond)))
+              (expect (parsed text) :to-equal
+                      (list :instant "iso8601"
+                            (civil-to-epoch-milliseconds year month day hour minute second millisecond))))))))
+    (signals time-syntax-error (parse-time-input "2025-02-29T00:00:00Z"))))

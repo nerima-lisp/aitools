@@ -80,29 +80,30 @@
                           (64799 "+17:59:59") (64800 "+18:00"))))
       (expect (format-utc-offset (first pair)) :to-equal (second pair)))))
 
-(aitools/test:it-property
-    "round-trips generated wall instants and minute offsets through ISO formatting and parsing"
-    ((wall (aitools/test:gen-integer :min aitools.env.domain::*minimum-epoch-milliseconds*
-                                     :max aitools.env.domain::*maximum-epoch-milliseconds*))
-     (offset-minutes (aitools/test:gen-integer :min -1080 :max 1080)))
-  (let* ((milliseconds (- wall (* offset-minutes 60000)))
-         (text (format-iso8601 milliseconds (* offset-minutes 60)))
-         (input (parse-time-input text)))
-    (expect (time-input-kind input) :to-be :instant)
-    (expect (time-input-format input) :to-equal "iso8601")
-    (expect (time-input-milliseconds input) :to-be milliseconds)
-    (when (aitools.env.domain:epoch-milliseconds-in-range-p milliseconds)
-      (let ((utc-input (parse-time-input (format-iso8601 milliseconds 0 :utc-designator t))))
-        (expect (time-input-milliseconds utc-input) :to-be milliseconds)))))
-(it "formats zero and converts a leap-day boundary"
-  (expect (format-iso8601 0 0 :utc-designator t) :to-equal "1970-01-01T00:00:00Z")
-  (expect (format-iso8601 0 0) :to-equal "1970-01-01T00:00:00+00:00")
-  (expect (civil-to-epoch-milliseconds 2000 3 1 0 0 0 0) :to-be (* 11017 86400000)))
-(it "advances exactly one day at month and leap-year boundaries"
-  (dolist (boundary (quote ((1900 2 28 1900 3 1) (2000 2 28 2000 2 29)
-                            (2000 2 29 2000 3 1) (2026 4 30 2026 5 1)
-                            (2026 12 31 2027 1 1))))
-    (destructuring-bind (year month day next-year next-month next-day) boundary
-      (expect (- (civil-to-epoch-milliseconds next-year next-month next-day 0 0 0 0)
-                 (civil-to-epoch-milliseconds year month day 0 0 0 0))
-              :to-be 86400000))))
+(describe "civil time formatting and calendar boundaries"
+  (aitools/test:it-property
+      "round-trips generated wall instants and minute offsets through ISO formatting and parsing"
+      ((wall (aitools/test:gen-integer :min aitools.env.domain::*minimum-epoch-milliseconds*
+                                       :max aitools.env.domain::*maximum-epoch-milliseconds*))
+       (offset-minutes (aitools/test:gen-integer :min -1080 :max 1080)))
+    (let* ((milliseconds (- wall (* offset-minutes 60000)))
+           (text (format-iso8601 milliseconds (* offset-minutes 60)))
+           (input (parse-time-input text)))
+      (expect (time-input-kind input) :to-be :instant)
+      (expect (time-input-format input) :to-equal "iso8601")
+      (expect (time-input-milliseconds input) :to-be milliseconds)
+      (when (aitools.env.domain:epoch-milliseconds-in-range-p milliseconds)
+        (let ((utc-input (parse-time-input (format-iso8601 milliseconds 0 :utc-designator t))))
+          (expect (time-input-milliseconds utc-input) :to-be milliseconds)))))
+  (it "formats zero and converts a leap-day boundary"
+    (expect (format-iso8601 0 0 :utc-designator t) :to-equal "1970-01-01T00:00:00Z")
+    (expect (format-iso8601 0 0) :to-equal "1970-01-01T00:00:00+00:00")
+    (expect (civil-to-epoch-milliseconds 2000 3 1 0 0 0 0) :to-be (* 11017 86400000)))
+  (it "advances exactly one day at month and leap-year boundaries"
+    (dolist (boundary (quote ((1900 2 28 1900 3 1) (2000 2 28 2000 2 29)
+                              (2000 2 29 2000 3 1) (2026 4 30 2026 5 1)
+                              (2026 12 31 2027 1 1))))
+      (destructuring-bind (year month day next-year next-month next-day) boundary
+        (expect (- (civil-to-epoch-milliseconds next-year next-month next-day 0 0 0 0)
+                   (civil-to-epoch-milliseconds year month day 0 0 0 0))
+                :to-be 86400000)))))

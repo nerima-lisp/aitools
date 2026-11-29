@@ -190,7 +190,7 @@ else under $TMPDIR; removed afterwards."
          (expect (host-capability :env-read-link path) :to-equal target)
          (expect (host-capability :env-read-link base) :to-be nil)))))
 
-  (it "checks executable files across every owner-permission combination"
+  (it "checks representative executable file permission modes"
     (call-with-scratch-directory
      (lambda (base)
        (dolist (mode '(#o000 #o100 #o200 #o300 #o400 #o500 #o600 #o700 #o644 #o755))
