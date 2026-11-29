@@ -189,6 +189,9 @@ t/e2e/                the built binary against the shell commands it replaces
                       harness builds one)
 ```
 
+The e2e properties compare the delivered binary with in-process dispatch on generated inputs.
+They also check generated envelope keys, schema versions, and error codes against command schemas.
+
 Tests use cl-weave (`describe`, `it`, `expect`); no other test framework is
 used. `t/support/store-fault-injection.lisp` binds the store's fault hook so
 that a named step of the write protocol can throw (an in-process model of a
