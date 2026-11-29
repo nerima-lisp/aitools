@@ -399,16 +399,16 @@
     "cl-weave": {
       "flake": false,
       "locked": {
-        "lastModified": 1795448431,
-        "narHash": "sha256-B9/5v0RL4lHPqDrhVoYJDqckqbqKx/CZsoZyQnRF2uU=",
+        "lastModified": 1795911128,
+        "narHash": "sha256-D0MMMGeC+ibvnJf1SIXlzEtUezmpxcoVSoDUtylYyQA=",
         "owner": "nerima-lisp",
         "repo": "cl-weave",
-        "rev": "f42778b2e3c0757cd67c44b2d8a1302078de0f2e",
+        "rev": "34cbf0290da43eae92e763e3d88786286f170283",
         "type": "github"
       },
       "original": {
         "owner": "nerima-lisp",
-        "ref": "v1.6.0",
+        "ref": "v1.7.0",
         "repo": "cl-weave",
         "type": "github"
       }
