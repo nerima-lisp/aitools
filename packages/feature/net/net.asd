@@ -63,6 +63,7 @@
                  (:file "unit/net/http-redirect-test")
                  (:file "unit/net/flows-test")
                  (:file "unit/net/http-flow-edge-test")
+                 (:file "unit/net/http-flow-validation-test")
                  (:file "unit/net/commands-test")
                  (:file "integration/net-boundary-contract-test")
                  (:file "integration/net-http-transport-test")
