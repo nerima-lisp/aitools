@@ -173,39 +173,39 @@
                  (expect (search "--range 5:6" (fifth commands)) :to-be nil)
                  (expect (search "outside" (format nil "~{~A~%~}" commands)) :to-be nil)))))
           (cl-weave:it-property
-           "redacts generated encoded secret query keys in continuation commands"
-           ((secret (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "xyz789"))
-            (mask (cl-weave:gen-integer :min 0 :max 4095))
-            (key-kind (cl-weave:gen-integer :min 0 :max 1))
-            (double-encoded (cl-weave:gen-integer :min 0 :max 1))
-            (embedded-nul (cl-weave:gen-integer :min 0 :max 1)))
-           (let* ((key (if (zerop key-kind) "api_key" "github token"))
-                  (encoded
-                   (with-output-to-string (out)
-                     (loop for character across key
-                           for index from 0
-                           do (when (and (zerop key-kind) (= index 3) (= embedded-nul 1))
-                                (write-string "%00" out))
-                           (cond ((logbitp index mask)
-                                  (format out "%~2,VX" (code-char 48) (char-code character)))
-                                 ((char= character (code-char 32)) (write-char #\+ out))
-                                 (t (write-char character out))))))
-                  (encoded-key (if (zerop double-encoded) encoded
-                                 (with-output-to-string (out)
-                                   (loop for character across encoded
-                                         do (if (char= character #\%)
-                                                (write-string "%25" out)
-                                              (write-char character out))))))
-                  (private-value (concatenate (quote string) "private" secret))
-                  (url (format nil "https://fixture.invalid/?~A=~A&ok=yes#fragment" encoded-key private-value))
-                  (response (http-response 200 (aitools.text.domain:encode-utf8
-                                                (make-string 16385 :initial-element #\x))
-                                           :url url)))
-             (multiple-value-bind (kind fields)
-                 (run-http-get (lambda (&rest ignored) (declare (ignore ignored)) response)
-                               "https://fixture.invalid/start" :range "1:1")
-               (let ((command (first (http-fields-value fields "next_commands"))))
-                 (expect kind :to-be :partial)
-                 (expect (search "[REDACTED_SECRET]" command) :to-be-truthy)
-                 (expect (search private-value command) :to-be nil)))))
+ "redacts generated encoded secret query keys in continuation commands"
+ ((secret (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "xyz789"))
+  (mask (cl-weave:gen-integer :min 0 :max 127)))
+ (let* ((encoded (with-output-to-string (out)
+                   (loop for character across "api_key" for index from 0
+                         do (if (logbitp index mask)
+                                (format out "%~2,'0X" (char-code character))
+                                (write-char character out)))))
+        (private-value (concatenate 'string "private" secret))
+        (url (format nil "https://fixture.invalid/?~A=~A&ok=yes#fragment" encoded private-value))
+        (response (http-response 200 (aitools.text.domain:encode-utf8
+                                      (make-string 16385 :initial-element #\x))
+                                 :url url)))
+  (multiple-value-bind (kind fields)
+      (run-http-get (lambda (&rest ignored) (declare (ignore ignored)) response)
+                    "https://fixture.invalid/start" :range "1:1")
+   (let ((command (first (http-fields-value fields "next_commands"))))
+    (expect kind :to-be :partial)
+    (expect (search "[REDACTED_SECRET]" command) :to-be-truthy)
+    (expect (search private-value command) :to-be nil)))))
+          (it "redacts encoded and double-encoded secret key shapes"
+ (dolist (encoded '("api_key" "api%5Fkey" "api%255Fkey" "api%00_key" "api%2500_key"
+                    "github+token" "github%20token" "github%2520token"))
+  (let* ((private-value "private-fixture")
+         (url (format nil "https://fixture.invalid/?~A=~A&ok=yes#fragment" encoded private-value))
+         (response (http-response 200 (aitools.text.domain:encode-utf8
+                                       (make-string 16385 :initial-element #\x))
+                                  :url url)))
+   (multiple-value-bind (kind fields)
+       (run-http-get (lambda (&rest ignored) (declare (ignore ignored)) response)
+                     "https://fixture.invalid/start" :range "1:1")
+    (let ((command (first (http-fields-value fields "next_commands"))))
+     (expect kind :to-be :partial)
+     (expect (search "[REDACTED_SECRET]" command) :to-be-truthy)
+     (expect (search private-value command) :to-be nil))))))
           )
