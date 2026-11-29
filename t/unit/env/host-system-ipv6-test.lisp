@@ -25,7 +25,7 @@
 (describe "IPv6 zero-run formatting"
   (cl-weave:it-property "compresses the first longest zero run in generated IPv6 groups"
       ((groups (cl-weave:gen-list
-                (cl-weave:gen-one-of (cl-weave:gen-integer :min 0 :max 0)
+                (cl-weave:gen-one-of (cl-weave:gen-member (list 0))
                                      (cl-weave:gen-integer :min 1 :max 65535))
                 :min-length 8 :max-length 8)))
     (expect (format-ipv6 groups) :to-equal (reference-ipv6 groups)))

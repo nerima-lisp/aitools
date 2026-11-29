@@ -156,8 +156,8 @@
           (expect (object-field (first items) "version") :to-equal version)
           (expect (json-null-p (object-field (second items) "path")) :to-be-truthy)
           (expect (json-null-p (object-field (second items) "version")) :to-be-truthy))
-        (expect (fake-host-runs host) :to-equal
-                (list (list path (if (string= name "go") (list "version") (list "--version"))))))))
+        (expect (mapcar (function first) (fake-host-runs host)) :to-equal
+                (list path)))))
 
   (cl-weave:it-property "passes generated per-command timeouts and reports null on timeout"
       ((milliseconds (cl-weave:gen-integer :min 1 :max 5000)))

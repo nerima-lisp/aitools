@@ -1,5 +1,12 @@
 (in-package #:aitools.env.test)
 
+(defun expected-localtime-zone (link)
+  (let* ((suffix (subseq link (+ (search "zoneinfo/" link :from-end t) 9)))
+         (parts (uiop:split-string suffix :separator "/")))
+    (and (<= 1 (length suffix) 128)
+         (every (lambda (part) (not (member part (list "" "." "..") :test (function equal)))) parts)
+         suffix)))
+
 (describe "aitools.env.domain host values"
   (cl-weave:it-property "recognizes generated token names at word boundaries"
     ((prefix (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyz"))
@@ -88,15 +95,11 @@
                      (not (member region (list "." "..") :test (function equal)))
                      (not (member city (list "." "..") :test (function equal)))))
          (expected (and valid name))
-         (link-name (if (equal region "zoneinfo") city name))
-         (link-valid (if (equal region "zoneinfo")
-                         (not (member city (list "." "..") :test (function equal)))
-                         valid)))
+         (link (format nil "/etc/zoneinfo/~A" name))
+         (traversal-link (format nil "/etc/zoneinfo/../~A" name)))
     (expect (zone-name-from-tz-variable (format nil ":~A" name)) :to-equal expected)
-    (expect (zone-name-from-localtime-link (format nil "/etc/zoneinfo/~A" name))
-            :to-equal (and link-valid link-name))
-    (expect (zone-name-from-localtime-link (format nil "/etc/zoneinfo/../~A" name))
-            :to-equal (and (equal region "zoneinfo") link-valid link-name))))
+    (expect (zone-name-from-localtime-link link) :to-equal (expected-localtime-zone link))
+    (expect (zone-name-from-localtime-link traversal-link) :to-equal (expected-localtime-zone traversal-link))))
 
   (cl-weave:it-property "extracts one- and three-component zone names from macOS localtime links"
       ((first (cl-weave:gen-string :min-length 1 :max-length 126
@@ -111,20 +114,21 @@
                                     components))
            (valid-single (not (member first (list "." "..") :test (function equal))))
            (valid-three (and valid-components (<= (length name) 128)))
-           (link-components (cond ((equal second "zoneinfo") (list third))
-                                  ((equal first "zoneinfo") (list second third))
-                                  (t components)))
-           (link-name (format nil "~{~A~^/~}" link-components))
-           (link-valid (and (<= (length link-name) 128)
-                            (every (lambda (part) (not (member part (list "." "..") :test (function equal))))
-                                   link-components))))
+           (link (format nil "/var/db/timezone/zoneinfo/~A" name)))
       (expect (not (null (valid-zone-name-p first))) :to-be valid-single)
       (expect (zone-name-from-localtime-link (format nil "/var/db/timezone/zoneinfo/~A" first))
               :to-equal (and valid-single first))
       (expect (not (null (valid-zone-name-p name))) :to-be valid-three)
       (expect (zone-name-from-tz-variable (format nil ":~A" name)) :to-equal (and valid-three name))
-      (expect (zone-name-from-localtime-link (format nil "/var/db/timezone/zoneinfo/~A" name))
-              :to-equal (and link-valid link-name))))
+      (expect (zone-name-from-localtime-link link) :to-equal (expected-localtime-zone link))))
+
+  (it "uses the final zoneinfo marker in localtime links"
+    (expect (zone-name-from-localtime-link "/etc/zoneinfo/zoneinfo/Asia/Tokyo")
+            :to-equal "Asia/Tokyo")
+    (expect (zone-name-from-localtime-link "/etc/zoneinfo/../zoneinfo/X")
+            :to-equal "X")
+    (expect (zone-name-from-localtime-link "/etc/zoneinfo/xzoneinfo/X")
+            :to-equal "X"))
 
   (it "checks single- and three-component zone names at length and traversal boundaries"
     (dolist (name (list "UTC" "a" "a/b/c"))

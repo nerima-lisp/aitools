@@ -102,37 +102,36 @@
                       pid command ppid ticks)))
             :to-equal (list pid command ppid ticks))))
 
-  (progn
-    (cl-weave:it-property "reads generated proc boot times"
-        ((boot (cl-weave:gen-integer :min 0 :max 2000000000)))
-      (expect (parse-proc-boot-time (format nil "cpu 1 2 3~%btime ~D~%processes 5~%" boot))
-              :to-be boot))
-    (cl-weave:it-property "reads the real UID from four distinct generated status fields"
-        ((real (cl-weave:gen-integer :min 0 :max 99999))
-         (effective-delta (cl-weave:gen-integer :min 1 :max 99999))
-         (saved-delta (cl-weave:gen-integer :min 1 :max 99999))
-         (filesystem-delta (cl-weave:gen-integer :min 1 :max 99999)))
-      (let* ((effective (+ real effective-delta))
-             (saved (+ effective saved-delta))
-             (filesystem (+ saved filesystem-delta)))
-        (expect (parse-proc-status-uid
-                 (format nil "Name: x~%Uid: ~D ~D ~D ~D~%" real effective saved filesystem))
-                :to-be real)))
-    (cl-weave:it-property "reads generated user names and IDs from passwd"
-        ((uid (cl-weave:gen-integer :min 1 :max 99999))
-         (name (cl-weave:gen-string :min-length 1 :max-length 12
-                                    :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")))
-      (expect (parse-passwd
-               (format nil "root:x:0:0:root:/root:/bin/sh~%~A:x:~D:100::/home/x:/bin/sh~%"
-                       name uid))
-              :to-equal (list (cons 0 "root") (cons uid name))))
-    (cl-weave:it-property "joins generated NUL-separated command arguments"
-        ((name (cl-weave:gen-string :min-length 1 :max-length 12
-                                    :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
-         (argument (cl-weave:gen-string :min-length 1 :max-length 12
-                                        :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")))
-      (expect (proc-cmdline-command (format nil "~A~C~A~C" name (code-char 0) argument (code-char 0)) name)
-              :to-equal (format nil "~A ~A" name argument))))
+  (cl-weave:it-property "reads generated proc boot times"
+      ((boot (cl-weave:gen-integer :min 0 :max 2000000000)))
+    (expect (parse-proc-boot-time (format nil "cpu 1 2 3~%btime ~D~%processes 5~%" boot))
+            :to-be boot))
+  (cl-weave:it-property "reads the real UID from four distinct generated status fields"
+      ((real (cl-weave:gen-integer :min 0 :max 99999))
+       (effective-delta (cl-weave:gen-integer :min 1 :max 99999))
+       (saved-delta (cl-weave:gen-integer :min 1 :max 99999))
+       (filesystem-delta (cl-weave:gen-integer :min 1 :max 99999)))
+    (let* ((effective (+ real effective-delta))
+           (saved (+ effective saved-delta))
+           (filesystem (+ saved filesystem-delta)))
+      (expect (parse-proc-status-uid
+               (format nil "Name: x~%Uid: ~D ~D ~D ~D~%" real effective saved filesystem))
+              :to-be real)))
+  (cl-weave:it-property "reads generated user names and IDs from passwd"
+      ((uid (cl-weave:gen-integer :min 1 :max 99999))
+       (name (cl-weave:gen-string :min-length 1 :max-length 12
+                                  :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")))
+    (expect (parse-passwd
+             (format nil "root:x:0:0:root:/root:/bin/sh~%~A:x:~D:100::/home/x:/bin/sh~%"
+                     name uid))
+            :to-equal (list (cons 0 "root") (cons uid name))))
+  (cl-weave:it-property "joins generated NUL-separated command arguments"
+      ((name (cl-weave:gen-string :min-length 1 :max-length 12
+                                  :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
+       (argument (cl-weave:gen-string :min-length 1 :max-length 12
+                                      :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")))
+    (expect (proc-cmdline-command (format nil "~A~C~A~C" name (code-char 0) argument (code-char 0)) name)
+            :to-equal (format nil "~A ~A" name argument)))
   (cl-weave:it-property "uses a generated bracketed command for an empty proc cmdline"
     ((name (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")))
   (expect (proc-cmdline-command "" name) :to-equal (format nil "[~A]" name)))
@@ -153,13 +152,6 @@
                                            (tcp-row any6 :inode inode-text)) :ipv6)
             :to-equal (list (list :address "::1" :port port :inode inode)
                             (list :address "::" :port port :inode inode)))))
-
-  (it "does not compress any single zero group and compresses eight zero groups"
-    (loop for index below 8
-          for groups = (make-list 8 :initial-element 1)
-          do (setf (nth index groups) 0)
-             (expect (format-ipv6 groups) :to-equal (format nil "~(~{~X~^:~}~)" groups)))
-    (expect (format-ipv6 (make-list 8 :initial-element 0)) :to-equal "::"))
 
   (cl-weave:it-property "reads generated socket inode numbers"
     ((inode (cl-weave:gen-integer :min 0 :max 1000000)))

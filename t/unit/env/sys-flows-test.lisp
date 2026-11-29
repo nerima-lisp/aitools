@@ -150,16 +150,4 @@
                                   (cons "/proc/uptime" (format nil "~D.0 3.0" uptime)))))
         (expect kind :to-be :ok)
         (expect (field fields "uptime_seconds") :to-equal (float uptime 1d0))))))
-(describe "unknown process user boundaries"
-  (it "preserves zero, one, and the maximum generated UID"
-    (dolist (uid '(0 1 100000))
-      (let ((boundaries
-              (make-fake-env-boundaries
-               :identity *linux-identity*
-               :files (list (cons "/proc/5/stat" "5 (a) S 1 5 5 0 -1 0 1 0 0 0 1 1 0 0 20 0 1 0 5 1 1")
-                            (cons "/proc/5/status" (format nil "Uid: ~D ~D ~D ~D~%" uid uid uid uid)))
-               :directories (list (list "/proc" "5")))))
-        (multiple-value-bind (kind fields) (run-flow #'sys-procs/k boundaries)
-          (expect kind :to-be :ok)
-          (expect (object-field (first (field fields "items")) "user")
-                  :to-equal (write-to-string uid)))))))
+

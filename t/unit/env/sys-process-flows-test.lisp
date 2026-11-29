@@ -112,7 +112,7 @@
       (expect (field fields "next_commands") :to-equal '("aitools sys procs / --limit 2")))))
 (describe "process list size boundaries"
   (it "bounds empty process lists across representative limits"
-    (dolist (count '(0))
+    (let ((count 0))
       (dolist (limit '(1 2 60 70))
         (let* ((output (with-output-to-string (stream)
                          (loop for pid from count downto 1

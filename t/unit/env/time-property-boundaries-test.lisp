@@ -37,6 +37,7 @@
       (expect kind :to-be :ok)
       (expect (field fields "timezone") :to-equal expected)
       (expect (time-input-milliseconds (parse-time-input (field fields "utc"))) :to-be now)
+      ;; ISO offsets cannot express historical seconds, and local years must be 0000–9999.
       (when (and (zerop (mod offset 60))
                    (aitools.env.domain:epoch-milliseconds-in-range-p (+ now (* offset 1000))))
         (expect (time-input-milliseconds (parse-time-input (field fields "iso8601"))) :to-be now)))))
