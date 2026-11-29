@@ -3,9 +3,6 @@
 (describe "aitools e2e trace byte parity"
   (it "compares raw command output in every supported path"
     (:tags (quote (:trace-positive)))
-    (when (let ((directory (uiop:getenv "AITOOLS_E2E_BYTE_CAPTURE_DIR")))
-            (and directory (plusp (length directory))))
-      (cl-weave:skip "trace specs require a binary with --trace"))
     (let ((binary (native (aitools-binary))))
       (call-with-workspace
        (lambda (plain-ws)

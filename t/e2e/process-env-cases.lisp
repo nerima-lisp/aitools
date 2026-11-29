@@ -6,9 +6,6 @@
 (describe "aitools child-process trace spans (e2e)"
   (it "records process.run with outcomes and the command parent"
     (:tags (quote (:trace-positive)))
-    (when (let ((directory (uiop:getenv "AITOOLS_E2E_BYTE_CAPTURE_DIR")))
-            (and directory (plusp (length directory))))
-      (cl-weave:skip "trace specs require a binary with --trace"))
     (aitools-binary)
     (call-with-workspace
      (lambda (ws)
@@ -39,9 +36,6 @@
 
   (it "records process.launch-detached and stops the started child"
     (:tags (quote (:trace-positive)))
-    (when (let ((directory (uiop:getenv "AITOOLS_E2E_BYTE_CAPTURE_DIR")))
-            (and directory (plusp (length directory))))
-      (cl-weave:skip "trace specs require a binary with --trace"))
     (aitools-binary)
     (call-with-workspace
      (lambda (ws)

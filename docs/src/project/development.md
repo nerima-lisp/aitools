@@ -66,10 +66,7 @@ compiled files.
 
 The runner loads `aitools/test` and runs every registered spec without a
 context filter. Success requires a nonempty selection and no todos, failures,
-or errors. Skips fail the host gate, except that when
-`AITOOLS_E2E_BYTE_CAPTURE_DIR` is set to a nonempty value, trace specs may skip
-with the reason `trace specs require a binary with --trace`. The report includes
-the store
+or errors. Skips fail the host gate. The report includes the store
 source (`SOURCE`), delivered binary (`BINARY`), JSON results, and
 `POLICY_EXECUTED` count.
 JSON results appear only after all specs finish. If the run is interrupted,
@@ -191,6 +188,9 @@ t/e2e/                the built binary against the shell commands it replaces
                       (AITOOLS_E2E_BINARY names the binary; otherwise the
                       harness builds one)
 ```
+
+The e2e properties compare the delivered binary with in-process dispatch on generated inputs.
+They also check generated envelope keys, schema versions, and error codes against command schemas.
 
 Tests use cl-weave (`describe`, `it`, `expect`); no other test framework is
 used. `t/support/store-fault-injection.lisp` binds the store's fault hook so

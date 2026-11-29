@@ -107,13 +107,6 @@
          (expect (mapcar (lambda (repair) (jget repair "command")) repairs)
                  :to-equal (list "aitools rm")))))))
 
-(describe "aitools e2e meta: byte-capture invocation inventory"
-  (it "keeps no-trace invocation IDs unique when capture is enabled"
-    (when (let ((directory (uiop:getenv "AITOOLS_E2E_BYTE_CAPTURE_DIR")))
-            (and directory (plusp (length directory))))
-      (expect *byte-capture-identifiers* :to-be-truthy)
-      (expect (length (remove-duplicates (copy-list *byte-capture-identifiers*) :test #'equal))
-              :to-be (length *byte-capture-identifiers*)))))
 (describe "aitools e2e meta: retired structured document repairs"
   (dolist (case
            (quote (("json" "get" "aitools doc get")

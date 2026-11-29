@@ -149,8 +149,8 @@
                                     (:module "e2e" :pathname "e2e/" :serial t
                                              :components ((:file "process-env-host-cases") (:file "sys-source-cases")
                                                          (:file "trace-byte-parity-cases")
-                                                         (:file "byte-gate-test")
-                                                         (:file "byte-gate-inventory-test" :depends-on ("byte-gate-test"))
+                                                         (:file "binary-parity-property")
+                                                         (:file "schema-envelope-property")
                                                          (:file "net-cases")
                                                          (:file "net-http-cases")
                                                          (:file "retired-command-cases") (:file "meta-test"))))))))

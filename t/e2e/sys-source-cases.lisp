@@ -36,13 +36,10 @@
                :env (list (cons "AITOOLS_E2E_SYS_SOURCE_MODE" mode)))))
 
   (eval-when (:load-toplevel)
-    (unless (uiop:getenv "AITOOLS_E2E_BYTE_CAPTURE_DIR")
-      (setf *sys-source-e2e-binary* (build-sys-source-e2e-binary)))))
+    (setf *sys-source-e2e-binary* (build-sys-source-e2e-binary))))
 
 (describe "aitools host metric source failures (e2e)"
   (it "returns unavailable without uptime seconds when the uptime source is missing"
-    (when (uiop:getenv "AITOOLS_E2E_BYTE_CAPTURE_DIR")
-      (cl-weave:skip "source-failure specs use a dedicated child image"))
     (call-with-workspace
      (lambda (ws)
        (let* ((result (run-sys-source-e2e ws '("sys" "info") "uptime-missing"))
@@ -54,8 +51,6 @@
          (expect (realp (jget envelope "uptime_seconds")) :to-be nil)))))
 
   (it "returns unavailable without uptime seconds when the uptime source is corrupt"
-    (when (uiop:getenv "AITOOLS_E2E_BYTE_CAPTURE_DIR")
-      (cl-weave:skip "source-failure specs use a dedicated child image"))
     (call-with-workspace
      (lambda (ws)
        (let* ((result (run-sys-source-e2e ws '("sys" "info") "uptime-corrupt"))
@@ -67,8 +62,6 @@
          (expect (realp (jget envelope "uptime_seconds")) :to-be nil)))))
 
   (it "returns unavailable without load averages when the load-average source is missing"
-    (when (uiop:getenv "AITOOLS_E2E_BYTE_CAPTURE_DIR")
-      (cl-weave:skip "source-failure specs use a dedicated child image"))
     (call-with-workspace
      (lambda (ws)
        (let* ((result (run-sys-source-e2e ws '("sys" "metrics") "load-average-missing"))
@@ -82,8 +75,6 @@
          (expect (realp (jget envelope "load_average" "fifteen_minutes")) :to-be nil)))))
 
   (it "returns unavailable without load averages when the load-average source is corrupt"
-    (when (uiop:getenv "AITOOLS_E2E_BYTE_CAPTURE_DIR")
-      (cl-weave:skip "source-failure specs use a dedicated child image"))
     (call-with-workspace
      (lambda (ws)
        (let* ((result (run-sys-source-e2e ws '("sys" "metrics") "load-average-corrupt"))
