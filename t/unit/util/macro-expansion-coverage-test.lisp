@@ -6,8 +6,7 @@
             (macroexpand-1
              '(aitools.util.domain::%with-depth (parser offset)
                 (list :body)))))
-      (expect expansion
-              :to-equal
+      (expect expansion :to-equal
               '(progn
                  (when (> (incf (aitools.util.domain::%parser-depth parser))
                           aitools.util.domain::+calc-max-depth+)
@@ -22,16 +21,13 @@
 (describe "aitools.util.presentation %with-command-result macro expansion"
   (it "binds command continuations and preserves the command body"
     (let* ((body '(list :body on-ok on-error))
-           (expansion
-             (macroexpand-1
-              `(aitools.util.presentation::%with-command-result
-                   (on-ok on-error)
-                 ,body)))
+           (expansion (macroexpand-1
+                       `(aitools.util.presentation::%with-command-result
+                            (on-ok on-error) ,body)))
            (callback (second expansion))
            (lambda-list (second callback))
            (on-partial (second (first (third lambda-list)))))
-      (expect (first expansion) :to-be
-              'aitools.protocol.application:call-with-command-result/k)
+      (expect (first expansion) :to-be 'aitools.protocol.application:call-with-command-result/k)
       (expect (first callback) :to-be 'lambda)
       (expect (first lambda-list) :to-be '&key)
       (expect (second lambda-list) :to-equal '((:on-ok on-ok)))

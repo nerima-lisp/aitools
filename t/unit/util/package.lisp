@@ -14,6 +14,11 @@
 
 (defun octets (&rest values)
   (make-array (length values) :element-type '(unsigned-byte 8) :initial-contents values))
+(defun hex-oracle (bytes)
+  (map 'string
+       (lambda (nibble) (char "0123456789abcdef" nibble))
+       (loop for byte across (coerce bytes 'vector)
+             append (list (floor byte 16) (mod byte 16)))))
 
 (defun calc (text)
   "(VALUES :VALUE rational) or (VALUES :ERROR reason) for TEXT."
