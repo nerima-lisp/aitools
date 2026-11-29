@@ -32,11 +32,12 @@
 (describe "aitools.net.infrastructure HTTP request contract"
   (cl-weave:it-property "uses one finite deadline and bounded, unauthenticated decoding"
       ((host-id (cl-weave:gen-integer :min 0 :max 100000))
-       (timeout (cl-weave:gen-integer :min 1 :max 60))
+       (timeout-units (cl-weave:gen-integer :min 100 :max 6000))
        (status (cl-weave:gen-integer :min 200 :max 299))
        (first-byte (cl-weave:gen-integer :min 0 :max 255))
        (second-byte (cl-weave:gen-integer :min 0 :max 255)))
-    (let* ((host (format nil "host-~D.test" host-id))
+    (let* ((timeout (/ (float timeout-units 1d0) 100d0))
+           (host (format nil "host-~D.test" host-id))
            (url (format nil "http://~A/" host))
            (body (make-array 2 :element-type (quote (unsigned-byte 8))
                                :initial-contents (list first-byte second-byte)))
@@ -102,11 +103,17 @@
                   (http-test-response 200))))
           (funcall requester (car case) "https://origin.test/" 10d0)
           (expect (reverse methods) :to-equal (list (cdr case)))))))
-  (cl-weave:it-property "validates generated methods and URI authorities"
-      ((userinfo (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "abcXYZ0123"))
-       (with-userinfo (cl-weave:gen-integer :min 0 :max 1))
-       (method (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "GETHEADgetheadPOSTxyz")))
-    (let* ((lookup-count 0)
+  (cl-weave:it-property "validates generated methods"
+      ((arbitrary (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "GETHEADgetheadPOSTxyz"))
+       (kind (cl-weave:gen-integer :min 0 :max 2))
+       (case-mask (cl-weave:gen-integer :min 0 :max 15)))
+    (let* ((base (case kind (0 "get") (1 "head") (otherwise nil)))
+           (method (if base
+                       (coerce (loop for ch across base for i from 0
+                                     collect (if (logbitp i case-mask) (char-upcase ch) ch))
+                               'string)
+                       arbitrary))
+           (lookup-count 0)
            (send-count 0)
            (requester
              (make-http-requester
@@ -120,14 +127,6 @@
                 (declare (ignore arguments))
                 (incf send-count)
                 (http-test-response 200))))
-        (let* ((allowed (zerop with-userinfo))
-               (url (if allowed "https://origin.test/"
-                        (format nil "https://~A@origin.test/" userinfo)))
-               (failure (http-test-error (lambda () (funcall requester "GET" url 10d0)))))
-          (expect (first failure) :to-equal (if allowed nil "argument.invalid"))
-          (expect lookup-count :to-be (if allowed 1 0))
-          (expect send-count :to-be (if allowed 1 0)))
-        (setf lookup-count 0 send-count 0)
         (let* ((supported (member (string-upcase method) (list "GET" "HEAD")
                                   :test (function string=)))
                (failure (http-test-error
@@ -141,8 +140,9 @@
                 (expect (first failure) :to-equal "argument.invalid")
                 (expect lookup-count :to-be 0)
                 (expect send-count :to-be 0)))))))
-  (it "rejects a zero timeout before resolving"
-    (let ((lookup-count 0)
+  (it "checks the timeout boundary before resolving"
+    (dolist (timeout (list -1d0 0d0 1d0))
+      (let ((lookup-count 0)
           (send-count 0))
       (let ((requester
               (make-http-requester
@@ -159,39 +159,10 @@
           (let ((failure
                   (http-test-error
                    (lambda ()
-                     (funcall requester "GET" "https://origin.test/" 0d0)))))
-            (expect (first failure) :to-equal "argument.invalid")
-            (expect lookup-count :to-be 0)
-            (expect send-count :to-be 0))))))
-  (cl-weave:it-property "accepts positive timeouts and rejects nonpositive timeouts"
-      ((timeout (cl-weave:gen-integer :min -10000 :max 10000)))
-    (let* ((lookup-count 0)
-           (send-count 0)
-           (requester
-             (make-http-requester
-              (http-test-resolver
-               (http-test-public-address)
-               (lambda (host remaining deadline)
-                 (declare (ignore host remaining deadline))
-                 (incf lookup-count))))))
-      (let ((aitools.net.infrastructure::*http-client-send-function*
-              (lambda (&rest arguments)
-                (declare (ignore arguments))
-                (incf send-count)
-                (http-test-response 200))))
-        (let ((failure (http-test-error
-                        (lambda ()
-                          (funcall requester "GET" "https://origin.test/"
-                                   (float timeout 1d0))))))
-          (if (> timeout 0)
-              (progn
-                (expect failure :to-equal nil)
-                (expect lookup-count :to-be 1)
-                (expect send-count :to-be 1))
-              (progn
-                (expect (first failure) :to-equal "argument.invalid")
-                (expect lookup-count :to-be 0)
-                (expect send-count :to-be 0)))))))
+                     (funcall requester "GET" "https://origin.test/" timeout)))))
+            (expect (first failure) :to-equal (if (plusp timeout) nil "argument.invalid"))
+            (expect lookup-count :to-be (if (plusp timeout) 1 0))
+            (expect send-count :to-be (if (plusp timeout) 1 0))))))))
   (cl-weave:it-property "does not expose raw transport exceptions"
       ((suffix (cl-weave:gen-string :min-length 0 :max-length 24 :alphabet "abc123漢")))
     (let ((requester (make-http-requester
@@ -240,5 +211,25 @@
                  (http-test-error
                   (lambda ()
                     (funcall requester "GET" "https://origin.test/" 10d0)))))
-          (expect failure :to-equal expected))))))
+          (expect failure :to-equal expected)))))
+  (it "rejects URI authorities with userinfo before resolving"
+    (dolist (url '("https://@origin.test/" "https://user@origin.test/"))
+      (let* ((lookup-count 0)
+             (send-count 0)
+             (requester (make-http-requester
+                         (http-test-resolver
+                          (http-test-public-address)
+                          (lambda (host timeout deadline)
+                            (declare (ignore host timeout deadline))
+                            (incf lookup-count))))))
+        (let ((aitools.net.infrastructure::*http-client-send-function*
+                (lambda (&rest arguments)
+                  (declare (ignore arguments))
+                  (incf send-count)
+                  (http-test-response 200))))
+          (expect (first (http-test-error (lambda () (funcall requester "GET" url 10d0))))
+                  :to-equal "argument.invalid")
+          (expect lookup-count :to-be 0)
+          (expect send-count :to-be 0)))))
+)
 

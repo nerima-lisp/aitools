@@ -37,27 +37,8 @@
                       (list address) uri 3d0)))))
             (expect (first failure) :to-equal "internal.unexpected")
             (expect (second failure) :to-be-truthy))))))
-  (cl-weave:it-property "accepts only opener lambda lists with four required arguments"
-      ((size (cl-weave:gen-integer :min 0 :max 10)))
-    (let* ((uri (http-kit:parse-http-uri "http://origin.test/"))
-           (failure nil))
-      (cl-weave:with-mocked-functions
-          (((symbol-function (quote sb-introspect:function-lambda-list))
-            (lambda (function)
-              (declare (ignore function))
-              (make-list size :initial-element (quote argument))))
-           ((symbol-function (quote http-kit/network::%network-open-address))
-            (lambda (address-entry port deadline clock-function)
-              (declare (ignore address-entry port deadline clock-function))
-              :stream)))
-        (setf failure
-              (http-test-error
-               (lambda ()
-                 (aitools.net.infrastructure::%open-inspected-addresses
-                  (list (http-test-loopback-address)) uri 3d0)))))
-      (expect (first failure) :to-equal (if (= size 4) nil "internal.unexpected"))))
-  (cl-weave:it "checks the opener arity on both sides of four"
-    (dolist (size (list 3 4 5))
+  (cl-weave:it "checks every opener arity from zero through ten"
+    (dolist (size (loop for size from 0 to 10 collect size))
       (let ((uri (http-kit:parse-http-uri "http://origin.test/"))
             (failure nil))
         (cl-weave:with-mocked-functions
@@ -101,7 +82,19 @@
       (expect (fboundp (quote http-kit/network::%network-open-address))
               :to-be-truthy)
       (expect (symbol-function (quote http-kit/network::%network-open-address))
-              :to-be original-opener))))
+              :to-be original-opener)))
+  (cl-weave:it "passes both endpoint ports to the pinned opener"
+    (dolist (port '(1 65535))
+      (let ((observed nil))
+        (cl-weave:with-mocked-functions
+            (((symbol-function 'http-kit/network::%network-open-address)
+              (lambda (address actual deadline clock)
+                (declare (ignore address deadline clock))
+                (setf observed actual) :stream)))
+          (expect (aitools.net.infrastructure::%open-inspected-address
+                   (http-test-loopback-address) port 3d0) :to-equal :stream))
+        (expect observed :to-be port))))
+)
 (cl-weave:describe "aitools.net.infrastructure pinned transport contract"
   (cl-weave:it "requires the pinned numeric opener symbol with four required arguments"
     (let* ((network-package (find-package "HTTP-KIT/NETWORK"))
@@ -199,9 +192,17 @@
         (expect error-code :to-equal "environment.io")
         (expect sender-completed-p :to-be nil)))))
   (cl-weave:it-property "accepts only supported single response codings"
-      ((coding (cl-weave:gen-string :min-length 0 :max-length 16
-                                     :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")))
-    (let ((accepted
+      ((arbitrary (cl-weave:gen-string :min-length 0 :max-length 20
+                                        :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&'*+-.^_`|~"))
+       (kind (cl-weave:gen-integer :min 0 :max 2))
+       (case-mask (cl-weave:gen-integer :min 0 :max 127)))
+    (let* ((base (case kind (0 "gzip") (1 "deflate") (otherwise nil)))
+           (coding (if base
+                       (coerce (loop for ch across base for i from 0
+                                     collect (if (logbitp i case-mask) (char-upcase ch) ch))
+                               'string)
+                       arbitrary))
+           (accepted
             (aitools.net.infrastructure::%supported-content-encoding-p
              (list (http-kit:make-http-header "Content-Encoding" coding))))
           (supported (member (string-downcase coding) (list "gzip" "deflate")

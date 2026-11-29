@@ -129,8 +129,9 @@
     (expect (equalp body
                     (make-array 0 :element-type (quote (unsigned-byte 8))))
             :to-be t)))
-  (cl-weave:it "checks response processing at the deadline boundary"
-    (dolist (elapsed (list 0d0 0.5d0 1d0 2d0))
+  (cl-weave:it-property "checks response processing over elapsed durations"
+      ((microseconds (cl-weave:gen-integer :min 0 :max 2000000)))
+    (let ((elapsed (/ (float microseconds 1d0) 1000000d0)))
       (let* ((clock-times (list 0d0 0d0 elapsed))
              (requester (make-http-requester
                          (http-test-resolver (http-test-public-address))))
@@ -147,4 +148,17 @@
                    (lambda ()
                      (funcall requester "GET" "http://origin.test/" 1d0))))))
         (expect (first failure) :to-equal (if (>= elapsed 1d0) "environment.timeout" nil))
-        (expect clock-times :to-equal nil)))))
+        (expect clock-times :to-equal nil))))
+  (cl-weave:it "passes both endpoint ports through address retries"
+    (dolist (port '(1 65535))
+      (let ((observed nil)
+            (uri (http-kit:parse-http-uri (format nil "http://origin.test:~D/" port))))
+        (cl-weave:with-mocked-functions
+            (((symbol-function 'aitools.net.infrastructure::%open-inspected-address)
+              (lambda (address actual deadline)
+                (declare (ignore address deadline))
+                (setf observed actual) :stream)))
+          (expect (aitools.net.infrastructure::%open-inspected-addresses
+                   (list (http-test-loopback-address)) uri 5d0) :to-equal :stream))
+        (expect observed :to-be port))))
+)

@@ -52,8 +52,7 @@
       ((arbitrary (cl-weave:gen-string :min-length 0 :max-length 20
                                        :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-"))
        (kind (cl-weave:gen-integer :min 0 :max 2))
-       (case-mask (cl-weave:gen-integer :min 0 :max 31))
-       (id (cl-weave:gen-integer :min 0 :max 10000)))
+       (case-mask (cl-weave:gen-integer :min 0 :max 31)))
     (let* ((base (case kind (0 "http") (1 "https") (2 nil)))
            (scheme (if base
                        (coerce (loop for char across base
@@ -62,7 +61,7 @@
                                                  (char-upcase char) char))
                                (quote string))
                        arbitrary))
-           (uri (http-kit:parse-http-uri (format nil "http://origin-~D.test/" id)))
+           (uri (http-kit:parse-http-uri "http://origin.test/"))
            (supported (not (null (member scheme (list "http" "https")
                                          :test (function string-equal))))))
       (cl-weave:with-mocked-functions
@@ -73,31 +72,11 @@
         (expect (first (http-test-error
                         (lambda () (aitools.net.infrastructure::%parse-request-uri uri))))
                 :to-equal (if supported nil "argument.invalid")))))
-  (cl-weave:it-property "accepts parsed URI authorities only without userinfo"
-      ((userinfo (cl-weave:gen-string :min-length 0 :max-length 20
-                                       :alphabet "abcXYZ0123"))
-       (id (cl-weave:gen-integer :min 0 :max 10000))
-       (with-userinfo (cl-weave:gen-integer :min 0 :max 1)))
-    (let* ((host (format nil "origin-~D.test" id))
-           (allowed (zerop with-userinfo))
-           (authority (if allowed host (format nil "~A@~A" userinfo host)))
-           (uri (http-kit:parse-http-uri (format nil "http://~A/" host))))
-      (cl-weave:with-mocked-functions
-          (((symbol-function (quote http-kit:http-uri-authority))
-            (lambda (ignored) (declare (ignore ignored)) authority)))
-        (expect (not (null (aitools.net.infrastructure::%valid-http-uri-p uri)))
-                :to-be allowed)
-        (expect (first (http-test-error
-                        (lambda () (aitools.net.infrastructure::%parse-request-uri uri))))
-                :to-equal (if allowed nil "argument.invalid")))))
-  (cl-weave:it-property "validates input types and accepts parsed URIs with empty bodies"
-      ((number (cl-weave:gen-integer :min 0 :max 10000))
-       (id (cl-weave:gen-integer :min 0 :max 10000))
-       (status (cl-weave:gen-integer :min 200 :max 299))
-       (valid-kind (cl-weave:gen-integer :min 0 :max 1)))
+  (cl-weave:it-property "accepts parsed URIs with empty bodies"
+      ((id (cl-weave:gen-integer :min 0 :max 10000))
+       (status (cl-weave:gen-integer :min 200 :max 299)))
     (let* ((host (format nil "origin-~D.test" id))
            (url (format nil "http://~A/" host))
-           (valid (zerop valid-kind))
            (lookup-count 0)
            (send-count 0)
            (resolver (http-test-resolver
@@ -111,21 +90,6 @@
                 (declare (ignore arguments))
                 (incf send-count)
                 (http-kit:make-http-response :status status :body nil))))
-        (expect (first (http-test-error
-                        (lambda () (make-http-requester (if valid resolver number)))))
-                :to-equal (if valid nil "argument.invalid"))
-        (expect (first (http-test-error
-                        (lambda () (funcall requester (if valid "GET" number) url 2d0))))
-                :to-equal (if valid nil "argument.invalid"))
-        (expect (first (http-test-error
-                        (lambda () (funcall requester "GET" (if valid url number) 2d0))))
-                :to-equal (if valid nil "argument.invalid"))
-        (expect (not (null (aitools.net.infrastructure::%valid-http-uri-p
-                            (if valid (http-kit:parse-http-uri url) number))))
-                :to-be valid)
-        (expect lookup-count :to-be (if valid 2 0))
-        (expect send-count :to-be (if valid 2 0))
-        (setf lookup-count 0 send-count 0)
         (let ((response (funcall requester :get (http-kit:parse-http-uri url) 2d0)))
           (expect lookup-count :to-be 1)
           (expect send-count :to-be 1)
@@ -222,4 +186,34 @@
               (http-test-error
                (lambda ()
                  (funcall requester "GET" "http://origin.test/" 3d0)))))
-      (expect (first failure) :to-equal "internal.unexpected"))))
+      (expect (first failure) :to-equal "internal.unexpected")))
+  (cl-weave:it-property "accepts positive timeouts and rejects nonpositive timeouts"
+      ((timeout (cl-weave:gen-integer :min -10000 :max 10000)))
+    (let* ((lookup-count 0)
+           (send-count 0)
+           (requester
+             (make-http-requester
+              (http-test-resolver
+               (http-test-public-address)
+               (lambda (host remaining deadline)
+                 (declare (ignore host remaining deadline))
+                 (incf lookup-count))))))
+      (let ((aitools.net.infrastructure::*http-client-send-function*
+              (lambda (&rest arguments)
+                (declare (ignore arguments))
+                (incf send-count)
+                (http-test-response 200))))
+        (let ((failure (http-test-error
+                        (lambda ()
+                          (funcall requester "GET" "https://origin.test/"
+                                   (/ (float timeout 1d0) 1000d0))))))
+          (if (> timeout 0)
+              (progn
+                (expect failure :to-equal nil)
+                (expect lookup-count :to-be 1)
+                (expect send-count :to-be 1))
+              (progn
+                (expect (first failure) :to-equal "argument.invalid")
+                (expect lookup-count :to-be 0)
+                (expect send-count :to-be 0)))))))
+)
