@@ -32,12 +32,7 @@
 
 (defun %host-policy-acceptable-p (events)
   (and (plusp (length events))
-       (every (lambda (event)
-                (let ((status (%event-field event "status")))
-                  (or (string= status "pass")
-                      (and (string= status "skip")
-                           (eq :host (seventh (%allowed-unrun-p event)))))))
-              events)))
+       (every (lambda (event) (string= (%event-field event "status") "pass")) events)))
 
 (defun %spec-key (file path)
   (and (stringp file) (%test-source-path-key file)

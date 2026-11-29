@@ -31,7 +31,6 @@
 (defvar *last-test-outcomes* nil)
 
 (defparameter *allowed-unrun-specs*
-  ;; Optional fields select an environment condition, exact matching, and host permission.
   '((:skip "zip/unzip are not on PATH" "archive interop oracle needs the host tools")
     (:skip "tar is not on PATH" "archive interop oracle needs the host tools")
     (:skip "tar/gzip are not on PATH" "archive interop oracle needs the host tools")
@@ -44,7 +43,7 @@
     (:skip
      "case-sensitive filesystem: property cannot be observed on a case-sensitive filesystem; fake-host name-check specs cover the folding rule on every platform"
      "case-sensitive filesystem: property cannot be observed on a case-sensitive filesystem; fake-host name-check specs cover the folding rule on every platform"
-     nil nil :exact-reason)))
+     nil :exact-reason)))
 
 (defvar *progress-lock* (sb-thread:make-mutex :name "aitools test progress"))
 (defun %report-progress (control &rest arguments)
@@ -127,14 +126,11 @@ the reported path."
         (reason (%event-field event "reason"))
         (path (%event-field event "pathString")))
     (find-if (lambda (entry)
-               (destructuring-bind (entry-status text why &optional env-var env-mode match-mode host-mode) entry
-                 (declare (ignore why host-mode))
+               (destructuring-bind (entry-status text why &optional env-var match-mode) entry
+                 (declare (ignore why))
                  (and (eq status entry-status)
                       (if (eq match-mode :exact-reason)
                           (string= text reason)
                         (or (search text reason) (search text path)))
-                      (if (eq env-mode :set)
-                          (let ((value (and env-var (uiop:getenv env-var))))
-                            (and value (plusp (length value))))
-                        (not (and env-var (uiop:getenv env-var)))))))
+                      (not (and env-var (uiop:getenv env-var))))))
              *allowed-unrun-specs*)))
