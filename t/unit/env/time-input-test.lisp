@@ -1,5 +1,12 @@
 (in-package #:aitools.env.test)
 
+(defun test-days-in-month (year month)
+  (case month
+    ((4 6 9 11) 30)
+    (2 (if (and (zerop (mod year 4))
+                (or (not (zerop (mod year 100))) (zerop (mod year 400))))
+           29 28))
+    (otherwise 31)))
 (defun parsed (text)
   (let ((input (parse-time-input text)))
     (list (time-input-kind input) (time-input-format input) (time-input-milliseconds input))))
@@ -13,49 +20,59 @@
       (time-syntax-error-reason condition))))
 
 (describe "aitools.env.domain time input detection"
-  (it "reads epoch seconds and milliseconds by digit count"
-    (expect (parsed "1700000000") :to-equal '(:instant "epoch_s" 1700000000000))
-    (expect (parsed "1700000000123") :to-equal '(:instant "epoch_ms" 1700000000123))
-    (expect (parsed "1700000000.5") :to-equal '(:instant "epoch_s" 1700000000500))
-    (expect (parsed "0") :to-equal '(:instant "epoch_s" 0)))
+  (cl-weave:it-property "reads generated seconds, fractions, and milliseconds by digit count"
+      ((seconds (cl-weave:gen-integer :min 0 :max 99999999999))
+       (fraction (cl-weave:gen-integer :min 0 :max 999999999))
+       (milliseconds (cl-weave:gen-integer :min 100000000000 :max 253402300799999)))
+    (expect (parsed (princ-to-string seconds))
+            :to-equal (list :instant "epoch_s" (* seconds 1000)))
+    (let ((digits (format nil "~9,'0D" fraction)))
+      (loop for precision from 1 to 9
+            for text = (subseq digits 0 precision)
+            for expected = (floor (* (parse-integer text) 1000) (expt 10 precision))
+            do (expect (parsed (format nil "~D.~A" seconds text))
+                       :to-equal (list :instant "epoch_s" (+ (* seconds 1000) expected)))))
+    (expect (parsed (princ-to-string milliseconds))
+            :to-equal (list :instant "epoch_ms" milliseconds)))
 
-  (it "reads ISO 8601 with Z and numeric offsets as instants"
-    (expect (parsed "2024-02-29T12:34:56Z")
-            :to-equal (list :instant "iso8601" 1709210096000))
-    (expect (parsed "2024-04-30T23:59:59Z")
-            :to-equal (list :instant "iso8601" 1714521599000))
-    (expect (parsed "2026-03-08T06:30:00Z")
-            :to-equal (list :instant "iso8601" 1772951400000))
-    (expect (parsed "2026-03-08T15:30:00+09:00")
-            :to-equal (list :instant "iso8601" 1772951400000))
-    (expect (parsed "2026-03-08T01:30:00-05:00")
-            :to-equal (list :instant "iso8601" 1772951400000))
-    (expect (parsed "2026-03-08T06:30:00.250Z")
-            :to-equal (list :instant "iso8601" 1772951400250))
-    (expect (parsed "20260308T063000Z")
-            :to-equal (list :instant "iso8601" 1772951400000)))
+  (cl-weave:it-property "reads extended and basic ISO instants with generated offsets"
+      ((year (cl-weave:gen-integer :min 0 :max 9999))
+       (month (cl-weave:gen-integer :min 1 :max 12))
+       (day-index (cl-weave:gen-integer :min 0 :max 30))
+       (hour (cl-weave:gen-integer :min 0 :max 23))
+       (minute (cl-weave:gen-integer :min 0 :max 59))
+       (second (cl-weave:gen-integer :min 0 :max 59))
+       (millisecond (cl-weave:gen-integer :min 0 :max 999))
+       (offset (cl-weave:gen-integer :min -1439 :max 1439)))
+    (let* ((day (1+ (mod day-index (test-days-in-month year month))))
+           (epoch (civil-to-epoch-milliseconds year month day hour minute second millisecond))
+           (offset-text (format nil "~A~2,'0D:~2,'0D" (if (minusp offset) "-" "+")
+                                (floor (abs offset) 60) (mod (abs offset) 60)))
+           (extended (format nil "~4,'0D-~2,'0D-~2,'0DT~2,'0D:~2,'0D:~2,'0D.~3,'0D~A"
+                             year month day hour minute second millisecond offset-text))
+           (basic (format nil "~4,'0D~2,'0D~2,'0DT~2,'0D~2,'0D~2,'0D.~3,'0DZ"
+                          year month day hour minute second millisecond)))
+      (expect (parsed extended) :to-equal (list :instant "iso8601" (- epoch (* offset 60000))))
+      (expect (parsed basic) :to-equal (list :instant "iso8601" epoch))))
 
-  (it "reads an offset-less time or a bare date as local wall time"
-    (expect (parsed "2026-03-08T01:30")
-            :to-equal (list :local "iso8601" (- 1772951400000 (* 5 3600000))))
-    (expect (parsed "2026-03-08")
-            :to-equal (list :local "iso8601" (* 20520 86400000)))
-    (expect (parsed "2026-03-08T01:30:45")
-            :to-equal (list :local "iso8601" (+ 1772933400000 45000)))
-    (expect (parsed "2026-03-08T01:30:45,125")
-            :to-equal (list :local "iso8601" (+ 1772933400000 45125)))
-    (expect (parsed "2026-03-08T01:30z")
-            :to-equal (list :instant "iso8601" 1772933400000))
-    (expect (rejection-reason "2026-03-08T2x:30:00")
-            :to-equal "invalid time of day")
-    (expect (rejection-reason "2026-03-08T01x30:00")
-            :to-equal "expected HH:MM")
-    (expect (rejection-reason "2026-03-08T01:3x:00")
-            :to-equal "invalid time of day")
-    (expect (rejection-reason "2026-03-08T25:30:00")
-            :to-equal "invalid time of day")
-    (expect (rejection-reason "2026-03-08T01:30:60")
-            :to-equal "invalid time of day"))
+  (cl-weave:it-property "reads generated local wall times, dates, and lowercase UTC"
+      ((year (cl-weave:gen-integer :min 0 :max 9999))
+       (month (cl-weave:gen-integer :min 1 :max 12))
+       (day-index (cl-weave:gen-integer :min 0 :max 30))
+       (hour (cl-weave:gen-integer :min 0 :max 23))
+       (minute (cl-weave:gen-integer :min 0 :max 59))
+       (second (cl-weave:gen-integer :min 0 :max 59))
+       (millisecond (cl-weave:gen-integer :min 0 :max 999)))
+    (let* ((day (1+ (mod day-index (test-days-in-month year month))))
+           (date (format nil "~4,'0D-~2,'0D-~2,'0D" year month day))
+           (prefix (format nil "~AT~2,'0D:~2,'0D" date hour minute))
+           (wall (civil-to-epoch-milliseconds year month day hour minute 0 0))
+           (full (format nil "~A:~2,'0D,~3,'0D" prefix second millisecond)))
+      (expect (parsed date) :to-equal
+              (list :local "iso8601" (civil-to-epoch-milliseconds year month day 0 0 0 0)))
+      (expect (parsed prefix) :to-equal (list :local "iso8601" wall))
+      (expect (parsed (concatenate (quote string) prefix "z")) :to-equal (list :instant "iso8601" wall))
+      (expect (parsed full) :to-equal (list :local "iso8601" (+ wall (* second 1000) millisecond)))))
 
   (it-each (("") ("garbage") ("not-a-time") ("2026-02-30") ("2026-13-01") ("2026-03-08T25:00")
             ("2026-03-08T01:30:00+24:00") ("2026-03-08T01:30:00Zjunk") ("12.3.4")
@@ -68,25 +85,37 @@
       (aitools.env.domain::make-time-input (gensym) "iso8601" 0))))
 
 (describe "aitools.env.domain time input offsets and bounds"
-  (it-each (("2026-03-08T10:30+09" 1772933400000)
-            ("2026-03-08T10:30:00+0930" 1772931600000)
-            ("2026-03-08T01:30-05" 1772951400000)
-            ("2026-03-08T06:30:00.123456789Z" 1772951400123)
-            ("20260308T0630Z" 1772951400000)
-            ("2026-03-08T01:30:00+19:00" 1772865000000)
-            ("2026-03-08T01:30:00+18:01" 1772868540000)
-            ("2024-02-29 12:34:56,789Z" 1709210096789))
-      "reads ~S as the instant ~D"
-      (text milliseconds)
-    (expect (parsed text) :to-equal (list :instant "iso8601" milliseconds)))
+  (cl-weave:it-property "reads compact offsets and fractions up to nine digits"
+      ((offset (cl-weave:gen-integer :min -1439 :max 1439))
+       (hour-offset (cl-weave:gen-integer :min -23 :max 23))
+       (minute (cl-weave:gen-integer :min 0 :max 59))
+       (fraction (cl-weave:gen-integer :min 0 :max 999999999)))
+    (let* ((absolute (abs offset))
+           (sign (if (minusp offset) "-" "+"))
+           (compact (format nil "~A~2,'0D~2,'0D" sign (floor absolute 60) (mod absolute 60)))
+           (whole-sign (if (minusp hour-offset) "-" "+"))
+           (whole (format nil "~A~2,'0D" whole-sign (abs hour-offset)))
+           (base (civil-to-epoch-milliseconds 2026 3 8 10 minute 0 0))
+           (compact-text (format nil "2026-03-08T10:~2,'0D:00~A" minute compact))
+           (whole-text (format nil "2026-03-08T10:~2,'0D~A" minute whole))
+           (fraction-text (format nil "2026-03-08 10:~2,'0D:00,~9,'0DZ" minute fraction))
+           (basic-text (format nil "20260308T10~2,'0DZ" minute)))
+      (expect (parsed compact-text) :to-equal (list :instant "iso8601" (- base (* offset 60000))))
+      (expect (parsed whole-text) :to-equal (list :instant "iso8601" (- base (* hour-offset 3600000))))
+      (expect (parsed fraction-text) :to-equal (list :instant "iso8601" (+ base (floor fraction 1000000))))
+      (expect (parsed basic-text) :to-equal (list :instant "iso8601" base))))
 
-  (it "reads the largest and smallest epochs it accepts"
-    (expect (parsed "253402300799999") :to-equal '(:instant "epoch_ms" 253402300799999))
-    (expect (parsed "99999999999") :to-equal '(:instant "epoch_s" 99999999999000)))
+  (it "accepts zero, the digit-count boundary, and the maximum epoch"
+    (dolist (case (quote (("0" "epoch_s" 0) ("1" "epoch_s" 1000)
+                          ("99999999999" "epoch_s" 99999999999000)
+                          ("100000000000" "epoch_ms" 100000000000)
+                          ("253402300799999" "epoch_ms" 253402300799999))))
+      (expect (parsed (first case))
+              :to-equal (list :instant (second case) (third case))))
+    (expect (rejection-reason "253402300800000") :to-equal "epoch value out of range"))
 
   (it-each (("1700000000." "not an epoch number")
             ("1.2.3" "not an epoch number")
-            ("253402300800000" "epoch value out of range")
             ("9999999999999999" "epoch value out of range")
             ("99999999999999999" "epoch value out of range")
             ("2026-03-08T01:30+9" "invalid UTC offset")
@@ -143,9 +172,27 @@
     (expect (rejection-reason (make-string 65 :initial-element #\1)) :to-equal "empty or too long")))
 
 (describe "aitools.env.domain pre-epoch time input"
-  (it "keeps fractional milliseconds before the Unix epoch"
-    (let ((input (parse-time-input "1969-12-31T23:59:59.750Z")))
-      (expect (time-input-kind input) :to-be :instant)
-      (expect (time-input-milliseconds input) :to-be -250)
-      (expect (format-iso8601 (time-input-milliseconds input) 0 :utc-designator t)
-              :to-equal "1969-12-31T23:59:59.750Z"))))
+  (it "round-trips the epoch and every adjacent negative millisecond"
+    (loop for milliseconds from -1000 to 1
+          do (expect (time-input-milliseconds
+                      (parse-time-input (format-iso8601 milliseconds 0 :utc-designator t)))
+                     :to-be milliseconds))))
+(describe "time input calendar and clock boundaries"
+  (it "reports malformed and out-of-range clock fields"
+    (dolist (pair (quote (("2026-03-08T2x:30:00" "invalid time of day")
+                          ("2026-03-08T01x30:00" "expected HH:MM")
+                          ("2026-03-08T01:3x:00" "invalid time of day")
+                          ("2026-03-08T25:30:00" "invalid time of day")
+                          ("2026-03-08T01:30:60" "invalid time of day"))))
+      (expect (rejection-reason (first pair)) :to-equal (second pair))))
+  (it "accepts calendar and clock boundary values"
+    (dolist (date (quote ((0 1 1) (2024 2 29) (2026 4 30) (2026 12 31) (9999 12 31))))
+      (destructuring-bind (year month day) date
+        (dolist (clock (quote ((0 0 0 0) (23 59 59 999))))
+          (destructuring-bind (hour minute second millisecond) clock
+            (let ((text (format nil "~4,'0D-~2,'0D-~2,'0DT~2,'0D:~2,'0D:~2,'0D.~3,'0DZ"
+                                year month day hour minute second millisecond)))
+              (expect (parsed text) :to-equal
+                      (list :instant "iso8601"
+                            (civil-to-epoch-milliseconds year month day hour minute second millisecond))))))))
+    (signals time-syntax-error (parse-time-input "2025-02-29T00:00:00Z"))))

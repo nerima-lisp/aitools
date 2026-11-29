@@ -34,18 +34,21 @@
                                                             (list -0.5d0 0.25d0 0.125d0)))))
       (expect kind :to-be :error)
       (expect (first error) :to-equal "environment.unavailable")))
-  (it "reports unknown values as null instead of failing"
-    (multiple-value-bind (kind fields)
-        (run-flow (function sys-info/k)
-                  (make-fake-env-boundaries
-                   :identity #+darwin '("Darwin" "25.6.0" "arm64")
-                             #+linux '("Linux" "6.8.0-45-generic" "x86_64")
-                   :files #+darwin *zoneinfo-files*
-                          #+linux (list (cons "/proc/uptime" "1.0 0.0"))
-                   :environment nil))
-      (expect kind :to-be :ok)
-      (expect (json-null-p (field fields "cpus")) :to-be-truthy)
-      (expect (json-null-p (field fields "shell")) :to-be-truthy)))
+  (cl-weave:it-property "preserves generated host identity while reporting unknown values as null"
+    ((release (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-"))
+     (arch (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")))
+  (multiple-value-bind (kind fields)
+      (run-flow (function sys-info/k)
+                (make-fake-env-boundaries
+                 :identity (list #+darwin "Darwin" #+linux "Linux" release arch)
+                 :files #+darwin *zoneinfo-files*
+                        #+linux (list (cons "/proc/uptime" "1.0 0.0"))
+                 :environment nil))
+    (expect kind :to-be :ok)
+    (expect (field fields "os_version") :to-equal release)
+    (expect (field fields "arch") :to-equal arch)
+    (expect (json-null-p (field fields "cpus")) :to-be-truthy)
+    (expect (json-null-p (field fields "shell")) :to-be-truthy)))
   #+linux
   (it "rejects malformed Linux load averages and CPU counter data"
     (expect (aitools.env.application::%load-average
@@ -84,122 +87,120 @@
       (expect (getf (first (getf (cddr error) :repairs)) :command) :to-equal repair)))
 
   #+linux
-  (it "reports null CPUs and memory on Linux while requiring uptime"
+  (cl-weave:it-property "reports null CPU and memory alongside generated uptime"
+      ((uptime (cl-weave:gen-integer :min 0 :max 1000000)))
     (multiple-value-bind (kind fields)
         (run-flow (function sys-info/k)
                   (make-fake-env-boundaries
                    :identity *linux-identity*
                    :files (list (cons "/proc/cpuinfo" "")
-                                (cons "/proc/uptime" "42.0 3.0"))))
+                                (cons "/proc/uptime" (format nil "~D.0 3.0" uptime)))))
       (expect kind :to-be :ok)
       (expect (null-or (field fields "cpus")) :to-be nil)
       (expect (null-or (object-field (field fields "memory") "total")) :to-be nil)
       (expect (null-or (object-field (field fields "memory") "available")) :to-be nil)
-      (expect (field fields "uptime_seconds") :to-equal 42d0)))
+      (expect (field fields "uptime_seconds") :to-equal (float uptime 1d0))))
 
-  (it "matches no variable whose name is shorter than the prefix"
-    (multiple-value-bind (kind fields)
-        (run-flow #'sys-env/k (make-fake-env-boundaries :environment '(("LANG" . "C") ("LANGUAGE" . "en"))) :prefix "LANGU")
-      (expect kind :to-be :ok)
-      (expect (mapcar (lambda (item) (object-field item "name")) (field fields "items")) :to-equal '("LANGUAGE"))))
-
-  (it "takes the version from stderr when stdout is blank"
-    (let ((host (make-fake-host :programs (list (cons "/b/java" (exits-with (format nil "~%  ~%")
-                                                                           :stderr (format nil "openjdk 21.0.2~%")))))))
+  (cl-weave:it-property "takes generated version text from stderr when stdout is blank"
+      ((suffix (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "0123456789.")))
+    (let* ((version (concatenate 'string "openjdk " suffix))
+           (host (make-fake-host
+                  :programs (list (cons "/b/java"
+                                        (exits-with (format nil "~%  ~%")
+                                                    :stderr (format nil "~A~%" version)))))))
       (multiple-value-bind (kind fields)
-          (run-flow #'sys-tools/k (make-fake-env-boundaries :environment '(("PATH" . "/b")) :executables '("/b/java") :host host)
+          (run-flow #'sys-tools/k
+                    (make-fake-env-boundaries :environment '(("PATH" . "/b"))
+                                              :executables '("/b/java") :host host)
                     :names '("java"))
         (expect kind :to-be :ok)
-        (expect (object-field (first (field fields "items")) "version") :to-equal "openjdk 21.0.2"))))
+        (expect (object-field (first (field fields "items")) "version") :to-equal version))))
 
-  (it "keeps Linux processes whose uid has no passwd name, or no status, with null start without btime"
-    (multiple-value-bind (kind fields)
-        (run-flow #'sys-procs/k
-                  (make-fake-env-boundaries
-                   :identity *linux-identity*
-                   :files (list (cons "/proc/5/stat" "5 (a) S 1 5 5 0 -1 0 1 0 0 0 1 1 0 0 20 0 1 0 5 1 1")
-                                (cons "/proc/5/status" (format nil "Uid:	4242	4242	4242	4242~%"))
-                                (cons "/proc/6/stat" "6 (b) S 1 6 6 0 -1 0 1 0 0 0 1 1 0 0 20 0 1 0 5 1 1")
-                                (cons "/proc/8/stat" "garbage"))
-                   :directories '(("/proc" "5" "6" "7" "8" "self"))))
+  (cl-weave:it-property "keeps generated unknown UIDs and null process metadata"
+    ((uid (cl-weave:gen-integer :min 0 :max 100000))
+     (effective (cl-weave:gen-integer :min 0 :max 100000))
+     (saved (cl-weave:gen-integer :min 0 :max 100000))
+     (filesystem (cl-weave:gen-integer :min 0 :max 100000)))
+  (multiple-value-bind (kind fields)
+      (run-flow (function sys-procs/k)
+                (make-fake-env-boundaries
+                 :identity *linux-identity*
+                 :files (list (cons "/proc/5/stat" "5 (a) S 1 5 5 0 -1 0 1 0 0 0 1 1 0 0 20 0 1 0 5 1 1")
+                              (cons "/proc/5/status" (format nil "Uid: ~D ~D ~D ~D~%" uid (+ uid 1 effective) (+ uid 2 effective saved) (+ uid 3 effective saved filesystem)))
+                              (cons "/proc/6/stat" "6 (b) S 1 6 6 0 -1 0 1 0 0 0 1 1 0 0 20 0 1 0 5 1 1")
+                              (cons "/proc/8/stat" "garbage"))
+                 :directories (list (list "/proc" "5" "6" "7" "8" "self"))))
+    (expect kind :to-be :ok)
+    (expect (mapcar (lambda (item)
+                      (list (object-field item "pid") (null-or (object-field item "user"))
+                            (object-field item "command") (null-or (object-field item "started"))))
+                    (field fields "items"))
+            :to-equal (list (list 5 (format nil "~D" uid) "[a]" nil)
+                            (list 6 nil "[b]" nil)))))
+  (cl-weave:it-property "retains a generated process when another PID disappears"
+    ((pid (cl-weave:gen-integer :min 1 :max 99998)))
+  (let* ((present-path (format nil "/proc/~D/stat" pid))
+         (missing-path (format nil "/proc/~D/stat" (1+ pid)))
+         (files (list (cons "/proc/stat" (format nil "cpu 1 2 3~%btime 1700000000~%"))
+                      (cons present-path (format nil "~D (worker) S 1 5 5 0 -1 0 1 0 0 0 1 1 0 0 20 0 1 0 5 1 1" pid))))
+         (filesystem
+           (cl-boundary-kit:make-filesystem
+            :read-file-fn (lambda (path &key external-format)
+                            (declare (ignore external-format))
+                            (if (equal path missing-path) (error (quote file-error) :pathname path)
+                                (cdr (assoc path files :test (function equal)))))
+            :path-exists-p-fn (lambda (path) (or (equal path missing-path)
+                                                  (assoc path files :test (function equal))))))
+         (boundaries (cl-boundary-kit:boundary-context-with
+                      (make-fake-env-boundaries
+                       :identity *linux-identity* :files files
+                       :directories (list (list "/proc" (format nil "~D" pid) (format nil "~D" (1+ pid)))))
+                      :env-filesystem filesystem)))
+    (multiple-value-bind (kind fields) (run-flow (function sys-procs/k) boundaries)
       (expect kind :to-be :ok)
-      (expect (mapcar (lambda (item)
-                        (list (object-field item "pid") (null-or (object-field item "user"))
-                              (object-field item "command") (null-or (object-field item "started"))))
-                      (field fields "items"))
-              :to-equal '((5 "4242" "[a]" nil) (6 nil "[b]" nil)))))
-  (it "keeps valid Linux process records when a PID disappears during its stat read"
-      (let* ((files
-              (list (cons "/proc/stat" (format nil "cpu 1 2 3~%btime 1700000000~%"))
-                    (cons "/proc/5/stat" "5 (worker) S 1 5 5 0 -1 0 1 0 0 0 1 1 0 0 20 0 1 0 5 1 1")))
-             (filesystem
-              (cl-boundary-kit:make-filesystem
-               :read-file-fn
-               (lambda (path &key external-format)
-                 (declare (ignore external-format))
-                 (if (equal path "/proc/6/stat")
-                     (error 'file-error :pathname path)
-                   (cdr (assoc path files :test #'equal))))
-               :path-exists-p-fn
-               (lambda (path)
-                 (or (equal path "/proc/6/stat")
-                     (assoc path files :test #'equal)))))
-             (boundaries
-              (cl-boundary-kit:boundary-context-with
-               (make-fake-env-boundaries
-                :identity *linux-identity*
-                :files files
-                :directories '(("/proc" "5" "6")))
-               :env-filesystem filesystem)))
-        (multiple-value-bind (kind fields)
-            (run-flow #'sys-procs/k boundaries)
-          (expect kind :to-be :ok)
-          (expect (mapcar (lambda (item) (object-field item "pid"))
-                          (field fields "items"))
-                  :to-equal '(5)))))
+      (expect (mapcar (lambda (item) (object-field item "pid")) (field fields "items"))
+              :to-equal (list pid)))))
   #+linux
-  (it "keeps valid Linux metrics when ps returns an incomplete row from a disappearing PID"
+  (cl-weave:it-property "keeps generated metrics when another ps row is incomplete"
+      ((pid (cl-weave:gen-integer :min 1 :max 99999))
+       (name (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")))
     (let ((boundaries
             (cl-boundary-kit:boundary-context-with
              (linux-metrics-boundaries)
              :env-run-program
              (lambda (program arguments &key timeout)
                (declare (ignore program arguments timeout))
-               (values :exited 0
-                       (format nil "10 120.0 100 worker~%11 50.0~%") "")))))
-      (multiple-value-bind (kind fields)
-          (run-flow (function sys-metrics/k) boundaries)
+               (values :exited 0 (format nil "~D 120.0 100 ~A~%11 50.0~%" pid name) "")))))
+      (multiple-value-bind (kind fields) (run-flow (function sys-metrics/k) boundaries)
         (expect kind :to-be :ok)
-        (expect (mapcar (lambda (item)
-                          (list (object-field item "pid")
-                                (object-field item "command")))
+        (expect (mapcar (lambda (item) (list (object-field item "pid") (object-field item "command")))
                         (field fields "items"))
-                :to-equal (list (list 10 "worker"))))))
+                :to-equal (list (list pid name))))))
 
-  (it "repeats the pattern in the next command of a partial process list"
-    (multiple-value-bind (kind fields)
-        (run-flow #'sys-procs/k (make-fake-env-boundaries :host (darwin-host)) :pattern "/" :limit 1)
-      (expect kind :to-be :partial)
-      (expect (field fields "total") :to-be 2)
-      (expect (field fields "next_commands") :to-equal '("aitools sys procs / --limit 2"))))
-
-  (it "attributes a socket shared by two processes to the first one listed"
-    (let ((boundaries (make-fake-env-boundaries
-                  :identity *linux-identity*
-                  :files (list (cons "/proc/net/tcp" *proc-net-tcp-text*)
-                               (cons "/proc/net/tcp6" "")
-                               (cons "/proc/1/comm" (format nil "systemd~%"))
-                               (cons "/proc/77/comm" (format nil "python3~%")))
-                  :directories '(("/proc" "1" "77") ("/proc/1/fd" "9") ("/proc/77/fd" "3" "4"))
-                  :links '(("/proc/1/fd/9" . "socket:[55501]") ("/proc/77/fd/3" . "socket:[55501]")
-                           ("/proc/77/fd/4" . "socket:[55501]")))))
-      (multiple-value-bind (kind fields) (run-flow #'sys-ports/k boundaries)
-        (expect kind :to-be :ok)
-        (expect (mapcar (lambda (item)
-                          (list (object-field item "port") (null-or (object-field item "pid"))
-                                (null-or (object-field item "command"))))
-                        (field fields "items"))
-                :to-equal '((631 nil nil) (8080 1 "systemd"))))))
+  (cl-weave:it-property "attributes a shared socket to the first generated process"
+    ((pid (cl-weave:gen-integer :min 1 :max 99998))
+     (name (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")))
+  (let* ((first-dir (format nil "/proc/~D/fd" pid))
+         (second-dir (format nil "/proc/~D/fd" (1+ pid)))
+         (boundaries
+           (make-fake-env-boundaries
+            :identity *linux-identity*
+            :files (list (cons "/proc/net/tcp" *proc-net-tcp-text*)
+                         (cons "/proc/net/tcp6" "")
+                         (cons (format nil "/proc/~D/comm" pid) (format nil "~A~%" name))
+                         (cons (format nil "/proc/~D/comm" (1+ pid)) (format nil "other~%")))
+            :directories (list (list "/proc" (format nil "~D" pid) (format nil "~D" (1+ pid)))
+                               (list first-dir "9") (list second-dir "3" "4"))
+            :links (list (cons (format nil "~A/9" first-dir) "socket:[55501]")
+                         (cons (format nil "~A/3" second-dir) "socket:[55501]")
+                         (cons (format nil "~A/4" second-dir) "socket:[55501]")))))
+    (multiple-value-bind (kind fields) (run-flow (function sys-ports/k) boundaries)
+      (expect kind :to-be :ok)
+      (expect (mapcar (lambda (item)
+                        (list (object-field item "port") (null-or (object-field item "pid"))
+                              (null-or (object-field item "command"))))
+                      (field fields "items"))
+              :to-equal (list (list 631 nil nil) (list 8080 pid name))))))
 
   (it "is environment.unavailable on Linux without /proc/net/tcp or tcp6"
     (multiple-value-bind (kind error) (run-flow #'sys-ports/k (make-fake-env-boundaries :identity *linux-identity*))

@@ -20,14 +20,27 @@ a0* 16384 <Link#1> 8 9 700 11 12 1000 0
 
 (describe "aitools.env.domain metrics parsers"
   #+linux
-(it "computes aggregate CPU deltas and handles missing samples"
-  (let ((before (parse-cpu-counters "cpu 10 0 10 70 10 0 0 0 8 0"))
-        (after (parse-cpu-counters "cpu 30 0 20 120 30 0 0 0 20 0")))
-    (expect (length before) :to-be 8)
-    (expect (cpu-busy-percent nil after) :to-be nil)
-    (expect (cpu-busy-percent before after) :to-equal 30d0)
-    (expect (cpu-busy-percent before before) :to-be nil)
-    (expect (cpu-busy-percent after before) :to-be nil)))
+  (cl-weave:it-property "computes CPU utilization from generated counters"
+    ((base (cl-weave:gen-integer :min 0 :max 100000))
+     (user (cl-weave:gen-integer :min 1 :max 100000))
+     (system (cl-weave:gen-integer :min 0 :max 100000))
+     (idle (cl-weave:gen-integer :min 0 :max 100000))
+     (wait (cl-weave:gen-integer :min 0 :max 100000)))
+  (let* ((before (parse-cpu-counters
+                  (format nil "cpu ~D 0 ~D ~D ~D 0 0 0 8 0" base base base base)))
+         (after (parse-cpu-counters
+                 (format nil "cpu ~D 0 ~D ~D ~D 0 0 0 20 0"
+                         (+ base user) (+ base system) (+ base idle) (+ base wait)))))
+    (expect (cpu-busy-percent before after)
+            :to-equal (float (* 100 (/ (+ user system) (+ user system idle wait))) 1d0))))
+  #+linux
+  (it "handles missing, unchanged, and reversed CPU samples"
+    (let* ((before (parse-cpu-counters "cpu 10 0 10 70 10 0 0 0"))
+           (after (parse-cpu-counters "cpu 30 0 20 120 30 0 0 0")))
+      (expect (length before) :to-be 8)
+      (expect (cpu-busy-percent nil after) :to-be nil)
+      (expect (cpu-busy-percent before before) :to-be nil)
+      (expect (cpu-busy-percent after before) :to-be nil)))
   #+linux
   (it-each (("") ("cpu 1") ("cpu x 0 0 0 0 0 0 0") ("cpu0 1 2 3 4 5 6 7 8"))
       "rejects malformed aggregate CPU input ~S" (text)
@@ -36,26 +49,43 @@ a0* 16384 <Link#1> 8 9 700 11 12 1000 0
     (expect (cpu-busy-percent '(0 0 0 0 0 0 0 0) '(0 0 0 10 0 0 0 0)) :to-equal 0d0)
     (expect (cpu-busy-percent '(0 0 0 0 0 0 0 0) '(10 0 0 0 0 0 0 0)) :to-equal 100d0)
     (expect (cpu-busy-percent '(4294967295 0 0 0 0 0 0 0) '(0 0 0 10 0 0 0 0)) :to-be nil))
-  (it-each (((30 0 20 120 9 0 0 0) 37.5d0)
-            ((9 0 20 120 9 0 0 0) nil)
-            ((10 0 10 70 9 0 0 0) nil))
-      "permits only Linux iowait to decrease: ~S" (after expected)
-    (let ((before '(10 0 10 70 10 0 0 0)))
-      (expect (cpu-busy-percent before after) :to-be nil)
-      (expect (cpu-busy-percent before after :iowait-may-decrease t) :to-equal expected)))
-  (it "converts RSS to bytes and retains only the command basename"
-    (let ((record (first (parse-process-metrics "42 125.5 2048 /usr/bin/worker"))))
-      (expect (getf record :pid) :to-be 42)
-      (expect (getf record :cpu-percent) :to-equal 125.5d0)
-      (expect (getf record :rss-bytes) :to-be 2097152)
-      (expect (getf record :command) :to-equal "worker")))
-  (it "keeps valid process metrics when one ps row is incomplete"
-    (let ((records
-            (parse-process-metrics
-             (format nil "42 125.5 2048 /usr/bin/worker~%43 0~%"))))
-      (expect records :to-equal
-              (list (list :pid 42 :cpu-percent 125.5d0 :rss-bytes 2097152
-                          :command "worker")))))
+  (it "only allows the iowait counter to decrease"
+    (loop for index below 8
+          for before = (make-list 8 :initial-element 10)
+          for after = (copy-list before)
+          do (decf (nth index after))
+             (incf (nth (if (zerop index) 1 0) after) 2)
+             (expect (cpu-busy-percent before after) :to-be nil)
+             (expect (cpu-busy-percent before after :iowait-may-decrease t)
+                     :to-equal (if (= index 4) 100d0 nil)))
+    (expect (cpu-busy-percent (list 10 0 0 0 10 0 0 0)
+                              (list 10 0 0 0 9 0 0 0)
+                              :iowait-may-decrease t)
+            :to-be nil))
+  (cl-weave:it-property "converts generated process metrics to bytes and basename"
+    ((pid (cl-weave:gen-integer :min 1 :max 99999))
+     (cpu (cl-weave:gen-integer :min 0 :max 999))
+     (rss (cl-weave:gen-integer :min 0 :max 1000000))
+     (name (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")))
+  (let ((record (first (parse-process-metrics
+                        (format nil "~D ~D.5 ~D /usr/bin/~A" pid cpu rss name)))))
+    (expect (getf record :pid) :to-be pid)
+    (expect (getf record :cpu-percent) :to-equal (float (+ cpu 1/2) 1d0))
+    (expect (getf record :rss-bytes) :to-be (* rss 1024))
+    (expect (getf record :command) :to-equal name)))
+  (it "reads every decimal digit in process CPU percentages"
+    (loop for fraction from 0 to 9
+          for record = (first (parse-process-metrics (format nil "1 0.~D 1 a" fraction)))
+          do (expect (getf record :cpu-percent) :to-equal (float (/ fraction 10) 1d0))))
+  (cl-weave:it-property "keeps generated process metrics when an adjacent ps row is incomplete"
+    ((pid (cl-weave:gen-integer :min 1 :max 99999))
+     (rss (cl-weave:gen-integer :min 0 :max 1000000))
+     (name (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")))
+  (let ((records (parse-process-metrics
+                  (format nil "~D 125.5 ~D /usr/bin/~A~%43 0~%" pid rss name))))
+    (expect records :to-equal
+            (list (list :pid pid :cpu-percent 125.5d0 :rss-bytes (* rss 1024)
+                        :command name)))))
   (it-each (("")
             ("   ")
             ("42")
@@ -83,31 +113,40 @@ a0* 16384 <Link#1> 8 9 700 11 12 1000 0
       (expect (split-fields (format nil "~{~A~^ ~}" tokens))
               :to-equal tokens))))
 
-(progn
 (describe "aitools.env.domain host values at their edges"
-  (it "joins onto an empty directory as an absolute path"
-    (expect (join-directory "" "git") :to-equal "/git"))
+  (cl-weave:it-property "joins generated command names onto an empty directory"
+    ((name (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")))
+  (expect (join-directory "" name) :to-equal (concatenate (quote string) "/" name)))
 
-  (it-each (("" nil) ("git" t) ("bin/git" nil) ("gi t" t))
-      "judges the tool name ~S valid: ~A"
-      (name valid)
-    (expect (valid-tool-name-p name) :to-be valid))
+  (cl-weave:it-property "accepts generated bare tool names and rejects embedded slashes"
+    ((name (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _-")))
+  (expect (valid-tool-name-p name) :to-be-truthy)
+  (expect (valid-tool-name-p (format nil "~A/x" name)) :to-be nil))
+  (it "rejects an empty tool name"
+    (expect (valid-tool-name-p "") :to-be nil))
 
-  (it "refuses a tool name holding NUL and a zone name over 128 characters"
+  (it "checks tool NUL and every zone-name length boundary"
     (expect (valid-tool-name-p (format nil "git~C" (code-char 0))) :to-be nil)
-    (expect (valid-zone-name-p (make-string 129 :initial-element #\A)) :to-be nil)
-    (expect (valid-zone-name-p (make-string 128 :initial-element #\A)) :to-be-truthy))
+    (dolist (length (list 0 1 2 64 127 128 129))
+      (expect (not (null (valid-zone-name-p (make-string length :initial-element #\A))))
+              :to-be (and (<= 1 length 128) t))))
 
-  (it "searches $TZDIR first only when it is set and nonempty"
-    (expect (first (zoneinfo-directories "/opt/zoneinfo")) :to-equal "/opt/zoneinfo")
+  (cl-weave:it-property "searches a generated TZDIR before default zoneinfo directories"
+    ((directory (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/_-")))
+  (expect (zoneinfo-directories directory)
+          :to-equal (cons directory (zoneinfo-directories nil))))
+  (it "uses default zoneinfo directories when TZDIR is absent or empty"
     (expect (zoneinfo-directories "") :to-equal (zoneinfo-directories nil))
     (expect (zoneinfo-directories nil)
-            :to-equal '("/usr/share/zoneinfo" "/usr/lib/zoneinfo" "/usr/share/lib/zoneinfo" "/etc/zoneinfo")))
+            :to-equal (list "/usr/share/zoneinfo" "/usr/lib/zoneinfo"
+                            "/usr/share/lib/zoneinfo" "/etc/zoneinfo")))
 
-  (it-each (("UTC" "UTC") (":Etc/UTC" "Etc/UTC") ("" nil) ("EST5EDT,M3.2.0,M11.1.0" nil) ("Europe/../x" nil))
-      "reads the zone name from TZ=~S as ~S"
-      (value name)
-    (expect (zone-name-from-tz-variable value) :to-equal name)))
+  (it "recognizes every built-in UTC name and rejects malformed TZ values"
+    (dolist (name (list "UTC" "Etc/UTC" "Z" "Zulu" "Etc/Zulu" "UCT" "Etc/UCT"))
+      (expect (zone-name-from-tz-variable name) :to-equal name)
+      (expect (zone-name-from-tz-variable (format nil ":~A" name)) :to-equal name))
+    (dolist (value (list "" "EST5EDT,M3.2.0,M11.1.0" "Europe/../x"))
+      (expect (zone-name-from-tz-variable value) :to-be nil))))
 (describe "aitools.env.domain mutation and benchmark"
   (it "meets an 80 percent mutation score for network counter parsing"
     (let* ((source-path
@@ -182,4 +221,4 @@ a0* 16384 <Link#1> 8 9 700 11 12 1000 0
             (cl-weave:benchmark (:warmup 0 :samples 1 :iterations 1)
               (parse-network-counters *network-linux-text* :linux))))
       (expect (cl-weave:benchmark-result-iterations result) :to-be 1)
-      (expect (length (cl-weave:benchmark-result-samples result)) :to-be 1)))))
+      (expect (length (cl-weave:benchmark-result-samples result)) :to-be 1))))

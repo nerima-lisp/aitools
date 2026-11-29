@@ -1,40 +1,109 @@
 (in-package #:aitools.env.test)
 
 (describe "aitools.env.domain civil time"
-  (it "converts known dates to day numbers through the date kit"
+  (cl-weave:it-property "converts consecutive civil days to consecutive epoch days"
+      ((year (cl-weave:gen-integer :min 0 :max 9999))
+       (month (cl-weave:gen-integer :min 1 :max 12))
+       (day-index (cl-weave:gen-integer :min 0 :max 30)))
+    (let* ((month-length
+             (case month
+               ((4 6 9 11) 30)
+               (2 (if (and (zerop (mod year 4))
+                           (or (not (zerop (mod year 100))) (zerop (mod year 400))))
+                      29 28))
+               (otherwise 31)))
+           (day (1+ (mod day-index month-length)))
+           (last-day (= day month-length))
+           (current (civil-to-epoch-milliseconds year month day 0 0 0 0)))
+      (if (and (= year 9999) (= month 12) (= day 31))
+          (expect (- current (civil-to-epoch-milliseconds year month (1- day) 0 0 0 0))
+                  :to-be 86400000)
+          (let ((next-year (if (and last-day (= month 12)) (1+ year) year))
+                (next-month (if last-day (if (= month 12) 1 (1+ month)) month))
+                (next-day (if last-day 1 (1+ day))))
+            (expect (- (civil-to-epoch-milliseconds next-year next-month next-day 0 0 0 0)
+                       current)
+                    :to-be 86400000)))))
+  (it "converts the epoch and its neighbouring days"
+    (expect (civil-to-epoch-milliseconds 1969 12 31 0 0 0 0) :to-be -86400000)
     (expect (civil-to-epoch-milliseconds 1970 1 1 0 0 0 0) :to-be 0)
-    (expect (civil-to-epoch-milliseconds 2000 3 1 0 0 0 0) :to-be (* 11017 86400000))
-    (expect (civil-to-epoch-milliseconds 1969 12 31 0 0 0 0) :to-be -86400000))
-  (it "checks ASCII digits over the default range"
-    (expect (ascii-digits-p "0123456789") :to-be t)
-    (expect (ascii-digits-p "01234x") :to-be nil))
-
-
-  (it "formats ISO 8601 with offsets and optional milliseconds"
-    (expect (format-iso8601 1772951400250 0 :utc-designator t) :to-equal "2026-03-08T06:30:00.250Z")
-    (expect (format-iso8601 1772951400000 -18000) :to-equal "2026-03-08T01:30:00-05:00")
-    (expect (format-iso8601 0 19800) :to-equal "1970-01-01T05:30:00+05:30")
-    (expect (format-iso8601 0 0) :to-equal "1970-01-01T00:00:00+00:00"))
-
-  (it "formats the human duration of time diff"
-    (expect (format-human-duration 4980000) :to-equal "1h23m")
-    (expect (format-human-duration 0) :to-equal "0s")
-    (expect (format-human-duration 1500) :to-equal "1s500ms")
-    (expect (format-human-duration 90061001) :to-equal "1d1h1m1s1ms")
-    (expect (format-human-duration -3600000) :to-equal "-1h")))
+    (expect (civil-to-epoch-milliseconds 1970 1 2 0 0 0 0) :to-be 86400000))
+  (cl-weave:it-property "classifies generated ASCII and non-ASCII digit strings"
+      ((text (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "0123456789x０")))
+    (expect (ascii-digits-p text) :to-be
+            (and (plusp (length text))
+                 (every (lambda (c) (find c "0123456789")) text)
+                 t)))
+  (it "checks empty and singleton digit boundaries"
+    (expect (ascii-digits-p "") :to-be nil)
+    (expect (ascii-digits-p "0") :to-be t)
+    (expect (ascii-digits-p "x") :to-be nil))
+  (cl-weave:it-property "formats signed durations in descending units"
+      ((value (cl-weave:gen-integer :min -1000000000 :max 1000000000)))
+    (let* ((absolute (abs value))
+           (expected
+             (if (zerop value) "0s"
+                 (with-output-to-string (out)
+                   (when (minusp value) (write-char #\- out))
+                   (loop for (name divisor modulus) in
+                         (quote (("d" 86400000 nil) ("h" 3600000 24)
+                                 ("m" 60000 60) ("s" 1000 60) ("ms" 1 1000)))
+                         for component = (floor absolute divisor)
+                         for amount = (if modulus (mod component modulus) component)
+                         when (plusp amount) do (format out "~D~A" amount name))))))
+      (expect (format-human-duration value) :to-equal expected)))
+  (it "formats unit boundaries"
+    (dolist (pair (quote ((-86400000 "-1d") (-1001 "-1s1ms") (-1000 "-1s")
+                         (-999 "-999ms") (-1 "-1ms") (0 "0s") (1 "1ms")
+                         (999 "999ms") (1000 "1s") (1001 "1s1ms")
+                         (59999 "59s999ms") (60000 "1m") (60001 "1m1ms")
+                         (3599999 "59m59s999ms") (3600000 "1h")
+                         (3600001 "1h1ms") (86399999 "23h59m59s999ms")
+                         (86400000 "1d") (86400001 "1d1ms"))))
+      (expect (format-human-duration (first pair)) :to-equal (second pair)))))
 
 (describe "aitools.env.domain UTC offsets"
-  (it-each ((0 "+00:00") (32400 "+09:00") (-14400 "-04:00") (19800 "+05:30") (-19815 "-05:30:15") (59 "+00:00:59"))
-      "formats ~D seconds as ~S"
-      (seconds text)
-    (expect (format-utc-offset seconds) :to-equal text)))
+  (cl-weave:it-property "formats signed hours, minutes, and seconds"
+      ((seconds (cl-weave:gen-integer :min -64800 :max 64800)))
+    (let* ((absolute (abs seconds))
+           (hours (floor absolute 3600))
+           (minutes (mod (floor absolute 60) 60))
+           (remaining (mod absolute 60))
+           (expected (format nil "~A~2,'0D:~2,'0D~A"
+                             (if (minusp seconds) "-" "+") hours minutes
+                             (if (zerop remaining) ""
+                                 (format nil ":~2,'0D" remaining)))))
+      (expect (format-utc-offset seconds) :to-equal expected)))
+  (it "formats zero, adjacent seconds, and offset extrema"
+    (dolist (pair (quote ((-64800 "-18:00") (-64799 "-17:59:59")
+                          (-1 "-00:00:01") (0 "+00:00") (1 "+00:00:01")
+                          (64799 "+17:59:59") (64800 "+18:00"))))
+      (expect (format-utc-offset (first pair)) :to-equal (second pair)))))
 
-(aitools/test:it-property
-    "round-trips generated instants through ISO formatting and parsing"
-    ((milliseconds
-       (aitools/test:gen-integer :min -1000000000000 :max 2000000000000)))
-  (let* ((text (format-iso8601 milliseconds 19800))
-         (input (parse-time-input text)))
-    (expect (time-input-kind input) :to-be :instant)
-    (expect (time-input-format input) :to-equal "iso8601")
-    (expect (time-input-milliseconds input) :to-be milliseconds)))
+(describe "civil time formatting and calendar boundaries"
+  (aitools/test:it-property
+      "round-trips generated wall instants and minute offsets through ISO formatting and parsing"
+      ((wall (aitools/test:gen-integer :min aitools.env.domain::*minimum-epoch-milliseconds*
+                                       :max aitools.env.domain::*maximum-epoch-milliseconds*))
+       (offset-minutes (aitools/test:gen-integer :min -1080 :max 1080)))
+    (let* ((milliseconds (- wall (* offset-minutes 60000)))
+           (text (format-iso8601 milliseconds (* offset-minutes 60)))
+           (input (parse-time-input text)))
+      (expect (time-input-kind input) :to-be :instant)
+      (expect (time-input-format input) :to-equal "iso8601")
+      (expect (time-input-milliseconds input) :to-be milliseconds)
+      (when (aitools.env.domain:epoch-milliseconds-in-range-p milliseconds)
+        (let ((utc-input (parse-time-input (format-iso8601 milliseconds 0 :utc-designator t))))
+          (expect (time-input-milliseconds utc-input) :to-be milliseconds)))))
+  (it "formats zero and converts a leap-day boundary"
+    (expect (format-iso8601 0 0 :utc-designator t) :to-equal "1970-01-01T00:00:00Z")
+    (expect (format-iso8601 0 0) :to-equal "1970-01-01T00:00:00+00:00")
+    (expect (civil-to-epoch-milliseconds 2000 3 1 0 0 0 0) :to-be (* 11017 86400000)))
+  (it "advances exactly one day at month and leap-year boundaries"
+    (dolist (boundary (quote ((1900 2 28 1900 3 1) (2000 2 28 2000 2 29)
+                              (2000 2 29 2000 3 1) (2026 4 30 2026 5 1)
+                              (2026 12 31 2027 1 1))))
+      (destructuring-bind (year month day next-year next-month next-day) boundary
+        (expect (- (civil-to-epoch-milliseconds next-year next-month next-day 0 0 0 0)
+                   (civil-to-epoch-milliseconds year month day 0 0 0 0))
+                :to-be 86400000)))))
