@@ -27,19 +27,26 @@
     (let* ((before (format nil "one~%~A~%" old))
            (after (format nil "one~%~A~%" new))
            (change (first (aitools.store.domain:changes->json
-                           (list (%result path :modified before after)))))
-           (same (first (aitools.store.domain:changes->json
-                         (list (%result path :modified before before))))))
-      (expect (mapcar #'car (json-alist change))
-              :to-equal '("path" "action" "hash_before" "hash_after" "diff"))
+                           (list (%result path :modified before after))))))
       (expect (member-value change "path") :to-equal path)
-      (expect (member-value change "action") :to-equal "modified")
       (expect (member-value change "hash_before") :to-equal (aitools.kernel.domain:content-hash (bytes before)))
       (expect (member-value change "hash_after") :to-equal (aitools.kernel.domain:content-hash (bytes after)))
-      (expect (member-value same "diff") :to-equal "")
       (expect (member-value change "diff")
               :to-equal (if (equal old new) ""
                             (format nil "@@ -1,2 +1,2 @@~% one~%-~A~%+~A~%" old new)))))
+  (it "orders the fields, names the modified action and renders no diff for equal input"
+    (let* ((change (first (aitools.store.domain:changes->json
+                           (list (%result "a.txt" :modified "a" "b")))))
+           (same (first (aitools.store.domain:changes->json
+                         (list (%result "a.txt" :modified "a" "a"))))))
+      (expect (mapcar #'car (json-alist change))
+              :to-equal '("path" "action" "hash_before" "hash_after" "diff"))
+      (expect (member-value change "action") :to-equal "modified")
+      (expect (member-value same "diff") :to-equal "")))
+  (it "renders a null before hash for a created file"
+    (let ((change (first (aitools.store.domain:changes->json
+                          (list (%result "n" :created nil "x"))))))
+      (expect (member-value change "hash_before") :to-be json-kit:+json-null+)))
   (cl-weave:it-property "renders created text including empty and multiline input"
       ((text (cl-weave:gen-string :min-length 0 :max-length 20
                                   :alphabet (format nil "abcx漢é~%~C~C" #\Return #\Tab))))
@@ -57,7 +64,6 @@
                          do (format out "+~A~%" (subseq text start end))
                          unless end do (format out "\\ No newline at end of file~%")
                          while end)))))
-      (expect (member-value change "hash_before") :to-be json-kit:+json-null+)
       (expect (member-value change "hash_after") :to-equal (aitools.kernel.domain:content-hash (bytes text)))
       (expect (member-value change "diff") :to-equal expected)))
   (cl-weave:it-property "shows generated LF to CRLF changes"

@@ -54,8 +54,7 @@
       (expect (member-value item "op_id") :to-equal op)
       (expect (member-value item "command") :to-equal (argv-command-line (list "move" source path)))
       (expect (member-value item "paths") :to-equal (if (equal path source) (list path) (list path source)))
-      (expect (member-value item "time") :to-equal time)
-      (expect (member-value item "undoes" :none) :to-be :none)))
+      (expect (member-value item "time") :to-equal time)))
   (cl-weave:it-property "deduplicates a generated path when a move names it twice"
       ((path (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "abc.txt漢é")))
     (let* ((change (aitools.store.domain:make-change-result
@@ -69,11 +68,13 @@
     (let ((entry (aitools.store.domain:make-journal-entry
                   :op-id "undo" :argv (list "undo" op) :time "time" :changes nil :undoes op)))
       (expect (member-value (history-item entry) "undoes") :to-equal op)))
-  (it "orders the history fields"
-    (let ((entry (aitools.store.domain:make-journal-entry :op-id "op" :argv '("edit")
-                                                          :time "time" :changes nil)))
-      (expect (mapcar #'car (json-alist (history-item entry)))
-              :to-equal '("op_id" "command" "paths" "time")))))
+  (it "orders the history fields and omits undoes on an ordinary entry"
+    (let* ((entry (aitools.store.domain:make-journal-entry :op-id "op" :argv '("edit")
+                                                           :time "time" :changes nil))
+           (item (history-item entry)))
+      (expect (mapcar #'car (json-alist item))
+              :to-equal '("op_id" "command" "paths" "time"))
+      (expect (member-value item "undoes" :none) :to-be :none))))
 
 (describe "aitools.journal tx path actions"
   (it "classifies every pair of entry kinds"

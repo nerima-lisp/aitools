@@ -27,9 +27,9 @@ whether it went to :STDOUT or :STDERR."
 (defun gen-journal-content ()
   (cl-weave:gen-string
    :min-length 0 :max-length 24
-   :alphabet (concatenate (quote string)
+   :alphabet (concatenate 'string
                           (coerce (loop for code from 32 to 126 collect (code-char code))
-                                  (quote string))
+                                  'string)
                           (string #\Newline) (string #\Return) "é")))
 
 (defun call-with-cli-workspace (function)
@@ -46,13 +46,14 @@ production CLI opens for it, with XDG_STATE_HOME redirected meanwhile."
         (if previous
             (sb-posix:setenv "XDG_STATE_HOME" previous 1)
             (sb-posix:unsetenv "XDG_STATE_HOME"))))) :io nil))
+
 (describe "aitools journal commands through dispatch"
   (cl-weave:it-property "restores generated content through undo"
     ((content (gen-journal-content)))
     (call-with-cli-workspace
      (lambda (root store)
        (put-file store "a.txt" content)
-       (let ((op (write-op store "a.txt" (concatenate (quote string) "after" content))))
+       (let ((op (write-op store "a.txt" (concatenate 'string "after" content))))
          (expect (run-aitools "--root" root "undo" op) :to-be 0)
          (expect (disk-text store "a.txt") :to-equal content)))))
 
@@ -138,7 +139,25 @@ production CLI opens for it, with XDG_STATE_HOME redirected meanwhile."
              (expect code :to-be 0)
              (expect envelope :to-match-envelope (list "rebased" #("a.txt"))))
            (expect (tx-text store tx "a.txt") :to-equal (concatenate 'string "external" content "+" content))))))))
-  (it "serialises and recovers a post-commit failure"
+  (cl-weave:it-property "recovers generated content after a post-commit failure"
+    ((content (gen-journal-content)))
+    (call-with-cli-workspace
+     (lambda (root store)
+       (put-file store "a.txt" content)
+       (let ((tx (envelope-value (nth-value 1 (run-aitools "--root" root "tx" "begin")) "tx")))
+         (stage-append store tx "a.txt" (concatenate 'string "+" content))
+         (multiple-value-bind (code failure)
+             (call-with-io-fault-at :after-apply
+               (lambda () (run-aitools "--root" root "tx" "commit" tx)))
+           (declare (ignore code))
+           (let ((op-id (envelope-value (aref (envelope-value failure "error" "diagnostics") 0) "op_id")))
+             (expect (aitools.store.domain:valid-op-id-p op-id) :to-be-truthy)
+             (multiple-value-bind (history-code history) (run-aitools "--root" root "history")
+               (expect history-code :to-be 0)
+               (expect (envelope-value (aref (envelope-value history "items") 0) "op_id") :to-equal op-id)))
+           (expect (disk-text store "a.txt")
+                   :to-equal (concatenate 'string content "+" content)))))))
+  (it "serialises a post-commit failure with recovery diagnostics"
     (call-with-cli-workspace
      (lambda (root store)
        (put-file store "a.txt" "a")
@@ -149,17 +168,11 @@ production CLI opens for it, with XDG_STATE_HOME redirected meanwhile."
                (lambda () (run-aitools "--root" root "tx" "commit" tx)))
            (expect (list code stream) :to-equal (quote (1 :stderr)))
            (expect (envelope-value envelope "error" "code") :to-equal "environment.io")
-           (let* ((diagnostics (envelope-value envelope "error" "diagnostics"))
-                  (op-id (envelope-value (aref diagnostics 0) "op_id")))
+           (let ((diagnostics (envelope-value envelope "error" "diagnostics")))
              (expect (length diagnostics) :to-be 1)
-             (expect (envelope-value (aref diagnostics 0) "recovery") :to-equal "pending")
-             (expect (aitools.store.domain:valid-op-id-p op-id) :to-be-truthy)
-             (multiple-value-bind (history-code history) (run-aitools "--root" root "history")
-               (expect history-code :to-be 0)
-               (expect (envelope-value (aref (envelope-value history "items") 0) "op_id") :to-equal op-id)))
+             (expect (envelope-value (aref diagnostics 0) "recovery") :to-equal "pending"))
            (expect (envelope-value (aref (envelope-value envelope "error" "repairs") 0) "command")
-                   :to-equal (format nil "aitools --root ~A history" root))
-           (expect (disk-text store "a.txt") :to-equal "a+1")))))))
+                   :to-equal (format nil "aitools --root ~A history" root))))))))
 
 (describe "aitools journal flags through dispatch"
   (cl-weave:it-property "preserves generated content on undo dry-run"
@@ -167,7 +180,7 @@ production CLI opens for it, with XDG_STATE_HOME redirected meanwhile."
     (call-with-cli-workspace
      (lambda (root store)
        (put-file store "a.txt" content)
-       (let* ((after (concatenate (quote string) "after" content))
+       (let* ((after (concatenate 'string "after" content))
               (op (write-op store "a.txt" after)))
          (expect (run-aitools "--root" root "undo" op "--dry-run") :to-be 0)
          (expect (disk-text store "a.txt") :to-equal after)))))
@@ -178,10 +191,10 @@ production CLI opens for it, with XDG_STATE_HOME redirected meanwhile."
        (put-file store "r.txt" "r")
        (let ((tx (envelope-value (nth-value 1 (run-aitools "--root" root "tx" "begin")) "tx")))
          (record-read store tx "r.txt")
-         (stage-append store tx "w.txt" (concatenate (quote string) "w" content))
+         (stage-append store tx "w.txt" (concatenate 'string "w" content))
          (put-file store "r.txt" "r2")
          (expect (run-aitools "--root" root "tx" "commit" tx "--ignore-stale-reads") :to-be 0)
-         (expect (disk-text store "w.txt") :to-equal (concatenate (quote string) "w" content))))))
+         (expect (disk-text store "w.txt") :to-equal (concatenate 'string "w" content))))))
   (it "refuses stale reads without the flag"
     (call-with-cli-workspace
      (lambda (root store)
