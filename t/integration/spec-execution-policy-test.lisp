@@ -107,36 +107,3 @@
            (when (find-package "AITOOLS.TEST.SPEC-LOCATION-FIXTURE")
              (delete-package "AITOOLS.TEST.SPEC-LOCATION-FIXTURE")))))
      :prefix "aitools-spec-location")))
-
-(describe "Host byte capture execution policy"
-  (it "attributes the real trace skip to its registered file only during capture"
-    (let* ((variable "AITOOLS_E2E_BYTE_CAPTURE_DIR")
-           (previous (uiop:getenv variable))
-           (root (asdf:system-source-directory "aitools"))
-           (file (namestring (truename (merge-pathnames "t/e2e/trace-byte-parity-cases.lisp" root))))
-           (index (%make-test-context-source-index (list (cons :shared file))))
-           (cl-weave::*root-suite* nil)
-           (cl-weave::*current-suite* nil))
-      (unwind-protect
-           (progn
-             (sb-posix:setenv variable "/capture-probe" 1)
-             (load file)
-             (let* ((snapshot (%snapshot-specs))
-                    (output (make-string-output-stream))
-                    (results (cl-weave:run nil :reporter :json :stream output))
-                    (report (json-kit:parse (get-output-stream-string output)))
-                    (events (gethash "events" report)))
-               (expect (cl-weave:results-status results) :to-be-truthy)
-               (expect (length snapshot) :to-equal 1)
-               (expect (caar snapshot) :to-equal file)
-               (expect (length events) :to-equal 1)
-               (expect (gethash "skipped" report) :to-equal 1)
-               (expect (%policy-problems (coerce events (quote list)) snapshot "shared" index) :to-equal nil)
-               (expect (%host-policy-acceptable-p events) :to-be-truthy)
-               (sb-posix:unsetenv variable)
-               (expect (%host-policy-acceptable-p events) :to-equal nil)
-               (expect (%policy-problems (coerce events (quote list)) snapshot "shared" index)
-                       :to-equal (list "aitools e2e trace byte parity > compares raw command output in every supported path was not run (skip: trace specs require a binary with --trace) and is not in *ALLOWED-UNRUN-SPECS*"))))
-        (if previous
-            (sb-posix:setenv variable previous 1)
-          (sb-posix:unsetenv variable))))))

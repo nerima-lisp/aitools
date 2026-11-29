@@ -123,9 +123,6 @@
 (describe "aitools environment child-process trace span (e2e)"
   (it "records env.system-query with the command parent"
     (:tags (quote (:trace-positive)))
-    (when (let ((directory (uiop:getenv "AITOOLS_E2E_BYTE_CAPTURE_DIR")))
-            (and directory (plusp (length directory))))
-      (cl-weave:skip "trace specs require a binary with --trace"))
     (aitools-binary)
     (call-with-workspace
      (lambda (ws)
@@ -134,9 +131,6 @@
          (expect-child-process-span (aitools-envelope result) "env.system-query" "ok"))))))
 (describe "aitools sys metrics source handling (e2e)"
   (it "returns unavailable without load averages when the process source is missing"
-    (when (let ((directory (uiop:getenv "AITOOLS_E2E_BYTE_CAPTURE_DIR")))
-            (and directory (plusp (length directory))))
-      (cl-weave:skip "host-source specs require the delivered binary"))
     (aitools-binary)
     (call-with-workspace
      (lambda (ws)
@@ -154,9 +148,6 @@
 
   (it "returns unavailable when the process metrics probe exceeds its custom timeout"
     (:timeout-ms 15000)
-    (when (let ((directory (uiop:getenv "AITOOLS_E2E_BYTE_CAPTURE_DIR")))
-            (and directory (plusp (length directory))))
-      (cl-weave:skip "host-source specs require the delivered binary"))
     (aitools-binary)
     (call-with-workspace
      (lambda (ws)
@@ -187,9 +178,6 @@
          (expect (nth-value 1 (gethash "load_average" envelope)) :to-be nil)))))
 
   (it "returns a continuation command when the process list is limited"
-    (when (let ((directory (uiop:getenv "AITOOLS_E2E_BYTE_CAPTURE_DIR")))
-            (and directory (plusp (length directory))))
-      (cl-weave:skip "host-source specs require the delivered binary"))
     (aitools-binary)
     (call-with-workspace
      (lambda (ws)

@@ -33,12 +33,7 @@
                                               (:module "e2e" :pathname "e2e/" :serial t
                                                :components ((:file "package")
                                                             (:file "harness")
-                                                            (:file "byte-capture")
                                                             (:file "harness-cases")
                                                             (:file "harness-cases-support" :depends-on ("harness-cases"))
                                                             (:file "trace-harness")
-                                                            (:file "correspondence-rows")
-                                                            (:file "byte-gate")
-                                                            (:file "byte-gate-inventory-reader" :depends-on ("byte-gate"))
-                                                            (:file "byte-gate-report" :depends-on ("byte-gate"))
-                                                            (:file "byte-gate-compare" :depends-on ("byte-gate" "byte-gate-report"))))))))
+                                                            (:file "correspondence-rows")))))))

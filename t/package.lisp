@@ -41,18 +41,12 @@
      "bg needs the native spawn helper" "CL_PROCESS_KIT_SPAWN")
     (:skip "oracle unavailable"
      "an e2e row's reference tool is not on PATH; checks.default adds the common ones and niche tools (tree, dos2unix, nkf) skip.")
-    (:skip "trace specs require a binary with --trace"
-     "trace-positive e2e cases are skipped during no-trace byte captures"
-     "AITOOLS_E2E_BYTE_CAPTURE_DIR" :set :exact-reason :host)
     (:skip
      "case-sensitive filesystem: property cannot be observed on a case-sensitive filesystem; fake-host name-check specs cover the folding rule on every platform"
      "case-sensitive filesystem: property cannot be observed on a case-sensitive filesystem; fake-host name-check specs cover the folding rule on every platform"
      nil nil :exact-reason)))
 
 (defvar *progress-lock* (sb-thread:make-mutex :name "aitools test progress"))
-(defvar *current-spec-id* nil)
-(defvar *current-spec-no-trace-invocation* 0)
-
 (defun %report-progress (control &rest arguments)
   (sb-thread:with-mutex (*progress-lock*)
     (format *error-output* "~&~?~%" control arguments)
@@ -70,8 +64,6 @@ the reported path."
    'cl-weave::call-test-case/k 'aitools-progress
    (lambda (next suite test continue)
      (let* ((name (cl-weave::path-string (cl-weave::test-path suite test)))
-            (*current-spec-id* name)
-            (*current-spec-no-trace-invocation* 0)
             (start (get-internal-real-time)))
        (%report-progress "[start] ~A" name)
        (unwind-protect (funcall next suite test continue)

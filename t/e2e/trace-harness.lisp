@@ -23,13 +23,8 @@
         (let ((meta (jget envelope "meta")))
           (unless (and (hash-table-p meta) (nth-value 1 (gethash "trace" meta)))
             (fail "aitools ~{~A~^ ~}: expected meta.trace with trace instrumentation" arguments)))
-        (progn
-          (when (nth-value 1 (gethash "meta" envelope))
-            (fail "aitools ~{~A~^ ~}: expected meta to be absent without trace instrumentation" arguments))
-          (capture-no-trace-output
-           aitools/test::*current-spec-id*
-           (incf aitools/test::*current-spec-no-trace-invocation*)
-           result)))
+        (when (nth-value 1 (gethash "meta" envelope))
+          (fail "aitools ~{~A~^ ~}: expected meta to be absent without trace instrumentation" arguments)))
     (make-aitools-result
      :exit-code (result-exit-code result)
      :envelope envelope
