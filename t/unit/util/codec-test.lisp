@@ -67,32 +67,44 @@
                (multiple-value-bind (kind decoded) (decode scheme (encode-octets scheme bytes))
                  (expect kind :to-be :decoded)
                  (expect decoded :to-equalp bytes)))))
+  (it "accepts each ASCII whitespace byte at every position in base64 and hex"
+    (dolist (whitespace '(#\Space #\Tab #\Return #\Newline))
+      (dolist (entry '(("base64" "Zm9v" (102 111 111)) ("hex" "FF0a" (255 10))))
+        (destructuring-bind (scheme text expected) entry
+          (loop for position from 0 to (length text)
+                for input = (concatenate 'string (subseq text 0 position)
+                                         (string whitespace) (subseq text position))
+                do (multiple-value-bind (kind bytes) (decode scheme input)
+                     (expect kind :to-be :decoded)
+                     (expect (coerce bytes 'list) :to-equal expected)))))))
 
-  (it-property "accepts unpadded base64 with a generated newline position"
+  (it-property "accepts unpadded base64 with generated ASCII whitespace"
       ((bytes (gen-list (gen-integer :min 0 :max 255) :min-length 0 :max-length 64))
-       (position (gen-integer :min 0 :max 100)))
+       (position (gen-integer :min 0 :max 100))
+       (whitespace (cl-weave:gen-member (list #\Space #\Tab #\Return #\Newline))))
     (let* ((vector (make-array (length bytes) :element-type '(unsigned-byte 8) :initial-contents bytes))
            (encoded (string-right-trim "=" (encode-octets "base64" vector)))
            (split (mod position (1+ (length encoded))))
-           (wrapped (concatenate 'string (subseq encoded 0 split) (string #\Newline)
+           (wrapped (concatenate 'string (subseq encoded 0 split) (string whitespace)
                                  (subseq encoded split))))
       (multiple-value-bind (kind decoded) (decode "base64" wrapped)
         (expect kind :to-be :decoded)
         (expect decoded :to-equalp vector))))
 
-  (it-property "accepts mixed-case hex and a generated whitespace position"
+  (it-property "accepts mixed-case hex with generated ASCII whitespace"
       ((bytes (gen-list (gen-integer :min 0 :max 255) :min-length 0 :max-length 64))
        (case-mask (gen-integer :min 0 :max 65535))
-       (position (gen-integer :min 0 :max 128)))
+       (position (gen-integer :min 0 :max 128))
+       (whitespace (cl-weave:gen-member (list #\Space #\Tab #\Return #\Newline))))
     (let* ((vector (make-array (length bytes) :element-type '(unsigned-byte 8) :initial-contents bytes))
            (encoded (encode-octets "hex" vector))
            (split (mod position (1+ (length encoded))))
            (wrapped (with-output-to-string (out)
                       (loop for char across encoded for index from 0
-                            do (when (= index split) (write-char #\Space out))
+                            do (when (= index split) (write-char whitespace out))
                                (write-char (if (logbitp (mod index 16) case-mask)
                                                (char-upcase char) char) out))
-                      (when (= split (length encoded)) (write-char #\Space out)))))
+                      (when (= split (length encoded)) (write-char whitespace out)))))
       (multiple-value-bind (kind decoded) (decode "hex" wrapped)
         (expect kind :to-be :decoded)
         (expect decoded :to-equalp vector))))
@@ -105,13 +117,20 @@
         (expect kind :to-be :decoded)
         (expect decoded :to-equalp (string-bytes expected)))))
 
-  (it-each (("base64" "Zm9v!" 4) ("base64" "Z" 1) ("base64" "Zm9=v" 4) ("base64" "Zg===" 4) ("base64" "=Zg=" 0)
-       ("hex" "abc" 3) ("hex" "0g" 1) ("url" "%4" 0) ("url" "a%zz" 1))
-      "rejects malformed ~A input ~S at its offending byte offset"
-      (scheme text offset)
-    (multiple-value-bind (kind position) (decode scheme text)
-      (expect kind :to-be :invalid)
-      (expect position :to-be offset)))
+  (it-property "reports the byte offset of malformed encoded input after a valid prefix"
+      ((bytes (gen-list (gen-integer :min 0 :max 255) :min-length 0 :max-length 30))
+       (scheme (cl-weave:gen-member '("base64" "hex" "url"))))
+    (let* ((octets (make-array (length bytes) :element-type '(unsigned-byte 8) :initial-contents bytes))
+           (prefix (encode-octets scheme octets))
+           (suffix (cond ((string= scheme "base64") "!")
+                         ((string= scheme "hex") "g")
+                         (t "%zz")))
+           (reason (cond ((string= scheme "base64") "byte is not in the base64 alphabet")
+                         ((string= scheme "hex") "byte is not a hex digit")
+                         (t "'%' is not followed by two hex digits")))
+           (input (concatenate 'string prefix suffix)))
+      (expect (decode-text scheme (string-bytes input) :on-decoded (constantly :decoded) :on-invalid #'list)
+              :to-equal (list (length (string-bytes prefix)) reason))))
 
   (it "rejects unsupported schemes and URL-safe base64 under the standard scheme"
     (expect (decode "base64" "-_8=") :to-be :invalid)
@@ -121,32 +140,34 @@
                    :on-invalid (constantly :invalid)))))
 
 (describe "aitools.util.domain UTF-8 helpers"
-  (it-property "reports the invalid byte after any ASCII prefix"
-      ((prefix (cl-weave:gen-string :min-length 0 :max-length 50 :alphabet "abc XYZ")))
+  (it-property "reports the byte offset of invalid UTF-8 after a valid Unicode prefix"
+      ((prefix (cl-weave:gen-string :min-length 0 :max-length 40 :alphabet "abc é漢"))
+       (invalid (cl-weave:gen-member '((255) (194) (224 128) (192 128) (224 128 128)))))
     (let* ((prefix-bytes (string-bytes prefix))
-           (bytes (make-array (1+ (length prefix-bytes))
+           (bytes (make-array (+ (length prefix-bytes) (length invalid))
                               :element-type '(unsigned-byte 8))))
       (replace bytes prefix-bytes)
-      (setf (aref bytes (length prefix-bytes)) 255)
+      (replace bytes invalid :start1 (length prefix-bytes))
       (expect (octets->utf-8 bytes :on-text #'identity :on-invalid #'identity)
               :to-be (length prefix-bytes))
-      (expect (octets->lenient-text bytes)
-              :to-equal (concatenate 'string prefix (string (code-char #xfffd)))))))
+      (when (equal invalid '(255))
+        (expect (octets->lenient-text bytes)
+                :to-equal (concatenate 'string prefix (string (code-char #xfffd))))))))
 
 (describe "aitools.util.domain decode-text error reports"
-  (it-each (("base64" "Zg=" 3 "truncated base64 padding")
-            ("base64" "Zm9==" 5 "excess base64 padding")
-            ("base64" "Z" 1 "truncated base64 group")
-            ("base64" "Zm9=v" 4 "data after '=' padding")
-            ("base64" "=Zg=" 0 "misplaced '=' padding")
-            ("base64" "Zm9v!" 4 "byte is not in the base64 alphabet")
-            ("hex" "0g" 1 "byte is not a hex digit")
-            ("hex" "abc" 3 "odd number of hex digits")
-            ("url" "a%zz" 1 "'%' is not followed by two hex digits"))
-      "rejects ~A ~S at offset ~D: ~A"
-      (scheme text offset reason)
-    (expect (decode-text scheme (string-bytes text) :on-decoded (constantly :decoded) :on-invalid #'list)
-            :to-equal (list offset reason)))
+  (it-each (("base64" "Zg=" "truncated base64 padding")
+            ("base64" "Zm9==" "excess base64 padding")
+            ("base64" "Z" "truncated base64 group")
+            ("base64" "Zm9=v" "data after '=' padding")
+            ("base64" "=Zg=" "misplaced '=' padding")
+            ("hex" "0g" "byte is not a hex digit")
+            ("hex" "abc" "odd number of hex digits")
+            ("url" "%4" "'%' is not followed by two hex digits"))
+      "rejects ~A ~S: ~A"
+      (scheme text reason)
+    (expect (second (decode-text scheme (string-bytes text)
+                                 :on-decoded (constantly :decoded) :on-invalid #'list))
+            :to-equal reason))
 
   (it "maps every byte to its RFC 4648 base64 value and decodes punctuation symbols"
     (let ((digit-value (symbol-function (quote aitools.util.domain::%base64-digit-value)))

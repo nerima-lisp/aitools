@@ -16,11 +16,13 @@
 (describe "aitools util decode --to"
   (cl-weave:it-property "journals and undoes decoded files at generated paths"
       ((name (cl-weave:gen-string :min-length 1 :max-length 20
-                                  :alphabet "abcdefghijklmnopqrstuvwxyz")))
+                                  :alphabet "abcdefghijklmnopqrstuvwxyz  日本"))
+       (parent (cl-weave:gen-member (quote ("" "sub dir/" "日本/")))))
     (aitools.test.support:with-workspace (root workspace-state)
       (declare (ignore workspace-state))
-      (let* ((relative (concatenate (quote string) name ".bin"))
+      (let* ((relative (concatenate (quote string) parent name ".bin"))
              (out (concatenate (quote string) root "/" relative)))
+        (ensure-directories-exist out)
         (multiple-value-bind (code envelope stream)
             (aitools.test.support:run-aitools
              root (list "util" "decode" "base64" "--content" "AP8B/g==" "--to" out))
@@ -62,7 +64,8 @@
                 :to-equal (map (quote list) (function char-code) content)))))
   (cl-weave:it-property "writes decoded bytes at generated paths below mktemp"
       ((name (cl-weave:gen-string :min-length 1 :max-length 20
-                                  :alphabet "abcdefghijklmnopqrstuvwxyz")))
+                                  :alphabet "abcdefghijklmnopqrstuvwxyz  日本"))
+       (parent (cl-weave:gen-member (quote ("" "sub dir/" "日本/")))))
     (aitools.test.support:with-workspace (root workspace-state)
       (declare (ignore workspace-state))
       (multiple-value-bind (tmp-code tmp-envelope tmp-stream)
@@ -70,7 +73,8 @@
         (expect (list tmp-code tmp-stream) :to-equal (list 0 :stdout))
         (let ((out (concatenate (quote string)
                                 (aitools.test.support:envelope-value tmp-envelope "path")
-                                "/" name ".bin")))
+                                "/" parent name ".bin")))
+          (ensure-directories-exist out)
           (multiple-value-bind (code envelope stream)
               (aitools.test.support:run-aitools
                root (list "util" "decode" "base64" "--content" "AP8B/g==" "--to" out))
@@ -85,11 +89,7 @@
     (aitools.test.support:with-workspace (root workspace-state)
       (declare (ignore workspace-state))
       (let* ((out (concatenate (quote string) root "/sub/hi.txt"))
-             (hex (coerce (loop for char across content
-                                for byte = (char-code char)
-                                append (list (char "0123456789abcdef" (ash byte -4))
-                                             (char "0123456789abcdef" (logand byte 15))))
-                          (quote string))))
+             (hex (aitools.util.test::hex-oracle (map (quote list) (function char-code) content))))
         (multiple-value-bind (code envelope)
             (aitools.test.support:run-aitools
              root (list "util" "decode" "hex" "--content" hex "--to" out "--dry-run"))
@@ -179,10 +179,7 @@
        (let* ((file (uiop:native-namestring (merge-pathnames "in.txt" directory)))
               (content (format nil "~D * 7~%" number))
               (bytes (map (quote list) (function char-code) content))
-              (hex (coerce (loop for byte in bytes
-                                 append (list (char "0123456789abcdef" (ash byte -4))
-                                              (char "0123456789abcdef" (logand byte 15))))
-                           (quote string))))
+              (hex (aitools.util.test::hex-oracle bytes)))
          (aitools.test.support:write-bytes file
            (coerce bytes (quote (vector (unsigned-byte 8)))))
          (aitools.test.support:with-stdin-from (file)
@@ -198,7 +195,7 @@
   (cl-weave:it-property "masks secrets while preserving surrounding generated text"
       ((prefix (cl-weave:gen-string :min-length 0 :max-length 20
                                     :alphabet "abcdefghijklmnopqrstuvwxyz"))
-       (secret (cl-weave:gen-string :min-length 7 :max-length 20
+       (secret (cl-weave:gen-string :min-length 1 :max-length 20
                                     :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
     (let* ((leading (if (zerop (length prefix)) "" (concatenate (quote string) prefix " ")))
            (input (concatenate (quote string) leading "password=" secret))

@@ -11,17 +11,12 @@
       (let* ((root (uiop:native-namestring (uiop:getcwd)))
              (make-request (function aitools.util.presentation::%input-request))
              (base (list "aitools" "--root" root "util" "encode" "base64"))
-             (stdin-request (funcall make-request
-                                     (cl-cli:parse-argv app (append base (list "--stdin")))))
              (content-request (funcall make-request
                                        (cl-cli:parse-argv app
                                          (append base (list "--content" content)))))
              (file-request (funcall make-request
                                     (cl-cli:parse-argv app
                                       (append base (list "--content-file" path))))))
-        (expect (aitools.util.application::input-request-stdin stdin-request) :to-be t)
-        (expect (aitools.util.application::input-request-stdin content-request) :to-be nil)
-        (expect (aitools.util.application::input-request-stdin file-request) :to-be nil)
         (expect (aitools.util.application::input-request-content content-request)
                 :to-equal content)
         (expect (aitools.util.application::input-request-content-file file-request)
@@ -36,4 +31,16 @@
                     (funcall (symbol-function helper) "missing")
                     :returned)
                 (error () :error))
-              :to-be :error))))
+              :to-be :error)))
+  (it "sets the stdin flag only for the stdin option"
+    (multiple-value-bind (app registry) (aitools/cli:build-app)
+      (declare (ignore registry))
+      (let* ((root (uiop:native-namestring (uiop:getcwd)))
+             (base (list "aitools" "--root" root "util" "encode" "base64")))
+        (dolist (case (list (cons (list "--stdin") t)
+                            (cons (list "--content" "hi") nil)
+                            (cons (list "--content-file" "file") nil)))
+          (let* ((invocation (cl-cli:parse-argv app (append base (car case))))
+                 (request (aitools.util.presentation::%input-request invocation)))
+            (expect (aitools.util.application::input-request-stdin request)
+                    :to-be (cdr case))))))))

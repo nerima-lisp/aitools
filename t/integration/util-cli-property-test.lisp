@@ -31,10 +31,7 @@
       ((bytes (cl-weave:gen-list (cl-weave:gen-integer :min 0 :max 255)
                                  :min-length 0 :max-length 32)))
     (let* ((octets (coerce bytes (quote (vector (unsigned-byte 8)))))
-           (expected-hex (coerce (loop for byte in bytes
-                                       append (list (char "0123456789abcdef" (ash byte -4))
-                                                    (char "0123456789abcdef" (logand byte 15))))
-                                 (quote string))))
+           (expected-hex (aitools.util.test::hex-oracle bytes)))
       (multiple-value-bind (valid text)
           (handler-case (values t (sb-ext:octets-to-string octets :external-format :utf-8))
             (sb-int:character-decoding-error () (values nil nil)))
@@ -127,13 +124,31 @@
                     (received-store
                       (cl-boundary-kit:boundary-context-require received :edit-open-store)))
                 (setf seen
-                      (list (eq received-host host)
-                            (eq received-store store)
-                            (cl-boundary-kit:working-directory-get
+                      (list (cl-boundary-kit:working-directory-get
                              (cl-boundary-kit:boundary-context-require received-host :working-directory))
                             (funcall received-store))))
               (funcall (getf arguments :on-ok) nil))))
         (aitools.util.application::%write-decoded boundaries "hex" "6869" #(104 105) "/out"
          :on-ok (function identity)
          :on-error (lambda (&rest arguments) (declare (ignore arguments)))))
-      (expect seen :to-equal (list t t directory tag)))))
+      (expect seen :to-equal (list directory tag))))
+  (it "passes the same workspace and store objects to the write flow"
+    (let* ((host (aitools.workspace.infrastructure:make-host-workspace-boundaries))
+           (store (function identity))
+           (boundaries (cl-boundary-kit:boundary-context-with
+                        (cl-boundary-kit:boundary-context-with
+                         (cl-boundary-kit:make-boundary-context) :util-workspace-host host)
+                        :util-open-store store))
+           (seen nil))
+      (cl-weave:with-mocked-functions
+          (((symbol-function (quote aitools.edit.application:run-write-command/k))
+            (lambda (received plan &rest arguments)
+              (declare (ignore plan))
+              (setf seen (list (cl-boundary-kit:boundary-context-require received :edit-workspace-host)
+                               (cl-boundary-kit:boundary-context-require received :edit-open-store)))
+              (funcall (getf arguments :on-ok) nil))))
+        (aitools.util.application::%write-decoded boundaries "hex" "6869" #(104 105) "/out"
+         :on-ok (function identity)
+         :on-error (lambda (&rest arguments) (declare (ignore arguments)))))
+      (expect (first seen) :to-be host)
+      (expect (second seen) :to-be store))))

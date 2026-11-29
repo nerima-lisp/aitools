@@ -82,7 +82,19 @@
                  (expect (uuid-v7-ms uuid) :to-be (+ timestamp (floor index period)))
                  (expect (parse-integer uuid :start 15 :end 18 :radix 16)
                          :to-be (+ seed (mod index period)))
-                 (setf previous uuid))))))
+                 (setf previous uuid)))))
+  (it "orders values across a five-second rollback and a high-to-low seed transition"
+    (let* ((state (make-uuid-v7-state))
+           (later (next-uuid-v7 state 1700000005000 (octet-run 10 255)))
+           (backward (next-uuid-v7 state 1700000000000 (octet-run 10 0))))
+      (expect (string< later backward) :to-be-truthy)
+      (expect (uuid-v7-ms backward) :to-be 1700000005000))
+    (let* ((state (make-uuid-v7-state))
+           (high (next-uuid-v7 state 1700000000000 (octet-run 10 255)))
+           (low (next-uuid-v7 state 1700000000001 (octet-run 10 0))))
+      (expect (uuid-v7-ms high) :to-be 1700000000000)
+      (expect (uuid-v7-ms low) :to-be 1700000000001)
+      (expect (string< high low) :to-be-truthy))))
 
 (describe "aitools.util.domain random-alphabet-string"
   (it "maps each octet to its alphabet character or rejects it before drawing again"

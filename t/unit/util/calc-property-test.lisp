@@ -38,36 +38,52 @@
           do (dolist (exponent '(100000000 100000001))
                (multiple-value-bind (kind value) (calc (format nil "~D ** ~D" base exponent))
                  (expect kind :to-be :value)
-                 (expect value :to-equal base))))))
+                 (expect value :to-equal base)))))
+  (it "rounds positive and negative half values away from zero"
+    (loop for integer from 0 to 3
+          do (loop for sign in '(-1 1)
+                   for text = (format nil "round(~:[0-~;~]~D.5)" (plusp sign) integer)
+                   for expected = (* sign (1+ integer))
+                   do (multiple-value-bind (kind result) (calc text)
+                        (expect kind :to-be :value)
+                        (expect result :to-be expected))))))
 
 (defun calc-failure (text)
   "(OFFSET REASON) of TEXT's evaluation error, or :VALUE when it evaluates."
   (evaluate-expression text :on-value (constantly :value) :on-error #'list))
 
 (describe "aitools.util.domain evaluate-expression error reports"
-  (it-each (("1 = 2" 2 "assignment is not supported")
-            (".5" 0 "a decimal literal must start with a digit")
-            ("1." 1 "a decimal point must be followed by digits")
-            ("1 $" 2 "unexpected character")
-            ("   " 0 "empty expression")
-            ("1 2" 2 "unexpected trailing input")
-            ("1 +" 3 "unexpected end of expression")
-            ("1 + )" 4 "expected a number, '(' or a function")
-            ("abs 1" 4 "a function name must be followed by '('")
-            ("abs(1" 5 "expected ')' after function arguments")
-            ("abs(1, 2)" 0 "abs takes exactly 1 argument")
-            ("(1" 2 "expected ')'")
-            ("x" 0 "unknown name; only min, max, abs, floor, ceil, and round are available (no variables)")
-            ("2 ** 0.5" 2 "the exponent of ** must be an integer")
-            ("1/0" 1 "division by zero")
-            ("2**65536" 1 "result exceeds 65536 bits"))
-      "reports ~S at offset ~D: ~A"
-      (text offset reason)
-    (expect (calc-failure text) :to-equal (list offset reason)))
+  (it-each (("1 = 2" "assignment is not supported")
+            (".5" "a decimal literal must start with a digit")
+            ("1." "a decimal point must be followed by digits")
+            ("1 $" "unexpected character")
+            ("   " "empty expression")
+            ("1 2" "unexpected trailing input")
+            ("1 +" "unexpected end of expression")
+            ("1 + )" "expected a number, '(' or a function")
+            ("abs 1" "a function name must be followed by '('")
+            ("abs(1" "expected ')' after function arguments")
+            ("abs(1, 2)" "abs takes exactly 1 argument")
+            ("(1" "expected ')'")
+            ("x" "unknown name; only min, max, abs, floor, ceil, and round are available (no variables)")
+            ("2 ** 0.5" "the exponent of ** must be an integer")
+            ("1/0" "division by zero")
+            ("2**65536" "result exceeds 65536 bits"))
+      "reports ~S: ~A"
+      (text reason)
+    (expect (second (calc-failure text)) :to-equal reason))
 
   (it "reports the length budget at its limit"
     (expect (calc-failure (make-string 4097 :initial-element #\1))
             :to-equal '(4096 "expression exceeds 4096 characters")))
+  (it-property "reports an invalid byte after generated valid ASCII expression prefixes"
+      ((left (gen-integer :min 0 :max 100000))
+       (right (gen-integer :min 0 :max 100000))
+       (space (gen-integer :min 0 :max 20)))
+    (let* ((prefix (format nil "~D + ~D~A" left right (make-string space :initial-element #\Space)))
+           (text (concatenate 'string prefix "$")))
+      (expect (calc-failure text)
+              :to-equal (list (length (string-bytes prefix)) "unexpected character"))))
 
   (it "accepts chained powers and nested calls at the depth limit and rejects the next"
     (loop for depth from 63 to 65

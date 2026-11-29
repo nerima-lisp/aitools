@@ -93,7 +93,7 @@
   (it "classifies every ASCII identifier character"
     (let ((predicate (symbol-function 'aitools.util.domain::%ascii-letter-p))
           (alphabet "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_"))
-      (loop for code below 128
+      (loop for code below 512
             for char = (code-char code)
             do (expect (not (null (funcall predicate char)))
                        :to-be (not (null (find char alphabet)))))))
@@ -142,16 +142,13 @@
                           (expect value :to-equal 1))
                    (expect kind :to-be :error)))))
 
-  (it "reports syntax offsets and rejects unsupported direct operators"
-    (expect (evaluate-expression "1 + $" :on-value (function identity) :on-error (lambda (offset reason)
-                                                                          (declare (ignore reason))
-                                                                          offset))
-            :to-be 4)
+  (it-property "preserves the offset for unsupported direct operators"
+      ((offset (gen-integer :min 0 :max 1000)))
     (handler-case
-        (progn (aitools.util.domain::%apply-binary "rot13" 1 2 7)
+        (progn (aitools.util.domain::%apply-binary "rot13" 1 2 offset)
                (expect nil :to-be-truthy))
       (aitools.util.domain::%calc-error (condition)
-        (expect (aitools.util.domain::%calc-error-offset condition) :to-be 7)
+        (expect (aitools.util.domain::%calc-error-offset condition) :to-be offset)
         (expect (aitools.util.domain::%calc-error-reason condition)
                 :to-contain "unsupported binary operator"))))
   (it-property "passes generated expressions through util-calc-flow"

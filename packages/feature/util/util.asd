@@ -43,6 +43,7 @@
     :components
     ((:file "unit/util/package")
      (:file "unit/util/codec-test")
+     (:file "unit/util/codec-error-property-test")
      (:file "unit/util/data-tables-test")
      (:file "unit/util/calc-test")
      (:file "unit/util/calc-property-test")

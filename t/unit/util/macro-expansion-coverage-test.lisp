@@ -1,13 +1,13 @@
 (in-package #:aitools.util.test)
 
 (describe "aitools.util.domain %with-depth macro expansion"
-  (it-property "preserves generated bodies under the depth guard and cleanup"
-      ((value (gen-integer :min -1000 :max 1000)))
-    (let* ((body `(list ,value))
-           (expansion (macroexpand-1
-                       `(aitools.util.domain::%with-depth (parser offset) ,body))))
+  (it "preserves the generated guard and cleanup around the body"
+    (let ((expansion
+            (macroexpand-1
+             '(aitools.util.domain::%with-depth (parser offset)
+                (list :body)))))
       (expect expansion :to-equal
-              `(progn
+              '(progn
                  (when (> (incf (aitools.util.domain::%parser-depth parser))
                           aitools.util.domain::+calc-max-depth+)
                    (aitools.util.domain::%calc-fail
@@ -15,23 +15,19 @@
                     (format nil "nesting exceeds ~D levels"
                             aitools.util.domain::+calc-max-depth+)))
                  (multiple-value-prog1
-                     (progn ,body)
+                     (progn (list :body))
                    (decf (aitools.util.domain::%parser-depth parser))))))))
 
 (describe "aitools.util.presentation %with-command-result macro expansion"
-  (it-property "binds continuations and preserves generated command bodies"
-      ((value (gen-integer :min -1000 :max 1000)))
-    (let* ((body `(list ,value on-ok on-error))
-           (expansion
-             (macroexpand-1
-              `(aitools.util.presentation::%with-command-result
-                   (on-ok on-error)
-                 ,body)))
+  (it "binds command continuations and preserves the command body"
+    (let* ((body '(list :body on-ok on-error))
+           (expansion (macroexpand-1
+                       `(aitools.util.presentation::%with-command-result
+                            (on-ok on-error) ,body)))
            (callback (second expansion))
            (lambda-list (second callback))
            (on-partial (second (first (third lambda-list)))))
-      (expect (first expansion) :to-be
-              'aitools.protocol.application:call-with-command-result/k)
+      (expect (first expansion) :to-be 'aitools.protocol.application:call-with-command-result/k)
       (expect (first callback) :to-be 'lambda)
       (expect (first lambda-list) :to-be '&key)
       (expect (second lambda-list) :to-equal '((:on-ok on-ok)))

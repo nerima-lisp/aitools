@@ -48,8 +48,7 @@
     (multiple-value-bind (kind fields)
         (run-flow #'util-encode-flow (test-boundaries :read-stdin-octets (stdin-reader text)) "hex" (request :stdin t))
       (expect kind :to-be :ok)
-      (expect (field fields "output") :to-equal
-              (format nil "~(~{~2,'0X~}~)" (coerce (string-bytes text) 'list)))))
+      (expect (field fields "output") :to-equal (hex-oracle (string-bytes text)))))
 
   (it "rejects every invalid standalone UTF-8 byte in standard input"
     (loop for byte from 128 to 255
@@ -103,7 +102,7 @@
        (selection (gen-integer :min 0 :max 2)))
     (let* ((bytes (append prefix (list 255) suffix))
            (octets (make-array (length bytes) :element-type '(unsigned-byte 8) :initial-contents bytes))
-           (hex (format nil "~(~{~2,'0X~}~)" bytes))
+           (hex (hex-oracle bytes))
            (scheme (nth selection '("base64" "url" "hex")))
            (encoded (encode-octets scheme octets)))
       (multiple-value-bind (kind fields) (run-flow #'util-decode-flow (test-boundaries) scheme (request :content encoded))
@@ -120,9 +119,26 @@
 
   (it "rejects an unknown scheme from a direct caller"
     (expect (getf (nth-value 1 (run-flow #'util-encode-flow (test-boundaries) "rot13" (request :content "a"))) :code)
-            :to-equal "argument.invalid")))
+            :to-equal "argument.invalid"))
+  (it-property "returns binary for truncated and overlong UTF-8 after generated Unicode text"
+      ((prefix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "aé漢🚀"))
+       (kind (gen-integer :min 0 :max 3))
+       (selection (gen-integer :min 0 :max 2)))
+    (let* ((bad (nth kind '((195) (240 159 154) (192 175) (224 128 128))))
+           (bytes (append (coerce (string-bytes prefix) 'list) bad))
+           (octets (make-array (length bytes) :element-type '(unsigned-byte 8) :initial-contents bytes))
+           (scheme (nth selection '("base64" "url" "hex")))
+           (encoded (encode-octets scheme octets)))
+      (multiple-value-bind (result fields)
+          (run-flow #'util-decode-flow (test-boundaries) scheme (request :content encoded))
+        (expect result :to-be :ok)
+        (expect (field fields "binary") :to-be t)
+        (expect (field fields "output_hex") :to-equal (hex-oracle bytes))
+        (expect (field fields "bytes") :to-be (length bytes))
+        (expect (assoc "output" fields :test #'string=) :to-be nil)))))
 
 (describe "aitools.util.application util-redact-flow and util-tokens-flow"
+  ;; Split marker and key prefix to avoid secret scanners mistaking test fixtures for credentials.
   (it-property "masks generated assignment and key-id values and preserves surrounding text"
       ((value (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "abcXYZ012345"))
        (key-body (cl-weave:gen-string :min-length 16 :max-length 16 :alphabet "ABCXYZ012345"))
@@ -136,13 +152,31 @@
               (format nil "~A ~A=~A key ~A ~A" prefix "password" marker marker suffix))
       (expect (field fields "redactions") :to-be 2)))
 
-  (it-property "reports statistics for generated text in the documented order"
+  (it-property "reports statistics for generated text"
       ((text (cl-weave:gen-string :min-length 0 :max-length 50 :alphabet "abc é")))
     (let* ((fields (nth-value 1 (run-flow #'util-tokens-flow (test-boundaries) (request :content text))))
            (expected (text-statistics text (length (string-bytes text)))))
+      (expect fields :to-equal expected)))
+  (it "redacts only complete uppercase key identifiers and assignments"
+    (let ((key-prefix (concatenate 'string "AK" "IA"))
+          (marker (concatenate 'string "[" "REDACTED" "_SECRET]")))
+      (dolist (length '(15 16 17))
+        (let* ((text (concatenate 'string key-prefix (make-string length :initial-element #\A)))
+               (fields (nth-value 1 (run-flow #'util-redact-flow (test-boundaries) (request :content text))))
+               (redacted (= length 16)))
+          (expect (field fields "text") :to-equal (if redacted marker text))
+          (expect (field fields "redactions") :to-be (if redacted 1 0))))
+      (dolist (text (list "password"
+                          (concatenate 'string key-prefix (make-string 15 :initial-element #\A) "a")
+                          (concatenate 'string (string-downcase key-prefix)
+                                       (make-string 16 :initial-element #\A))))
+        (let ((fields (nth-value 1 (run-flow #'util-redact-flow (test-boundaries) (request :content text)))))
+          (expect (field fields "text") :to-equal text)
+          (expect (field fields "redactions") :to-be 0)))))
+  (it "reports statistic fields in the documented order"
+    (let ((fields (nth-value 1 (run-flow #'util-tokens-flow (test-boundaries) (request :content "a bc")))))
       (expect (mapcar #'car fields)
-              :to-equal '("approx_tokens" "chars" "bytes" "lines" "words" "max_line_chars"))
-      (expect fields :to-equal expected))))
+              :to-equal '("approx_tokens" "chars" "bytes" "lines" "words" "max_line_chars")))))
 
 (defun outcome-reader (outcome &rest arguments)
   "A cl-weave mock returning one synchronous input-reader result."
