@@ -101,14 +101,56 @@
   #-(or linux darwin) (make-fake-env-boundaries :space space))
 
 (describe "aitools.env.application Linux CPU and memory"
-  (it "accepts populated sources and preserves missing values"
-    (expect (multiple-value-list
-             (aitools.env.application::%cpus-and-memory
-              (linux-metrics-boundaries) :linux))
-            :to-equal (list 2 (* 16384000 1024) (* 12000000 1024)))
-    (expect (multiple-value-list
-             (aitools.env.application::%cpus-and-memory
-              (make-fake-env-boundaries :files (list (cons "/proc/cpuinfo" "")))
-              :linux))
-            :to-equal (list nil nil nil))))
+  (cl-weave:it-property "reads generated Linux CPU and memory values"
+    ((count (cl-weave:gen-integer :min 1 :max 32))
+     (total (cl-weave:gen-integer :min 0 :max 20000000))
+     (available (cl-weave:gen-integer :min 0 :max 20000000)))
+  (let* ((cpuinfo (with-output-to-string (out)
+                    (dotimes (index count) (format out "processor : ~D~%" index))))
+         (meminfo (format nil "MemTotal: ~D kB~%MemAvailable: ~D kB~%" total available))
+         (boundaries (make-fake-env-boundaries :files (list (cons "/proc/cpuinfo" cpuinfo)
+                                                            (cons "/proc/meminfo" meminfo)))))
+    (expect (multiple-value-list (aitools.env.application::%cpus-and-memory boundaries :linux))
+            :to-equal (list count (* total 1024) (* available 1024)))))
+  (it "handles empty, one, and maximum CPU counts"
+    (dolist (count (list 0 1 2 16 32))
+      (let* ((text (with-output-to-string (out)
+                     (dotimes (index count) (format out "processor : ~D~%" index))))
+             (boundaries (make-fake-env-boundaries :files (list (cons "/proc/cpuinfo" text)))))
+        (expect (multiple-value-list
+                 (aitools.env.application::%cpus-and-memory boundaries :linux))
+                :to-equal (list (and (plusp count) count) nil nil))))))
 
+(describe "aitools.env.application disk capacity boundaries"
+  (it "accepts zero and exact available capacity"
+    (dolist (space '((0 0) (1 0) (1 1)))
+      (multiple-value-bind (kind fields)
+          (run-flow #'sys-disk/k (make-fake-env-boundaries :space space) :path "/fixture")
+        (expect kind :to-be :ok)
+        (expect (field fields "total_bytes") :to-be (first space))
+        (expect (field fields "available_bytes") :to-be (second space))))))
+#+linux
+(describe "Linux uptime boundaries"
+  (it "preserves zero, one, and the maximum generated uptime"
+    (dolist (uptime '(0 1 1000000))
+      (multiple-value-bind (kind fields)
+          (run-flow #'sys-info/k
+                    (make-fake-env-boundaries
+                     :identity *linux-identity*
+                     :files (list (cons "/proc/cpuinfo" "")
+                                  (cons "/proc/uptime" (format nil "~D.0 3.0" uptime)))))
+        (expect kind :to-be :ok)
+        (expect (field fields "uptime_seconds") :to-equal (float uptime 1d0))))))
+(describe "unknown process user boundaries"
+  (it "preserves zero, one, and the maximum generated UID"
+    (dolist (uid '(0 1 100000))
+      (let ((boundaries
+              (make-fake-env-boundaries
+               :identity *linux-identity*
+               :files (list (cons "/proc/5/stat" "5 (a) S 1 5 5 0 -1 0 1 0 0 0 1 1 0 0 20 0 1 0 5 1 1")
+                            (cons "/proc/5/status" (format nil "Uid: ~D ~D ~D ~D~%" uid uid uid uid)))
+               :directories (list (list "/proc" "5")))))
+        (multiple-value-bind (kind fields) (run-flow #'sys-procs/k boundaries)
+          (expect kind :to-be :ok)
+          (expect (object-field (first (field fields "items")) "user")
+                  :to-equal (write-to-string uid)))))))

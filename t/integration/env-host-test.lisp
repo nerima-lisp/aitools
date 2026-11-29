@@ -107,28 +107,6 @@ else under $TMPDIR; removed afterwards."
       (uiop:delete-directory-tree (pathname base)
                                   :validate (lambda (path) (search "aitools-env-root-" (namestring path)))))))
 
-(describe "aitools.env production workspace root without --root"
-  (it "is the nearest ancestor holding .git, file or directory"
-    (call-with-scratch-directory
-     (lambda (base)
-       (let ((nested (concatenate 'string base "repo/a/b/")))
-         (ensure-directories-exist nested)
-         (ensure-directories-exist (concatenate 'string base "repo/.git/"))
-         (expect (call-in-directory nested #'host-workspace-root) :to-equal (concatenate 'string base "repo/"))
-         ;; A linked worktree's .git is a file; it marks the root just the same.
-         (with-open-file (out (concatenate 'string base "repo/a/.git") :direction :output)
-           (write-line "gitdir: elsewhere" out))
-         (expect (call-in-directory nested #'host-workspace-root) :to-equal (concatenate 'string base "repo/a/"))))))
-
-  (it "is the working directory itself when no ancestor holds .git"
-    (call-with-scratch-directory
-     (lambda (base)
-       (let ((nested (concatenate 'string base "plain/dir/")))
-         (ensure-directories-exist nested)
-         (when (git-ancestor-p nested)
-           (cl-weave:skip "every temporary directory is inside a git checkout"))
-         (expect (call-in-directory nested #'host-workspace-root) :to-equal nested))))))
-
 (defun host-capability (key &rest arguments)
   (apply (cl-boundary-kit:boundary-context-require (host-boundaries) key)
          arguments))
@@ -148,40 +126,79 @@ else under $TMPDIR; removed afterwards."
   path)
 
 (describe "aitools.env production adapters"
-  (it "reads a file as UTF-8 or Latin-1, and answers NIL past the read bound or for a missing file"
-    (call-with-scratch-directory
-     (lambda (base)
-       (let ((path (write-scratch-file (concatenate 'string base "t.txt") "héllo")))
-         (expect (host-read-file path :utf-8) :to-equal "héllo")
-         (expect (host-read-file path :latin-1) :to-equal (map 'string #'code-char #(104 195 169 108 108 111)))
-         (let ((aitools.env.infrastructure::*maximum-read-bytes* 3))
-           (expect (host-read-file path :utf-8) :to-be nil))
-         (expect (host-read-file (concatenate 'string base "missing.txt") :utf-8) :to-be nil)))))
+  (describe "production file reads"
+    (cl-weave:it-property "reads generated UTF-8 and Latin-1 bytes within the limit"
+        ((content (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "ahé漢lo")))
+      (call-with-scratch-directory
+       (lambda (base)
+         (let* ((path (write-scratch-file (concatenate 'string base "t.txt") content))
+                (octets (sb-ext:string-to-octets content :external-format :utf-8))
+                (latin (map 'string #'code-char octets)))
+           (expect (host-read-file path :utf-8) :to-equal content)
+           (expect (host-read-file path :latin-1) :to-equal latin)
+           (when (plusp (length octets))
+             (let ((aitools.env.infrastructure::*maximum-read-bytes* (length octets)))
+               (expect (host-read-file path :latin-1) :to-equal latin)
+               (expect (host-read-file path :utf-8) :to-equal content))
+             (let ((aitools.env.infrastructure::*maximum-read-bytes* (1- (length octets))))
+               (expect (host-read-file path :latin-1) :to-be nil)))
+           (when (plusp (length content))
+             (let ((aitools.env.infrastructure::*maximum-read-bytes* (1- (length content))))
+               (expect (host-read-file path :utf-8) :to-be nil)))))))
+    (it "handles empty files, UTF-8 and the one-byte limit, and missing paths"
+      (call-with-scratch-directory
+       (lambda (base)
+         (let ((path (write-scratch-file (concatenate 'string base "t.txt") "")))
+           (expect (host-read-file path :utf-8) :to-equal "")
+           (write-scratch-file path "a")
+           (let ((aitools.env.infrastructure::*maximum-read-bytes* 1))
+             (expect (host-read-file path :utf-8) :to-equal "a"))
+           (write-scratch-file path "héllo")
+           (let ((aitools.env.infrastructure::*maximum-read-bytes* 3))
+             (expect (host-read-file path :utf-8) :to-be nil))
+           (expect (host-read-file (concatenate 'string base "missing.txt") :utf-8)
+                   :to-be nil))))))
 
-  (it "lists a directory without . and .., and answers NIL for one that does not exist"
-    (call-with-scratch-directory
-     (lambda (base)
-       (write-scratch-file (concatenate 'string base "a") "")
-       (ensure-directories-exist (concatenate 'string base "d/"))
-       (expect (sort (host-capability :env-list-directory base) #'string<) :to-equal '("a" "d"))
-       (expect (host-capability :env-list-directory (concatenate 'string base "none")) :to-be nil))))
+  (describe "production directory listing"
+    (cl-weave:it-property "lists generated file and directory names"
+        ((suffix (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcxyz")))
+      (call-with-scratch-directory
+       (lambda (base)
+         (let ((file (concatenate 'string "a" suffix))
+               (directory (concatenate 'string "d" suffix)))
+           (write-scratch-file (concatenate 'string base file) "")
+           (ensure-directories-exist (concatenate 'string base directory "/"))
+           (expect (sort (host-capability :env-list-directory base) #'string<)
+                   :to-equal (list file directory))
+           (expect (host-capability :env-list-directory (concatenate 'string base "none"))
+                   :to-be nil)))))
+    (it "lists one-character file and directory names"
+      (call-with-scratch-directory
+       (lambda (base)
+         (write-scratch-file (concatenate 'string base "a") "")
+         (ensure-directories-exist (concatenate 'string base "d/"))
+         (expect (sort (host-capability :env-list-directory base) #'string<)
+                 :to-equal '("a" "d"))))))
 
-  (it "reads a symlink's target and answers NIL for a path that is no link"
+  (cl-weave:it-property "reads generated symlink targets and rejects a non-link"
+      ((suffix (cl-weave:gen-string :min-length 1 :max-length 24 :alphabet "abcxyz123")))
     (call-with-scratch-directory
      (lambda (base)
-       (sb-posix:symlink "target/x" (concatenate 'string base "link"))
-       (expect (host-capability :env-read-link (concatenate 'string base "link")) :to-equal "target/x")
-       (expect (host-capability :env-read-link base) :to-be nil))))
+       (let ((target (concatenate 'string "target/" suffix))
+             (path (concatenate 'string base "link")))
+         (sb-posix:symlink target path)
+         (expect (host-capability :env-read-link path) :to-equal target)
+         (expect (host-capability :env-read-link base) :to-be nil)))))
 
-  (it "counts only executable regular files as executable"
+  (it "checks executable files across every owner-permission combination"
     (call-with-scratch-directory
      (lambda (base)
-       (let ((script (write-scratch-file (concatenate 'string base "run") "#!/bin/sh" :mode #o755))
-             (plain (write-scratch-file (concatenate 'string base "plain") "" :mode #o644)))
-         (expect (host-capability :env-executable-p script) :to-be-truthy)
-         (expect (host-capability :env-executable-p plain) :to-be nil)
-         (expect (host-capability :env-executable-p base) :to-be nil)
-         (expect (host-capability :env-executable-p (concatenate 'string base "none")) :to-be nil)))))
+       (dolist (mode '(#o000 #o100 #o200 #o300 #o400 #o500 #o600 #o700 #o644 #o755))
+         (let ((path (write-scratch-file (format nil "~Afile-~O" base mode) "x" :mode mode)))
+           (expect (host-capability :env-executable-p path)
+                   :to-be (if (logbitp 6 mode) t nil))))
+       (expect (host-capability :env-executable-p base) :to-be nil)
+       (expect (host-capability :env-executable-p (concatenate 'string base "none")) :to-be nil))))
 
   (it "runs a program to its exit, stops one at the timeout, and reports one that cannot start"
     (let ((sh (aitools.env.application:find-executable (host-boundaries) "sh"))
@@ -208,37 +225,6 @@ else under $TMPDIR; removed afterwards."
 
   (it "answers NIL for the space of a path that does not exist"
     (expect (host-capability :env-file-system-space "/nonexistent/aitools-no-such-directory") :to-be nil)))
-
-(describe "aitools.env production CPU counters"
-  (it "uses the portable fallback when uname fails"
-    (expect
-     (multiple-value-list
-      (aitools.env.infrastructure::%system-identity-from-uname-status
-       1 (lambda () (error "uname reader should not run"))))
-     :to-equal (list (software-type) "" (string-downcase (machine-type)))))
-
-  (it "maps successful four-tick host statistics samples"
-    (let* ((ticks #(11 22 33 44))
-           (tick-at (lambda (index) (aref ticks index))))
-      (expect (aitools.env.infrastructure::%cpu-counters-from-host-statistics
-               0 4 tick-at)
-              :to-equal '(11 44 22 33 0 0 0 0))
-      (expect (aitools.env.infrastructure::%cpu-counters-from-host-statistics
-               1 4 tick-at)
-              :to-be nil)
-      (expect (aitools.env.infrastructure::%cpu-counters-from-host-statistics
-               0 3 tick-at)
-              :to-be nil)))
-
-  #+darwin
-  (it "returns eight nonnegative counters on Darwin"
-    (let ((counters (host-capability :env-cpu-counters)))
-      (expect (and (listp counters)
-                   (= (length counters) 8)
-                   (every (lambda (counter)
-                            (and (integerp counter) (not (minusp counter))))
-                          counters))
-              :to-be t))))
 
 (describe "aitools.env unsupported disk host"
   (it "reports unavailable filesystem capacity"

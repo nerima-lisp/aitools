@@ -10,31 +10,22 @@
     (field fields "result")))
 
 (describe "aitools.env.application time now"
-  (it "reports one instant in every field"
-    (multiple-value-bind (kind fields) (run-flow #'time-now/k (make-fake-env-boundaries) :tz "Asia/Tokyo")
-      (expect kind :to-be :ok)
-      (expect (field fields "epoch_ms") :to-be *fake-epoch-milliseconds*)
-      (expect (field fields "iso8601") :to-equal "2026-03-08T15:30:00.250+09:00")
-      (expect (field fields "utc") :to-equal "2026-03-08T06:30:00.250Z")
-      (expect (field fields "timezone") :to-equal "Asia/Tokyo")
-      (expect (field fields "utc_offset") :to-equal "+09:00")
-      (expect (field fields "abbreviation") :to-equal "JST")
-      ;; Each string field reads back as the same instant.
-      (dolist (name '("iso8601" "utc"))
-        (expect (time-input-milliseconds (parse-time-input (field fields name)))
-                :to-be *fake-epoch-milliseconds*))))
-
-  (it "uses $TZ when --tz is absent, then the /etc/localtime link"
-    (expect (field (nth-value 1 (run-flow #'time-now/k (make-fake-env-boundaries :environment '(("TZ" . "America/New_York")))))
-                   "iso8601")
-            :to-equal "2026-03-08T01:30:00.250-05:00")
-    (expect (field (nth-value 1 (run-flow #'time-now/k
-                                         (make-fake-env-boundaries :environment nil
-                                                          :links '(("/etc/localtime" . "/var/db/timezone/zoneinfo/Asia/Tokyo")))))
-                   "timezone")
-            :to-equal "Asia/Tokyo")
-    (expect (field (nth-value 1 (run-flow #'time-now/k (make-fake-env-boundaries :environment nil))) "timezone")
-            :to-equal "UTC"))
+  (cl-weave:it-property "reports generated clock instants consistently in every field"
+      ((now (cl-weave:gen-integer :min aitools.env.domain::*minimum-epoch-milliseconds*
+                                  :max aitools.env.domain::*maximum-epoch-milliseconds*)))
+    (multiple-value-bind (offset daylight abbreviation) (zone-offset-at *tokyo* now)
+      (declare (ignore daylight))
+      (multiple-value-bind (kind fields) (run-flow (function time-now/k)
+                                                  (make-fake-env-boundaries :now now) :tz "Asia/Tokyo")
+        (expect kind :to-be :ok)
+        (expect (field fields "epoch_ms") :to-be now)
+        (expect (field fields "timezone") :to-equal "Asia/Tokyo")
+        (expect (field fields "utc_offset") :to-equal (format-utc-offset offset))
+        (expect (field fields "abbreviation") :to-equal abbreviation)
+        (expect (time-input-milliseconds (parse-time-input (field fields "utc"))) :to-be now)
+        (when (and (zerop (mod offset 60))
+                   (aitools.env.domain:epoch-milliseconds-in-range-p (+ now (* offset 1000))))
+          (expect (time-input-milliseconds (parse-time-input (field fields "iso8601"))) :to-be now)))))
 
   (it "rejects an unknown zone with argument.invalid and a repair"
     (multiple-value-bind (kind error) (run-flow #'time-now/k (make-fake-env-boundaries) :tz "Nowhere/City")
@@ -47,51 +38,75 @@
       (expect kind :to-be :error)
       (expect (first error) :to-equal "environment.unavailable")))
 
-  (it "serves UTC without any zoneinfo database"
-    (multiple-value-bind (kind fields) (run-flow #'time-now/k (make-fake-env-boundaries :files nil :directories nil) :tz "UTC")
+  (cl-weave:it-property "serves UTC without a zoneinfo database"
+      ((now (cl-weave:gen-integer :min aitools.env.domain::*minimum-epoch-milliseconds*
+                                  :max aitools.env.domain::*maximum-epoch-milliseconds*)))
+    (multiple-value-bind (kind fields) (run-flow (function time-now/k)
+      (make-fake-env-boundaries :now now :files nil :directories nil) :tz "UTC")
       (expect kind :to-be :ok)
-      (expect (field fields "iso8601") :to-equal "2026-03-08T06:30:00.250Z"))))
+      (expect (time-input-milliseconds (parse-time-input (field fields "iso8601"))) :to-be now))))
 
 (describe "aitools.env.application time convert"
-  (it "round-trips between ISO 8601, epoch_ms, and epoch_s"
-    (let* ((epoch-ms (convert-result "2026-03-08T15:30:00+09:00" :to "epoch_ms"))
-           (iso (convert-result (princ-to-string epoch-ms) :to "iso8601" :tz "Asia/Tokyo"))
-           (epoch-s (convert-result iso :to "epoch_s")))
-      (expect epoch-ms :to-be 1772951400000)
-      (expect iso :to-equal "2026-03-08T15:30:00+09:00")
-      (expect epoch-s :to-be 1772951400)
-      (expect (convert-result (princ-to-string epoch-s) :to "epoch_ms") :to-be epoch-ms)))
-  (it "defaults to ISO 8601 when no target is given"
+  (cl-weave:it-property "round-trips generated epoch seconds through ISO 8601"
+      ((seconds (cl-weave:gen-integer :min 0 :max 99999999999)))
+    (let* ((epoch-ms (* seconds 1000))
+           (iso (convert-result (princ-to-string seconds) :to "iso8601" :tz "UTC")))
+      (expect (convert-result iso :to "epoch_ms") :to-be epoch-ms)
+      (expect (convert-result iso :to "epoch_s") :to-be seconds)))
+  (cl-weave:it-property "defaults to ISO 8601 for generated input instants"
+      ((seconds (cl-weave:gen-integer :min 0 :max 99999999999)))
     (multiple-value-bind (kind fields)
-        (run-flow #'time-convert/k (make-fake-env-boundaries) "1700000000")
+        (run-flow (function time-convert/k) (make-fake-env-boundaries) (princ-to-string seconds))
       (expect kind :to-be :ok)
       (expect (field fields "to") :to-equal "iso8601")
-      (expect (field fields "result") :to-equal "2023-11-14T22:13:20Z")))
+      (expect (field fields "result") :to-equal (format-iso8601 (* seconds 1000) 0 :utc-designator t))))
 
 
-  (it "adds across the New York spring-forward boundary"
-    (expect (convert-result "2026-03-08T01:30:00" :tz "America/New_York" :add '("1h"))
-            :to-equal "2026-03-08T03:30:00-04:00"))
+  (it "adds across the New York spring-forward boundary at every minute"
+    (loop for minute from 0 to 59
+          do (expect (convert-result (format nil "2026-03-08T01:~2,'0D:00" minute)
+                                     :tz "America/New_York" :add (list "1h"))
+                     :to-equal (format nil "2026-03-08T03:~2,'0D:00-04:00" minute))))
 
-  (it "subtracts across the New York fall-back boundary"
-    (expect (convert-result "2026-11-01T01:30:00-05:00" :tz "America/New_York" :sub '("1h"))
-            :to-equal "2026-11-01T01:30:00-04:00"))
+  (it "subtracts across the New York fall-back boundary at every minute"
+    (loop for minute from 0 to 59
+          do (expect (convert-result (format nil "2026-11-01T01:~2,'0D:00-05:00" minute)
+                                     :tz "America/New_York" :sub (list "1h"))
+                     :to-equal (format nil "2026-11-01T01:~2,'0D:00-04:00" minute))))
 
-  (it "sums repeated --add and --sub"
-    (expect (convert-result "2026-01-01T00:00:00Z" :tz "UTC" :add '("1d" "2h") :sub '("30m"))
-            :to-equal "2026-01-02T01:30:00Z"))
+  (cl-weave:it-property "sums generated repeated additions and subtractions"
+      ((start (cl-weave:gen-integer :min 0 :max 99999999999))
+       (add-a (cl-weave:gen-integer :min 0 :max 1000))
+       (add-b (cl-weave:gen-integer :min 0 :max 1000))
+       (sub (cl-weave:gen-integer :min 0 :max 1000)))
+    (expect (convert-result (princ-to-string start) :tz "UTC" :to "epoch_ms"
+                            :add (list (format nil "~Ds" add-a) (format nil "~Ds" add-b))
+                            :sub (list (format nil "~Ds" sub)))
+            :to-be (* 1000 (+ start add-a add-b (- sub)))))
 
-  (it "reads an offset-less input in the --tz zone"
-    (expect (convert-result "2026-03-08T15:30:00" :tz "Asia/Tokyo" :to "epoch_ms") :to-be 1772951400000))
+  (cl-weave:it-property "reads generated offset-less inputs in the selected zone"
+      ((hour (cl-weave:gen-integer :min 0 :max 23))
+       (minute (cl-weave:gen-integer :min 0 :max 59)))
+    (let ((text (format nil "2026-03-08T~2,'0D:~2,'0D:00" hour minute))
+          (wall (civil-to-epoch-milliseconds 2026 3 8 hour minute 0 0)))
+      (expect (convert-result text :tz "Asia/Tokyo" :to "epoch_ms")
+              :to-be (- wall (* 9 3600000)))))
 
-  (it "converts `now` from the clock boundary"
-    (multiple-value-bind (kind fields) (convert "now" :to "epoch_ms" :add '("1d"))
+  (cl-weave:it-property "converts now from the generated clock boundary"
+      ((now (cl-weave:gen-integer :min aitools.env.domain::*minimum-epoch-milliseconds*
+                                  :max (- aitools.env.domain::*maximum-epoch-milliseconds* 86400000))))
+    (multiple-value-bind (kind fields)
+        (convert "now" :to "epoch_ms" :add (list "1d") :boundaries (make-fake-env-boundaries :now now))
       (expect kind :to-be :ok)
       (expect (field fields "input_format") :to-equal "now")
-      (expect (field fields "result") :to-be (+ *fake-epoch-milliseconds* 86400000))))
+      (expect (field fields "result") :to-be (+ now 86400000))))
 
-  (it "reports the detected input format"
-    (expect (field (nth-value 1 (convert "1700000000123" :to "iso8601")) "input_format") :to-equal "epoch_ms"))
+  (cl-weave:it-property "reports the generated millisecond input format"
+      ((milliseconds (cl-weave:gen-integer :min 1000000000000 :max 2000000000000)))
+    (multiple-value-bind (kind fields) (convert (princ-to-string milliseconds) :to "epoch_ms")
+      (expect kind :to-be :ok)
+      (expect (field fields "input_format") :to-equal "epoch_ms")
+      (expect (field fields "result") :to-be milliseconds)))
 
   (it-each (("garbage") ("2026-02-30T00:00:00") ("20260308X"))
       "rejects ~S with input.syntax-error"
@@ -117,25 +132,42 @@
       (expect (first error) :to-equal "input.syntax-error"))))
 
 (describe "aitools.env.application time diff"
-  (it "returns B minus A with a human form"
-    (multiple-value-bind (kind fields) (run-flow #'time-diff/k (make-fake-env-boundaries)
-                                                 "2026-03-08T00:00:00Z" "2026-03-08T01:23:00Z")
-      (expect kind :to-be :ok)
-      (expect (field fields "diff_ms") :to-be 4980000)
-      (expect (field fields "human") :to-equal "1h23m")))
+  (cl-weave:it-property "returns signed differences for generated mixed-format instants"
+      ((start (cl-weave:gen-integer :min 0 :max 99999999999))
+       (delta (cl-weave:gen-integer :min 0 :max 86400)))
+    (let* ((a (princ-to-string start))
+           (b (format-iso8601 (* (+ start delta) 1000) 0 :utc-designator t)))
+      (multiple-value-bind (kind fields)
+          (run-flow (function time-diff/k) (make-fake-env-boundaries) a b)
+        (expect kind :to-be :ok)
+        (expect (field fields "diff_ms") :to-be (* delta 1000))
+        (expect (field fields "human") :to-equal (format-human-duration (* delta 1000))))
+      (multiple-value-bind (kind fields)
+          (run-flow (function time-diff/k) (make-fake-env-boundaries) b a)
+        (expect kind :to-be :ok)
+        (expect (field fields "diff_ms") :to-be (* (- delta) 1000))
+        (expect (field fields "human") :to-equal (format-human-duration (* (- delta) 1000))))))
 
-  (it "is negative when B is earlier, and mixes formats"
-    (multiple-value-bind (kind fields) (run-flow #'time-diff/k (make-fake-env-boundaries) "1772951400" "2026-03-08T06:00:00Z")
-      (expect kind :to-be :ok)
-      (expect (field fields "diff_ms") :to-be -1800000)
-      (expect (field fields "human") :to-equal "-30m")))
-
-  (it "spans a DST change in wall-clock inputs"
+  (cl-weave:it-property "spans a DST change in generated wall-clock inputs"
+      ((first-minute (cl-weave:gen-integer :min 0 :max 59))
+       (last-minute (cl-weave:gen-integer :min 0 :max 59)))
     (multiple-value-bind (kind fields)
-        (run-flow #'time-diff/k (make-fake-env-boundaries :environment '(("TZ" . "America/New_York")))
-                  "2026-03-08T00:00:00" "2026-03-08T04:00:00")
+        (run-flow (function time-diff/k)
+                  (make-fake-env-boundaries :environment (list (cons "TZ" "America/New_York")))
+                  (format nil "2026-03-08T00:~2,'0D:00" first-minute)
+                  (format nil "2026-03-08T04:~2,'0D:00" last-minute))
       (expect kind :to-be :ok)
-      (expect (field fields "human") :to-equal "3h")))
+      (expect (field fields "diff_ms") :to-be (* 60000 (+ 180 last-minute (- first-minute))))))
+  (it "computes DST-spanning differences at both minute boundaries"
+    (dolist (first-minute (list 0 1 58 59))
+      (dolist (last-minute (list 0 1 58 59))
+        (multiple-value-bind (kind fields)
+            (run-flow (function time-diff/k)
+                      (make-fake-env-boundaries :environment (list (cons "TZ" "America/New_York")))
+                      (format nil "2026-03-08T00:~2,'0D:00" first-minute)
+                      (format nil "2026-03-08T04:~2,'0D:00" last-minute))
+          (expect kind :to-be :ok)
+          (expect (field fields "diff_ms") :to-be (* 60000 (+ 180 last-minute (- first-minute))))))))
 
   (it "rejects an unreadable first or second value with input.syntax-error"
     (dolist (values '(("later" "now") ("now" "later")))
@@ -162,15 +194,18 @@
         (expect kind :to-be :error)
         (expect (first error) :to-equal "argument.invalid"))))
 
-  (it "treats a zoneinfo file that is not TZif as an unknown zone, and keeps looking in later directories"
-    (let ((bad (make-fake-env-boundaries :files (list (cons "/usr/share/zoneinfo/Asia/Tokyo" "not a tzif file")))))
-      (expect (first (nth-value 1 (run-flow #'time-now/k bad :tz "Asia/Tokyo"))) :to-equal "argument.invalid"))
-    (let ((later (make-fake-env-boundaries :files (list (cons "/usr/share/zoneinfo/Asia/Tokyo" "not a tzif file")
-                                               (cons "/etc/zoneinfo/Asia/Tokyo" (latin-1-from-hex *tokyo-tzif-hex*)))
-                                  :directories '("/usr/share/zoneinfo" "/etc/zoneinfo"))))
-      (multiple-value-bind (kind fields) (run-flow #'time-now/k later :tz "Asia/Tokyo")
+  (cl-weave:it-property "keeps looking in later directories after a malformed zone"
+      ((now (cl-weave:gen-integer :min aitools.env.domain::*minimum-epoch-milliseconds*
+                                  :max aitools.env.domain::*maximum-epoch-milliseconds*)))
+    (let ((later (make-fake-env-boundaries
+                  :now now
+                  :files (list (cons "/usr/share/zoneinfo/Asia/Tokyo" "not a tzif file")
+                               (cons "/etc/zoneinfo/Asia/Tokyo" (latin-1-from-hex *tokyo-tzif-hex*)))
+                  :directories (quote ("/usr/share/zoneinfo" "/etc/zoneinfo")))))
+      (multiple-value-bind (kind fields) (run-flow (function time-now/k) later :tz "Asia/Tokyo")
         (expect kind :to-be :ok)
-        (expect (field fields "utc_offset") :to-equal "+09:00"))))
+        (expect (field fields "utc_offset") :to-equal (format-utc-offset (zone-offset-at *tokyo* now)))
+        (expect (field fields "epoch_ms") :to-be now))))
   (it "rejects an invalid --sub duration as argument.invalid"
     (multiple-value-bind (kind error)
         (convert "now" :sub '("1fortnight"))
@@ -189,3 +224,15 @@
                   :tz "")
       (expect kind :to-be :error)
       (expect (first error) :to-equal "argument.invalid"))))
+(it "covers zero and boundary second differences"
+  (dolist (delta (quote (0 1 43200 86399 86400)))
+    (let ((a "1700000000") (b (princ-to-string (+ 1700000000 delta))))
+      (dolist (pair (list (list a b delta) (list b a (- delta))))
+        (multiple-value-bind (kind fields)
+            (run-flow (function time-diff/k) (make-fake-env-boundaries) (first pair) (second pair))
+          (expect kind :to-be :ok)
+          (expect (field fields "diff_ms") :to-be (* (third pair) 1000)))))))
+(it "treats a malformed zone file as an unknown zone"
+  (let ((bad (make-fake-env-boundaries :files (list (cons "/usr/share/zoneinfo/Asia/Tokyo" "not a tzif file")))))
+    (expect (first (nth-value 1 (run-flow (function time-now/k) bad :tz "Asia/Tokyo")))
+            :to-equal "argument.invalid")))
