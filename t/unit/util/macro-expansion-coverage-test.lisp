@@ -1,14 +1,13 @@
 (in-package #:aitools.util.test)
 
 (describe "aitools.util.domain %with-depth macro expansion"
-  (it "preserves the generated guard and cleanup around the body"
-    (let ((expansion
-            (macroexpand-1
-             '(aitools.util.domain::%with-depth (parser offset)
-                (list :body)))))
-      (expect expansion
-              :to-equal
-              '(progn
+  (it-property "preserves generated bodies under the depth guard and cleanup"
+      ((value (gen-integer :min -1000 :max 1000)))
+    (let* ((body `(list ,value))
+           (expansion (macroexpand-1
+                       `(aitools.util.domain::%with-depth (parser offset) ,body))))
+      (expect expansion :to-equal
+              `(progn
                  (when (> (incf (aitools.util.domain::%parser-depth parser))
                           aitools.util.domain::+calc-max-depth+)
                    (aitools.util.domain::%calc-fail
@@ -16,12 +15,13 @@
                     (format nil "nesting exceeds ~D levels"
                             aitools.util.domain::+calc-max-depth+)))
                  (multiple-value-prog1
-                     (progn (list :body))
+                     (progn ,body)
                    (decf (aitools.util.domain::%parser-depth parser))))))))
 
 (describe "aitools.util.presentation %with-command-result macro expansion"
-  (it "binds command continuations and preserves the command body"
-    (let* ((body '(list :body on-ok on-error))
+  (it-property "binds continuations and preserves generated command bodies"
+      ((value (gen-integer :min -1000 :max 1000)))
+    (let* ((body `(list ,value on-ok on-error))
            (expansion
              (macroexpand-1
               `(aitools.util.presentation::%with-command-result

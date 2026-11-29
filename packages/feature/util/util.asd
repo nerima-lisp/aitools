@@ -45,13 +45,16 @@
      (:file "unit/util/codec-test")
      (:file "unit/util/data-tables-test")
      (:file "unit/util/calc-test")
+     (:file "unit/util/calc-property-test")
      (:file "unit/util/macro-expansion-coverage-test")
      (:file "unit/util/uuid-random-test")
      (:file "unit/util/flows-test")
+     (:file "unit/util/flows-properties-test")
      (:file "unit/util/flow-errors-test")
      (:module "integration" :pathname "integration/" :serial t
       :components
       ((:file "util-cli-test")
+       (:file "util-cli-property-test")
        (:file "util-boundary-contract-test")
        (:file "util-presentation-contract-test")))
      (:module "e2e" :pathname "e2e/" :serial t

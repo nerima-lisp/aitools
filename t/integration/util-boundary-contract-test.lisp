@@ -93,18 +93,48 @@
                 :to-be t)))))
 
 (describe "aitools.util.infrastructure os-random-source"
-  (it "serves the cl-boundary-kit random-source protocol from the OS source"
+  (it-property "returns requested byte lengths and bounded random integers"
+      ((size (gen-integer :min 0 :max 128))
+       (limit (gen-integer :min 2 :max 10000)))
     (let ((source (aitools.util.infrastructure::make-os-random-source)))
-      (expect (length (cl-boundary-kit:random-source-bytes source 32)) :to-be 32)
-      (expect (loop repeat 200 always (< (cl-boundary-kit:random-source-random source 62) 62)) :to-be-truthy)
-      (expect (cl-boundary-kit:random-source-random source 1) :to-be 0)
-      (expect (loop repeat 20 always (< (cl-boundary-kit:random-source-random source (expt 2 100)) (expt 2 100)))
-              :to-be-truthy)))
-
-  (it "does not repeat 16-byte draws"
+      (unwind-protect
+           (let ((bytes (cl-boundary-kit:random-source-bytes source size))
+                 (number (cl-boundary-kit:random-source-random source limit)))
+             (expect (length bytes) :to-be size)
+             (expect (and (integerp number) (<= 0 number) (< number limit)) :to-be t))
+        (when (aitools.util.infrastructure::%os-random-stream source)
+          (close (aitools.util.infrastructure::%os-random-stream source))))))
+  (it "handles minimum and large limits around machine-word boundaries"
     (let ((source (aitools.util.infrastructure::make-os-random-source)))
-      (expect (equalp (cl-boundary-kit:random-source-bytes source 16) (cl-boundary-kit:random-source-bytes source 16))
-              :to-be nil))))
+      (unwind-protect
+           (progn
+             (expect (cl-boundary-kit:random-source-random source 1) :to-be 0)
+             (dolist (limit (list (1- (expt 2 64)) (expt 2 64) (1+ (expt 2 64))
+                                  (1- (expt 2 100)) (expt 2 100) (1+ (expt 2 100))))
+               (let ((number (cl-boundary-kit:random-source-random source limit)))
+                 (expect (and (integerp number) (<= 0 number) (< number limit)) :to-be t))))
+        (when (aitools.util.infrastructure::%os-random-stream source)
+          (close (aitools.util.infrastructure::%os-random-stream source))))))
+  (it-property "returns generated device bytes in sequence across draws"
+      ((bytes (cl-weave:gen-list (gen-integer :min 0 :max 255)
+                                  :min-length 256 :max-length 256))
+       (split (gen-integer :min 0 :max 256)))
+    (aitools.test.support:call-with-temporary-directory
+     (lambda (directory)
+       (let* ((path (uiop:native-namestring (merge-pathnames "random.bin" directory)))
+              (aitools.util.infrastructure::+urandom-path+ path)
+              (source (aitools.util.infrastructure::make-os-random-source)))
+         (aitools.test.support:write-bytes
+          path (coerce bytes (quote (vector (unsigned-byte 8)))))
+         (unwind-protect
+              (progn
+                (expect (coerce (cl-boundary-kit:random-source-bytes source split) (quote list))
+                        :to-equal (subseq bytes 0 split))
+                (expect (coerce (cl-boundary-kit:random-source-bytes source (- 256 split)) (quote list))
+                        :to-equal (subseq bytes split)))
+           (when (aitools.util.infrastructure::%os-random-stream source)
+             (close (aitools.util.infrastructure::%os-random-stream source))))))
+     :prefix "aitools-process")))
 
 (describe "aitools.util.infrastructure os-random-source errors"
   (it "reports a short read when its source reaches EOF"

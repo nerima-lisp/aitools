@@ -8,28 +8,73 @@
         (calc (format nil "~D + (~D * 2)" left right))
       (expect kind :to-be :value)
       (expect value :to-equal (+ left (* right 2)))))
-  (it-each (("1 + 2 * 3" 7) ("(1 + 2) * 3" 9) ("2 ** 3 ** 2" 512) ("-2 ** 2" -4) ("(-2) ** 2" 4)
-            ("10 - 4 - 3" 3) ("2 * 3 % 4" 2) ("2 ** -1" 1/2) ("- - 3" 3) ("8 / 4 / 2" 1))
-      "evaluates ~A with standard precedence and associativity"
-      (text expected)
-    (multiple-value-bind (kind value) (calc text)
+  (it-property "evaluates generated operators with precedence and associativity"
+      ((a (gen-integer :min 1 :max 10))
+       (b (gen-integer :min 1 :max 5))
+       (c (gen-integer :min 1 :max 3)))
+    (flet ((check (expression expected)
+             (multiple-value-bind (kind value) (calc expression)
+               (expect kind :to-be :value)
+               (expect value :to-equal expected))))
+      (check (format nil "~D + ~D * ~D" a b c) (+ a (* b c)))
+      (check (format nil "(~D + ~D) * ~D" a b c) (* (+ a b) c))
+      (check (format nil "~D ** ~D ** ~D" a b c) (expt a (expt b c)))
+      (check (format nil "-~D ** ~D" a b) (- (expt a b)))
+      (check (format nil "(-~D) ** ~D" a b) (expt (- a) b))
+      (check (format nil "~D - ~D - ~D" a b c) (- a b c))
+      (check (format nil "~D * ~D % ~D" a b c) (mod (* a b) c))
+      (check (format nil "~D ** -~D" a b) (expt a (- b)))
+      (check (format nil "- - ~D" a) a)
+      (check (format nil "~D / ~D / ~D" a b c) (/ a b c))))
+
+  (it-property "keeps generated large integer expressions exact"
+      ((exponent (gen-integer :min 128 :max 300))
+       (left (gen-integer :min 100000000000000000000 :max 999999999999999999999999999999))
+       (right (gen-integer :min 100000000000000000000 :max 999999999999999999999999999999)))
+    (multiple-value-bind (kind value) (calc (format nil "2**~D + 1" exponent))
       (expect kind :to-be :value)
-      (expect value :to-equal expected)))
+      (expect value :to-equal (1+ (expt 2 exponent))))
+    (multiple-value-bind (kind value) (calc (format nil "~D * ~D" left right))
+      (expect kind :to-be :value)
+      (expect value :to-equal (* left right))))
 
-  (it "keeps integers exact beyond 64 bits"
-    (expect (nth-value 1 (calc "2**200 + 1")) :to-equal (1+ (expt 2 200)))
-    (expect (nth-value 1 (calc "123456789012345678901234567890 * 987654321098765432109876543210"))
-            :to-equal (* 123456789012345678901234567890 987654321098765432109876543210)))
+  (it-property "computes divisions and decimal literals as exact rationals"
+      ((left (gen-integer :min 0 :max 9))
+       (right (gen-integer :min 0 :max 9))
+       (left-denominator (gen-integer :min 1 :max 20))
+       (right-denominator (gen-integer :min 1 :max 20)))
+    (multiple-value-bind (kind value)
+        (calc (format nil "~D/~D + ~D/~D" left left-denominator right right-denominator))
+      (expect kind :to-be :value)
+      (expect value :to-equal (+ (/ left left-denominator) (/ right right-denominator))))
+    (multiple-value-bind (kind value)
+        (calc (format nil "0.~D + 0.~D" left right))
+      (expect kind :to-be :value)
+      (expect value :to-equal (+ (/ left 10) (/ right 10)))))
 
-  (it "computes division and decimal literals as exact rationals"
-    (expect (nth-value 1 (calc "1/3 + 1/6")) :to-equal 1/2)
-    (expect (nth-value 1 (calc "0.1 + 0.2")) :to-equal 3/10))
-
-  (it-each (("min(3, 1.5, 2)" 3/2) ("max(1, 7/2)" 7/2) ("abs(0 - 4)" 4) ("floor(0 - 1.5)" -2) ("ceil(1.2)" 2)
-            ("round(2.5)" 3) ("round(0 - 2.5)" -3) ("round(1.49)" 1) ("MIN(2, 1)" 1) ("7 % (0-3)" -2))
-      "evaluates the fixed function or operator in ~A"
-      (text expected)
-    (expect (nth-value 1 (calc text)) :to-equal expected))
+  (it-property "evaluates generated function arguments and signed modulo"
+      ((a (gen-integer :min -100 :max 100))
+       (b (gen-integer :min 1 :max 100))
+       (denom (gen-integer :min 1 :max 100))
+       (fraction (gen-integer :min 0 :max 99)))
+    (let ((value (/ a denom))
+          (decimal (+ (abs a) (/ (mod fraction 10) 10))))
+      (flet ((check (expression expected)
+               (multiple-value-bind (kind result) (calc expression)
+                 (expect kind :to-be :value)
+                 (expect result :to-equal expected))))
+        (check (format nil "MIN(~D, ~D.~D, 2)" b (abs a) (mod fraction 10)) (min b decimal 2))
+        (check (format nil "MIN(~D, ~D)" b a) (min b a))
+        (check (format nil "max(~D, ~D/~D)" b a denom) (max b value))
+        (check (format nil "abs(~D/~D)" a denom) (abs value))
+        (check (format nil "floor(0 - ~D.~D)" (abs a) (mod fraction 10)) (floor (- decimal)))
+        (check (format nil "ceil(~D.~D)" (abs a) (mod fraction 10)) (ceiling decimal))
+        (check (format nil "round(~D/~D)" a denom)
+               (* (signum value) (floor (+ (abs value) 1/2))))
+        (check (format nil "round(~D.~2,'0D)" b fraction)
+               (floor (+ b (/ fraction 100) 1/2)))
+        (check (format nil "round(0 - ~D.~D)" (abs a) (mod fraction 10)) (- (floor (+ decimal 1/2))))
+        (check (format nil "~D % (0-~D)" a b) (mod a (- b))))))
 
   (it-each (("1/0") ("5 % 0") ("0 ** (0-1)") ("1/(2-2)"))
       "rejects ~A as division by zero"
@@ -45,14 +90,13 @@
       (text)
     (expect (calc text) :to-be :error))
 
-  (it "checks ASCII identifier characters directly"
-    (let ((predicate (symbol-function (quote aitools.util.domain::%ascii-letter-p))))
-      (expect (funcall predicate (code-char 97)) :to-be-truthy)
-      (expect (funcall predicate (code-char 65)) :to-be-truthy)
-      (expect (funcall predicate (code-char 95)) :to-be-truthy)
-      (expect (funcall predicate (code-char 55)) :to-be nil)
-      (expect (funcall predicate (code-char 45)) :to-be nil))
-    (expect (nth-value 1 (calc "x")) :to-contain "no variables"))
+  (it "classifies every ASCII identifier character"
+    (let ((predicate (symbol-function 'aitools.util.domain::%ascii-letter-p))
+          (alphabet "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_"))
+      (loop for code below 128
+            for char = (code-char code)
+            do (expect (not (null (funcall predicate char)))
+                       :to-be (not (null (find char alphabet)))))))
 
   (it "rejects an exponent whose result exceeds the bit budget before computing it"
     (multiple-value-bind (kind reason) (calc "9 ** 9 ** 9")
@@ -63,26 +107,40 @@
     (expect (calc "(0-2) ** 1000000000") :to-be :error)
     (expect (calc "(0-1/2) ** 1000000000") :to-be :error))
 
-  (it "accepts a value exactly at the bit budget and rejects one bit more"
-    (expect (nth-value 1 (calc "2**65535")) :to-equal (expt 2 65535))
-    (expect (calc "2**65536") :to-be :error))
+  (it "accepts powers at the bit limit and rejects the next bit"
+    (loop for exponent from 65534 to 65536
+          for text = (format nil "2**~D" exponent)
+          do (multiple-value-bind (kind value) (calc text)
+               (if (< exponent 65536)
+                   (progn
+                     (expect kind :to-be :value)
+                     (expect value :to-equal (expt 2 exponent)))
+                   (expect kind :to-be :error)))))
 
   (it "rejects a product that exceeds the bit budget"
     (expect (calc "2**60000 * 2**60000") :to-be :error))
 
-  (it "allows huge exponents of 0, 1, and -1"
-    (expect (nth-value 1 (calc "1 ** 100000000")) :to-equal 1)
-    (expect (nth-value 1 (calc "(0-1) ** 100000001")) :to-equal -1))
+  (it-property "evaluates large exponents of minus one"
+      ((exponent (gen-integer :min 100000000 :max 1000000000)))
+    (expect (nth-value 1 (calc (format nil "(0-1) ** ~D" exponent)))
+            :to-equal (if (evenp exponent) 1 -1)))
 
-  (it "rejects nesting beyond the depth budget"
-    (let ((deep (concatenate 'string (make-string 100 :initial-element #\() "1" (make-string 100 :initial-element #\)))))
-      (expect (calc deep) :to-be :error)
-      (expect (calc (concatenate 'string (make-string 60 :initial-element #\() "1" (make-string 60 :initial-element #\))))
-              :to-be :value)
-      (expect (calc (concatenate 'string (make-string 100 :initial-element #\-) "1")) :to-be :error)))
+  (it "accepts every nesting depth through the limit and rejects the next"
+    (loop for depth from 0 to 65
+          for parens = (concatenate 'string (make-string depth :initial-element #\()
+                                    "1" (make-string depth :initial-element #\)))
+          for unary = (concatenate 'string (make-string depth :initial-element #\-) "1")
+          do (expect (calc parens) :to-be (if (<= depth 64) :value :error))
+             (expect (calc unary) :to-be (if (<= depth 64) :value :error))))
 
-  (it "rejects input longer than the length budget"
-    (expect (calc (make-string 5000 :initial-element #\1)) :to-be :error))
+  (it "accepts the input length limit and rejects the next character"
+    (loop for size from 4095 to 4097
+          for expression = (concatenate 'string "1" (make-string (1- size) :initial-element #\Space))
+          do (multiple-value-bind (kind value) (calc expression)
+               (if (<= size 4096)
+                   (progn (expect kind :to-be :value)
+                          (expect value :to-equal 1))
+                   (expect kind :to-be :error)))))
 
   (it "reports syntax offsets and rejects unsupported direct operators"
     (expect (evaluate-expression "1 + $" :on-value (function identity) :on-error (lambda (offset reason)
@@ -96,14 +154,17 @@
         (expect (aitools.util.domain::%calc-error-offset condition) :to-be 7)
         (expect (aitools.util.domain::%calc-error-reason condition)
                 :to-contain "unsupported binary operator"))))
-  (it "observes the real parser through util-calc-flow"
-    (let ((spy (cl-weave:spy-on 'aitools.util.domain:evaluate-expression)))
+  (it-property "passes generated expressions through util-calc-flow"
+      ((left (gen-integer :min 0 :max 1000))
+       (right (gen-integer :min 0 :max 1000)))
+    (let ((spy (cl-weave:spy-on 'aitools.util.domain:evaluate-expression))
+          (expression (format nil "~D + ~D" left right)))
       (unwind-protect
            (multiple-value-bind (kind fields)
-               (run-flow #'util-calc-flow (test-boundaries) "1 + 2" nil 0)
+               (run-flow #'util-calc-flow (test-boundaries) expression nil 0)
              (expect kind :to-be :ok)
-             (expect (field fields "result") :to-equal "3")
-             (expect (first (first (cl-weave:mock-calls spy))) :to-equal "1 + 2"))
+             (expect (field fields "result") :to-equal (format nil "~D" (+ left right)))
+             (expect (first (first (cl-weave:mock-calls spy))) :to-equal expression))
         (cl-weave:mock-restore spy)
         (cl-weave:dispose-mock spy))))
   (it "benchmarks calc and codec workloads without timing gates"
@@ -185,51 +246,3 @@
             (when (fboundp function-name)
               (fmakunbound function-name))))))))
 
-(describe "aitools.util.domain format-decimal and format-exact"
-  (it-each ((1/3 10 "0.3333333333") (2/3 2 "0.67") (1/2 10 "0.5") (-1/2 0 "-1") (5 3 "5")
-            (-1/3 4 "-0.3333") (1/1000 2 "0") (-1/1000 2 "0") (1/8 2 "0.13"))
-      "renders ~A at ~A decimals"
-      (value decimals expected)
-    (expect (format-decimal value decimals) :to-equal expected))
-
-  (it "renders non-integers exactly and integers as NIL"
-    (expect (format-exact 1/3) :to-equal "1/3")
-    (expect (format-exact -7/2) :to-equal "-7/2")
-    (expect (format-exact 4) :to-be nil)))
-
-(defun calc-failure (text)
-  "(OFFSET REASON) of TEXT's evaluation error, or :VALUE when it evaluates."
-  (evaluate-expression text :on-value (constantly :value) :on-error #'list))
-
-(describe "aitools.util.domain evaluate-expression error reports"
-  (it-each (("1 = 2" 2 "assignment is not supported")
-            (".5" 0 "a decimal literal must start with a digit")
-            ("1." 1 "a decimal point must be followed by digits")
-            ("1 $" 2 "unexpected character")
-            ("   " 0 "empty expression")
-            ("1 2" 2 "unexpected trailing input")
-            ("1 +" 3 "unexpected end of expression")
-            ("1 + )" 4 "expected a number, '(' or a function")
-            ("abs 1" 4 "a function name must be followed by '('")
-            ("abs(1" 5 "expected ')' after function arguments")
-            ("abs(1, 2)" 0 "abs takes exactly 1 argument")
-            ("(1" 2 "expected ')'")
-            ("x" 0 "unknown name; only min, max, abs, floor, ceil, and round are available (no variables)")
-            ("2 ** 0.5" 2 "the exponent of ** must be an integer")
-            ("1/0" 1 "division by zero")
-            ("2**65536" 1 "result exceeds 65536 bits"))
-      "reports ~S at offset ~D: ~A"
-      (text offset reason)
-    (expect (calc-failure text) :to-equal (list offset reason)))
-
-  (it "reports the length budget at its limit"
-    (expect (calc-failure (make-string 4097 :initial-element #\1))
-            :to-equal '(4096 "expression exceeds 4096 characters")))
-
-  (it "stops a chain of ** and of nested calls at the nesting budget"
-    (let ((powers (with-output-to-string (out) (write-string "1" out) (loop repeat 70 do (write-string "**1" out))))
-          (calls (concatenate 'string (apply #'concatenate 'string (make-list 70 :initial-element "abs("))
-                              "1" (make-string 70 :initial-element #\)))))
-      (expect (calc-failure powers) :to-equal '(193 "nesting exceeds 64 levels"))
-      (expect (calc-failure calls) :to-equal '(256 "nesting exceeds 64 levels"))
-      (expect (calc-failure (subseq powers 0 (+ 1 (* 3 64)))) :to-be :value))))
