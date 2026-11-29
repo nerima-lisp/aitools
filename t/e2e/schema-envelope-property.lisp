@@ -11,14 +11,17 @@
   (let* ((schema (envelope-command-schema workspace command))
          (detail (jget schema "commands" 0))
          (envelope (aitools-envelope result))
-         (allowed (append (quote ("schema_version" "status" "command" "error" "next_commands" "recovered" "meta" "redactions"))
+         (allowed (append (quote ("schema_version" "status" "command" "next_commands" "recovered" "meta" "redactions"))
+                          (when (equal expected-status "error") (list "error"))
                           (mapcar (lambda (field) (jget field "name")) (jlist (jget detail "output_fields"))))))
     (expect (jget detail "name") :to-equal (format nil "~{~A~^ ~}" command))
+    (expect (jget envelope "command") :to-equal (jget detail "name"))
     (expect (jget envelope "status") :to-equal expected-status)
     (expect (jget envelope "schema_version") :to-be (jget schema "schema_version"))
-    (expect (loop for key being the hash-keys of envelope unless (member key allowed :test (function string=)) collect key) :to-equal (quote ()))
-    (when (equal expected-status "error")
-      (expect (member (jget envelope "error" "code") (jlist (jget detail "error_codes")) :test (function string=)) :to-be-truthy))))
+    (if (equal expected-status "error")
+        (expect (member (jget envelope "error" "code") (jlist (jget detail "error_codes")) :test (function string=)) :to-be-truthy)
+        (expect (nth-value 1 (gethash "error" envelope)) :to-be nil))
+    (expect (loop for key being the hash-keys of envelope unless (member key allowed :test (function string=)) collect key) :to-equal (quote ()))))
 
 (describe "generated envelopes match command schemas"
   (cl-weave:it-property "checks calculated results"
@@ -35,6 +38,9 @@
                                (aitools ws (list "util" "calc" (format nil "~D?" n))) "error"))))
   (describe "encoding and decoding"
     (cl-weave:around-each (next)
+      ;; Each trial runs two processes. CI run 46235348183 measured 7,957 ms
+      ;; (Linux) and 9,493 ms (Darwin) for 70 trials, inside the 20-second
+      ;; per-spec limit; 100 trials took 23,956 ms on Darwin.
       (let ((cl-weave:*property-test-count* 70))
         (funcall next)))
     (cl-weave:it-property "checks encoded and decoded generated content"
@@ -66,6 +72,8 @@
        (put ws "generated.md" (format nil "# ~A~%" heading))
        (expect-envelope-schema ws (list "md" "headings")
                                (aitools ws (list "md" "headings" "generated.md")) "ok"))))
+  ;; Successful read and info are not checked: their schema output_fields omit
+  ;; "path" while the success envelope carries it (deviation D12).
   (cl-weave:it-property "checks missing read paths"
       ((name (cl-weave:gen-string :min-length 1 :max-length 32 :alphabet "abcXYZ012")))
     (call-with-workspace
