@@ -32,20 +32,16 @@
                 :to-equal
                 (list "environment.io"
                       "The operating system resolver failed."))))
-
-    (it "preserves net errors raised by the lookup worker"
-      (let ((resolver
-              (make-os-resolver
-               :lookup-function
-               (lambda (host)
-                 (declare (ignore host))
-                 (error 'net-error
-                        :code "environment.timeout"
-                        :detail "injected timeout")))))
-        (expect (resolver-edge-captured-error
-                 (lambda () (funcall resolver "lookup.example")))
-                :to-equal
-                (list "environment.timeout" "injected timeout"))))
+(cl-weave:it-property "preserves generated net errors raised by the lookup worker"
+  ((code (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "abcdefghijklmnopqrstuvwxyz."))
+   (detail (cl-weave:gen-string :min-length 0 :max-length 50 :alphabet "abcdefghijklmnopqrstuvwxyz ")))
+  (let ((resolver (make-os-resolver
+                   :lookup-function (lambda (host)
+                                      (declare (ignore host))
+                                      (error (quote net-error) :code code :detail detail)))))
+    (expect (resolver-edge-captured-error
+             (lambda () (funcall resolver "lookup.example")))
+            :to-equal (list code detail))))
 
     (it "applies the default deadline after a quick lookup completes"
       (let* ((clock-values (list 0d0 29d0 29d0 29d0 30d0))
