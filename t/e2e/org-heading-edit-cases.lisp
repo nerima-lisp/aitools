@@ -1,189 +1,132 @@
+;;;; Org heading edit e2e properties.
+;;;;
+;;;; Trial counts: the priority and rename properties run 4 aitools processes
+;;;; per trial and the tag property 6 (three writes and three undos), so this
+;;;; suite sets 6; the four selection shapes run one process each.
 (in-package #:aitools.e2e.test)
+
+(eval-when (:load-toplevel :execute)
+  ;; IT, IT-EACH and IT-PROPERTY bypass DEFINE-ORG-CASE: resolve at load time.
+  (ensure-binary-resolved))
 
 (defun heading-edit-args (operation &rest arguments)
   (org-write-time-args (append (list "org") operation (list "edit.org") arguments)))
 
-(defun heading-edit-check (ws initial arguments expected command)
-  (put ws "edit.org" initial)
+(defun heading-edit-check (ws source node expected command arguments)
+  "Run ARGUMENTS on SOURCE, assert only NODE's line changed to EXPECTED, then undo."
+  (put ws "edit.org" source)
   (let* ((before (file-octets ws "edit.org"))
-         (preview (org-ok ws (append arguments '("--dry-run")) command)))
-    (expect (jget preview "dry_run") :to-be t)
-    (expect (file-octets ws "edit.org") :to-equalp before)
-    (let ((result (org-ok ws arguments command)))
-      (expect (jget result "changed") :to-equal (jget preview "changed"))
-      (expect (jget preview "changes" 0 "diff") :to-be-truthy)
-      (expect (jget result "changes" 0 "diff") :to-equal (jget preview "changes" 0 "diff"))
-      (expect (file-octets ws "edit.org") :to-equalp (octets expected)))))
-(defun heading-checkbox-emacs-check (ws before target item fixed)
-  (put ws "emacs.org" before)
-  (let* ((expected
-           (oracle ws '("emacs")
-                   (format nil "emacs -Q --batch --eval '(progn (require (quote org)) (find-file \"emacs.org\") (org-mode) (goto-char (point-min)) (search-forward ~S) (beginning-of-line) (org-toggle-checkbox) (save-buffer))' && cat emacs.org"
-                           target)
-                   (octets fixed) :octets t))
-         (arguments (heading-edit-args '("checkbox" "toggle") "--match" "/TODO" "--item" item))
-         (batch-input
-           (with-output-to-string (stream)
-             (json-kit:write-json
-              (vector (coerce (append arguments '("--dry-run")) 'vector)
-                      #("read" "edit.org")
-                      (coerce arguments 'vector))
-              stream))))
-    (put ws "edit.org" before)
-    (let* ((batch (run-ok ws '("batch" "--stdin") :stdin batch-input))
-           (preview (jget batch "results" 0))
-           (middle (jget batch "results" 1))
-           (result (jget batch "results" 2)))
-      (expect (jget preview "dry_run") :to-be t)
-      (expect (octets (lines-text (jget middle "lines"))) :to-equalp (octets before))
-      (expect (jget result "changed") :to-equal (jget preview "changed"))
-      (expect (jget preview "changes" 0 "diff") :to-be-truthy)
-      (expect (jget result "changes" 0 "diff") :to-equal (jget preview "changes" 0 "diff"))
-      (expect (file-octets ws "edit.org") :to-equalp expected))))
+         (envelope (org-ok ws arguments command))
+         (after (file-text ws "edit.org")))
+    (org-assert-only-line-changed node source after)
+    (expect (nth (1- (node-line node)) (org-line-strings after)) :to-equal expected)
+    (org-assert-undo-restores ws "edit.org" envelope before)))
 
-(describe "aitools e2e org heading and checkbox edits"
-  (define-org-case ("priority set and delete preserve other lines" ws)
-    (let ((plain (format nil "#+TODO: TODO | DONE~%* TODO Target~%body~%* DONE Other~%"))
-          (a (format nil "#+TODO: TODO | DONE~%* TODO [#A] Target~%body~%* DONE Other~%"))
-          (b (format nil "#+TODO: TODO | DONE~%* TODO [#B] Target~%body~%* DONE Other~%")))
-      (heading-edit-check ws plain
-                          (heading-edit-args '("priority" "set") "--match" "/TODO" "--priority" "A")
-                          a "org priority set")
-      (heading-edit-check ws a
-                          (heading-edit-args '("priority" "set") "--match" "/TODO" "--priority" "B")
-                          b "org priority set")
-      (heading-edit-check ws b
-                          (heading-edit-args '("priority" "delete") "--match" "/TODO")
-                          plain "org priority delete")))
+(describe "aitools e2e org heading edits"
+  ;; Shared around-each: every property trial here runs 4 or 6 CLI processes; slowest spec 4,365 ms here (2026-12-01).
+  (cl-weave:around-each (next)
+    (let ((cl-weave:*property-test-count* 6)) (funcall next)))
 
-  (define-org-case ("tags affect only the selected heading and preserve inherited tags" ws)
-    (let* ((none (format nil "* Parent :inherited:~%** TODO Target~%body~%** TODO Other :local:~%"))
-           (one (format nil "* Parent :inherited:~%** TODO Target :local:~%body~%** TODO Other :local:~%"))
-           (two (format nil "* Parent :inherited:~%** TODO Target :local:new:~%body~%** TODO Other :local:~%"))
-           (replaced (format nil "* Parent :inherited:~%** TODO Target :new:~%body~%** TODO Other :local:~%"))
-           (path (hp-json "Parent" 1 "Target" 1)))
-      (heading-edit-check ws none
-                          (heading-edit-args '("tags" "add") "--heading-path" path "--tags" "local")
-                          one "org tags add")
-      (heading-edit-check ws one
-                          (heading-edit-args '("tags" "add") "--heading-path" path "--tags" "local,new,new")
-                          two "org tags add")
-      (heading-edit-check ws two
-                          (heading-edit-args '("tags" "remove") "--heading-path" path "--tags" "local,inherited")
-                          replaced "org tags remove")
-      (heading-edit-check ws two
-                          (heading-edit-args '("tags" "replace") "--heading-path" path "--tags" "new")
-                          replaced "org tags replace")))
+  (cl-weave:it-property "org priority set and delete change only the addressed duplicate heading"
+      ((title (cl-weave:gen-string :min-length 1 :max-length 6 :alphabet "abcXYZ"))
+       (priority (cl-weave:gen-member '("A" "B" "C"))))
+    (multiple-value-bind (source nodes)
+        (org-make-tree (list (list :level 1 :title title :todo "DONE")
+                             (list :level 1 :title title :todo "TODO"))
+                       :preamble '("#+TODO: TODO | DONE"))
+      (let* ((target (second nodes))
+             (base (org-heading-line-text 1 title :todo "TODO"))
+             (set-line (org-heading-line-text 1 title :todo "TODO"
+                                             :priority (format nil "[#~A]" priority))))
+        (with-hp-workspace ("org priority edits" ws)
+          (heading-edit-check ws source target set-line "org priority set"
+                              (heading-edit-args '("priority" "set") "--heading-path"
+                                                 (org-path-json target) "--priority" priority))
+          (heading-edit-check ws (org-replace-first source base set-line)
+                              target base "org priority delete"
+                              (heading-edit-args '("priority" "delete") "--heading-path"
+                                                 (org-path-json target)))))))
 
-  (define-org-case ("renaming retains TODO priority tags and statistics cookie" ws)
-    (let ((before (format nil "#+TODO: TODO | DONE~%* TODO [#A] Old [1/3] :work:~%body~%* DONE Other~%"))
-          (after (format nil "#+TODO: TODO | DONE~%* TODO [#A] New [1/3] :work:~%body~%* DONE Other~%")))
-      (heading-edit-check ws before
-                          (heading-edit-args '("heading" "rename") "--match" "/TODO" "--title" "New")
-                          after "org heading rename")))
-  (define-org-case ("renaming with a new cookie replaces the old cookie" ws)
-    (let ((before (format nil "#+TODO: TODO | DONE~%* TODO [#A] Old [1/3] :work:~%body~%* DONE Other~%"))
-          (after (format nil "#+TODO: TODO | DONE~%* TODO [#A] New [50%] :work:~%body~%* DONE Other~%")))
-      (heading-edit-check ws before
-                          (heading-edit-args '("heading" "rename") "--match" "/TODO" "--title" "New [50%]")
-                          after "org heading rename")))
-  (define-org-case ("checkbox heading path retains its selected heading" ws)
-    (let ((before (format nil "* TODO Target [0/1]~%  - [ ] Item~%* TODO Other~%"))
-          (after (format nil "* TODO Target [1/1]~%  - [X] Item~%* TODO Other~%")))
-      (heading-edit-check ws before
-                          (heading-edit-args '("checkbox" "toggle") "--heading-path"
-                                             (hp-json "Target [0/1]" 1) "--item" "1")
-                          after "org checkbox toggle")))
+  (cl-weave:it-property "org tag edits change only the addressed heading and deduplicate"
+      ((titles (cl-weave:gen-list
+                (cl-weave:gen-string :min-length 1 :max-length 6 :alphabet "abcXYZ")
+                :min-length 4 :max-length 4)))
+    (let ((parent (first titles)) (target (second titles))
+          (inherited (format nil "i~A" (third titles)))
+          (first (format nil "a~A" (third titles)))
+          (second (format nil "b~A" (fourth titles)))
+          (keep (format nil "k~A" (fourth titles))))
+      (labels ((check (ws tags new-tags operation tag-text command)
+                 (multiple-value-bind (source nodes)
+                     (org-make-tree
+                      (list (list :level 1 :title parent :tags (list inherited))
+                            (list :level 2 :title target :todo "TODO" :tags tags))
+                      :preamble '("#+TODO: TODO | DONE"))
+                   (heading-edit-check
+                    ws source (second nodes)
+                    (org-heading-line-text 2 target :todo "TODO" :tags new-tags) command
+                    (heading-edit-args operation "--heading-path"
+                                       (org-path-json (second nodes)) "--tags" tag-text)))))
+        (with-hp-workspace ("org tag edits" ws)
+          (check ws nil (list first second) '("tags" "add")
+                 (format nil "~A,~A,~A" first second second) "org tags add")
+          (check ws (list first first keep) (list keep) '("tags" "remove")
+                 (format nil "~A,~A" first inherited) "org tags remove")
+          (check ws (list first second) (list second first) '("tags" "replace")
+                 (format nil "~A,~A" second first) "org tags replace")))))
 
-  (define-org-case ("checkbox toggle updates counts and nested items" ws)
-    (let ((unchecked (format nil "* TODO Target [1/3]~%  - [ ] First~%  - [X] Second~%  - [-] Third~%* DONE Other~%"))
-          (checked (format nil "* TODO Target [2/3]~%  - [X] First~%  - [X] Second~%  - [-] Third~%* DONE Other~%"))
-          (partial (format nil "* TODO Target [2/3]~%  - [ ] First~%  - [X] Second~%  - [X] Third~%* DONE Other~%"))
-          (empty (format nil "* TODO Target [0/3]~%  - [ ] First~%  - [ ] Second~%  - [-] Third~%* DONE Other~%")))
-      (dolist (case (list (list "1" checked) (list "2" empty) (list "3" partial)))
-        (heading-edit-check ws unchecked
-                            (heading-edit-args '("checkbox" "toggle") "--match" "/TODO" "--item" (first case))
-                            (second case) "org checkbox toggle")))
-    (let ((before (format nil "* TODO Target [0%]~%  - [ ] Parent [0/1]~%    - [ ] Child~%** DONE Other~%  - [ ] Unrelated~%"))
-          (after (format nil "* TODO Target [100%]~%  - [X] Parent [1/1]~%    - [X] Child~%** DONE Other~%  - [ ] Unrelated~%")))
-      (heading-edit-check ws before
-                          (heading-edit-args '("checkbox" "toggle") "--match" "/TODO" "--item" "2")
-                          after "org checkbox toggle"))
-    (let ((before (format nil "* TODO Target~%  - [ ] Item~%"))
-          (after (format nil "* TODO Target~%  - [X] Item~%")))
-      (heading-edit-check ws before
-                          (heading-edit-args '("checkbox" "toggle") "--match" "/TODO" "--item" "1")
-                          after "org checkbox toggle")))
+  (cl-weave:it-property "org heading rename retains TODO priority tags and cookies"
+      ((titles (cl-weave:gen-list
+                (cl-weave:gen-string :min-length 1 :max-length 6 :alphabet "abcXYZ")
+                :min-length 2 :max-length 2))
+       (priority (cl-weave:gen-member '("A" "B" "C")))
+       (old-done (cl-weave:gen-integer :min 0 :max 2))
+       (old-total (cl-weave:gen-integer :min 1 :max 3))
+       (new-done (cl-weave:gen-integer :min 0 :max 4))
+       (new-total (cl-weave:gen-integer :min 5 :max 9)))
+    (let* ((old (first titles))
+           ;; The "N" prefix keeps the new title distinct from the old one, so
+           ;; the first rename always changes the heading line.
+           (new (format nil "N~A" (second titles)))
+           (tags (list (format nil "a~A" old) (format nil "b~A" new)))
+           (old-cookie (format nil "[~D/~D]" (min old-done old-total) old-total))
+           (new-cookie (format nil "[~D/~D]" new-done new-total)))
+      (multiple-value-bind (source nodes)
+          (org-make-tree (list (list :level 1 :title (format nil "~A ~A" old old-cookie)
+                                     :todo "TODO" :priority (format nil "[#~A]" priority)
+                                     :tags tags))
+                         :preamble '("#+TODO: TODO | DONE"))
+        (labels ((check (ws cookie title)
+                   (heading-edit-check
+                    ws source (first nodes)
+                    (org-heading-line-text 1 (format nil "~A ~A" new cookie)
+                                           :todo "TODO"
+                                           :priority (format nil "[#~A]" priority)
+                                           :tags tags)
+                    "org heading rename"
+                    (heading-edit-args '("heading" "rename") "--heading-path"
+                                       (org-path-json (first nodes)) "--title" title))))
+          (with-hp-workspace ("org heading rename" ws)
+            (check ws old-cookie new)
+            (check ws new-cookie (format nil "~A ~A" new new-cookie))))))))
 
-  (define-org-case ("missing or ambiguous selections and invalid item preserve bytes" ws)
-    (let ((before (format nil "#+TODO: TODO | DONE~%* TODO One~%  - [ ] Item~%* TODO Two~%")))
-      (put ws "edit.org" before)
-      (dolist (case (list (list (heading-edit-args '("priority" "set") "--match" "/DONE" "--priority" "A")
-                               "org priority set" "selection.no-match")
-                          (list (heading-edit-args '("tags" "add") "--match" "/TODO" "--tags" "x")
-                               "org tags add" "selection.ambiguous")
-                          (list (heading-edit-args '("heading" "rename") "--heading-path" (hp-json "Missing" 1) "--title" "New")
-                               "org heading rename" "selection.no-match")
-                          (list (heading-edit-args '("checkbox" "toggle") "--heading-path" (hp-json "One" 1) "--item" "2")
-                               "org checkbox toggle" "selection.no-match")))
-        (org-error ws (first case) (second case) (third case))
-        (expect (file-octets ws "edit.org") :to-equalp (octets before))))))
-
-(describe "aitools e2e org heading edit edge cases"
-  (define-org-case ("percentage cookie changes when a checkbox changes" ws)
-    (let ((before (format nil "* TODO Target [0%]~%  - [ ] One~%  - [ ] Two~%"))
-          (after (format nil "* TODO Target [50%]~%  - [X] One~%  - [ ] Two~%")))
-      (heading-edit-check ws before
-                          (heading-edit-args '("checkbox" "toggle") "--match" "/TODO" "--item" "1")
-                          after "org checkbox toggle")))
-  (define-org-case ("repeating a leaf toggle and selecting a parent" ws)
-    (let* ((before (format nil "* TODO Target [0/1]~%  - [ ] Item~%"))
-           (checked (format nil "* TODO Target [1/1]~%  - [X] Item~%"))
-           (args (heading-edit-args '("checkbox" "toggle") "--match" "/TODO" "--item" "1")))
-      (put ws "edit.org" before)
-      (org-ok ws (append args '("--dry-run")) "org checkbox toggle")
-      (expect (file-octets ws "edit.org") :to-equalp (octets before))
-      (org-ok ws args "org checkbox toggle")
-      (expect (file-octets ws "edit.org") :to-equalp (octets checked))
-      (org-ok ws args "org checkbox toggle")
-      (expect (file-octets ws "edit.org") :to-equalp (octets before)))
-    (let* ((before (format nil "* TODO Target [0/1]~%  - [ ] Parent [0/1]~%    - [ ] Child~%"))
-           (args (heading-edit-args '("checkbox" "toggle") "--match" "/TODO" "--item" "1")))
-      (put ws "edit.org" before)
-      (let ((result (org-ok ws args "org checkbox toggle")))
-        (expect (jget result "changed") :to-be nil)
-        (expect (file-octets ws "edit.org") :to-equalp (octets before)))))
-  (define-org-case ("two-level parent matches Emacs" ws)
-  (heading-checkbox-emacs-check ws (format nil "* TODO Target [0/1]~%  - [ ] Parent [0/1]~%    - [ ] Child~%") "Child" "2"
-                               (format nil "* TODO Target [1/1]~%  - [X] Parent [1/1]~%    - [X] Child~%")))
-  (define-org-case ("three-level parents match Emacs" ws)
-  (heading-checkbox-emacs-check ws (format nil "* TODO Target [0/1]~%  - [ ] Outer [0/1]~%    - [ ] Inner [0/1]~%      - [ ] Child~%") "Child" "3"
-                               (format nil "* TODO Target [1/1]~%  - [X] Outer [1/1]~%    - [X] Inner [1/1]~%      - [X] Child~%")))
-  (define-org-case ("partially checked parents match Emacs" ws)
-  (heading-checkbox-emacs-check ws (format nil "* TODO Target [0/1]~%  - [ ] Outer [0/1]~%    - [ ] Inner [0/2]~%      - [ ] One~%      - [ ] Two~%") "One" "3"
-                               (format nil "* TODO Target [0/1]~%  - [-] Outer [0/1]~%    - [-] Inner [1/2]~%      - [X] One~%      - [ ] Two~%")))
-  (define-org-case ("unchecked parent matches Emacs" ws)
-  (heading-checkbox-emacs-check ws (format nil "* TODO Target [1/1]~%  - [X] Parent [1/1]~%    - [X] Child~%") "Child" "2"
-                               (format nil "* TODO Target [0/1]~%  - [ ] Parent [0/1]~%    - [ ] Child~%")))
-  (define-org-case ("toggling an independent item refreshes stale cookies" ws)
-    (let ((before (format nil "* TODO Target [0/2]~%  - [ ] One~%  - [ ] Other [9/9]~%    - [ ] Other child~%"))
-          (after (format nil "* TODO Target [1/2]~%  - [X] One~%  - [ ] Other [0/1]~%    - [ ] Other child~%")))
-      (heading-edit-check ws before
-                          (heading-edit-args '("checkbox" "toggle") "--match" "/TODO" "--item" "1")
-                          after "org checkbox toggle")))
-
-  (define-org-case ("removing a duplicated local tag leaves inherited tag intact" ws)
-    (let ((before (format nil "* Parent :inherited:~%** TODO Target :dup:dup:keep:~%"))
-          (after (format nil "* Parent :inherited:~%** TODO Target :keep:~%")))
-      (heading-edit-check ws before
-                          (heading-edit-args '("tags" "remove") "--heading-path"
-                                             (hp-json "Parent" 1 "Target" 1) "--tags" "dup")
-                          after "org tags remove")))
-
-  (define-org-case ("heading path selects one duplicate when changing priority" ws)
-    (let* ((before (format nil "* Parent~%** TODO Same~%** TODO Same~%"))
-           (after (format nil "* Parent~%** TODO Same~%** TODO [#A] Same~%")))
-      (heading-edit-check ws before
-                          (heading-edit-args '("priority" "set") "--heading-path"
-                                             (hp-json "Parent" 1 "Same" 2) "--priority" "A")
-                          after "org priority set"))))
+(describe "aitools e2e org heading edit selections"
+  ;; Four fixed shapes, one CLI process each.
+  (cl-weave:it-each (("an absent TODO keyword" "org priority set" "selection.no-match"
+                       (("priority" "set") "--match" "/DONE" "--priority" "A"))
+                      ("an ambiguous --match" "org tags add" "selection.ambiguous"
+                       (("tags" "add") "--match" "/TODO" "--tags" "x"))
+                      ("an absent heading title" "org heading rename" "selection.no-match"
+                       (("heading" "rename") "--heading-path"
+                        "[{\"title\":\"Missing\",\"index\":1}]" "--title" "New"))
+                      ("a checkbox item past the end" "org checkbox toggle" "selection.no-match"
+                       (("checkbox" "toggle") "--heading-path"
+                        "[{\"title\":\"One\",\"index\":1}]" "--item" "2")))
+      "org heading edit reports ~A"
+      (label command code arguments)
+    (with-hp-workspace (label ws)
+      (put ws "edit.org"
+           (format nil "#+TODO: TODO | DONE~%* TODO One~%  - [ ] Item~%* TODO Two~%"))
+      (let ((before (file-octets ws "edit.org")))
+        (org-error ws (apply #'heading-edit-args arguments) command code)
+        (expect (file-octets ws "edit.org") :to-equalp before)))))

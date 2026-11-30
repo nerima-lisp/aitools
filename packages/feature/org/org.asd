@@ -107,7 +107,8 @@
        (:file "org-heading-edit-rename-flow-coverage-test")))
      (:module "e2e" :pathname "e2e/" :serial t
       :components
-      ((:file "org-cases")
+      ((:file "org-document-support")
+       (:file "org-cases")
        (:file "org-read-error-cases")
        (:file "org-query-cases")
        (:file "org-export-cases")
@@ -116,8 +117,12 @@
        (:file "org-heading-path-cases")
        (:file "org-heading-path-write-cases")
        (:file "org-heading-edit-cases")
+       (:file "org-heading-checkbox-cases")
        (:file "org-agenda-cases")
        (:file "org-write-workflow-cases")
+       (:file "org-archive-workflow-cases")
        (:file "org-write-table-cases")
+       (:file "org-write-table-formula-cases")
        (:file "org-dynamic-block-cases")
+       (:file "org-dynamic-clocktable-cases")
        (:file "org-capture-cases")))))))
