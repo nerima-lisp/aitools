@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `time now` and ISO 8601 `time convert` return `input.syntax-error` when the
+  formatted local year is outside 0000–9999.
+
 - `aitools schema read` and `aitools schema info` list every key of their
   success output. `read` adds `path`, `size`, `start`, `end`, `total`, `mime`,
   and `encoding`; `info` adds `path`. The command output itself is unchanged.

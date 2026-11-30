@@ -34,13 +34,17 @@
                       ((string= expected "Asia/Tokyo") (zone-offset-at *tokyo* now))
                       (t (zone-offset-at *new-york* now)))))
     (multiple-value-bind (kind fields) (run-flow (function time-now/k) boundaries)
-      (expect kind :to-be :ok)
-      (expect (field fields "timezone") :to-equal expected)
-      (expect (time-input-milliseconds (parse-time-input (field fields "utc"))) :to-be now)
-      ;; ISO offsets cannot express historical seconds, and local years must be 0000–9999.
-      (when (and (zerop (mod offset 60))
-                   (aitools.env.domain:epoch-milliseconds-in-range-p (+ now (* offset 1000))))
-        (expect (time-input-milliseconds (parse-time-input (field fields "iso8601"))) :to-be now)))))
+      (if (aitools.env.domain:epoch-milliseconds-in-range-p (+ now (* offset 1000)))
+          (progn
+            (expect kind :to-be :ok)
+            (expect (field fields "timezone") :to-equal expected)
+            (expect (time-input-milliseconds (parse-time-input (field fields "utc"))) :to-be now)
+            ;; ISO offsets cannot express historical seconds.
+            (when (zerop (mod offset 60))
+              (expect (time-input-milliseconds (parse-time-input (field fields "iso8601"))) :to-be now)))
+          (progn
+            (expect kind :to-be :error)
+            (expect (first fields) :to-equal "input.syntax-error"))))))
 
 (describe "generated clock instants across timezone selection sources"
   (cl-weave:it-property "uses the TZ environment variable"
@@ -50,6 +54,17 @@
      (make-fake-env-boundaries :now now :environment (list (cons "TZ" "America/New_York"))
                                :links (list (cons "/etc/localtime" "/var/db/timezone/zoneinfo/Asia/Tokyo")))
      "America/New_York" now))
+  (it "rejects clock instants whose local year is out of range"
+    (dolist (case (list (list aitools.env.domain::*maximum-epoch-milliseconds* "Asia/Tokyo")
+                        (list aitools.env.domain::*minimum-epoch-milliseconds* "America/New_York")))
+      (multiple-value-bind (kind error)
+          (run-flow (function time-now/k) (make-fake-env-boundaries :now (first case)) :tz (second case))
+        (expect kind :to-be :error)
+        (expect (first error) :to-equal "input.syntax-error")))
+    (multiple-value-bind (kind error)
+        (convert "253402300799999" :tz "Asia/Tokyo")
+      (expect kind :to-be :error)
+      (expect (first error) :to-equal "input.syntax-error")))
   (cl-weave:it-property "uses the localtime link when TZ is absent"
       ((now (cl-weave:gen-integer :min aitools.env.domain::*minimum-epoch-milliseconds*
                                   :max aitools.env.domain::*maximum-epoch-milliseconds*)))

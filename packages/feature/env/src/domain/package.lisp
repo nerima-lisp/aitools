@@ -13,6 +13,7 @@
    #:epoch-milliseconds-in-range-p
    #:format-utc-offset
    #:format-iso8601
+   #:time-format-range-error
    #:format-human-duration
    ;; time-input.lisp
    #:time-syntax-error

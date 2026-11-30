@@ -82,23 +82,67 @@
 
 (describe "civil time formatting and calendar boundaries"
   (aitools/test:it-property
-      "round-trips generated wall instants and minute offsets through ISO formatting and parsing"
-      ((wall (aitools/test:gen-integer :min aitools.env.domain::*minimum-epoch-milliseconds*
-                                       :max aitools.env.domain::*maximum-epoch-milliseconds*))
+      "round-trips generated instants and minute offsets or rejects out-of-range wall years"
+      ((milliseconds (aitools/test:gen-integer
+                      :min (- -62167219200000 64800000)
+                      :max (+ 253402300799999 64800000)))
        (offset-minutes (aitools/test:gen-integer :min -1080 :max 1080)))
-    (let* ((milliseconds (- wall (* offset-minutes 60000)))
-           (text (format-iso8601 milliseconds (* offset-minutes 60)))
-           (input (parse-time-input text)))
-      (expect (time-input-kind input) :to-be :instant)
-      (expect (time-input-format input) :to-equal "iso8601")
-      (expect (time-input-milliseconds input) :to-be milliseconds)
-      (when (aitools.env.domain:epoch-milliseconds-in-range-p milliseconds)
-        (let ((utc-input (parse-time-input (format-iso8601 milliseconds 0 :utc-designator t))))
-          (expect (time-input-milliseconds utc-input) :to-be milliseconds)))))
+    (let* ((wall (+ milliseconds (* offset-minutes 60000)))
+           (text (handler-case (format-iso8601 milliseconds (* offset-minutes 60))
+                   (time-format-range-error () nil))))
+      (if text
+          (progn
+            (expect (<= -62167219200000 wall 253402300799999) :to-be t)
+            (let ((input (parse-time-input text)))
+              (expect (time-input-kind input) :to-be :instant)
+              (expect (time-input-format input) :to-equal "iso8601")
+              (expect (time-input-milliseconds input) :to-be milliseconds)))
+          (expect (<= -62167219200000 wall 253402300799999) :to-be nil))))
+  (aitools/test:it-property
+      "round-trips generated instants near the upper year boundary"
+      ((milliseconds (aitools/test:gen-integer
+                      :min (- 253402300799999 64800000)
+                      :max (+ 253402300799999 64800000)))
+       (offset-minutes (aitools/test:gen-integer :min -1080 :max 1080)))
+    (let* ((wall (+ milliseconds (* offset-minutes 60000)))
+           (text (handler-case (format-iso8601 milliseconds (* offset-minutes 60))
+                   (time-format-range-error () nil))))
+      (if text
+          (progn
+            (expect (<= -62167219200000 wall 253402300799999) :to-be t)
+            (expect (time-input-milliseconds (parse-time-input text)) :to-be milliseconds))
+          (expect (<= -62167219200000 wall 253402300799999) :to-be nil))))
+  (aitools/test:it-property
+      "round-trips generated instants near the lower year boundary"
+      ((milliseconds (aitools/test:gen-integer
+                      :min (- -62167219200000 64800000)
+                      :max (+ -62167219200000 64800000)))
+       (offset-minutes (aitools/test:gen-integer :min -1080 :max 1080)))
+    (let* ((wall (+ milliseconds (* offset-minutes 60000)))
+           (text (handler-case (format-iso8601 milliseconds (* offset-minutes 60))
+                   (time-format-range-error () nil))))
+      (if text
+          (progn
+            (expect (<= -62167219200000 wall 253402300799999) :to-be t)
+            (expect (time-input-milliseconds (parse-time-input text)) :to-be milliseconds))
+          (expect (<= -62167219200000 wall 253402300799999) :to-be nil))))
   (it "formats zero and converts a leap-day boundary"
     (expect (format-iso8601 0 0 :utc-designator t) :to-equal "1970-01-01T00:00:00Z")
     (expect (format-iso8601 0 0) :to-equal "1970-01-01T00:00:00+00:00")
     (expect (civil-to-epoch-milliseconds 2000 3 1 0 0 0 0) :to-be (* 11017 86400000)))
+  (it "accepts and rejects each adjacent wall-year boundary"
+    (dolist (offset-minutes (list -1080 -540 0 540 1080))
+      (dolist (case (quote ((-62167219200001 nil) (-62167219200000 t)
+                            (-62167219199999 t) (253402300799998 t)
+                            (253402300799999 t) (253402300800000 nil))))
+        (let* ((wall (first case))
+               (instant (- wall (* offset-minutes 60000))))
+          (if (second case)
+              (expect (time-input-milliseconds
+                       (parse-time-input (format-iso8601 instant (* offset-minutes 60))))
+                      :to-be instant)
+              (signals time-format-range-error
+                (format-iso8601 instant (* offset-minutes 60))))))))
   (it "advances exactly one day at month and leap-year boundaries"
     (dolist (boundary (quote ((1900 2 28 1900 3 1) (2000 2 28 2000 2 29)
                               (2000 2 29 2000 3 1) (2026 4 30 2026 5 1)

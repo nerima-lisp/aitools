@@ -47,22 +47,28 @@ only years this context reads or writes."
           (cl-date-kit:format-zone-offset
            (cl-date-kit:zone-offset-of-total-seconds offset-seconds))))
     (if (string= text "Z") "+00:00" text)))
+(define-condition time-format-range-error (error) ()
+  (:report (lambda (condition stream)
+             (declare (ignore condition))
+             (write-string "formatted time is outside years 0000-9999" stream))))
 
 (defun format-iso8601 (epoch-milliseconds offset-seconds &key utc-designator)
-  (let* ((local-date-time
-           (cl-date-kit:local-date-time-of-instant
-            (cl-date-kit:instant-of-epoch-millis
-             (+ epoch-milliseconds (* offset-seconds 1000)))
-            (cl-date-kit:zone-offset-utc)))
-         (text (cl-date-kit:format-local-date-time local-date-time))
-         (fraction-start (position #\. text))
-         (date-time-text
-           (subseq text 0 (if fraction-start (+ fraction-start 4) (length text))))
-         (offset-text
-           (if (and utc-designator (zerop offset-seconds))
-               "Z"
-               (format-utc-offset offset-seconds))))
-    (concatenate 'string date-time-text offset-text)))
+  (let ((wall-milliseconds (+ epoch-milliseconds (* offset-seconds 1000))))
+    (unless (epoch-milliseconds-in-range-p wall-milliseconds)
+      (error (quote time-format-range-error)))
+    (let* ((local-date-time
+             (cl-date-kit:local-date-time-of-instant
+              (cl-date-kit:instant-of-epoch-millis wall-milliseconds)
+              (cl-date-kit:zone-offset-utc)))
+           (text (cl-date-kit:format-local-date-time local-date-time))
+           (fraction-start (position #\. text))
+           (date-time-text
+             (subseq text 0 (if fraction-start (+ fraction-start 4) (length text))))
+           (offset-text
+             (if (and utc-designator (zerop offset-seconds))
+                 "Z"
+                 (format-utc-offset offset-seconds))))
+      (concatenate (quote string) date-time-text offset-text))))
 
 (defun format-human-duration (milliseconds)
   "`1h23m`, `2d4h`, `1s500ms`, `0s`; a negative value gets a leading `-`.

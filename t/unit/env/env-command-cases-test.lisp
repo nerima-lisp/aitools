@@ -129,6 +129,14 @@
       (expect code :to-be 1)
       (expect stdout :to-equal "")
       (expect (gethash "code" (json-field stderr "error")) :to-equal "input.syntax-error")))
+  (it "reports an out-of-range formatted year with exit 1"
+    (multiple-value-bind (code stdout stderr)
+        (dispatch-env (make-fake-env-boundaries) "time" "convert" "253402300799999" "--tz" "Asia/Tokyo")
+      (expect code :to-be 1)
+      (expect stdout :to-equal "")
+      (expect (gethash "code" (json-field stderr "error")) :to-equal "input.syntax-error")
+      (expect (gethash "message" (json-field stderr "error"))
+              :to-equal "formatted time is outside years 0000-9999")))
 
   (it "rejects an unknown --to value as argument.invalid"
     (expect (dispatch-env (make-fake-env-boundaries) "time" "convert" "now" "--to" "rfc2822") :to-be 1))
