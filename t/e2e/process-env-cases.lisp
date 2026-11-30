@@ -34,6 +34,9 @@
          (expect-child-process-span (aitools-envelope unavailable) "process.run" "unavailable")
          (expect-child-process-span (aitools-envelope error) "process.run" "error")))))
 
+  ;; This spec stays an example: its subject is the process lifecycle (a
+  ;; detached 30-second child and the stop grace period), not an input value
+  ;; the assertion reads, and a generated trial would pay that lifecycle cost.
   (it "records process.launch-detached and stops the started child"
     (:tags (quote (:trace-positive)))
     (aitools-binary)
@@ -43,41 +46,131 @@
                                  :expect-trace t))
               (id (jget (aitools-envelope started) "id")))
          (unwind-protect
-             (progn
-               (expect (aitools-exit-code started) :to-be 0)
-               (expect id :to-be-truthy)
-               (expect-child-process-span (aitools-envelope started)
-                                          "process.launch-detached" "ok"))
+              (progn
+                (expect (aitools-exit-code started) :to-be 0)
+                (expect id :to-be-truthy)
+                (expect-child-process-span (aitools-envelope started)
+                                           "process.launch-detached" "ok"))
            (when id
              (let ((stopped (aitools ws (list "--trace" "bg" "stop" id "--grace" "1s")
                                      :expect-trace t)))
                (expect (aitools-exit-code stopped) :to-be 0)))))))))
 
-(define-row-case (38 "cmd | grep is run --grep" :foreign ("grep")) (ws)
-  (expect (format nil "~{~A~%~}"
-                  (mapcar (lambda (match) (jget match "text"))
-                          (jlist (jget (run-ok ws '("run" "--grep" "1" "--" "seq" "1" "12")) "stdout" "matches"))))
-          :to-equal (oracle ws '("seq" "grep") "seq 1 12 | grep 1" (format nil "1~%10~%11~%12~%"))))
+(describe "aitools e2e row 38 generated run output"
+  (cl-weave:around-each (next)
+    ;; Each trial runs one aitools process and one shell oracle.
+    ;; TODO-MEASURE for the 20-trial wall time.
+    (let ((cl-weave:*property-test-count* 20))
+      (funcall next)))
 
-(define-row-case (38 "cmd | head -n 2 is run --head 2 --tail 0" :foreign ("head")) (ws)
-  (expect (lines-text (jget (run-ok ws '("run" "--head" "2" "--tail" "0" "--" "seq" "1" "12")) "stdout" "head"))
-          :to-equal (oracle ws '("seq" "head") "seq 1 12 | head -n 2" (format nil "1~%2~%"))))
+  ;; The pattern is anchored so that both the POSIX BRE grep oracle and
+  ;; cl-regex-kit agree on every generated shape.
+  (define-row-property (38 "cmd | grep is run --grep" :foreign ("grep")) (ws)
+    ((count (cl-weave:gen-integer :min 1 :max 40))
+     (body (cl-weave:gen-string :min-length 0 :max-length 3
+                                :alphabet "0123456789.")))
+    (let* ((pattern (format nil "^~A$" body))
+           (envelope (run-ok ws (list "run" "--grep" pattern "--" "seq" "1"
+                                      (princ-to-string count))))
+           (matches (jlist (jget envelope "stdout" "matches")))
+           (actual (lines-text (mapcar (lambda (match) (jget match "text")) matches)))
+           (expected (oracle ws '("seq" "grep")
+                             (format nil "seq 1 ~D | grep -- '~A'; test $? -le 1"
+                                     count pattern)
+                             nil)))
+      ;; grep exits 1 when nothing matches; `test` keeps that case an oracle
+      ;; success while still failing on a syntax error (exit 2).
+      (expect actual :to-equal expected)
+      (expect (jget envelope "stdout" "total_matches")
+              :to-be (length (text-lines expected)))))
 
-(define-row-case (38 "cmd | tail -n 2 is run --head 0 --tail 2" :foreign ("tail")) (ws)
-  (expect (lines-text (jget (run-ok ws '("run" "--head" "0" "--tail" "2" "--" "seq" "1" "12")) "stdout" "tail"))
-          :to-equal (oracle ws '("seq" "tail") "seq 1 12 | tail -n 2" (format nil "11~%12~%"))))
+  (define-row-property (38 "cmd | head -n is run --head --tail 0" :foreign ("head")) (ws)
+    ((count (cl-weave:gen-integer :min 1 :max 40))
+     (head (cl-weave:gen-integer :min 1 :max 43)))
+    (let ((envelope (run-ok ws (list "run" "--head" (princ-to-string head)
+                                     "--tail" "0" "--" "seq" "1"
+                                     (princ-to-string count)))))
+      (expect (lines-text (jget envelope "stdout" "head"))
+              :to-equal (oracle ws '("seq" "head")
+                                (format nil "seq 1 ~D | head -n ~D" count head) nil))
+      (expect (jget envelope "stdout" "total_lines") :to-be count)
+      (expect (jget envelope "stdout" "truncated") :to-be (< head count))))
 
-(define-row-case (38 "cmd > file is run --stdout-to" :foreign ()) (ws)
-  (let ((expected (oracle ws '("seq") "seq 1 3 > o.txt && cat o.txt" (format nil "1~%2~%3~%"))))
-    (run-ok ws '("run" "--stdout-to" "a.txt" "--" "seq" "1" "3"))
-    (expect (file-text ws "a.txt") :to-equal expected)))
+  (define-row-property (38 "cmd | tail -n is run --head 0 --tail" :foreign ("tail")) (ws)
+    ((count (cl-weave:gen-integer :min 1 :max 40))
+     (tail (cl-weave:gen-integer :min 1 :max 43)))
+    (let ((envelope (run-ok ws (list "run" "--head" "0"
+                                     "--tail" (princ-to-string tail)
+                                     "--" "seq" "1" (princ-to-string count)))))
+      (expect (lines-text (jget envelope "stdout" "tail"))
+              :to-equal (oracle ws '("seq" "tail")
+                                (format nil "seq 1 ~D | tail -n ~D" count tail) nil))
+      (expect (jget envelope "stdout" "total_lines") :to-be count)
+      (expect (jget envelope "stdout" "truncated") :to-be (< tail count))))
 
-(define-row-case (38 "stripping ANSI colors with perl is run's default" :foreign ("perl")) (ws)
-  (let ((script "printf '\\033[1;31mred\\033[0m plain\\n'"))
-    (expect (lines-text (jget (run-ok ws (list "run" "--" "sh" "-c" script)) "stdout" "head"))
-            :to-equal (oracle ws '("perl") (format nil "~A | perl -pe 's/\\e\\[[0-9;]*m//g'" script)
-                              (format nil "red plain~%")))))
+  (define-row-property (38 "cmd > file is run --stdout-to" :foreign ()) (ws)
+    ((count (cl-weave:gen-integer :min 1 :max 40)))
+    (let ((expected (oracle ws '("seq")
+                            (format nil "seq 1 ~D > o.txt && cat o.txt" count) nil)))
+      (run-ok ws (list "run" "--stdout-to" "a.txt" "--" "seq" "1"
+                       (princ-to-string count)))
+      (expect (file-text ws "a.txt") :to-equal expected)))
 
+  (define-row-property (38 "stripping ANSI colors with perl is run's default" :foreign ("perl")) (ws)
+    ((text (cl-weave:gen-string :min-length 1 :max-length 20
+                                :alphabet "abcXYZ 09"))
+     (color (cl-weave:gen-integer :min 0 :max 7)))
+    (let* ((script (format nil "printf '\\033[1;3~Dm~A\\033[0m plain\\n'" color text))
+           (envelope (run-ok ws (list "run" "--" "sh" "-c" script))))
+      (expect (lines-text (jget envelope "stdout" "head"))
+              :to-equal (oracle ws '("perl")
+                                (format nil "~A | perl -pe 's/\\e\\[[0-9;]*m//g'" script)
+                                nil)))))
+
+;; The finite zero/boundary count domain: head and tail counts of zero, of the
+;; whole output, past the end, and split so head + tail is exactly the line
+;; count. The empty child prints nothing without relying on `seq 1 0`, whose
+;; result differs between GNU and BSD seq.
+(define-row-case (38 "run --head and --tail at zero and whole-output counts" :foreign ("head" "tail")) (ws)
+  (flet ((check (count head tail &key head-fixed tail-fixed)
+           (let* ((child (if (zerop count)
+                             (list "true")
+                             (list "seq" "1" (princ-to-string count))))
+                  (envelope (run-ok ws (list* "run" "--head" (princ-to-string head)
+                                              "--tail" (princ-to-string tail) "--" child)))
+                  (head-text (lines-text (jget envelope "stdout" "head")))
+                  (tail-text (lines-text (jget envelope "stdout" "tail"))))
+             ;; BSD head rejects `-n 0`, so a zero (or an empty child) is
+             ;; asserted as the definitional empty value instead.
+             (if (or (zerop count) (zerop head))
+                 (expect head-text :to-equal "")
+                 (expect head-text :to-equal (oracle ws '("seq" "head")
+                                                     (format nil "seq 1 ~D | head -n ~D" count head)
+                                                     head-fixed)))
+             (if (or (zerop count) (zerop tail))
+                 (expect tail-text :to-equal "")
+                 (expect tail-text :to-equal (oracle ws '("seq" "tail")
+                                                     (format nil "seq 1 ~D | tail -n ~D" count tail)
+                                                     tail-fixed)))
+             (expect (jget envelope "stdout" "total_lines") :to-be count)
+             (expect (jget envelope "stdout" "truncated") :to-be (< (+ head tail) count)))))
+    ;; The two original counts keep their fixed expected values as the
+    ;; oracle's cross-check.
+    (check 12 2 0 :head-fixed (format nil "1~%2~%"))
+    (check 12 0 2 :tail-fixed (format nil "11~%12~%"))
+    (dolist (count (list 0 1 2 12))
+      (check count 0 0)
+      (check count (1+ count) 0)
+      (check count 0 (1+ count)))
+    (dolist (count (list 1 2 12))
+      (loop for head from 0 to count
+            do (check count head (- count head))))))
+
+;; Row 39 stays a set of examples: every shape here is the process lifecycle
+;; (start a background child, wait for it, stop it with a grace period) and
+;; the timing is a host fact, so generated content would not change what the
+;; assertions read; each trial would also cost a background process and its
+;; stop. FR-001 keeps the subject, not a weakened generator.
 (defmacro with-bg ((id-var workspace argv) &body body)
   "Start ARGV with bg start, bind its id, and stop it on the way out."
   (let ((ws (gensym "WS")))
@@ -120,4 +213,3 @@
 (define-row-case (39 "timeout's 124 is run --timeout's timed_out" :foreign ("timeout")) (ws)
   (expect (if (jget (run-ok ws '("run" "--timeout" "1s" "--" "sleep" "5")) "timed_out") "124" "0")
           :to-equal (trimmed (oracle ws '("timeout") "timeout 1 sleep 5; echo $?" (format nil "124~%")))))
-

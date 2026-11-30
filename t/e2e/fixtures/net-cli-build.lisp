@@ -34,6 +34,17 @@
                   'string
                   (make-string 16385 :initial-element #\x)
                   (string #\Newline)))
+                ((string= response-mode "body")
+                 ;; The body case returns exactly the octets the caller names:
+                 ;; AITOOLS_E2E_NET_RESPONSE_BODY is the body text, and
+                 ;; AITOOLS_E2E_NET_RESPONSE_NEWLINE=1 appends one final LF.
+                 (let ((body
+                         (or (uiop:getenv "AITOOLS_E2E_NET_RESPONSE_BODY") "")))
+                   (if (string= (or (uiop:getenv "AITOOLS_E2E_NET_RESPONSE_NEWLINE")
+                                    "")
+                                "1")
+                       (concatenate 'string body (string #\Newline))
+                       body)))
                 (t
                  (format nil "fixture response~%")))
               :external-format :utf-8)
