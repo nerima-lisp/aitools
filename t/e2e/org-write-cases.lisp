@@ -1,10 +1,11 @@
+;;;; Generated org write e2e properties.
+;;;; Trial counts: the write properties run 2 to 12 aitools processes per trial,
+;;;; so their suites set 6 trials; the read-only clock report aggregation runs
+;;;; one process per trial and sets 10. The e2e suite must fit the Darwin target.
 (in-package #:aitools.e2e.test)
-
-(defparameter +org-write-time-context+
-  '("--at" "2026-10-19T09:00:00" "--tz" "UTC"))
-
+(eval-when (:load-toplevel :execute) (ensure-binary-resolved)) ; bypasses DEFINE-ORG-CASE
+(defparameter +org-write-time-context+ '("--at" "2026-10-19T09:00:00" "--tz" "UTC"))
 (defun org-write-time-args (arguments &optional at) (append arguments (if at (list "--at" at "--tz" "UTC") +org-write-time-context+)))
-
 (defun expect-org-write-and-undo (workspace relative-path original-octets expected-text write-envelope)
   (let ((op-id (jget write-envelope "op_id")))
     (expect (stringp op-id) :to-be t)
@@ -13,235 +14,236 @@
     (run-ok workspace (list "undo" op-id))
     (expect (file-octets workspace relative-path)
             :to-equalp original-octets)))
-
 (defun org-replace-first (source old new)
   (let ((start (search old source)))
     (unless start (error "fixture does not contain ~A" old))
     (concatenate 'string (subseq source 0 start) new
                  (subseq source (+ start (length old))))))
-
-(defparameter +org-byte-fixture+
-  (concatenate 'string
-               "#+TODO: TODO | DONE" (string #\Newline)
-               "# preserved Org comment" (format nil "~C~C" #\Return #\Newline)
-               "#+VENDOR-FIELD: opaque" (string #\Newline)
-               "* TODO 設計" (string #\Tab) "roadmap" (format nil "~C~C" #\Return #\Newline)
-               "SCHEDULED: <2026-10-20>" (string #\Newline)
-               ":PROPERTIES:" (format nil "~C~C" #\Return #\Newline)
-               ":OWNER: 佐藤" (string #\Tab) "qa" (string #\Newline)
-               ":TEAM: Org" (format nil "~C~C" #\Return #\Newline)
-               ":END:" (string #\Newline)
-               "| A | B |" (format nil "~C~C" #\Return #\Newline)
-               "|---+---|" (string #\Newline)
-               "| 1 | 2 |" (format nil "~C~C" #\Return #\Newline)
-               "#+TBLFM: @2$2=2+1"))
-
+(defmacro with-org-write-workspace ((label ws) &body body)
+  `(with-progress (,label)
+     (let ((*current-case* (list 0 ,label)))
+       (aitools-binary)
+       (call-with-workspace (lambda (,ws) (declare (ignorable ,ws)) ,@body)))))
+(defun org-write-date (year month day)
+  (values (format nil "~4,'0D-~2,'0D-~2,'0D" year month day)
+          (nth (nth-value 6 (decode-universal-time
+                             (encode-universal-time 0 0 0 day month year 0) 0))
+               '("Mon" "Tue" "Wed" "Thu" "Fri" "Sat" "Sun"))))
+(defun org-write-generated-document (title owner team body-kind crlf-p final-newline-p)
+  "SOURCE and NODES; the two body lines mix LF and CRLF and FINAL-NEWLINE-P removes the last newline."
+  (multiple-value-bind (source nodes)
+      (org-make-tree
+       (list (list :level 1 :title title :todo "TODO"
+                   :properties (list (cons "OWNER" owner) (cons "TEAM" team))
+                   :body (list (format nil "body ~A~Cタブ" body-kind #\Tab)))
+             (list :level 1 :title (format nil "次~A" title) :todo "TODO"
+                   :body (list "body 二行目"))
+             (list :level 1 :title (format nil "後~A" title) :todo "DONE"))
+       :preamble '("#+TODO: TODO | DONE" "# preserved Org comment" "#+VENDOR-FIELD: opaque"))
+    (let ((line (format nil "body ~A~Cタブ" body-kind #\Tab)))
+      (setf source (if crlf-p
+                       (org-replace-first source (format nil "~A~%" line)
+                                          (format nil "~A~C~%" line #\Return))
+                       source))
+      (unless final-newline-p (setf source (subseq source 0 (1- (length source)))))
+      (values source nodes))))
 (describe "aitools e2e org write commands"
-  (define-org-case ("org todo and property edits preserve unrelated bytes" ws)
-    (put ws "byte.org" +org-byte-fixture+)
-    (let* ((todo (org-ok ws
-                         (org-write-time-args
-                          '("org" "todo" "set" "byte.org" "--match" "/TODO"
-                            "--state" "DONE")) "org todo set"))
-           (todo-expected (org-replace-first +org-byte-fixture+ "TODO 設計" "DONE 設計")))
-      (expect (jget todo "previous_state") :to-equal "TODO")
-      (expect (jget todo "new_state") :to-equal "DONE")
-      (expect (jget todo "changed") :to-be t)
-      (expect-org-write-and-undo ws "byte.org" (octets +org-byte-fixture+) todo-expected todo))
-    (put ws "byte.org" +org-byte-fixture+)
-    (let* ((set (org-ok ws
-                        (org-write-time-args
-                         '("org" "property" "set" "byte.org" "--match" "/TODO"
-                           "--name" "OWNER" "--value" "高橋")) "org property set"))
-           (expected (org-replace-first +org-byte-fixture+ (format nil "佐藤~Cqa" #\Tab) "高橋")))
-      (expect (jget set "property") :to-equal "OWNER")
-      (expect (jget set "changed") :to-be t)
-      (expect-org-write-and-undo ws "byte.org" (octets +org-byte-fixture+) expected set))
-    (put ws "byte.org" +org-byte-fixture+)
-    (let* ((delete (org-ok ws
-                           (org-write-time-args
-                            '("org" "property" "delete" "byte.org" "--match" "/TODO"
-                              "--name" "OWNER")) "org property delete"))
-           (owner-line (format nil ":OWNER: 佐藤~Cqa~%" #\Tab))
-           (expected (org-replace-first +org-byte-fixture+ owner-line "")))
-      (expect (jget delete "property") :to-equal "OWNER")
-      (expect (jget delete "changed") :to-be t)
-      (expect-org-write-and-undo ws "byte.org" (octets +org-byte-fixture+) expected delete)))
-
-  (define-org-case ("org selector errors and delete no-ops preserve the file" ws)
-    (put ws "no-match.org" (format nil "#+TODO: TODO | DONE~%* DONE Release~%"))
-    (let ((before (file-octets ws "no-match.org")))
-      (org-error ws (org-write-time-args
-                     '("org" "todo" "set" "no-match.org" "--match" "/TODO"
-                       "--state" "DONE")) "org todo set" "selection.no-match")
-      (expect (file-octets ws "no-match.org") :to-equalp before))
-    (put ws "ambiguous.org" (format nil "#+TODO: TODO | DONE~%* TODO One~%* TODO Two~%"))
-    (let ((before (file-octets ws "ambiguous.org")))
-      (org-error ws (org-write-time-args
-                     '("org" "todo" "set" "ambiguous.org" "--match" "/TODO"
-                       "--state" "DONE")) "org todo set" "selection.ambiguous")
-      (expect (file-octets ws "ambiguous.org") :to-equalp before))
-    (put ws "duplicate.org"
-         (format nil "* TODO Item~%:PROPERTIES:~%:OWNER: A~%:OWNER: B~%:END:~%"))
-    (let ((before (file-octets ws "duplicate.org")))
-      (org-error ws (org-write-time-args
-                     '("org" "property" "set" "duplicate.org" "--match" "/TODO"
-                       "--name" "OWNER" "--value" "C")) "org property set" "selection.ambiguous")
-      (expect (file-octets ws "duplicate.org") :to-equalp before))
-    (put ws "noop.org" (format nil "* TODO Item~%"))
-    (let* ((before (file-octets ws "noop.org"))
-           (property (org-ok ws (org-write-time-args
-                                 '("org" "property" "delete" "noop.org" "--match" "/TODO"
-                                   "--name" "OWNER")) "org property delete"))
-           (planning (org-ok ws (org-write-time-args
-                                 '("org" "planning" "delete" "noop.org" "--match" "/TODO"
-                                   "--kind" "scheduled")) "org planning delete")))
-      (expect (jget property "changed") :to-be nil)
-      (expect (jget planning "changed") :to-be nil)
-      (expect (file-octets ws "noop.org") :to-equalp before)))
-
-  (define-org-case ("org planning set, update, and delete use the timestamp subset" ws)
-    (put ws "planning.org" (format nil "* TODO Release~%"))
-    (let* ((set (org-ok ws (org-write-time-args
-                            '("org" "planning" "set" "planning.org" "--match" "/TODO"
-                              "--kind" "scheduled" "--timestamp" "<2026-10-20>")) "org planning set"))
-           (expected (format nil "* TODO Release~%SCHEDULED: <2026-10-20 Tue>~%")))
-      (expect (jget set "kind") :to-equal "scheduled")
-      (expect (jget set "timestamp") :to-equal "<2026-10-20 Tue>")
-      (expect (jget set "changed") :to-be t)
-      (expect-org-write-and-undo ws "planning.org"
-                                 (octets (format nil "* TODO Release~%")) expected set))
-    (put ws "update.org" (format nil "* TODO Release~%SCHEDULED: <2026-10-20>~%"))
-    (let ((updated (org-ok ws (org-write-time-args
-                               '("org" "planning" "set" "update.org" "--match" "/TODO"
-                                 "--kind" "scheduled" "--timestamp" "<2026-10-22>")) "org planning set")))
-      (expect (jget updated "changed") :to-be t)
-      (expect-org-write-and-undo ws "update.org"
-                                 (octets (format nil "* TODO Release~%SCHEDULED: <2026-10-20>~%"))
-                                 (format nil "* TODO Release~%SCHEDULED: <2026-10-22 Thu>~%") updated))
-    (put ws "planning.org" (format nil "* TODO Release~%SCHEDULED: <2026-10-20>~%"))
-    (let ((deleted (org-ok ws (org-write-time-args
-                               '("org" "planning" "delete" "planning.org" "--match" "/TODO"
-                                 "--kind" "scheduled")) "org planning delete")))
-      (expect (jget deleted "changed") :to-be t)
-      (expect-org-write-and-undo ws "planning.org"
-                                 (octets (format nil "* TODO Release~%SCHEDULED: <2026-10-20>~%"))
-                                 (format nil "* TODO Release~%") deleted)))
-
-  (define-org-case ("org planning rejects timestamps outside the CLI contract" ws)
-    (put ws "invalid-plan.org" (format nil "* TODO Release~%"))
-    (let ((before (file-octets ws "invalid-plan.org")))
-      (dolist (timestamp
-               (list "<2026-10-20 Tue>"
-                     "%%(diary-float t 4 2)"
-                     "<2026-10-20>--<2026-10-22>"
-                     "<2026-10-20 +1d +2w>"
-                     "<2026-10-20 -1d --2d>"
-                     (format nil "<2026-10-20>~%<2026-10-22>")
-                     "<2026-02-30>"))
-        (org-error ws (org-write-time-args
-                       (list "org" "planning" "set" "invalid-plan.org" "--match" "/TODO"
-                             "--kind" "scheduled" "--timestamp" timestamp)) "org planning set" "argument.invalid")
-        (expect (file-octets ws "invalid-plan.org") :to-equalp before))
-      (dolist (pair '(("scheduled" "[2026-10-20]") ("closed" "<2026-10-20>")))
-        (org-error ws (org-write-time-args
-                       (list "org" "planning" "set" "invalid-plan.org" "--match" "/TODO"
-                             "--kind" (first pair) "--timestamp" (second pair))) "org planning set" "argument.invalid")
-        (expect (file-octets ws "invalid-plan.org") :to-equalp before))))
-
-  (define-org-case ("org writes honor dry-run, tx staging, commit, and undo" ws)
-    (put ws "write.org" (format nil "#+TODO: TODO | DONE~%* TODO Release~%"))
-    (let* ((before (file-octets ws "write.org"))
-           (expected (octets (format nil "#+TODO: TODO | DONE~%* DONE Release~%")))
-           (arguments '("org" "todo" "set" "write.org" "--match" "/TODO" "--state" "DONE")))
-      (let ((dry-run (org-ok ws (append (org-write-time-args arguments) '("--dry-run")) "org todo set")))
-        (expect (jget dry-run "dry_run") :to-be t)
-        (expect (nth-value 1 (gethash "op_id" dry-run)) :to-be nil)
-        (expect (file-octets ws "write.org") :to-equalp before))
-      (let* ((tx (jget (run-ok ws '("tx" "begin")) "tx"))
-             (dry-run (org-ok ws (append (org-write-time-args arguments)
-                                         (list "--tx" tx "--dry-run")) "org todo set")))
-        (expect (jget dry-run "dry_run") :to-be t)
-        (expect (nth-value 1 (gethash "tx_op" dry-run)) :to-be nil)
-        (expect (file-octets ws "write.org") :to-equalp before)
-        (let ((staged (org-ok ws (append (org-write-time-args arguments)
-                                         (list "--tx" tx)) "org todo set")))
-          (expect (jget staged "tx") :to-equal tx)
-          (expect (jget staged "tx_op") :to-be 1)
-          (expect (file-octets ws "write.org") :to-equalp before))
-        (let* ((committed (run-ok ws (list "tx" "commit" tx)))
-               (op-id (jget committed "op_id")))
-          (expect (stringp op-id) :to-be t)
-          (expect (file-octets ws "write.org") :to-equalp expected)
-          (run-ok ws (list "undo" op-id))
-          (expect (file-octets ws "write.org") :to-equalp before)))))
-
-  (define-org-case ("org clock in and out write the documented intervals" ws)
-    (put ws "clock-in.org" (format nil "* TODO Work~%"))
-    (let ((clock-in
-            (org-ok ws
-                    (org-write-time-args
-                     (list "org" "clock" "in" "clock-in.org" "--match" "/!")) "org clock in")))
-      (expect (jget clock-in "timestamp") :to-equal "[2026-10-19 Mon 09:00]")
-      (expect (jget clock-in "changed") :to-be t)
-      (expect-org-write-and-undo ws "clock-in.org"
-                                 (octets (format nil "* TODO Work~%"))
-                                 (format nil "* TODO Work~%:LOGBOOK:~%CLOCK: [2026-10-19 Mon 09:00]~%:END:~%")
-                                 clock-in))
-    (put ws "clock-out.org"
-         (format nil "* TODO Work~%:LOGBOOK:~%CLOCK: [2026-10-19 Mon 09:00]~%:END:~%"))
-    (let ((clock-out
-            (org-ok ws
-                    (org-write-time-args
-                     (list "org" "clock" "out" "clock-out.org" "--match" "/!")
-                     "2026-10-19T09:30:00") "org clock out")))
-      (expect (jget clock-out "interval")
-              :to-equal "[2026-10-19 Mon 09:00]--[2026-10-19 Mon 09:30] => 0:30")
-      (expect (jget clock-out "changed") :to-be t)
-      (expect-org-write-and-undo ws "clock-out.org"
-                                 (octets (format nil "* TODO Work~%:LOGBOOK:~%CLOCK: [2026-10-19 Mon 09:00]~%:END:~%"))
-                                 (format nil "* TODO Work~%:LOGBOOK:~%CLOCK: [2026-10-19 Mon 09:00]--[2026-10-19 Mon 09:30] =>  0:30~%:END:~%")
-                                 clock-out)))
-
-  (define-org-case ("org clock report returns unparseable CLOCK lines as warnings" ws)
-    (put ws "clock-warning.org"
-         (format nil "* TODO Work~%CLOCK: [2026-10-19 Mon 09:00]--[2026-10-19 Mon 09:30] =>  0:30~%CLOCK: [2026-10-19 Mon]--[2026-10-20 Tue]~%"))
-    (let* ((report (org-ok ws
-                           '("org" "clock" "report" "clock-warning.org" "--match" "/!"
-                             "--from" "2026-10-19T09:00:00" "--through" "2026-10-19T10:00:00"
-                             "--at" "2026-10-19T10:00:00" "--tz" "UTC") "org clock report"))
-           (warning (jget report "warnings" 0)))
-      (expect (jget report "total_minutes") :to-be 30)
-      (expect (length (jget report "warnings")) :to-be 1)
-      (expect (jget warning "code") :to-equal "org.clock-ignored")
-      (expect (jget warning "path") :to-equal "clock-warning.org")
-      (expect (jget warning "line") :to-be 3)
-      (expect (jget warning "source") :to-equal "CLOCK: [2026-10-19 Mon]--[2026-10-20 Tue]")))
-  (define-org-case ("org clock report returns a workspace-relative warning path for ./ and absolute targets" ws)
-    (put ws "sub/clock-warning.org"
-         (format nil "* TODO Work~%CLOCK: [2026-10-19 Mon]--[2026-10-20 Tue]~%"))
-    (dolist (target (list "./sub/clock-warning.org" "sub/../sub/clock-warning.org"
-                          (namestring (ws-path ws "sub/clock-warning.org"))))
-      (let ((report (org-ok ws
-                            (list "org" "clock" "report" target "--match" "/!"
-                                  "--from" "2026-10-19T09:00:00" "--through" "2026-10-19T10:00:00"
-                                  "--at" "2026-10-19T10:00:00" "--tz" "UTC") "org clock report")))
-        (expect (jget report "warnings" 0 "path") :to-equal "sub/clock-warning.org"))))
-  (define-org-case ("org clock report aggregates closed clocks and omits running clocks" ws)
-    (put ws "clock-report.org"
-         (format nil "* TODO Work~%:LOGBOOK:~%CLOCK: [2026-10-19 Mon 09:00]--[2026-10-19 Mon 09:30] =>  0:30~%CLOCK: [2026-10-19 Mon 10:00]--[2026-10-19 Mon 10:15] =>  0:15~%CLOCK: [2026-10-19 Mon 09:45]--~%:END:~%"))
-    (let* ((before (file-octets ws "clock-report.org"))
-           (report (org-ok ws
-                           '("org" "clock" "report" "clock-report.org" "--match" "/!"
-                             "--from" "2026-10-19T09:00:00" "--through" "2026-10-19T10:00:00"
-                             "--at" "2026-10-19T10:00:00" "--tz" "UTC") "org clock report"))
-           (row (jget report "rows" 0)))
-      (expect (jget report "total_minutes") :to-be 30)
-      (expect (jget row "level") :to-be 1)
-      (expect (jget row "title") :to-equal "Work")
-      (expect (jget row "minutes") :to-be 30)
-      (expect (file-octets ws "clock-report.org") :to-equalp before)
-      (expect (length (jget report "warnings")) :to-be 0)
-      (org-error ws '("org" "clock" "report" "clock-report.org" "--match" "/!"
-                      "--from" "2026-10-19T10:00:00" "--through" "2026-10-19T09:00:00"
-                      "--at" "2026-10-19T10:00:00" "--tz" "UTC") "org clock report" "argument.invalid"))))
+  (cl-weave:around-each (next)
+    ;; Twelve CLI processes per trial (six writes, six undos). 3 trials, not 6:
+    ;; 6 measured 11,376 ms here, past the 20-second budget on a slower CI host.
+    (let ((cl-weave:*property-test-count* 3)) (funcall next)))
+  (cl-weave:it-property "org todo, property and planning edits change only the addressed line"
+      ((title (cl-weave:gen-string :min-length 1 :max-length 6 :alphabet "abcXYZ"))
+       (owner (cl-weave:gen-string :min-length 1 :max-length 6 :alphabet "abcXYZ"))
+       (team (cl-weave:gen-string :min-length 1 :max-length 6 :alphabet "abcXYZ"))
+       (new-owner (cl-weave:gen-string :min-length 1 :max-length 6 :alphabet "abcXYZ"))
+       (body-kind (cl-weave:gen-string :min-length 1 :max-length 6 :alphabet "abcXYZ"))
+       (crlf-p (cl-weave:gen-boolean)) (final-newline-p (cl-weave:gen-boolean))
+       (year (cl-weave:gen-integer :min 2001 :max 2098))
+       (month (cl-weave:gen-integer :min 1 :max 12))
+       (day (cl-weave:gen-integer :min 1 :max 28))
+       (kind (cl-weave:gen-member '("scheduled" "deadline"))))
+    (multiple-value-bind (date weekday) (org-write-date year month day)
+      (let* ((title (format nil "設計~A" title))
+             (owner (format nil "高橋~A~Cqa" owner #\Tab))
+             (new-owner-line (format nil ":OWNER: 高橋~A" new-owner))
+             (owner-line (format nil ":OWNER: ~A" owner))
+             (team (format nil "班~A" team))
+             (label (if (string= kind "scheduled") "SCHEDULED" "DEADLINE"))
+             (canonical (format nil "<~A ~A>" date weekday))
+             (old-line (format nil "~A: <1999-12-31>" label))
+             (planning-line (format nil "~A: ~A" label canonical)))
+        (multiple-value-bind (source nodes)
+            (org-write-generated-document title owner team body-kind crlf-p final-newline-p)
+          (let* ((target (first nodes))
+                 (heading (org-heading-line-text 1 title :todo "TODO"))
+                 (path (org-path-json target))
+                 (with-planning (org-replace-first source (format nil "~A~%" heading)
+                                                   (format nil "~A~%~A~%" heading old-line)))
+                 (set-text (org-replace-first source (format nil "~A~%" heading)
+                                              (format nil "~A~%~A~%" heading planning-line)))
+                 (planning-args (list "org" "planning" "set" "write.org" "--heading-path" path
+                                      "--kind" kind "--timestamp" (format nil "<~A>" date))))
+            (with-org-write-workspace ("org write byte preservation" ws)
+              (flet ((run (base arguments expected command)
+                       (put ws "write.org" base)
+                       (let ((envelope (org-ok ws (org-write-time-args arguments) command)))
+                         (expect (file-octets ws "write.org") :to-equalp (octets expected))
+                         (org-assert-undo-restores ws "write.org" envelope (octets base)))))
+                (run source
+                     (list "org" "todo" "set" "write.org" "--heading-path" path "--state" "DONE")
+                     (org-replace-first source heading (org-heading-line-text 1 title :todo "DONE"))
+                     "org todo set")
+                (run source
+                     (list "org" "property" "set" "write.org" "--heading-path" path
+                           "--name" "OWNER" "--value" (format nil "高橋~A" new-owner))
+                     (org-replace-first source owner-line new-owner-line)
+                     "org property set")
+                (run source
+                     (list "org" "property" "delete" "write.org" "--heading-path" path "--name" "TEAM")
+                     (org-replace-first source (format nil ":TEAM: ~A~%" team) "")
+                     "org property delete")
+                (run source planning-args set-text "org planning set")
+                (expect (nth (node-line target) (org-line-strings set-text)) :to-equal planning-line)
+                (run with-planning planning-args
+                     (org-replace-first with-planning old-line planning-line)
+                     "org planning set")
+                (run with-planning
+                     (list "org" "planning" "delete" "write.org" "--heading-path" path "--kind" kind)
+                     (org-replace-first with-planning (format nil "~A~%" old-line) "")
+                     "org planning delete"))))))))
+  (cl-weave:it-each
+      (("an org selector with no match" ("#+TODO: TODO | DONE" "* DONE Release") "selection.no-match" ("org" "todo" "set" "f.org" "--match" "/TODO" "--state" "DONE"))
+       ("an org selector matching twice" ("#+TODO: TODO | DONE" "* TODO One" "* TODO Two") "selection.ambiguous" ("org" "todo" "set" "f.org" "--match" "/TODO" "--state" "DONE"))
+       ("a repeated property key" ("* TODO I" ":PROPERTIES:" ":OWNER: A" ":OWNER: B" ":END:") "selection.ambiguous" ("org" "property" "set" "f.org" "--match" "/TODO" "--name" "OWNER" "--value" "C"))
+       ("an absent property delete" ("* TODO I") nil ("org" "property" "delete" "f.org" "--match" "/TODO" "--name" "OWNER"))
+       ("an absent planning delete" ("* TODO I") nil ("org" "planning" "delete" "f.org" "--match" "/TODO" "--kind" "scheduled"))
+       ("a scheduled timestamp with a weekday" ("* TODO I") "argument.invalid" ("org" "planning" "set" "f.org" "--match" "/TODO" "--kind" "scheduled" "--timestamp" "<2026-10-20 Tue>"))
+       ("a diary sexp" ("* TODO I") "argument.invalid" ("org" "planning" "set" "f.org" "--match" "/TODO" "--kind" "scheduled" "--timestamp" "%%(diary-float t 4 2)"))
+       ("a timestamp range" ("* TODO I") "argument.invalid" ("org" "planning" "set" "f.org" "--match" "/TODO" "--kind" "scheduled" "--timestamp" "<2026-10-20>--<2026-10-22>"))
+       ("a repeater and a warning" ("* TODO I") "argument.invalid" ("org" "planning" "set" "f.org" "--match" "/TODO" "--kind" "scheduled" "--timestamp" "<2026-10-20 +1d +2w>"))
+       ("a warning and a repeater" ("* TODO I") "argument.invalid" ("org" "planning" "set" "f.org" "--match" "/TODO" "--kind" "scheduled" "--timestamp" "<2026-10-20 -1d --2d>"))
+       ("two lines" ("* TODO I") "argument.invalid" ("org" "planning" "set" "f.org" "--match" "/TODO" "--kind" "scheduled" "--timestamp" "<2026-10-20>
+<2026-10-22>"))
+       ("an invalid calendar day" ("* TODO I") "argument.invalid" ("org" "planning" "set" "f.org" "--match" "/TODO" "--kind" "scheduled" "--timestamp" "<2026-02-30>"))
+       ("an inactive timestamp for scheduled" ("* TODO I") "argument.invalid" ("org" "planning" "set" "f.org" "--match" "/TODO" "--kind" "scheduled" "--timestamp" "[2026-10-20]"))
+       ("an active timestamp for closed" ("* TODO I") "argument.invalid" ("org" "planning" "set" "f.org" "--match" "/TODO" "--kind" "closed" "--timestamp" "<2026-10-20>")))
+      "org preserves the file when ~A" (label source code arguments)
+    (with-org-write-workspace (label ws)
+      (put ws "f.org" (format nil "~{~A~%~}" source))
+      (let* ((command (format nil "~A ~A ~A" (first arguments) (second arguments) (third arguments)))
+             (before (file-octets ws "f.org")))
+        (if code
+            (org-error ws (org-write-time-args arguments) command code)
+            (expect (jget (org-ok ws (org-write-time-args arguments) command) "changed") :to-be nil))
+        (expect (file-octets ws "f.org") :to-equalp before))))
+  (cl-weave:it-property "org writes honor dry-run, tx staging, commit and undo"
+      ((title (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "abcXYZ"))
+       (state (cl-weave:gen-member '("DONE" "NEXT"))))
+    (let ((source (format nil "#+TODO: TODO NEXT | DONE~%* TODO ~A~%" title)))
+      (with-org-write-workspace ("org write dry-run and transaction" ws)
+        (put ws "write.org" source)
+        (let* ((before (octets source))
+               (expected (org-replace-first source (org-heading-line-text 1 title :todo "TODO")
+                                            (org-heading-line-text 1 title :todo state)))
+               (arguments (list "org" "todo" "set" "write.org" "--match" "/TODO" "--state" state))
+               (dry-run (org-ok ws (append (org-write-time-args arguments) '("--dry-run")) "org todo set")))
+          (expect (list (jget dry-run "dry_run") (nth-value 1 (gethash "op_id" dry-run))) :to-equal (list t nil))
+          (expect (file-octets ws "write.org") :to-equalp before)
+          (let* ((tx (jget (run-ok ws (list "tx" "begin")) "tx"))
+                 (staged (org-ok ws (append (org-write-time-args arguments) (list "--tx" tx))
+                                 "org todo set")))
+            (expect (list (jget staged "tx") (jget staged "tx_op") (jget staged "previous_state") (jget staged "new_state")) :to-equal (list tx 1 "TODO" state))
+            (expect (file-octets ws "write.org") :to-equalp before)
+            (expect-org-write-and-undo ws "write.org" before expected
+                                       (run-ok ws (list "tx" "commit" tx))))))))
+  (cl-weave:it-property "org clock in and out write the generated intervals"
+      ((year (cl-weave:gen-integer :min 2001 :max 2098))
+       (month (cl-weave:gen-integer :min 1 :max 12))
+       (day (cl-weave:gen-integer :min 1 :max 28))
+       (hour (cl-weave:gen-integer :min 0 :max 12))
+       (minute (cl-weave:gen-integer :min 0 :max 59))
+       (duration (cl-weave:gen-integer :min 1 :max 600)))
+    (multiple-value-bind (date weekday) (org-write-date year month day)
+      (let* ((start (format nil "[~A ~A ~2,'0D:~2,'0D]" date weekday hour minute))
+             (total (+ (* hour 60) minute duration))
+             (end (format nil "[~A ~A ~2,'0D:~2,'0D]" date weekday (floor total 60) (mod total 60)))
+             (duration-text (format nil "~D:~2,'0D" (floor duration 60) (mod duration 60)))
+             (at-start (format nil "~AT~2,'0D:~2,'0D:00" date hour minute))
+             (at-end (format nil "~AT~2,'0D:~2,'0D:00" date (floor total 60) (mod total 60)))
+             (clock-in-text (format nil "* TODO Work~%:LOGBOOK:~%CLOCK: ~A~%:END:~%" start)))
+        (with-org-write-workspace ("org clock interval" ws)
+          (put ws "clock.org" (format nil "* TODO Work~%"))
+          (let* ((original (file-octets ws "clock.org"))
+                 (clock-in (org-ok ws (org-write-time-args '("org" "clock" "in" "clock.org" "--match" "/!") at-start) "org clock in")))
+            (expect (jget clock-in "timestamp") :to-equal start)
+            (expect (file-text ws "clock.org") :to-equal clock-in-text)
+            (let ((clock-out (org-ok ws (org-write-time-args '("org" "clock" "out" "clock.org" "--match" "/!") at-end) "org clock out")))
+              (expect (jget clock-out "interval") :to-equal (format nil "~A--~A => ~A" start end duration-text))
+              (expect-org-fragments (file-text ws "clock.org") (list (format nil "~A--~A" start end) duration-text))
+              (org-assert-undo-restores ws "clock.org" clock-out (octets clock-in-text))
+              (org-assert-undo-restores ws "clock.org" clock-in original))))))))
+(describe "aitools e2e org clock report"
+  (cl-weave:around-each (next)
+    (let ((cl-weave:*property-test-count* 10)) (funcall next)))
+  (cl-weave:it-each
+      (("a date-only inactive range" :plain "CLOCK: [2026-10-19 Mon]--[2026-10-20 Tue]")
+       ("a CLOCK line without a timestamp" :plain "CLOCK: not a timestamp")
+       ("a ./-relative target" :dot "CLOCK: [2026-10-19 Mon]--[2026-10-20 Tue]")
+       ("a normalized target" :normalized "CLOCK: [2026-10-19 Mon]--[2026-10-20 Tue]")
+       ("an absolute target" :absolute "CLOCK: [2026-10-19 Mon]--[2026-10-20 Tue]"))
+      "org clock report reports the workspace-relative warning for ~A" (label style line)
+    (with-org-write-workspace (label ws)
+      (put ws "sub/clock-warning.org"
+           (format nil "* TODO Work~%CLOCK: [2026-10-19 Mon 09:00]--[2026-10-19 Mon 09:30] => 0:30~%~A~%" line))
+      (let* ((target (ecase style
+                       (:plain "sub/clock-warning.org")
+                       (:dot "./sub/clock-warning.org")
+                       (:normalized "sub/../sub/clock-warning.org")
+                       (:absolute (namestring (ws-path ws "sub/clock-warning.org")))))
+             (report (org-ok ws
+                             (list "org" "clock" "report" target "--match" "/!"
+                                   "--from" "2026-10-19T09:00:00" "--through" "2026-10-19T10:00:00"
+                                   "--at" "2026-10-19T10:00:00" "--tz" "UTC")
+                             "org clock report"))
+             (warnings (jlist (jget report "warnings")))
+             (warning (first warnings)))
+        (expect (length warnings) :to-be 1)
+        (expect (list (jget warning "code") (jget warning "path") (jget warning "line") (jget warning "source"))
+                :to-equal (list "org.clock-ignored" "sub/clock-warning.org" 3 line))
+        (expect (jget report "total_minutes") :to-be 30))))
+  (cl-weave:it-property "org clock report sums generated closed clocks and omits the running one"
+      ((count (cl-weave:gen-integer :min 1 :max 4))
+       (starts (cl-weave:gen-list (cl-weave:gen-integer :min 0 :max 59) :min-length 4 :max-length 4))
+       (durations (cl-weave:gen-list (cl-weave:gen-integer :min 1 :max 60) :min-length 4 :max-length 4))
+       (running (cl-weave:gen-integer :min 0 :max 59)))
+    (let* ((closed (loop for start in (subseq starts 0 count)
+                         for duration in (subseq durations 0 count)
+                         for end = (+ (* 9 60) start duration)
+                         append (list start (floor end 60) (mod end 60))))
+           (source (format nil
+                           "* TODO Work~%:LOGBOOK:~%~{CLOCK: [2026-10-19 Mon 09:~2,'0D]--[2026-10-19 Mon ~2,'0D:~2,'0D]~%~}CLOCK: [2026-10-19 Mon 09:~2,'0D]~%:END:~%"
+                           closed running)))
+      (with-org-write-workspace ("org clock report aggregate" ws)
+        (put ws "clock-report.org" source)
+        (let* ((before (file-octets ws "clock-report.org"))
+               (report (org-ok ws
+                               '("org" "clock" "report" "clock-report.org" "--match" "/!"
+                                 "--from" "2026-10-19T09:00:00" "--through" "2026-10-19T11:00:00"
+                                 "--at" "2026-10-19T11:00:00" "--tz" "UTC")
+                               "org clock report"))
+               (total (reduce #'+ (subseq durations 0 count))))
+          (expect (jget report "total_minutes") :to-be total)
+          (expect (list (jget report "rows" 0 "title") (jget report "rows" 0 "level") (jget report "rows" 0 "minutes"))
+                  :to-equal (list "Work" 1 total))
+          (expect (length (jlist (jget report "warnings"))) :to-be 0)
+          (expect (file-octets ws "clock-report.org") :to-equalp before)))))
+  (it "org clock report rejects a range whose from follows through"
+    (with-org-write-workspace ("org clock report reversed range" ws)
+      (put ws "clock-report.org" (format nil "* TODO Work~%"))
+      (let ((before (file-octets ws "clock-report.org")))
+        (org-error ws '("org" "clock" "report" "clock-report.org" "--match" "/!"
+                        "--from" "2026-10-19T10:00:00" "--through" "2026-10-19T09:00:00"
+                        "--at" "2026-10-19T10:00:00" "--tz" "UTC")
+                   "org clock report" "argument.invalid")
+        (expect (file-octets ws "clock-report.org") :to-equalp before)))))

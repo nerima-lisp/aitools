@@ -1,126 +1,248 @@
+;;;; Generated org agenda e2e properties and boundary cases.
+;;;;
+;;;; Trial counts: each property runs one aitools process per trial, so the
+;;;; DESCRIBE-level around-each sets 10 trials; DESCRIBE-EACH multiplies that
+;;;; by its enumerated spellings, and IT and IT-EACH run once per shape.
 (in-package #:aitools.e2e.test)
 
+(eval-when (:load-toplevel :execute)
+  ;; IT and IT-EACH bypass DEFINE-ORG-CASE: resolve the executable at load time; slowest spec 1,708 ms here (2026-12-01).
+  (ensure-binary-resolved))
+
+(defparameter +org-agenda-time+ '("--at" "2026-10-19T09:00:00" "--tz" "UTC"))
+
+(defun org-agenda-arguments (paths from through)
+  (append (list* "org" "agenda" paths)
+          (list "--from" from "--through" through)
+          +org-agenda-time+))
+
+(defun org-agenda-deadline-spec (year month day title)
+  (multiple-value-bind (date weekday) (org-write-date year month day)
+    (list :level 1 :title title :todo "TODO"
+          :planning (format nil "DEADLINE: <~A ~A>" date weekday))))
+
+(defun org-agenda-node-date (node)
+  "NODE's DEADLINE date as YYYY-MM-DD."
+  (let* ((planning (node-planning node))
+         (start (1+ (search "<" planning))))
+    (subseq planning start (+ start 10))))
+
+(defun org-agenda-count-occurrences (text needle)
+  (loop for start = (search needle text) then (search needle text :start2 (1+ start))
+        while start count start))
+
+(defun org-agenda-entry-less-p (left right)
+  (let ((left-path (first left)) (left-date (second left)) (left-line (third left))
+        (right-path (first right)) (right-date (second right)) (right-line (third right)))
+    (or (string< left-path right-path)
+        (and (string= left-path right-path)
+             (or (string< left-date right-date)
+                 (and (string= left-date right-date) (< left-line right-line)))))))
+
+(defun org-agenda-entry-summary (entries)
+  (mapcar (lambda (entry)
+            (list (jget entry "path") (jget entry "date")
+                  (jget entry "line") (jget entry "title")))
+          (jlist entries)))
+
 (describe "aitools e2e org agenda"
-  (define-org-case ("org agenda returns inclusive deadline entries" ws)
-    (put ws "agenda.org" (format nil "* TODO Ship~%DEADLINE: <2026-10-19 Mon>~%"))
-    (let* ((before (file-octets ws "agenda.org"))
-           (envelope (org-ok ws
-                             '("org" "agenda" "agenda.org" "--from" "2026-10-19"
-                               "--through" "2026-10-19" "--at" "2026-10-19T09:00:00"
-                               "--tz" "UTC") "org agenda"))
-           (entry (jget envelope "entries" 0)))
-      (expect (jget envelope "from") :to-equal "2026-10-19")
-      (expect (jget envelope "through") :to-equal "2026-10-19")
-      (expect (jget envelope "count") :to-be 1)
-      (expect (jget entry "date") :to-equal "2026-10-19")
-      (expect (jget entry "kind") :to-equal "deadline")
-      (expect (jget entry "line") :to-be 1)
-      (expect (jget entry "title") :to-equal "Ship")
-      (expect (jget entry "todo") :to-equal "TODO")
-      (expect (jget entry "path") :to-equal "agenda.org")
-      (expect (file-octets ws "agenda.org") :to-equalp before)
-      (org-error ws '("org" "agenda" "agenda.org" "--from" "2026-10-20"
-                      "--through" "2026-10-19" "--at" "2026-10-19T09:00:00"
-                      "--tz" "UTC") "org agenda" "argument.invalid")))
-  (define-org-case ("org agenda merges files in path order and keeps each file's date order" ws)
-    (put ws "task/z.org" (format nil "* TODO Z~%DEADLINE: <2026-10-18 Sun>~%"))
-    (put ws "task/sub/a.org"
-         (format nil "* TODO Late~%DEADLINE: <2026-10-20 Tue>~%* TODO Early~%DEADLINE: <2026-10-19 Mon>~%"))
-    (put ws "inbox.org" (format nil "* TODO Inbox~%DEADLINE: <2026-10-21 Wed>~%"))
-    (put ws ".gitignore" (format nil "task/hidden.org~%"))
-    (put ws "task/hidden.org" (format nil "* TODO Hidden~%DEADLINE: <2026-10-21 Wed>~%"))
-    (put ws "encrypted.org.gpg" #(#xFF))
-    (put ws "encrypted-upper.org.GPG" #(#xFF))
-    (let* ((envelope (org-ok ws
-                             '("org" "agenda" "task/z.org" "--from" "2026-10-18"
-                               "encrypted.org.gpg" "task" "inbox.org" "task/z.org"
-                               "encrypted-upper.org.GPG" "--through" "2026-10-21"
-                               "--at" "2026-10-22T09:00:00" "--tz" "UTC") "org agenda"))
-           (entries (jlist (jget envelope "entries"))))
-      (expect (jget envelope "from") :to-equal "2026-10-18")
-      (expect (jget envelope "through") :to-equal "2026-10-21")
-      (expect (jget envelope "count") :to-be 5)
-      (expect (mapcar (lambda (entry)
-                        (list (jget entry "path") (jget entry "date")
-                              (jget entry "line") (jget entry "title")))
-                      entries)
-              :to-equal '(("inbox.org" "2026-10-21" 1 "Inbox")
-                          ("task/hidden.org" "2026-10-21" 1 "Hidden")
-                          ("task/sub/a.org" "2026-10-19" 3 "Early")
-                          ("task/sub/a.org" "2026-10-20" 1 "Late")
-                          ("task/z.org" "2026-10-18" 1 "Z")))))
-  (define-org-case ("org agenda returns an empty array and validates dates when no Org files are selected" ws)
-    (ensure-directories-exist (ws-path ws "empty/"))
-    (put ws "encrypted/secret.org.gpg" #(#xFF))
-    (flet ((arguments (paths from)
-             (append '("org" "agenda") paths
-                     (list "--from" from "--through" "2026-10-19"
-                           "--at" "2026-10-19T09:00:00" "--tz" "UTC"))))
-      (dolist (paths '(("empty") ("encrypted") ("encrypted/secret.org.gpg")))
-        (let ((envelope (org-ok ws (arguments paths "2026-10-19") "org agenda")))
-          (expect (jget envelope "count") :to-be 0)
-          (expect (jget envelope "entries") :to-equalp #())))
-      (org-error ws (arguments '("empty") "2026-10-20") "org agenda" "argument.invalid")
-      (org-error ws (arguments nil "2026-10-19") "org agenda" "argument.invalid")))
-  (define-org-case ("org agenda fails the whole request when one file cannot be parsed" ws)
-    (put ws "task/a.org" (format nil "* TODO Valid~%DEADLINE: <2026-10-19 Mon>~%"))
-    (put ws "task/z.org" #(#xFF))
-    (let ((envelope (org-error ws
-                               '("org" "agenda" "task" "--from" "2026-10-19"
-                                 "--through" "2026-10-19" "--at" "2026-10-19T09:00:00"
-                                 "--tz" "UTC") "org agenda" "input.not-utf8")))
-      (expect (nth-value 1 (gethash "entries" envelope)) :to-be nil)
-      (expect (nth-value 1 (gethash "count" envelope)) :to-be nil)))
-  (define-org-case ("org agenda reports an explicit file once when given twice" ws)
-    (put ws "agenda.org" (format nil "* TODO Ship~%DEADLINE: <2026-10-19 Mon>~%"))
-    (let ((envelope (org-ok ws
-                            '("org" "agenda" "agenda.org" "agenda.org" "--from" "2026-10-19"
-                              "--through" "2026-10-19" "--at" "2026-10-19T09:00:00"
-                              "--tz" "UTC") "org agenda")))
-      (expect (jget envelope "count") :to-be 1)
-      (expect (jget envelope "entries" 0 "path") :to-equal "agenda.org")))
-  (define-org-case ("org agenda skips discovered links and checks explicit paths against the workspace" ws)
-    (let ((content (format nil "* TODO Ship~%DEADLINE: <2026-10-19 Mon>~%")))
-      (put ws "task/list/active.org" content)
-      (put ws "task/target.org" content)
-      (put ws "outside.org" content))
-    (sb-posix:symlink "../target.org" (native (ws-path ws "task/list/alias.org")))
-    (sb-posix:symlink "../../outside.org" (native (ws-path ws "task/list/escape.org")))
-    (sb-posix:symlink "../../outside.org" (native (ws-path ws "task/list/escape.org.GPG")))
-    (flet ((arguments (&rest paths)
-             (append '("--root" "task" "org" "agenda") paths
-                     '("--from" "2026-10-19" "--through" "2026-10-19"
-                       "--at" "2026-10-19T09:00:00" "--tz" "UTC"))))
-      (let ((envelope (org-ok ws (arguments "task/list") "org agenda")))
-        (expect (jget envelope "count") :to-be 1)
-        (expect (jget envelope "entries" 0 "path") :to-equal "list/active.org"))
-      (let ((envelope (org-ok ws (arguments "task/list/alias.org") "org agenda")))
-        (expect (jget envelope "count") :to-be 1)
-        (expect (jget envelope "entries" 0 "path") :to-equal "target.org"))
-      (dolist (path '("task/list/escape.org" "task/list/escape.org.GPG" "outside.org"))
-        (org-error ws (arguments path) "org agenda" "refusal.outside-workspace"))))
-  (define-org-case ("org agenda reports missing, special, and binary files with one path" ws)
-    (put ws "task/valid.org" (format nil "* TODO Ship~%DEADLINE: <2026-10-19 Mon>~%"))
-    (put ws "binary.org" #(#x00 #xFF))
-    (sb-posix:mkfifo (native (ws-path ws "pipe.org")) #o600)
-    (dolist (test '(("task/missing.org" "input.not-found")
-                    ("pipe.org" "refusal.not-a-file")
-                    ("binary.org" "input.unsupported-format")))
-      (destructuring-bind (path code) test
-        (let* ((envelope (org-error ws
-                                    (list "org" "agenda" "task" path "--from" "2026-10-19"
-                                          "--through" "2026-10-19" "--at" "2026-10-19T09:00:00"
-                                          "--tz" "UTC") "org agenda" code))
-               (message (jget envelope "error" "message")))
-          (expect (loop for offset = (search path message)
-                          then (search path message :start2 (1+ offset))
-                        while offset count offset)
-                  :to-be 1)))))
-  (define-org-case ("org agenda validates options before reading files" ws)
-    (put ws "broken.org" #(#xFF))
-    (dolist (path '("broken.org" "missing.org"))
+  (cl-weave:around-each (next)
+    (let ((cl-weave:*property-test-count* 10)) (funcall next)))
+
+  (cl-weave:it-property "org agenda includes deadlines on both range boundaries"
+      ((year (cl-weave:gen-integer :min 2027 :max 2028))
+       (month (cl-weave:gen-integer :min 1 :max 12))
+       (first-day (cl-weave:gen-integer :min 1 :max 14))
+       (span (cl-weave:gen-integer :min 1 :max 13))
+       (titles (cl-weave:gen-list (cl-weave:gen-string :min-length 1 :max-length 8
+                                                       :alphabet "abcXYZ")
+                                  :min-length 2 :max-length 2)))
+    (let* ((last-day (+ first-day span))
+           (from (format nil "~4,'0D-~2,'0D-~2,'0D" year month first-day))
+           (through (format nil "~4,'0D-~2,'0D-~2,'0D" year month last-day)))
+      (multiple-value-bind (source nodes)
+          (org-make-tree
+           (list (org-agenda-deadline-spec year month first-day (first titles))
+                 (org-agenda-deadline-spec year month last-day (second titles))))
+        (with-org-workspace ("org agenda inclusive range" ws)
+          (put ws "agenda.org" source)
+          (let* ((envelope (org-ok ws (org-agenda-arguments '("agenda.org") from through)
+                                   "org agenda"))
+                 (entries (jlist (jget envelope "entries")))
+                 (expected (list (list "agenda.org" from (node-line (first nodes))
+                                       (node-title (first nodes)))
+                                 (list "agenda.org" through (node-line (second nodes))
+                                       (node-title (second nodes))))))
+            (expect (jget envelope "from") :to-equal from)
+            (expect (jget envelope "through") :to-equal through)
+            (expect (jget envelope "count") :to-be (length expected))
+            (expect (org-agenda-entry-summary entries) :to-equal expected)
+            (expect (file-octets ws "agenda.org") :to-equalp (octets source)))))))
+
+  (cl-weave:it-property "org agenda merges generated files in path and date order"
+      ((prefix (cl-weave:gen-string :min-length 1 :max-length 6 :alphabet "abcXYZ"))
+       (year (cl-weave:gen-integer :min 2027 :max 2028))
+       (month (cl-weave:gen-integer :min 1 :max 12))
+       (base-day (cl-weave:gen-integer :min 1 :max 8))
+       (offsets (cl-weave:gen-list (cl-weave:gen-integer :min 0 :max 13)
+                                    :min-length 7 :max-length 7))
+       (titles (cl-weave:gen-list (cl-weave:gen-string :min-length 1 :max-length 8
+                                                       :alphabet "abcXYZ")
+                                   :min-length 7 :max-length 7)))
+    (let* ((root (format nil "~A-root.org" prefix))
+           (inbox (format nil "~A-inbox.org" prefix))
+           (directory (format nil "~A-dir" prefix))
+           (nested (format nil "~A/sub/b.org" directory))
+           (hidden (format nil "~A/hidden.org" directory))
+           (encrypted (format nil "~A/secret.org.gpg" directory))
+           (specs (loop for title in titles for offset in offsets
+                        collect (org-agenda-deadline-spec year month (+ base-day offset) title)))
+           (files (list (cons root (subseq specs 0 3))
+                        (cons inbox (subseq specs 3 4))
+                        (cons (format nil "~A/a.org" directory) (subseq specs 4 5))
+                        (cons hidden (subseq specs 5 6))
+                        (cons nested (subseq specs 6 7))))
+           (documents (loop for (path . file-specs) in files
+                            collect (multiple-value-bind (source nodes)
+                                        (org-make-tree file-specs)
+                                      (list path source nodes))))
+           (model (sort (loop for (path nil nodes) in documents
+                              append (loop for node in nodes
+                                           collect (list path (org-agenda-node-date node)
+                                                         (node-line node) (node-title node))))
+                        #'org-agenda-entry-less-p)))
+      (with-org-workspace ("org agenda merged files" ws)
+        (loop for (path source nil) in documents do (put ws path source))
+        (put ws ".gitignore" (format nil "~A~%" hidden))
+        (put ws encrypted #(#xFF))
+        (let* ((envelope
+                 (org-ok ws
+                         (org-agenda-arguments
+                          (list root directory inbox directory root encrypted)
+                          (format nil "~4,'0D-~2,'0D-01" year month)
+                          (format nil "~4,'0D-~2,'0D-28" year month))
+                         "org agenda"))
+               (entries (jlist (jget envelope "entries"))))
+          (expect (jget envelope "count") :to-be (length model))
+          (expect (org-agenda-entry-summary entries) :to-equal model)))))
+
+  (cl-weave:it-each (("an empty directory" ("empty") "2026-10-19" nil)
+                     ("a directory holding only an encrypted file" ("encrypted") "2026-10-19" nil)
+                     ("an explicitly named encrypted file" ("encrypted/secret.org.gpg")
+                      "2026-10-19" nil)
+                     ("a from after the through date" ("empty") "2026-10-20" "argument.invalid")
+                     ("no path" nil "2026-10-19" "argument.invalid"))
+      "org agenda returns an empty array or validates dates for ~A"
+      (label paths from code)
+    (with-org-workspace (label ws)
+      (ensure-directories-exist (ws-path ws "empty/"))
+      (put ws "encrypted/secret.org.gpg" #(#xFF))
+      (let ((arguments (org-agenda-arguments paths from "2026-10-19")))
+        (if code
+            (org-error ws arguments "org agenda" code)
+            (let ((envelope (org-ok ws arguments "org agenda")))
+              (expect (jget envelope "from") :to-equal from)
+              (expect (jget envelope "count") :to-be 0)
+              (expect (jget envelope "entries") :to-equalp #()))))))
+
+  (cl-weave:it-each (("invalid UTF-8" #(#xFF) "input.not-utf8")
+                     ("a NUL byte" #(#x2A #x20 #x54 #x00 #x0A) "input.unsupported-format")
+                     ("UTF-16 big-endian" #(#xFE #xFF #x00 #x2A) "input.unsupported-format"))
+      "org agenda fails the whole request for ~A"
+      (label bytes code)
+    (with-org-workspace (label ws)
+      (put ws "task/a.org" (format nil "* TODO Valid~%DEADLINE: <2026-10-19 Mon>~%"))
+      (put ws "task/z.org" bytes)
+      (let ((before (file-octets ws "task/z.org"))
+            (envelope (org-error ws
+                                 (org-agenda-arguments '("task") "2026-10-19" "2026-10-19")
+                                 "org agenda" code)))
+        (expect (nth-value 1 (gethash "entries" envelope)) :to-be nil)
+        (expect (nth-value 1 (gethash "count" envelope)) :to-be nil)
+        (expect (file-octets ws "task/z.org") :to-equalp before))))
+
+  ;; DESCRIBE-EACH enumerates the finite path spellings; each property varies
+  ;; the duplicate count and the file content.
+  (cl-weave:describe-each (("plain" "") ("dot-prefixed" "./"))
+      "org agenda reports a generated duplicate named with ~A spelling"
+      (label dot)
+    (cl-weave:it-property "org agenda reports an explicit file once when given twice"
+        ((stem (cl-weave:gen-string :min-length 1 :max-length 6 :alphabet "abcXYZ"))
+         (count (cl-weave:gen-integer :min 2 :max 5))
+         (year (cl-weave:gen-integer :min 2027 :max 2028))
+         (month (cl-weave:gen-integer :min 1 :max 12))
+         (day (cl-weave:gen-integer :min 1 :max 28))
+         (title (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "abcXYZ")))
+      (let* ((path (format nil "~A.org" stem))
+             (spelled (format nil "~A~A" dot path))
+             (date (format nil "~4,'0D-~2,'0D-~2,'0D" year month day)))
+        (multiple-value-bind (source nodes)
+            (org-make-tree (list (org-agenda-deadline-spec year month day title)))
+          (with-org-workspace (label ws)
+            (put ws path source)
+            (let* ((paths (cons path (make-list (1- count) :initial-element spelled)))
+                   (expected (list (list path date (node-line (first nodes))
+                                         (node-title (first nodes)))))
+                   (envelope (org-ok ws (org-agenda-arguments paths date date) "org agenda")))
+              (expect (jget envelope "count") :to-be (length expected))
+              (expect (jget envelope "from") :to-equal date)
+              (expect (jget envelope "through") :to-equal date)
+              (expect (org-agenda-entry-summary (jlist (jget envelope "entries")))
+                      :to-equal expected)))))))
+
+  ;; Host fact: symbolic links and workspace containment cannot be generated.
+  (it "org agenda skips discovered links and checks explicit paths against the workspace"
+    (with-org-workspace ("org agenda links" ws)
+      (let ((content (format nil "* TODO Ship~%DEADLINE: <2026-10-19 Mon>~%")))
+        (put ws "task/list/active.org" content)
+        (put ws "task/target.org" content)
+        (put ws "outside.org" content))
+      (sb-posix:symlink "../target.org" (native (ws-path ws "task/list/alias.org")))
+      (sb-posix:symlink "../../outside.org" (native (ws-path ws "task/list/escape.org")))
+      (sb-posix:symlink "../../outside.org" (native (ws-path ws "task/list/escape.org.GPG")))
+      (flet ((arguments (&rest paths)
+               (append '("--root" "task") (org-agenda-arguments paths "2026-10-19" "2026-10-19"))))
+        (let ((envelope (org-ok ws (arguments "task/list") "org agenda")))
+          (expect (jget envelope "count") :to-be 1)
+          (expect (jget envelope "entries" 0 "path") :to-equal "list/active.org"))
+        (let ((envelope (org-ok ws (arguments "task/list/alias.org") "org agenda")))
+          (expect (jget envelope "count") :to-be 1)
+          (expect (jget envelope "entries" 0 "path") :to-equal "target.org"))
+        (dolist (path '("task/list/escape.org" "task/list/escape.org.GPG" "outside.org"))
+          (org-error ws (arguments path) "org agenda" "refusal.outside-workspace")))))
+
+  (cl-weave:it-each (("a missing file" "task/missing.org" nil "input.not-found")
+                     ("a binary file" "binary.org" #(#x00 #xFF) "input.unsupported-format"))
+      "org agenda reports ~A with one path" (label path bytes code)
+    (with-org-workspace (label ws)
+      (put ws "task/valid.org" (format nil "* TODO Ship~%DEADLINE: <2026-10-19 Mon>~%"))
+      (when bytes (put ws path bytes))
       (let ((envelope (org-error ws
-                                 (list "org" "agenda" path "--from" "2026-10-20"
-                                       "--through" "2026-10-19" "--at" "2026-10-19T09:00:00"
-                                       "--tz" "UTC") "org agenda" "argument.invalid")))
-        (expect (search path (jget envelope "error" "message")) :to-be nil)))))
+                                 (org-agenda-arguments (list "task" path)
+                                                       "2026-10-19" "2026-10-19")
+                                 "org agenda" code)))
+        (expect (org-agenda-count-occurrences (jget envelope "error" "message") path)
+                :to-be 1))))
+
+  ;; Host fact: MKFIFO creates the special file this case needs.
+  (it "org agenda reports a special file with one path"
+    (with-org-workspace ("org agenda fifo" ws)
+      (put ws "task/valid.org" (format nil "* TODO Ship~%DEADLINE: <2026-10-19 Mon>~%"))
+      (sb-posix:mkfifo (native (ws-path ws "pipe.org")) #o600)
+      (let ((envelope (org-error ws
+                                 (org-agenda-arguments (list "task" "pipe.org")
+                                                       "2026-10-19" "2026-10-19")
+                                 "org agenda" "refusal.not-a-file")))
+        (expect (org-agenda-count-occurrences (jget envelope "error" "message") "pipe.org")
+                :to-be 1))))
+
+  (cl-weave:it-each (("a from after the through date" "2026-10-20")
+                     ("an impossible calendar date" "2026-02-30"))
+      "org agenda validates options before reading files for ~A" (label from)
+    (with-org-workspace (label ws)
+      (put ws "broken.org" #(#xFF))
+      (dolist (path '("broken.org" "missing.org"))
+        (let ((envelope (org-error ws
+                                   (org-agenda-arguments (list path) from "2026-10-19")
+                                   "org agenda" "argument.invalid")))
+          (expect (search path (jget envelope "error" "message")) :to-be nil))))))

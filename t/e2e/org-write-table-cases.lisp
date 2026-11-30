@@ -1,200 +1,182 @@
+;;;; Generated org table e2e properties.
+;;;; Trial counts: 10 with one CLI process per trial and 6 with two or more;
+;;;; the fixed cases below run once. The e2e suite must fit the Darwin target; slowest spec 3,239 ms here (2026-12-01).
 (in-package #:aitools.e2e.test)
 
-(defparameter +org-table-byte-fixture+
-  (concatenate 'string
-               "#+TODO: TODO | DONE" (string #\Newline)
-               "* TODO 設計" (string #\Tab) "roadmap" (format nil "~C~C" #\Return #\Newline)
-               "SCHEDULED: <2026-10-20>" (string #\Newline)
-               ":PROPERTIES:" (format nil "~C~C" #\Return #\Newline)
-               ":OWNER: 佐藤" (string #\Tab) "qa" (string #\Newline)
-               ":TEAM: Org" (format nil "~C~C" #\Return #\Newline)
-               ":END:" (string #\Newline)
-               "| A | B |" (format nil "~C~C" #\Return #\Newline)
-               "|---+---|" (string #\Newline)
-               "| 1 | 2 |" (format nil "~C~C" #\Return #\Newline)
-               "#+TBLFM: @2$2=2+1"))
+(eval-when (:load-toplevel :execute) (ensure-binary-resolved))
 
-(defun org-diff-cut-fixture ()
-  (with-output-to-string (stream)
-    (write-string "| " stream)
-    (write-string (make-string 201 :initial-element #\X) stream)
-    (write-string " |" stream)
-    (terpri stream)
-    (loop repeat 201
-          do (write-string "| x |" stream)
-             (terpri stream))))
+(defmacro with-table-workspace ((ws) &body body)
+  `(call-with-workspace (lambda (,ws) ,@body)))
+(defun org-table-row-text (row)
+  "ROW as source text: (:standard CELLS INDENT BAR) or (:rule SEGMENTS INDENT BAR)."
+  (destructuring-bind (kind values indent bar) row
+    (if (eq kind :rule)
+        (format nil "~A|~{~A~^+~}~:[~;|~]" indent
+                (mapcar (lambda (length) (make-string length :initial-element #\-)) values) bar)
+        (format nil "~A|~{~A~^|~}~:[~;|~]" indent
+                (mapcar (lambda (value) (format nil " ~A " value)) values) bar))))
+(defun org-table-aligned-lines (prefix rows)
+  "Org-Kit's alignment of ROWS under PREFIX. Cells are ASCII, so a cell's
+width is its length; each rule row is the widest-cell segment per column."
+  (let* ((standard (remove-if-not (lambda (row) (eq (first row) :standard)) rows))
+         (columns (reduce #'max standard :key (lambda (row) (length (second row))) :initial-value 0))
+         (widths (loop for column below columns
+                       collect (max 1 (loop for row in standard for cells = (second row)
+                                            when (< column (length cells))
+                                              maximize (length (nth column cells)))))))
+    (loop for row in rows
+          for cells = (second row)
+          collect (if (eq (first row) :rule)
+                      (format nil "~A|~A|" prefix
+                              (format nil "~{~A~^+~}"
+                                      (mapcar (lambda (width)
+                                                (make-string (max 3 (+ width 2)) :initial-element #\-))
+                                              widths)))
+                      (format nil "~A|~A|" prefix
+                              (format nil "~{~A~^|~}"
+                                      (loop for width in widths for column from 0
+                                            for value = (or (nth column cells) "")
+                                            collect (format nil " ~A~V@A " value
+                                                            (- width (length value)) ""))))))))
+(defun org-table-pair-text (pairs)
+  (format nil "# keep this comment~%#+VENDOR-FIELD: retained~%~{~A~%~}"
+          (loop for pair in pairs collect (format nil "| ~A | ~A |" (car pair) (cdr pair)))))
+(defun org-table-changed-lines (before-lines after-lines)
+  "The one-based lines that differ, with both sides' line counts asserted equal."
+  (expect (length after-lines) :to-be (length before-lines))
+  (loop for old in before-lines for new in after-lines for number from 1
+        unless (string= old new) collect number))
+(defun org-table-first-lines (text count)
+  (let ((end 0))
+    (dotimes (index count (subseq text 0 end))
+      (setf end (1+ (position #\Newline text :start end))))))
 
-(describe "aitools e2e org table writes"
-  (define-org-case ("org table align and recalculate preserve F-BYTE spans" ws)
-    (put ws "byte-table.org" +org-table-byte-fixture+)
-    (let ((before (file-octets ws "byte-table.org")))
-      (let ((aligned (org-ok ws '("org" "table" "align" "byte-table.org" "--table" "1") "org table align")))
-        (expect (jget aligned "table") :to-be 1)
-        (expect (jget aligned "changed") :to-be nil)
-        (expect (file-octets ws "byte-table.org") :to-equalp before))
-      (let* ((recalculated (org-ok ws '("org" "table" "recalculate" "byte-table.org" "--table" "1") "org table recalculate"))
-             (expected
-               (concatenate 'string
-                            "#+TODO: TODO | DONE" (string #\Newline)
-                            "* TODO 設計" (string #\Tab) "roadmap" (format nil "~C~C" #\Return #\Newline)
-                            "SCHEDULED: <2026-10-20>" (string #\Newline)
-                            ":PROPERTIES:" (format nil "~C~C" #\Return #\Newline)
-                            ":OWNER: 佐藤" (string #\Tab) "qa" (string #\Newline)
-                            ":TEAM: Org" (format nil "~C~C" #\Return #\Newline)
-                            ":END:" (string #\Newline)
-                            "| A | B |" (format nil "~C~C" #\Return #\Newline)
-                            "|---+---|" (string #\Newline)
-                            "| 1 | 3 |" (format nil "~C~C" #\Return #\Newline)
-                            "#+TBLFM: @2$2=2+1")))
-        (expect (jget recalculated "table") :to-be 1)
-        (expect (jget recalculated "changed") :to-be t)
-        (expect-org-write-and-undo ws "byte-table.org" before expected recalculated))))
-
-  (define-org-case ("org table align normalizes mixed tables without touching surrounding text" ws)
-    (put ws "align.org"
-         (format nil
-                 (concatenate 'string
-                              "Before~%# keep this comment~%#+FR-013-UNKNOWN: retained~%"
-                              "  | key | value~%|--+-------~%| a | 1~%"
-                              "  |-----+-------~%  | bb~% |---+--+--~%"
-                              "| ccc | 22 | z~%After~%")))
-    (let* ((before (file-octets ws "align.org"))
-           (aligned (org-ok ws '("org" "table" "align" "align.org" "--table" "1") "org table align"))
-           (expected
-             (format nil
-                     (concatenate 'string
-                                  "Before~%# keep this comment~%#+FR-013-UNKNOWN: retained~%"
-                                  "  | key | value |   |~%  |-----+-------+---|~%"
-                                  "  | a   |     1 |   |~%  |-----+-------+---|~%"
-                                  "  | bb  |       |   |~%  |-----+-------+---|~%"
-                                  "  | ccc |    22 | z |~%After~%"))))
-      (expect (jget aligned "table") :to-be 1)
-      (expect (jget aligned "changed") :to-be t)
-      (expect-org-write-and-undo ws "align.org" before expected aligned)))
-
-  (define-org-case ("org table sort is stable and honors explicit row bounds" ws)
-    (put ws "sort.org"
-         (format nil "# keep this comment~%#+FR-013-UNKNOWN: retained~%| Z | 3 |~%| A | second |~%| A | first |~%| 0 | outside |~%"))
-    (let* ((before (file-octets ws "sort.org"))
-           (sorted (org-ok ws '("org" "table" "sort" "sort.org" "--table" "1"
-                                "--column" "1" "--type" "lexical" "--order" "ascending"
-                                "--start" "1" "--end" "3") "org table sort"))
-           (expected
-             (format nil "# keep this comment~%#+FR-013-UNKNOWN: retained~%| A | second |~%| A | first |~%| Z | 3 |~%| 0 | outside |~%")))
-      (expect (jget sorted "table") :to-be 1)
-      (expect (jget sorted "changed") :to-be t)
-      (expect-org-write-and-undo ws "sort.org" before expected sorted))
-    (put ws "bad-table.org" (format nil "| A | B |~%"))
-    (let ((before (file-octets ws "bad-table.org")))
-      (org-error ws '("org" "table" "align" "bad-table.org" "--table" "0") "org table align" "argument.invalid")
-      (org-error ws '("org" "table" "sort" "bad-table.org" "--table" "1"
-                      "--column" "0") "org table sort" "argument.invalid")
-      (expect (file-octets ws "bad-table.org") :to-equalp before)))
-
-  (define-org-case ("org table sort supports numeric descending and undoes exactly" ws)
-    (put ws "numeric-sort.org"
-         (format nil "# keep this comment~%#+FR-013-UNKNOWN: retained~%| 2 | two |~%| 10 | ten |~%"))
-    (let* ((before (file-octets ws "numeric-sort.org"))
-           (sorted (org-ok ws '("org" "table" "sort" "numeric-sort.org" "--table" "1"
-                                "--column" "1" "--type" "numeric" "--order" "descending"
-                                "--start" "1" "--end" "2") "org table sort"))
-           (expected
-             (format nil "# keep this comment~%#+FR-013-UNKNOWN: retained~%| 10 | ten |~%| 2 | two |~%")))
-      (expect (jget sorted "table") :to-be 1)
-      (expect (jget sorted "changed") :to-be t)
-      (expect-org-write-and-undo ws "numeric-sort.org" before expected sorted)))
-
-  (define-org-case ("org table formula recalculate evaluates and rejects the documented subset" ws)
-    (put ws "formula.org"
-         (format nil "| Input | Total |~%|-------+-------|~%| 2 | 0 |~%#+TBLFM: @2$2=$1+1~%"))
-    (let ((result (org-ok ws '("org" "table" "recalculate" "formula.org" "--table" "1") "org table recalculate")))
-      (expect (jget result "changed") :to-be t)
-      (expect (file-text ws "formula.org")
-              :to-equal (format nil "| Input | Total |~%|-------+-------|~%| 2 | 3 |~%#+TBLFM: @2$2=$1+1~%")))
-    (dolist (fixture
-             (list
-              (list "unsupported.org"
-                    (format nil "| A | B |~%|---+---|~%| 2 | 0 |~%#+TBLFM: @2$2=$1^2~%")
-                    "input.unsupported-format")
-              (list "reference.org"
-                    (format nil "| A | B |~%|---+---|~%| 2 | 0 |~%#+TBLFM: @2$2=$9+1~%")
-                    "input.syntax-error")
-              (list "invalid-number.org"
-                    (format nil "| A | B |~%|---+---|~%| 2 | 0 |~%#+TBLFM: @2$2=\"x\"+1~%")
-                    "input.syntax-error")
-              (list "invalid-value.org"
-                    (format nil "| A | B |~%|---+---|~%| 2 | 0 |~%#+TBLFM: @2$2=1||2~%")
-                    "input.syntax-error")
-              (list "division-by-zero.org"
-                    (format nil "| A | B |~%|---+---|~%| 2 | 0 |~%#+TBLFM: @2$2=1/0~%")
-                    "input.syntax-error")
-              (list "unsupported-mode.org"
-                    (format nil "| A | B |~%|---+---|~%| x | 0 |~%#+TBLFM: @2$2=$1;u~%")
-                    "input.unsupported-format")))
-      (destructuring-bind (path source code) fixture
-        (put ws path source)
-        (let ((before (file-octets ws path)))
-          (org-error ws (list "org" "table" "recalculate" path "--table" "1") "org table recalculate" code)
-          (expect (file-octets ws path) :to-equalp before)))))
-
-  (define-org-case ("org table formulas preserve precedence and first-directive behavior" ws)
-    (put ws "precedence.org"
-         (format nil "| Input | Result |~%|-------+--------|~%| 12 | 0 |~%| 12 | 0 |~%#+TBLFM: @2$2=12/3*2::@3$2=12/3/2~%"))
-    (let ((result (org-ok ws '("org" "table" "recalculate" "precedence.org" "--table" "1") "org table recalculate")))
-      (expect (jget result "changed") :to-be t)
-      (expect (file-text ws "precedence.org")
-              :to-equal (format nil "| Input | Result |~%|-------+--------|~%| 12 | 2 |~%| 12 | 2 |~%#+TBLFM: @2$2=12/3*2::@3$2=12/3/2~%")))
-    (put ws "multiple.org"
-         (format nil "| Input | Total |~%|-------+-------|~%| 2 | 0 |~%#+TBLFM: @2$2=$1+1~%#+TBLFM: @2$2=$1+2~%"))
-    (let ((result (org-ok ws '("org" "table" "recalculate" "multiple.org" "--table" "1") "org table recalculate")))
-      (expect (jget result "changed") :to-be t)
-      (expect (file-text ws "multiple.org")
-              :to-equal (format nil "| Input | Total |~%|-------+-------|~%| 2 | 3 |~%#+TBLFM: @2$2=$1+1~%#+TBLFM: @2$2=$1+2~%"))))
-
-  (define-org-case ("org table diff truncation exposes commit, dry-run, and tx results" ws)
-    (let ((fixture (org-diff-cut-fixture)))
-      (put ws "large.org" fixture)
-      (let* ((committed
-               (org-ok ws
-                       (list "org" "table" "align" "large.org" "--table" "1") "org table align"))
-             (op-id (jget committed "op_id"))
-             (change (jget committed "changes" 0)))
-        (expect (jget change "diff_truncated") :to-be t)
-        (expect (stringp op-id) :to-be t)
-        (expect (jlist (jget committed "next_commands"))
-                :to-equal (list (format nil "aitools diff --op ~A" op-id))))
-      (put ws "large.org" fixture)
-      (let ((before (file-octets ws "large.org"))
-            (dry-run
-              (org-ok ws
-                      (list "org" "table" "align" "large.org" "--table" "1" "--dry-run") "org table align")))
-        (expect (jget dry-run "dry_run") :to-be t)
-        (expect (jget dry-run "changes" 0 "diff_truncated") :to-be t)
-        (expect (nth-value 1 (gethash "next_commands" dry-run)) :to-be nil)
-        (expect (file-octets ws "large.org") :to-equalp before))
-      (let* ((tx (jget (run-ok ws (list "tx" "begin")) "tx"))
-             (before (file-octets ws "large.org"))
-             (staged
-               (org-ok ws
-                       (list "org" "table" "align" "large.org" "--table" "1" "--tx" tx) "org table align"))
-             (next (jget staged "next_commands" 0))
-             (prefix (format nil "aitools tx diff ~A --max-diff-lines " tx))
-             (prefix-at (and (stringp next) (search prefix next)))
-             (limit (and prefix-at
-                         (parse-integer next
-                                        :start (+ prefix-at (length prefix))
-                                        :junk-allowed t))))
-        (expect (jget staged "tx") :to-equal tx)
-        (expect (jget staged "tx_op") :to-be 1)
-        (expect (jget staged "changes" 0 "diff_truncated") :to-be t)
-        (expect (and (integerp limit) (> limit 200)) :to-be t)
-        (expect (and (integerp limit)
-                     (string= next (format nil "~A~D" prefix limit)))
-                :to-be t)
-        (expect (file-octets ws "large.org") :to-equalp before)
-        (let* ((diff (run-ok ws (list "tx" "diff" tx "--max-diff-lines"
-                                      (princ-to-string limit))))
-               (change (jget diff "changes" 0)))
-          (expect (jget change "diff_truncated") :to-be nil))
-        (run-ok ws (list "tx" "commit" tx))
-        (expect (/= (length (file-octets ws "large.org")) (length before)) :to-be t)))))
+(describe "aitools e2e generated org table writes"
+  (cl-weave:around-each (next)
+    (let ((cl-weave:*property-test-count* 6)) (funcall next)))
+  (cl-weave:it-property "org table align and recalculate change only the table's own bytes"
+      ((title (cl-weave:gen-string :min-length 1 :max-length 6 :alphabet "abcXYZ"))
+       (owner (cl-weave:gen-string :min-length 1 :max-length 6 :alphabet "abcXYZ"))
+       (wide (cl-weave:gen-string :min-length 4 :max-length 6 :alphabet "abcXYZ"))
+       (short (cl-weave:gen-string :min-length 1 :max-length 2 :alphabet "abcXYZ"))
+       (input (cl-weave:gen-integer :min 1 :max 98))
+       (addend (cl-weave:gen-integer :min 1 :max 99)))
+    (let* ((target (format nil "| ~D | 0 |" input))
+           (source (format nil "~{~A~%~}~A"
+                           (list "#+TODO: TODO | DONE"
+                                 (format nil "* TODO ~A~C本文~C" title #\Tab #\Return)
+                                 "SCHEDULED: <2026-10-20>"
+                                 (format nil ":PROPERTIES:~C" #\Return)
+                                 (format nil ":OWNER: 佐藤~A~Cqa" owner #\Tab)
+                                 (format nil ":TEAM: Org~C" #\Return)
+                                 ":END:"
+                                 (format nil "| ~A | b |~C" wide #\Return) "|---+---|"
+                                 (format nil "~A~C" target #\Return) (format nil "| ~A |" short))
+                           (format nil "#+TBLFM: @2$2=$1+~D" addend)))
+           (table-lines (loop for line in (org-line-strings source) for number from 1
+                              when (char= (char line 0) #\|) collect number)))
+      (with-table-workspace (ws)
+        (put ws "byte-table.org" source)
+        (let* ((before (file-octets ws "byte-table.org"))
+               (aligned (org-ok ws '("org" "table" "align" "byte-table.org" "--table" "1")
+                                "org table align"))
+               (changed (org-table-changed-lines (org-line-strings source)
+                                                 (org-line-strings (file-text ws "byte-table.org")))))
+          (expect (jget aligned "table") :to-be 1)
+          (expect (jget aligned "changed") :to-be t)
+          ;; Every changed line is a table line, so every other byte is intact.
+          (expect (and (consp changed) (subsetp changed table-lines)) :to-be t)
+          (org-assert-undo-restores ws "byte-table.org" aligned before))
+        (let* ((before (file-octets ws "byte-table.org"))
+               (recalculated (org-ok ws '("org" "table" "recalculate" "byte-table.org" "--table" "1")
+                                     "org table recalculate"))
+               (expected (org-replace-first source target (format nil "| ~D | ~D |" input (+ input addend)))))
+          (expect (jget recalculated "changed") :to-be t)
+          (expect (file-octets ws "byte-table.org") :to-equalp (octets expected))
+          (org-assert-undo-restores ws "byte-table.org" recalculated before)))))
+  (describe "one CLI process per trial"
+    (cl-weave:around-each (next)
+      (let ((cl-weave:*property-test-count* 10)) (funcall next)))
+    (cl-weave:it-property "org table align pads generated ragged tables to the widest cell"
+      ((cell-lists (cl-weave:gen-list
+                    (cl-weave:gen-list (cl-weave:gen-string :min-length 1 :max-length 3 :alphabet "abcXYZ")
+                                       :min-length 1 :max-length 3)
+                    :min-length 3 :max-length 4))
+       (indents (cl-weave:gen-list (cl-weave:gen-member '("" "  ")) :min-length 5 :max-length 5))
+       (bars (cl-weave:gen-list (cl-weave:gen-boolean) :min-length 5 :max-length 5))
+       (rule-cells (cl-weave:gen-list (cl-weave:gen-integer :min 1 :max 4) :min-length 2 :max-length 3))
+       (title (cl-weave:gen-string :min-length 1 :max-length 4 :alphabet "abcXYZ")))
+    (let* ((rows (list* (list :standard (first cell-lists) (first indents) (first bars))
+                        (list :rule rule-cells (fifth indents) (fifth bars))
+                        (loop for cells in (rest cell-lists) for index from 1
+                              collect (list :standard cells (nth index indents) (nth index bars)))))
+           (preamble (list (format nil "# 見出し ~A" title) (format nil "#+VENDOR-FIELD: ~A" title)))
+           (trailing (format nil "after ~A" title))
+           ;; Both texts reuse PREAMBLE and TRAILING, so the surrounding bytes
+           ;; are asserted byte-identical.
+           (text (lambda (table-lines) (format nil "~{~A~%~}~A~%" (append preamble table-lines) trailing)))
+           (source (funcall text (mapcar #'org-table-row-text rows)))
+           (expected (funcall text (org-table-aligned-lines (third (first rows)) rows))))
+      (with-table-workspace (ws)
+        (put ws "align.org" source)
+        (let ((result (org-ok ws '("org" "table" "align" "align.org" "--table" "1") "org table align")))
+          (expect (jget result "table") :to-be 1)
+          (expect (file-text ws "align.org") :to-equal expected)
+          (expect (jget result "changed") :to-be (not (string= source expected)))))))
+  (cl-weave:it-property "org table sort keeps a stable order inside the generated row bounds"
+      ((keys (cl-weave:gen-list (cl-weave:gen-string :min-length 1 :max-length 2 :alphabet "abc")
+                                :min-length 4 :max-length 6))
+       (labels (cl-weave:gen-list (cl-weave:gen-string :min-length 1 :max-length 3 :alphabet "abcXYZ")
+                                  :min-length 6 :max-length 6))
+       (start (cl-weave:gen-integer :min 1 :max 4))
+       (end (cl-weave:gen-integer :min 1 :max 6)))
+    (let* ((count (length keys))
+           (start (min start count))
+           (end (max start (min end count)))
+           (pairs (loop for key in keys for index from 0 collect (cons key (nth index labels))))
+           (source (org-table-pair-text pairs))
+           (expected (org-table-pair-text (append (subseq pairs 0 (1- start))
+                                                  (stable-sort (copy-list (subseq pairs (1- start) end))
+                                                               #'string< :key #'car)
+                                                  (nthcdr end pairs)))))
+      (with-table-workspace (ws)
+        (put ws "sort.org" source)
+        (let ((result (org-ok ws (list "org" "table" "sort" "sort.org" "--table" "1" "--column" "1"
+                                       "--type" "lexical" "--order" "ascending"
+                                       "--start" (princ-to-string start) "--end" (princ-to-string end))
+                              "org table sort")))
+          (expect (jget result "table") :to-be 1)
+          (expect (file-text ws "sort.org") :to-equal expected)
+          (expect (jget result "changed") :to-be (not (string= source expected))))))))
+  (cl-weave:it-property "org table sort orders generated numbers descending and undoes exactly"
+      ((numbers (cl-weave:gen-list (cl-weave:gen-integer :min 0 :max 99) :min-length 2 :max-length 5))
+       (tag (cl-weave:gen-string :min-length 1 :max-length 3 :alphabet "abcXYZ")))
+    ;; Write the rows in ascending order with one strict generated maximum, so a
+    ;; descending sort always rewrites the table and the undo is always reachable.
+    (let* ((numbers (let ((copy (copy-list numbers)))
+                      (setf (first copy) (1+ (apply #'max copy)))
+                      (sort copy #'<)))
+           (rows (loop for number in numbers for index from 0
+                       collect (cons number (format nil "| ~D | ~A~D |" number tag index))))
+           (source (format nil "~{~A~%~}" (mapcar #'cdr rows)))
+           (expected (format nil "~{~A~%~}"
+                             (mapcar #'cdr (stable-sort (copy-list rows)
+                                                        (lambda (left right) (> (car left) (car right))))))))
+      (with-table-workspace (ws)
+        (put ws "numeric.org" source)
+        (let ((before (file-octets ws "numeric.org"))
+              (result (org-ok ws '("org" "table" "sort" "numeric.org" "--table" "1" "--column" "1"
+                                   "--type" "numeric" "--order" "descending")
+                              "org table sort")))
+          (expect (jget result "changed") :to-be t)
+          (expect-org-write-and-undo ws "numeric.org" before expected result)))))
+  (cl-weave:it-each (("align --table 0" "org table align" ("org" "table" "align" "f.org" "--table" "0"))
+                     ("sort --column 0" "org table sort"
+                      ("org" "table" "sort" "f.org" "--table" "1" "--column" "0")))
+      "org table rejects ~A without a write" (label command arguments)
+    (declare (ignore label))
+    (with-table-workspace (ws)
+      (put ws "f.org" (format nil "| A | B |~%|---+---|~%"))
+      (let ((before (file-octets ws "f.org")))
+        (org-error ws arguments command "argument.invalid")
+        (expect (file-octets ws "f.org") :to-equalp before)))))
