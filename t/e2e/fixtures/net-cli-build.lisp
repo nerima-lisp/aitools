@@ -34,6 +34,17 @@
                   'string
                   (make-string 16385 :initial-element #\x)
                   (string #\Newline)))
+                ((string= response-mode "body")
+                 ;; The body case returns exactly the octets the caller names:
+                 ;; AITOOLS_E2E_NET_RESPONSE_BODY is the body text, and
+                 ;; AITOOLS_E2E_NET_RESPONSE_NEWLINE=1 appends one final LF.
+                 (let ((body
+                         (or (uiop:getenv "AITOOLS_E2E_NET_RESPONSE_BODY") "")))
+                   (if (string= (or (uiop:getenv "AITOOLS_E2E_NET_RESPONSE_NEWLINE")
+                                    "")
+                                "1")
+                       (concatenate 'string body (string #\Newline))
+                       body)))
                 (t
                  (format nil "fixture response~%")))
               :external-format :utf-8)
@@ -45,6 +56,47 @@
            :url uri))
     (t
      (error "Unexpected net HTTP method ~S." method))))
+
+(defun net-e2e-ascii-digit-p (character)
+  (char<= #\0 character #\9))
+
+(defun net-e2e-ascii-hex-digit-p (character)
+  (or (net-e2e-ascii-digit-p character)
+      (char<= #\a character #\f)
+      (char<= #\A character #\F)))
+
+(defun net-e2e-parse-ipv4 (text)
+  "TEXT as the four octets of a dotted quad."
+  (let ((parts (uiop:split-string text :separator '(#\.))))
+    (unless (and (= (length parts) 4)
+                 (every (lambda (part)
+                          (and (<= 1 (length part) 3)
+                               (every #'net-e2e-ascii-digit-p part)))
+                        parts))
+      (error "AITOOLS_E2E_NET_LOOKUP_A is not a dotted quad: ~S." text))
+    (coerce (mapcar (lambda (part)
+                      (let ((value (parse-integer part)))
+                        (unless (<= 0 value 255)
+                          (error "AITOOLS_E2E_NET_LOOKUP_A octet is out of range: ~S."
+                                 text))
+                        value))
+                    parts)
+            '(vector (unsigned-byte 8)))))
+
+(defun net-e2e-parse-ipv6 (text)
+  "TEXT as eight colon-separated 16-bit groups, without compression."
+  (let ((groups (uiop:split-string text :separator '(#\:))))
+    (unless (and (= (length groups) 8)
+                 (every (lambda (group)
+                          (and (<= 1 (length group) 4)
+                               (every #'net-e2e-ascii-hex-digit-p group)))
+                        groups))
+      (error "AITOOLS_E2E_NET_LOOKUP_AAAA is not eight hex groups: ~S." text))
+    (coerce (loop for group in groups
+                  for value = (parse-integer group :radix 16)
+                  append (list (ldb (byte 8 8) value)
+                               (ldb (byte 8 0) value)))
+            '(vector (unsigned-byte 8)))))
 
 (defun net-e2e-lookup (host)
   (let ((mode (or (uiop:getenv "AITOOLS_E2E_NET_LOOKUP_MODE") "")))
@@ -85,6 +137,16 @@
          (error "Unexpected fixture resolver host ~S." host))
        (list (cons :inet #(192 0 2 7))
              (cons :inet6 #(32 1 13 184 0 0 0 0 0 0 0 0 0 0 0 1))))
+      ((string= mode "records")
+       (let ((expected-host (uiop:getenv "AITOOLS_E2E_NET_LOOKUP_HOST"))
+             (a (uiop:getenv "AITOOLS_E2E_NET_LOOKUP_A"))
+             (aaaa (uiop:getenv "AITOOLS_E2E_NET_LOOKUP_AAAA")))
+         (unless (and expected-host a aaaa)
+           (error "AITOOLS_E2E_NET_LOOKUP_HOST, _A, and _AAAA are required in records mode."))
+         (unless (string= host expected-host)
+           (error "Unexpected records resolver host ~S." host))
+         (list (cons :inet (net-e2e-parse-ipv4 a))
+               (cons :inet6 (net-e2e-parse-ipv6 aaaa)))))
       (t
        (error "AITOOLS_E2E_NET_LOOKUP_MODE is required.")))))
 

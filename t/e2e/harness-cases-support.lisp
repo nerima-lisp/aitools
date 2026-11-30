@@ -89,6 +89,7 @@ table data), GIT makes WORKSPACE a fresh repository."
   (let ((title (format nil "row ~2,'0D: ~A" row name)))
     `(progn
        (note-row-case ,row ,title ',foreign)
+       (ensure-binary-resolved)
        (describe ,(format nil "aitools e2e row ~2,'0D" row)
          (it ,title
            (with-progress (,title)
@@ -97,12 +98,31 @@ table data), GIT makes WORKSPACE a fresh repository."
                (call-with-workspace (lambda (,workspace) (declare (ignorable ,workspace)) ,@body)
                                     :git ,git))))))))
 
+(defmacro define-row-property ((row name &key foreign git) (workspace) bindings &body body)
+  "Register a generated e2e case for correspondence-table row ROW.
+BINDINGS are the cl-weave property bindings; WORKSPACE is a fresh workspace
+per trial. The oracle log is not kept: a property may ask an oracle a hundred
+times, and the log exists to list the fixed cases' expected values."
+  (let ((title (format nil "row ~2,'0D: ~A" row name)))
+    `(progn
+       (note-row-case ,row ,title ',foreign)
+       (ensure-binary-resolved)
+       (describe ,(format nil "aitools e2e row ~2,'0D" row)
+         (cl-weave:it-property ,title ,bindings
+           (let ((*current-case* (list ,row ,title))
+                 (*oracle-log* '()))
+             (aitools-binary)
+             (call-with-workspace (lambda (,workspace) (declare (ignorable ,workspace)) ,@body)
+                                  :git ,git)))))))
+
 (defmacro define-org-case ((name workspace) &body body)
-  `(it ,name
-     (with-progress (,name)
-       (let ((*current-case* (list 0 ,name)))
-         (aitools-binary)
-         (call-with-workspace (lambda (,workspace) ,@body))))))
+  `(progn
+     (ensure-binary-resolved)
+     (it ,name
+       (with-progress (,name)
+         (let ((*current-case* (list 0 ,name)))
+           (aitools-binary)
+           (call-with-workspace (lambda (,workspace) ,@body)))))))
 
 (defun sorted (strings)
   (sort (copy-list strings) #'string<))

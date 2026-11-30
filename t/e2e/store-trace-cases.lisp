@@ -1,5 +1,12 @@
 (in-package #:aitools.e2e.test)
 
+;; This file registers only plain specs, so no e2e case macro resolves the
+;; executable for it. Do it while the file loads: otherwise the first spec
+;; here absorbs the program-op build of the checkout's CLI (30,775 ms
+;; measured 2026-12-01, ledger N2/N3).
+(eval-when (:load-toplevel :execute)
+  (ensure-binary-resolved))
+
 (defun %trace-store-io-names ()
   '("store.lstat" "store.read-file" "store.create-file" "store.append-file"
     "store.rename" "store.unlink" "store.rmdir" "store.mkdir" "store.chmod"

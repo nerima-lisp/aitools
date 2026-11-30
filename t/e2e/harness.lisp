@@ -224,6 +224,17 @@ skips instead of failing."
                    (t path))))
           (t (build-binary)))))
 
+(defun ensure-binary-resolved ()
+  "Resolve the executable while the e2e case files load, before any spec runs.
+Building aitools/cli with program-op in a checkout without
+AITOOLS_E2E_BINARY took 27,616 ms (measured 2026-12-01, md context, Darwin),
+which is more than one spec's 20-second budget and close to the 60-second
+per-spec timeout: the spec that first asked for the binary used to absorb it
+(ledger N2 and N3). The case macros call this at load time, so an image that
+loads no e2e case pays nothing."
+  (unless *binary*
+    (setf *binary* (resolve-binary))))
+
 (defun aitools-binary ()
   "The executable under test. A soft unavailability skips the calling case
 with the reason; a hard one (a broken AITOOLS_E2E_BINARY) fails it, so a CI
