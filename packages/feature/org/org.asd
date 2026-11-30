@@ -125,4 +125,5 @@
        (:file "org-write-table-formula-cases")
        (:file "org-dynamic-block-cases")
        (:file "org-dynamic-clocktable-cases")
-       (:file "org-capture-cases")))))))
+       (:file "org-capture-cases")
+       (:file "org-capture-datetree-cases")))))))

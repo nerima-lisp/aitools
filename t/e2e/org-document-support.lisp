@@ -95,6 +95,57 @@ including lines present in only one of the two."
           unless (equal (nth index old) (nth index new))
             collect (1+ index))))
 
+(defun org-diff-hunks (diff)
+  "DIFF's hunks as (OLD-START OLD-COUNT LINES); each line keeps its +/-/space."
+  (let ((hunks '()) (current nil))
+    (dolist (line (org-line-strings diff))
+      (cond
+        ((and (>= (length line) 2) (string= "@@" line :end2 2))
+         (let* ((body (subseq line 2))
+                (dash (position #\- body))
+                (comma (position #\, body :start dash))
+                (bound (if comma (1+ comma) (1+ dash)))
+                (stop (position #\Space body :start bound))
+                (start (parse-integer body :start (1+ dash) :end (or comma stop)))
+                (count (if comma (parse-integer body :start (1+ comma) :end stop) 1)))
+           (setf current (list start count '()))
+           (push current hunks)))
+        ((or (null current) (zerop (length line))) nil)
+        ((char= (char line 0) #\\) nil)
+        (t (push line (third current)))))
+    (loop for hunk in (reverse hunks)
+          collect (list (first hunk) (second hunk) (reverse (third hunk))))))
+
+(defun org-apply-unified-diff (diff before)
+  "BEFORE's lines with DIFF's hunks applied, checking every context line.
+Signals a simple error when a hunk does not match BEFORE."
+  (let ((old (org-line-strings before)) (result '()) (cursor 0))
+    (dolist (hunk (org-diff-hunks diff))
+      (destructuring-bind (start count lines) hunk
+        (declare (ignore count))
+        (loop for index from cursor below (1- start) do (push (nth index old) result))
+        (setf cursor (1- start))
+        (dolist (line lines)
+          (let ((prefix (char line 0)) (text (subseq line 1)))
+            (ecase prefix
+              (#\Space
+               (unless (and (< cursor (length old)) (string= text (nth cursor old)))
+                 (error "Diff context does not match the file: ~S" text))
+               (push text result)
+               (incf cursor))
+              (#\-
+               (unless (and (< cursor (length old)) (string= text (nth cursor old)))
+                 (error "Diff removal does not match the file: ~S" text))
+               (incf cursor))
+              (#\+ (push text result)))))))
+    (loop for index from cursor below (length old) do (push (nth index old) result))
+    (nreverse result)))
+
+(defun org-assert-diff-explains-write (diff before after)
+  "DIFF is non-empty and reconstructs AFTER from BEFORE."
+  (expect (and (stringp diff) (plusp (length (org-line-strings diff)))) :to-be t)
+  (expect (org-apply-unified-diff diff before) :to-equal (org-line-strings after)))
+
 (defun org-assert-only-line-changed (node before after)
   "AFTER differs from BEFORE on NODE's heading line and nowhere else."
   (expect (org-changed-line-numbers before after) :to-equal (list (node-line node))))

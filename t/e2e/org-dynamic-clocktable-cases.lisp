@@ -84,11 +84,13 @@
           (expect (search link (file-text ws path)) :to-be-truthy)))))
   ;; One byte past the 64 MiB input limit is refused without a write.
   ;;
-  ;; The accept side (exactly 64 MiB) is not asserted: on this host the
+  ;; The accept side at the real 64 MiB limit cannot be asserted here: the
   ;; delivered binary exhausts its default heap before it can accept a document
   ;; that large ("Heap exhausted during allocation: 268435472 requested"), so
-  ;; acceptance depends on the runtime heap rather than on the input limit.
-  ;; Reported as a deviation; the refusal side is exact.
+  ;; acceptance depends on the runtime heap, not on the limit. The accept branch
+  ;; is exercised with an injected small limit instead, where the document is
+  ;; exactly at the limit: t/integration/org-dynamic-block-agenda-coverage-test.lisp
+  ;; ("accepts an agenda file exactly at the injected input limit").
   (it "org dynamic-block update refuses an agenda file one byte past 64 MiB"
     (with-dynamic-workspace (ws)
       (put ws "task/big.org" (make-array 67108865 :element-type '(unsigned-byte 8)

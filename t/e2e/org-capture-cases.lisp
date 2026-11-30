@@ -56,20 +56,30 @@
   ;; 6 trials: each trial runs a dry-run and a write.
   (cl-weave:around-each (next)
     (let ((cl-weave:*property-test-count* 6)) (funcall next)))
-  (cl-weave:it-property "capture selects a generated duplicate heading and preserves the body"
+  ;; The trailing newline of the body is a finite domain, so it is enumerated
+  ;; rather than generated; the body content stays generated.
+  (cl-weave:describe-each (("without a trailing newline" nil)
+                           ("with a trailing newline" t))
+      "capture selects a generated duplicate heading ~A" (label trailing-p)
+    (declare (ignore label))
+    (cl-weave:it-property "capture selects a generated duplicate heading and preserves the body"
       ((parent-a (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "abcXYZ"))
        (parent-b (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "abcXYZ"))
        (duplicate (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "abcXYZ"))
        (title (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "abcXYZ"))
        (body-word (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "abcXYZ09"))
        (code-word (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "abcXYZ09"))
-       (trailing-p (cl-weave:gen-boolean)))
+       (child-title (cl-weave:gen-string :min-length 1 :max-length 6 :alphabet "abcXYZ"))
+       (child-body (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "abcXYZ09")))
     (let* ((body-lines (list "#+BEGIN_SRC text" (format nil "hello ~A" body-word)
                              "#+END_SRC" "#+RESULTS:" (format nil ": ~A" code-word)))
            (body (format nil "~{~A~^~%~}~:[~;~%~]" body-lines trailing-p))
+           ;; The addressed duplicate already has a child heading, so the new
+           ;; heading must land after that child, not before it.
            (specs (list (list :level 1 :title parent-a)
                         (list :level 2 :title duplicate :body '("first"))
                         (list :level 2 :title duplicate :body '("second"))
+                        (list :level 3 :title child-title :body (list child-body))
                         (list :level 1 :title parent-b)
                         (list :level 2 :title duplicate :body '("third")))))
       (multiple-value-bind (source nodes) (org-make-tree specs)
@@ -91,9 +101,12 @@
               (expect (file-octets ws "capture.org") :to-equalp (octets source))
               (let ((write (org-ok ws arguments "org capture")))
                 (expect (jget write "changed") :to-be t)
-                (expect (jget (first (jlist (jget dry "changes"))) "diff")
-                        :to-equal (jget (first (jlist (jget write "changes"))) "diff"))
-                (expect (file-text ws "capture.org") :to-equal expected)))))))))
+                (let ((dry-diff (jget dry "changes" 0 "diff"))
+                      (write-diff (jget write "changes" 0 "diff"))
+                      (after (file-text ws "capture.org")))
+                  (expect write-diff :to-equal dry-diff)
+                  (org-assert-diff-explains-write write-diff source after)
+                  (expect after :to-equal expected)))))))))))
 
 (describe "aitools e2e org capture"
   (cl-weave:around-each (next)
@@ -112,87 +125,6 @@
                    "org capture" code)
         (expect (file-octets ws "errors.org") :to-equalp before))))
 
-  (cl-weave:describe-each (("an empty file" :empty)
-                           ("an existing year heading" :year)
-                           ("an existing year and month heading" :year-month))
-      "capture datetree creates the absent chain in ~A"
-      (label state)
-    (cl-weave:it-property "capture datetree creates absent year month and day"
-        ((year (cl-weave:gen-integer :min 2025 :max 2027))
-         (month (cl-weave:gen-integer :min 1 :max 12))
-         (day (cl-weave:gen-integer :min 1 :max 28))
-         (title (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "abcXYZ"))
-         (body (cl-weave:gen-string :min-length 1 :max-length 10 :alphabet "abcXYZ09")))
-      (multiple-value-bind (year-heading month-heading day-heading date)
-          (capture-date-headings year month day)
-        (let* ((initial (ecase state
-                          (:empty "")
-                          (:year (format nil "* ~A~%" year-heading))
-                          (:year-month (format nil "* ~A~%** ~A~%" year-heading month-heading))))
-               (expected (format nil "* ~A~%** ~A~%*** ~A~%**** ~A~%~A~%"
-                                 year-heading month-heading day-heading title body)))
-          (with-org-workspace (label ws)
-            (put ws "date.org" initial)
-            (let ((write (org-ok ws
-                                 (capture-at-args (format nil "~AT09:00:00" date)
-                                                  "date.org" "datetree" title "--body" body)
-                                 "org capture")))
-              (expect (jget write "changed") :to-be t)
-              (expect (file-text ws "date.org") :to-equal expected)
-              (expect (loop for level from 1 to 3
-                            collect (capture-heading-titles (file-text ws "date.org") level))
-                      :to-equal (list (list year-heading) (list month-heading)
-                                      (list day-heading)))))))))
-
-  (cl-weave:describe-each (("before" :before nil) ("before with a body" :before t)
-                           ("between" :between nil) ("between with a body" :between t)
-                           ("after" :after nil) ("after with a body" :after t)
-                           ("on the same day" :same nil) ("on the same day with a body" :same t))
-      "capture datetree inserts ~A" (label place present-p)
-    (cl-weave:it-property "capture datetree inserts a generated day in date order"
-        ((year (cl-weave:gen-integer :min 2025 :max 2027))
-         (month (cl-weave:gen-integer :min 1 :max 12))
-         (target-day (cl-weave:gen-integer :min 7 :max 21))
-         (gap (cl-weave:gen-integer :min 1 :max 3))
-         (other-body (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "abcXYZ09"))
-         (title (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "abcXYZ"))
-         (body (cl-weave:gen-string :min-length 1 :max-length 10 :alphabet "abcXYZ09")))
-      (let* ((existing (ecase place
-                         (:before (list (+ target-day gap) (+ target-day (* 2 gap))))
-                         (:between (list (- target-day gap) (+ target-day gap)))
-                         (:after (list (- target-day (* 2 gap)) (- target-day gap)))
-                         (:same (list target-day (+ target-day gap)))))
-             (all (sort (remove-duplicates (cons target-day existing)) #'<))
-             (year-heading (capture-year-heading year))
-             (month-heading (capture-month-heading year month))
-             (initial-lines
-               (append (list (format nil "* ~A" year-heading) (format nil "** ~A" month-heading))
-                       (loop for day in existing
-                             append (list (format nil "*** ~A" (capture-day-heading year month day))
-                                          other-body))))
-             (expected-lines
-               (append (list (format nil "* ~A" year-heading) (format nil "** ~A" month-heading))
-                       (loop for day in all
-                             append (cons (format nil "*** ~A" (capture-day-heading year month day))
-                                          (append (when (member day existing) (list other-body))
-                                                  (when (= day target-day)
-                                                    (cons (format nil "**** ~A" title)
-                                                          (and present-p (list body))))))))))
-        (let* ((initial (format nil "~{~A~%~}" initial-lines))
-               (date (nth-value 0 (org-write-date year month target-day)))
-               (expected (format nil "~{~A~%~}" expected-lines))
-               (arguments (append (capture-at-args (format nil "~AT09:00:00" date)
-                                                   "date.org" "datetree" title)
-                                  (if present-p (list "--body" body) '()))))
-          (with-org-workspace (label ws)
-            (put ws "date.org" initial)
-            (let ((write (org-ok ws arguments "org capture")))
-              (expect (jget write "changed") :to-be t)
-              (expect (file-text ws "date.org") :to-equal expected)
-              (expect (capture-heading-titles (file-text ws "date.org") 3)
-                      :to-equal (loop for day in all
-                                      collect (capture-day-heading year month day)))))))))
-
   (cl-weave:describe-each (("an empty body" nil) ("a present body" t))
       "capture matches one generated headline with ~A" (label present-p)
     (cl-weave:it-property "capture matches one generated headline"
@@ -210,41 +142,4 @@
                                       (append '("--match" "LEVEL=1") options))
                                "org capture")))
             (expect (jget write "changed") :to-be t)
-            (expect (file-text ws "match.org") :to-equal expected))))))
-
-  (cl-weave:describe-each (("an existing future year" :future-year)
-                           ("an existing later month" :later-month))
-      "capture datetree sorts a new chain before ~A"
-      (label scenario)
-    (cl-weave:it-property "capture sorts newly created years and months"
-        ((year (cl-weave:gen-integer :min 2025 :max 2027))
-         (month (cl-weave:gen-integer :min 1 :max 11))
-         (day (cl-weave:gen-integer :min 1 :max 28))
-         (title (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "abcXYZ"))
-         (body (cl-weave:gen-string :min-length 1 :max-length 10 :alphabet "abcXYZ09")))
-      (multiple-value-bind (year-heading month-heading day-heading date)
-          (capture-date-headings year month day)
-        (let* ((future-p (eq scenario :future-year))
-               (other-heading (if future-p (capture-year-heading (1+ year))
-                                  (capture-month-heading year (1+ month))))
-               (initial (if future-p (format nil "* ~A~%future~%" other-heading)
-                            (format nil "* ~A~%** ~A~%future~%" year-heading other-heading)))
-               (expected (if future-p
-                             (format nil "* ~A~%** ~A~%*** ~A~%**** ~A~%~A~%* ~A~%future~%"
-                                     year-heading month-heading day-heading title body other-heading)
-                             (format nil "* ~A~%** ~A~%*** ~A~%**** ~A~%~A~%** ~A~%future~%"
-                                     year-heading month-heading day-heading title body other-heading)))
-               (expected-years (if future-p (list year-heading other-heading) (list year-heading)))
-               (expected-months (if future-p (list month-heading)
-                                    (list month-heading other-heading))))
-          (with-org-workspace (label ws)
-            (put ws "order.org" initial)
-            (let ((write (org-ok ws
-                                 (capture-at-args (format nil "~AT09:00:00" date)
-                                                  "order.org" "datetree" title "--body" body)
-                                 "org capture")))
-              (expect (jget write "changed") :to-be t)
-              (expect (file-text ws "order.org") :to-equal expected)
-              (expect (loop for level from 1 to 2
-                            collect (capture-heading-titles (file-text ws "order.org") level))
-                      :to-equal (list expected-years expected-months)))))))))
+            (expect (file-text ws "match.org") :to-equal expected)))))))

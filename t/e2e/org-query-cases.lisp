@@ -1,12 +1,9 @@
 ;;;; Org read e2e cases and generated properties.
-;;;;
-;;;; Trial counts: every property here runs one aitools process per trial, so
-;;;; the DESCRIBE-level around-each sets 10 trials (6 if a trial ran two or
-;;;; more). The whole e2e suite must stay inside the Darwin CI job target.
+;;;; One aitools process per trial: the DESCRIBE-level around-each sets 10.
 (in-package #:aitools.e2e.test)
 
 (eval-when (:load-toplevel :execute)
-  ;; IT and IT-EACH bypass DEFINE-ORG-CASE: resolve the executable at load time.
+  ;; IT and IT-EACH bypass DEFINE-ORG-CASE: resolve the binary at load time.
   (ensure-binary-resolved))
 
 (defun org-query-arguments (paths match)
@@ -92,8 +89,11 @@
            (format nil "#+TODO: TODO | DONE~%* TODO Kept :work:~%* DONE Done :work:~%"))
       (let* ((result (aitools ws (org-query-arguments '("siblings.org") "missing/TODO")))
              (envelope (ok result)))
-        (expect (list (aitools-exit-code result) (jget envelope "count")
-                      (jlist (jget envelope "matches"))) :to-equal '(0 0 ())))))
+        ;; `matches` is documented as an array: an absent key must not pass.
+        (multiple-value-bind (matches present-p) (gethash "matches" envelope)
+          (expect (and present-p (vectorp matches)) :to-be t)
+          (expect (length matches) :to-be 0))
+        (expect (list (aitools-exit-code result) (jget envelope "count")) :to-equal '(0 0)))))
 
   (cl-weave:it-property "org query merges generated files and directories in path and document order"
       ((prefix (cl-weave:gen-string :min-length 1 :max-length 6 :alphabet "abcXYZ"))

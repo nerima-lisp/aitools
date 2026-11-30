@@ -58,7 +58,10 @@
                    (text (file-text ws "blocks.org"))
                    (after (org-line-strings text))
                    (shift (- (length after) (length before))))
-              (expect (jget result "changes" 0 "diff") :to-equal (jget dry "changes" 0 "diff"))
+              (let ((dry-diff (jget dry "changes" 0 "diff"))
+                    (write-diff (jget result "changes" 0 "diff")))
+                (expect write-diff :to-equal dry-diff)
+                (org-assert-diff-explains-write write-diff source text))
               (expect (jget result "block") :to-be target)
               (expect (jget result "changed") :to-be t)
               ;; Lines through the selected BEGIN line and from its END line are
