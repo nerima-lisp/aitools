@@ -6,15 +6,12 @@
 (in-package #:aitools.e2e.test)
 
 (eval-when (:load-toplevel :execute)
-  ;; The plain IT and IT-EACH cases below bypass DEFINE-ORG-CASE: resolve (and,
-  ;; without AITOOLS_E2E_BINARY, build) the executable at load time, outside
-  ;; any spec's timeout.
+  ;; IT and IT-EACH bypass DEFINE-ORG-CASE: resolve the executable at load time.
   (ensure-binary-resolved))
 
-(defparameter +org-query-time+ '("--at" "2026-10-19T09:00:00" "--tz" "UTC"))
-
 (defun org-query-arguments (paths match)
-  (append (list* "org" "query" paths) (list "--match" match) +org-query-time+))
+  (append (list* "org" "query" paths) (list "--match" match)
+          '("--at" "2026-10-19T09:00:00" "--tz" "UTC")))
 
 (defmacro with-org-workspace ((label ws) &body body)
   "Run BODY with WS a fresh workspace under LABEL, after resolving the executable."
@@ -24,8 +21,7 @@
        (call-with-workspace (lambda (,ws) (declare (ignorable ,ws)) ,@body)))))
 
 (defun org-sibling-specs (parent-a parent-b child-a child-b todos tags)
-  "Seven specs with independently generated parent and child titles, a
-repeated child, and the same child titles under the second parent."
+  "Seven specs with independent parent and child titles, a repeated child, and both children under a second parent."
   (loop for (level title) in
         `((1 ,parent-a) (2 ,child-a) (2 ,child-a) (2 ,child-b)
           (1 ,parent-b) (2 ,child-a) (2 ,child-b))
@@ -38,8 +34,7 @@ repeated child, and the same child titles under the second parent."
   (expect (jget match "level") :to-be (node-level node))
   (expect (jget match "title") :to-equal (node-title node))
   (multiple-value-bind (todo present) (gethash "todo" match)
-    (expect present :to-be t)
-    (expect todo :to-equal (node-todo node)))
+    (expect (list present todo) :to-equal (list t (node-todo node))))
   (expect (jlist (jget match "tags")) :to-equal (node-tags node))
   (expect (loop for part in (jlist (jget match "heading_path"))
                 collect (list (jget part "title") (jget part "index")))
@@ -85,12 +80,20 @@ repeated child, and the same child titles under the second parent."
         (org-make-tree (org-sibling-specs parent-a parent-b child-a child-b todos tags))
       (with-org-workspace ("org query generated tree" ws)
         (put ws "tree.org" source)
-        (let* ((envelope (org-ok ws (org-query-arguments '("tree.org") "LEVEL>=1")
-                                 "org query"))
-               (matches (jlist (jget envelope "matches"))))
+        (let ((envelope (org-ok ws (org-query-arguments '("tree.org") "LEVEL>=1")
+                                "org query")))
           (expect (jget envelope "count") :to-be (length nodes))
-          (loop for match in matches for node in nodes
+          (loop for match in (jlist (jget envelope "matches")) for node in nodes
                 do (org-expect-query-match match node "tree.org"))))))
+
+  (it "org query returns an empty array and exit 0 when a heading document has no match"
+    (with-org-workspace ("org query no match" ws)
+      (put ws "siblings.org"
+           (format nil "#+TODO: TODO | DONE~%* TODO Kept :work:~%* DONE Done :work:~%"))
+      (let* ((result (aitools ws (org-query-arguments '("siblings.org") "missing/TODO")))
+             (envelope (ok result)))
+        (expect (list (aitools-exit-code result) (jget envelope "count")
+                      (jlist (jget envelope "matches"))) :to-equal '(0 0 ())))))
 
   (cl-weave:it-property "org query merges generated files and directories in path and document order"
       ((prefix (cl-weave:gen-string :min-length 1 :max-length 6 :alphabet "abcXYZ"))
@@ -113,21 +116,19 @@ repeated child, and the same child titles under the second parent."
            (entries (loop for (path . specs) in files
                           collect (multiple-value-bind (source nodes) (org-make-tree specs)
                                     (list path source nodes))))
-           (ordered (sort (copy-list entries) #'string< :key #'first))
-           (model (loop for (path nil nodes) in ordered
+           (model (loop for (path nil nodes) in (sort (copy-list entries) #'string< :key #'first)
                         append (loop for node in nodes collect (list path node)))))
       (with-org-workspace ("org query merged files" ws)
         (loop for (path source nil) in entries do (put ws path source))
         (put ws (format nil "~A/ignored.txt" directory) (format nil "* TODO Ignored~%"))
         (put ws encrypted #(#xFF))
         (put ws upper #(#xFF))
-        (let* ((arguments
-                 (org-query-arguments
-                  (list root directory second-file inbox inbox encrypted upper) "LEVEL>=1"))
-               (envelope (org-ok ws arguments "org query"))
-               (matches (jlist (jget envelope "matches"))))
+        (let* ((arguments (org-query-arguments
+                           (list root directory second-file inbox inbox encrypted upper)
+                           "LEVEL>=1"))
+               (envelope (org-ok ws arguments "org query")))
           (expect (jget envelope "count") :to-be (length model))
-          (loop for match in matches
+          (loop for match in (jlist (jget envelope "matches"))
                 for (path node) in model
                 do (expect (jget match "path") :to-equal path)
                    (expect (jget match "line") :to-be (node-line node))
@@ -222,13 +223,13 @@ repeated child, and the same child titles under the second parent."
         (org-outline-block-document lead languages name example-body)
       (with-org-workspace ("org outline generated blocks" ws)
         (put ws "blocks.org" source)
-        (let ((before (file-octets ws "blocks.org")))
-          (let* ((envelope (org-ok ws '("org" "outline" "blocks.org") "org outline"))
-                 (reported (jlist (jget envelope "entries"))))
-            (expect (jget envelope "total") :to-be (length entries))
-            (expect (jget envelope "truncated") :to-be nil)
-            (expect (org-outline-summary reported) :to-equal entries)
-            (expect (file-octets ws "blocks.org") :to-equalp before))))))
+        (let* ((before (file-octets ws "blocks.org"))
+               (envelope (org-ok ws '("org" "outline" "blocks.org") "org outline"))
+               (reported (jlist (jget envelope "entries"))))
+          (expect (jget envelope "total") :to-be (length entries))
+          (expect (jget envelope "truncated") :to-be nil)
+          (expect (org-outline-summary reported) :to-equal entries)
+          (expect (file-octets ws "blocks.org") :to-equalp before)))))
 
   (cl-weave:it-each (("a NUL byte" "nul.org"
                        #(#x2A #x20 #x54 #x69 #x74 #x6C #x65 #x00 #x0A))
@@ -242,8 +243,8 @@ repeated child, and the same child titles under the second parent."
       (label path bytes)
     (with-org-workspace (label ws)
       (put ws path bytes)
-      (let ((before (file-octets ws path)))
-        (let ((envelope (org-error ws (list "org" "outline" path)
-                                   "org outline" "input.unsupported-format")))
-          (expect (nth-value 1 (gethash "content" envelope)) :to-be nil)
-          (expect (file-octets ws path) :to-equalp before))))))
+      (let* ((before (file-octets ws path))
+             (envelope (org-error ws (list "org" "outline" path)
+                                  "org outline" "input.unsupported-format")))
+        (expect (nth-value 1 (gethash "content" envelope)) :to-be nil)
+        (expect (file-octets ws path) :to-equalp before)))))

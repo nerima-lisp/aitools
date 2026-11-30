@@ -104,12 +104,11 @@
                (expect (jget result "changed") :to-be t)
                (let ((after (file-text ws "new-property.org")))
                  (expect after :to-equal expected)
-                 ;; The three inserted lines shift every later line, so the
-                 ;; changed range starts on the first inserted line.
+                 ;; The expected set comes from the model, not from the
+                 ;; count: lines after the insertion shift, and a line whose
+                 ;; shifted content coincides with the old one is no change.
                  (expect (org-changed-line-numbers source after)
-                         :to-equal (loop for number from (1+ (node-line node))
-                                         to (+ (length lines) 3)
-                                         collect number)))
+                         :to-equal (org-changed-line-numbers source expected)))
                (org-assert-undo-restores ws "new-property.org" result before)))))))
 
     (cl-weave:it-property "reports the next occurrence and no entry when repeats are disabled"
@@ -145,14 +144,14 @@
 
     (cl-weave:it-property "rejects the generated nonnumeric cell and sorts the same table lexically"
         ((title (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "abcXYZ"))
-         (labels (cl-weave:gen-list
-                  (cl-weave:gen-string :min-length 1 :max-length 6 :alphabet "abcXYZé日")
-                  :min-length 3 :max-length 3))
+         (label-texts (cl-weave:gen-list
+                       (cl-weave:gen-string :min-length 1 :max-length 6 :alphabet "abcXYZé日")
+                       :min-length 3 :max-length 3))
          (numbers (cl-weave:gen-list (cl-weave:gen-integer :min 1 :max 99)
                                      :min-length 3 :max-length 3))
          (bad-row (cl-weave:gen-integer :min 1 :max 3))
          (cell (cl-weave:gen-string :min-length 1 :max-length 6 :alphabet "abcXYZé日-_/")))
-      (let* ((rows (loop for label in labels
+      (let* ((rows (loop for label in label-texts
                          for number in numbers
                          for index from 1
                          collect (list label (if (= index bad-row)

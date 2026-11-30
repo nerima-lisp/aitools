@@ -41,8 +41,8 @@
 
 (defun org-agenda-entry-summary (entries)
   (mapcar (lambda (entry)
-            (list (jget entry "path") (jget entry "date")
-                  (jget entry "line") (jget entry "title")))
+            (list (jget entry "path") (jget entry "date") (jget entry "line")
+                  (jget entry "title") (jget entry "kind") (jget entry "todo")))
           (jlist entries)))
 
 (describe "aitools e2e org agenda"
@@ -70,9 +70,9 @@
                                    "org agenda"))
                  (entries (jlist (jget envelope "entries")))
                  (expected (list (list "agenda.org" from (node-line (first nodes))
-                                       (node-title (first nodes)))
+                                       (node-title (first nodes)) "deadline" "TODO")
                                  (list "agenda.org" through (node-line (second nodes))
-                                       (node-title (second nodes))))))
+                                       (node-title (second nodes)) "deadline" "TODO"))))
             (expect (jget envelope "from") :to-equal from)
             (expect (jget envelope "through") :to-equal through)
             (expect (jget envelope "count") :to-be (length expected))
@@ -109,7 +109,8 @@
            (model (sort (loop for (path nil nodes) in documents
                               append (loop for node in nodes
                                            collect (list path (org-agenda-node-date node)
-                                                         (node-line node) (node-title node))))
+                                                         (node-line node) (node-title node)
+                                                         "deadline" (node-todo node))))
                         #'org-agenda-entry-less-p)))
       (with-org-workspace ("org agenda merged files" ws)
         (loop for (path source nil) in documents do (put ws path source))
@@ -182,7 +183,7 @@
             (put ws path source)
             (let* ((paths (cons path (make-list (1- count) :initial-element spelled)))
                    (expected (list (list path date (node-line (first nodes))
-                                         (node-title (first nodes)))))
+                                         (node-title (first nodes)) "deadline" "TODO")))
                    (envelope (org-ok ws (org-agenda-arguments paths date date) "org agenda")))
               (expect (jget envelope "count") :to-be (length expected))
               (expect (jget envelope "from") :to-equal date)

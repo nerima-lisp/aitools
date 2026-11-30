@@ -1,5 +1,6 @@
 ;;;; Generated org dynamic-block e2e properties.
-;;;; Trial counts: 10 when a trial runs one CLI process; fixed cases run once; slowest spec 1,507 ms here (2026-12-01).
+;;;; Trial counts: 10 when a trial runs one CLI process and 6 when it runs two;
+;;;; fixed cases run once; slowest spec 1,507 ms here (2026-12-01).
 (in-package #:aitools.e2e.test)
 
 (eval-when (:load-toplevel :execute) (ensure-binary-resolved))
@@ -9,11 +10,11 @@
 
 (defmacro with-dynamic-workspace ((ws) &body body)
   `(call-with-workspace (lambda (,ws) ,@body)))
-(defun dynamic-args (path block &rest options)
-  (append (list "org" "dynamic-block" "update" path "--block" (princ-to-string block))
+(defun dynamic-args (path selector &rest options)
+  (append (list "org" "dynamic-block" "update" path "--block" (princ-to-string selector))
           +dynamic-time-options+ options))
-(defun dynamic-ok (ws path block &rest options)
-  (org-ok ws (apply #'dynamic-args path block options) "org dynamic-block update"))
+(defun dynamic-ok (ws path selector &rest options)
+  (org-ok ws (apply #'dynamic-args path selector options) "org dynamic-block update"))
 (defun dynamic-agenda-block () (format nil "#+BEGIN: clocktable :scope agenda~%old~%#+END:~%"))
 (defun dynamic-duration-text (minutes)
   (format nil "~D:~2,'0D" (floor minutes 60) (mod minutes 60)))
@@ -28,34 +29,44 @@
 (describe "aitools e2e generated org dynamic-block updates"
   (cl-weave:around-each (next)
     (let ((cl-weave:*property-test-count* 10)) (funcall next)))
-  (cl-weave:it-property "org dynamic-block update rewrites only the block --block selects"
-      ((markers (cl-weave:gen-list (cl-weave:gen-string :min-length 1 :max-length 4 :alphabet "abcXYZ") :min-length 2 :max-length 4))
-       (wanted (cl-weave:gen-integer :min 1 :max 4))
-       (minute (cl-weave:gen-integer :min 0 :max 40))
-       (minutes (cl-weave:gen-integer :min 1 :max 50)))
-    (let* ((markers (loop for marker in markers for index from 1 collect (format nil "~A~D" marker index)))
-           (target (min wanted (length markers)))
-           (begin (+ 3 (* 3 (1- target))))
-           (source (format nil "~{~A~%~}"
-                           (append (list "* Work" (dynamic-clock 9 minute minutes))
-                                   (loop for marker in markers
-                                         append (list "#+BEGIN: clocktable :scope file"
-                                                      (format nil "old ~A" marker) "#+END:"))))))
-      (with-dynamic-workspace (ws)
-        (put ws "blocks.org" source)
-        (let* ((before (org-line-strings source))
-               (result (dynamic-ok ws "blocks.org" target))
-               (text (file-text ws "blocks.org"))
-               (after (org-line-strings text))
-               (shift (- (length after) (length before))))
-          (expect (jget result "block") :to-be target)
-          (expect (jget result "changed") :to-be t)
-          ;; Lines through the selected BEGIN line and from its END line are
-          ;; unchanged, so only the selected block's body differs.
-          (expect (subseq after 0 begin) :to-equal (subseq before 0 begin))
-          (expect (nthcdr (+ begin 2 shift -1) after) :to-equal (nthcdr (1+ begin) before))
-          (expect (search (format nil "old ~A" (nth (1- target) markers)) text) :to-be nil)
-          (expect (dynamic-total-p text minutes) :to-be-truthy)))))
+  ;; The dry run and the real write are two CLI processes per trial.
+  (describe "two CLI processes per trial"
+    (cl-weave:around-each (next)
+      (let ((cl-weave:*property-test-count* 6)) (funcall next)))
+    (cl-weave:it-property "org dynamic-block update rewrites only the block --block selects"
+        ((markers (cl-weave:gen-list (cl-weave:gen-string :min-length 1 :max-length 4 :alphabet "abcXYZ") :min-length 2 :max-length 4))
+         (wanted (cl-weave:gen-integer :min 1 :max 4))
+         (minute (cl-weave:gen-integer :min 0 :max 40))
+         (minutes (cl-weave:gen-integer :min 1 :max 50)))
+      (let* ((markers (loop for marker in markers for index from 1 collect (format nil "~A~D" marker index)))
+             (target (min wanted (length markers)))
+             (begin (+ 3 (* 3 (1- target))))
+             (source (format nil "~{~A~%~}"
+                             (append (list "* Work" (dynamic-clock 9 minute minutes))
+                                     (loop for marker in markers
+                                           append (list "#+BEGIN: clocktable :scope file"
+                                                        (format nil "old ~A" marker) "#+END:"))))))
+        (with-dynamic-workspace (ws)
+          (put ws "blocks.org" source)
+          (let* ((bytes (file-octets ws "blocks.org"))
+                 (before (org-line-strings source))
+                 (dry (dynamic-ok ws "blocks.org" target "--dry-run")))
+            ;; The dry run leaves the file alone and predicts the write's diff.
+            (expect (jget dry "changed") :to-be t)
+            (expect (file-octets ws "blocks.org") :to-equalp bytes)
+            (let* ((result (dynamic-ok ws "blocks.org" target))
+                   (text (file-text ws "blocks.org"))
+                   (after (org-line-strings text))
+                   (shift (- (length after) (length before))))
+              (expect (jget result "changes" 0 "diff") :to-equal (jget dry "changes" 0 "diff"))
+              (expect (jget result "block") :to-be target)
+              (expect (jget result "changed") :to-be t)
+              ;; Lines through the selected BEGIN line and from its END line are
+              ;; unchanged, so only the selected block's body differs.
+              (expect (subseq after 0 begin) :to-equal (subseq before 0 begin))
+              (expect (nthcdr (+ begin 2 shift -1) after) :to-equal (nthcdr (1+ begin) before))
+              (expect (search (format nil "old ~A" (nth (1- target) markers)) text) :to-be nil)
+              (expect (dynamic-total-p text minutes) :to-be-truthy)))))))
   (cl-weave:it-property "org dynamic-block update warns once per unparseable CLOCK line"
       ((good (cl-weave:gen-integer :min 1 :max 2))
        (bad (cl-weave:gen-integer :min 1 :max 3))
@@ -122,6 +133,21 @@
       (let ((result (dynamic-ok ws "blocks.org" 1 "--dry-run")))
         (expect (jget result "changed") :to-be t)
         (expect (length (jget result "warnings")) :to-be 0))))
+  (it "org dynamic-block update warns once for each file holding the same unparseable line"
+    (with-dynamic-workspace (ws)
+      (let ((source (format nil "* A~%~A~%" +unparseable-clock+)))
+        (put ws "tasks/one.org" source)
+        (put ws "tasks/two.org" source))
+      (put ws "report.org" (dynamic-agenda-block))
+      (let* ((result (dynamic-ok ws "report.org" 1 "--agenda-glob" "tasks/*.org"))
+             (warnings (jlist (jget result "warnings")))
+             (paths (sort (mapcar (lambda (warning) (jget warning "path")) warnings) #'string<)))
+        (expect (length warnings) :to-be 2)
+        (expect paths :to-equal '("tasks/one.org" "tasks/two.org"))
+        ;; Each file's entry carries the same bad line and source text.
+        (expect (mapcar (lambda (warning) (list (jget warning "line") (jget warning "source")))
+                        warnings)
+                :to-equal (list (list 2 +unparseable-clock+) (list 2 +unparseable-clock+))))))
   (cl-weave:it-each (("a plain target" "report.org")
                      ("a ./-relative target" "./report.org")
                      ("a normalized target" "sub/../report.org")

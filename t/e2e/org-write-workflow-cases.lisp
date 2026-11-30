@@ -14,19 +14,19 @@
                     (when olpath (cons "ARCHIVE_OLPATH" olpath))
                     (cons "ARCHIVE_CATEGORY" (pathname-name (pathname file)))
                     (cons "ARCHIVE_TODO" "DONE"))))
-(defun wf-destination-tree (task file &key existing olpath properties child preamble)
-  (org-make-tree
-   (append (list (list :level 1 :title "Archived"))
-           (when existing (list (list :level 2 :title existing)))
-           (list (list :level 2 :title task :todo "DONE"
-                       :properties (append properties (wf-archive-properties file olpath))))
-           (when child (list (list :level 3 :title child))))
-   :preamble preamble))
 (defun archive-args (source destination selector)
   (org-write-time-args (append (list "org" "archive" source "--to" destination
                                      "--target-heading" "Archived") selector)))
 (defun archive-expect-line (text line)
   (expect (member line (text-lines text) :test #'equal) :to-be-truthy))
+(defun wf-expect-archive-error (label match source code)
+  (with-org-write-workspace (label ws)
+    (put ws "source.org" source)
+    (put ws "archive.org" (wf-tree (list (list :level 1 :title "Archived"))))
+    (org-error ws (archive-args "source.org" "archive.org" (list "--match" match))
+               "org archive" code)
+    (expect (file-text ws "source.org") :to-equal source)
+    (expect (file-text ws "archive.org") :to-equal (wf-tree (list (list :level 1 :title "Archived"))))))
 
 (describe "aitools e2e org write workflows"
   (cl-weave:describe-each (("TODO(t!)" "DONE(d@)" :note)
@@ -171,8 +171,10 @@
                      :to-be duplicates))))))
     (cl-weave:it-property "existing nested target preserves siblings"
         ((parent +wf-title+) (existing +wf-title+) (sibling +wf-title+)
-         (later +wf-title+) (task +wf-title+))
-      (let* ((source (wf-tree (list (list :level 1 :title task :todo "DONE"))))
+         (later +wf-title+) (task +wf-title+) (child +wf-title+))
+      (let* ((source (wf-tree (list (list :level 1 :title task :todo "DONE"
+                                          :body '(":LOGBOOK:" "- log note" ":END:"))
+                                    (list :level 2 :title child))))
              (destination (wf-tree (list (list :level 1 :title parent)
                                          (list :level 2 :title "Archived")
                                          (list :level 3 :title existing)
@@ -182,45 +184,44 @@
                                       (list :level 2 :title "Archived")
                                       (list :level 3 :title existing)
                                       (list :level 3 :title task :todo "DONE"
-                                            :properties (wf-archive-properties "source.org"))
+                                            :properties (wf-archive-properties "../source.org")
+                                            :body '(":LOGBOOK:" "- log note" ":END:"))
+                                      (list :level 4 :title child)
                                       (list :level 1 :title sibling)
                                       (list :level 1 :title later)))))
         (call-with-workspace
          (lambda (ws)
            (put ws "source.org" source)
-           (put ws "archive.org" destination)
-           (org-ok ws (archive-args "source.org" "archive.org" '("--match" "/DONE")) "org archive")
+           (put ws "sub/archive.org" destination)
+           (org-ok ws (archive-args "source.org" "sub/archive.org" '("--match" "/DONE")) "org archive")
            (expect (file-text ws "source.org") :to-equal (wf-tree '()))
-           (expect (file-text ws "archive.org") :to-equal expected)))))
-    (cl-weave:it-property "selection failures preserve both files"
-        ((titles +wf-titles+) (matches (cl-weave:gen-integer :min 0 :max 3)))
-      (let* ((specs (loop for title in titles
-                          for index from 0
-                          collect (list :level 1 :title title
-                                        :todo (if (< index matches) "TODO" "DONE"))))
-             (source (wf-tree specs))
-             (destination (wf-tree (list (list :level 1 :title "Archived")))))
+           (expect (file-text ws "sub/archive.org") :to-equal expected)))))
+    (it "archive reports selection.no-match and preserves both files"
+      (wf-expect-archive-error "org archive no match" "/TODO"
+                               (wf-tree (list (list :level 1 :title "One" :todo "DONE")))
+                               "selection.no-match"))
+    (cl-weave:it-property "archive accepts one --match selection"
+        ((title +wf-title+) (other +wf-title+))
+      (let* ((specs (list (list :level 1 :title title :todo "TODO")
+                          (list :level 1 :title other :todo "DONE")))
+             (source (wf-tree specs)))
         (call-with-workspace
          (lambda (ws)
            (put ws "source.org" source)
-           (put ws "archive.org" destination)
-           (let ((source-before (file-octets ws "source.org"))
-                 (dest-before (file-octets ws "archive.org"))
-                 (args (archive-args "source.org" "archive.org" '("--match" "/TODO"))))
-             (cond ((zerop matches)
-                    (org-error ws args "org archive" "selection.no-match")
-                    (expect (file-octets ws "source.org") :to-equalp source-before)
-                    (expect (file-octets ws "archive.org") :to-equalp dest-before))
-                   ((= matches 1)
-                    (expect (jget (org-ok ws args "org archive") "changed") :to-be t)
-                    (expect (file-text ws "source.org") :to-equal (wf-tree (rest specs)))
-                    (archive-expect-line (file-text ws "archive.org")
-                                         (org-heading-line-text 2 (first titles) :todo "TODO")))
-                   (t
-                    (org-error ws args "org archive" "selection.ambiguous")
-                    (expect (file-octets ws "source.org") :to-equalp source-before)
-                    (expect (file-octets ws "archive.org") :to-equalp dest-before))))))))
-
+           (put ws "archive.org" (wf-tree (list (list :level 1 :title "Archived"))))
+           (expect (jget (org-ok ws (archive-args "source.org" "archive.org" '("--match" "/TODO"))
+                                "org archive")
+                         "changed")
+                   :to-be t)
+           (expect (file-text ws "source.org") :to-equal (wf-tree (rest specs)))
+           (archive-expect-line (file-text ws "archive.org")
+                                (org-heading-line-text 2 title :todo "TODO"))))))
+    (it "archive reports selection.ambiguous and preserves both files"
+      (wf-expect-archive-error
+       "org archive ambiguous match" "/TODO"
+       (wf-tree (list (list :level 1 :title "One" :todo "TODO")
+                      (list :level 1 :title "Two" :todo "TODO")))
+       "selection.ambiguous"))
   (it "creates missing file and removes last heading"
     (with-org-write-workspace ("org archive last heading" ws)
       (put ws "single.org" (wf-tree (list (list :level 1 :title "Only" :todo "DONE"))))

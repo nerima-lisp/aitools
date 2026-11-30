@@ -15,29 +15,14 @@
                 (mapcar (lambda (length) (make-string length :initial-element #\-)) values) bar)
         (format nil "~A|~{~A~^|~}~:[~;|~]" indent
                 (mapcar (lambda (value) (format nil " ~A " value)) values) bar))))
-(defun org-table-aligned-lines (prefix rows)
-  "Org-Kit's alignment of ROWS under PREFIX. Cells are ASCII, so a cell's
-width is its length; each rule row is the widest-cell segment per column."
-  (let* ((standard (remove-if-not (lambda (row) (eq (first row) :standard)) rows))
-         (columns (reduce #'max standard :key (lambda (row) (length (second row))) :initial-value 0))
-         (widths (loop for column below columns
-                       collect (max 1 (loop for row in standard for cells = (second row)
-                                            when (< column (length cells))
-                                              maximize (length (nth column cells)))))))
-    (loop for row in rows
-          for cells = (second row)
-          collect (if (eq (first row) :rule)
-                      (format nil "~A|~A|" prefix
-                              (format nil "~{~A~^+~}"
-                                      (mapcar (lambda (width)
-                                                (make-string (max 3 (+ width 2)) :initial-element #\-))
-                                              widths)))
-                      (format nil "~A|~A|" prefix
-                              (format nil "~{~A~^|~}"
-                                      (loop for width in widths for column from 0
-                                            for value = (or (nth column cells) "")
-                                            collect (format nil " ~A~V@A " value
-                                                            (- width (length value)) ""))))))))
+(defun org-table-row-body (line prefix)
+  "LINE's text between the outer bars; PREFIX must lead the line and is stripped."
+  (expect (and (<= (length prefix) (length line)) (string= prefix line :end2 (length prefix)))
+          :to-be t)
+  (let ((body (subseq line (length prefix))))
+    (expect (char= (char body 0) #\|) :to-be t)
+    (expect (char= (char body (1- (length body))) #\|) :to-be t)
+    (subseq body 1 (1- (length body)))))
 (defun org-table-pair-text (pairs)
   (format nil "# keep this comment~%#+VENDOR-FIELD: retained~%~{~A~%~}"
           (loop for pair in pairs collect (format nil "| ~A | ~A |" (car pair) (cdr pair)))))
@@ -94,60 +79,115 @@ width is its length; each rule row is the widest-cell segment per column."
           (expect (jget recalculated "changed") :to-be t)
           (expect (file-octets ws "byte-table.org") :to-equalp (octets expected))
           (org-assert-undo-restores ws "byte-table.org" recalculated before)))))
+  (cl-weave:it-property "org table align pads, right-aligns numeric columns and normalizes rule rows"
+    ((columns (cl-weave:gen-integer :min 2 :max 3))
+     (numeric-p (cl-weave:gen-list (cl-weave:gen-boolean) :min-length 3 :max-length 3))
+     (header (cl-weave:gen-list (cl-weave:gen-string :min-length 3 :max-length 3 :alphabet "abcXYZ")
+                                :min-length 3 :max-length 3))
+     (texts (cl-weave:gen-list (cl-weave:gen-string :min-length 1 :max-length 4 :alphabet "abcXYZ")
+                               :min-length 9 :max-length 9))
+     (numbers (cl-weave:gen-list (cl-weave:gen-integer :min 1 :max 9) :min-length 9 :max-length 9))
+     (counts (cl-weave:gen-list (cl-weave:gen-integer :min 1 :max 3) :min-length 2 :max-length 2))
+     (rule-cells (cl-weave:gen-list (cl-weave:gen-list (cl-weave:gen-integer :min 1 :max 4)
+                                                     :min-length 1 :max-length 3)
+                                    :min-length 3 :max-length 3))
+     (indents (cl-weave:gen-list (cl-weave:gen-member '("" "  ")) :min-length 7 :max-length 7))
+     (bars (cl-weave:gen-list (cl-weave:gen-boolean) :min-length 7 :max-length 7))
+     (title (cl-weave:gen-string :min-length 1 :max-length 4 :alphabet "abcXYZ")))
+  (let* ((numeric (subseq numeric-p 0 columns))
+         ;; The first data row keeps the old example's one-cell shape, so the
+         ;; alignment always rewrites the table.
+         (row-counts (list 1 (min columns (first counts)) (min columns (second counts))))
+         (cells (loop for row below 3 for count in row-counts
+                      collect (loop for column below count
+                                    collect (if (nth column numeric)
+                                                (princ-to-string (nth (+ (* row 3) column) numbers))
+                                                (nth (+ (* row 3) column) texts)))))
+         (standard (cons (subseq header 0 columns) cells))
+         ;; Header, then a rule row before every data row: the old example's
+         ;; several hlines.
+         (rows (cons (list :standard (first standard) (first indents) (first bars))
+                     (loop for row below 3 for rule from 1 by 2 for data from 2 by 2
+                           append (list (list :rule (nth row rule-cells) (nth rule indents) (nth rule bars))
+                                        (list :standard (nth (1+ row) standard) (nth data indents) (nth data bars))))))
+         (preamble (list (format nil "# 見出し ~A" title) (format nil "#+VENDOR-FIELD: ~A" title)))
+         (trailing (format nil "after ~A" title))
+         (source (format nil "~{~A~%~}~A~%" (append preamble (mapcar #'org-table-row-text rows)) trailing)))
+    (with-table-workspace (ws)
+      (put ws "align.org" source)
+      (let* ((before (file-octets ws "align.org"))
+             (source-lines (org-line-strings source))
+             (result (org-ok ws '("org" "table" "align" "align.org" "--table" "1") "org table align"))
+             (lines (org-line-strings (file-text ws "align.org")))
+             (prefix (third (first rows)))
+             (table (subseq lines (length preamble) (+ (length preamble) (length rows))))
+             ;; These are the documented invariants, not a copy of the output: a
+             ;; numeric column is right-aligned only when it holds numeric data,
+             ;; and the first standard row is the header, which does not decide it.
+             (widths (loop for column below columns
+                           collect (max 1 (loop for cells in standard when (< column (length cells))
+                                                maximize (length (nth column cells))))))
+             (right (loop for column below columns
+                          collect (and (nth column numeric)
+                                       (loop for row below 3 thereis (< column (nth row row-counts)))))))
+        (expect (jget result "table") :to-be 1)
+        (expect (jget result "changed") :to-be t)
+        (expect (length lines) :to-be (length source-lines))
+        ;; The surrounding text is byte-identical and every table line uses the
+        ;; first row's prefix.
+        (expect (subseq lines 0 (length preamble)) :to-equal (subseq source-lines 0 (length preamble)))
+        (expect (nthcdr (+ (length preamble) (length rows)) lines)
+                :to-equal (nthcdr (+ (length preamble) (length rows)) source-lines))
+        (loop for row in rows for line in table
+              do (if (eq (first row) :rule)
+                     (let ((segments (uiop:split-string (org-table-row-body line prefix)
+                                                        :separator '(#\+))))
+                       (expect (length segments) :to-be columns)
+                       (loop for segment in segments for width in widths
+                             do (expect segment :to-equal
+                                        (make-string (max 3 (+ width 2)) :initial-element #\-))))
+                     (let ((fields (uiop:split-string (org-table-row-body line prefix)
+                                                      :separator '(#\|))))
+                       (expect (length fields) :to-be columns)
+                       (loop for field in fields for column from 0
+                             for value = (or (nth column (second row)) "")
+                             for extra = (- (nth column widths) (length value))
+                             do (expect (length field) :to-be (+ 2 (nth column widths)))
+                                (expect (string-trim " " field) :to-equal value)
+                                (if (nth column right)
+                                    (expect (subseq field (1+ extra)) :to-equal
+                                            (concatenate 'string value " "))
+                                    (expect (subseq field 0 (1+ (length value))) :to-equal
+                                            (concatenate 'string " " value)))))))
+        (org-assert-undo-restores ws "align.org" result before)))))
   (describe "one CLI process per trial"
     (cl-weave:around-each (next)
       (let ((cl-weave:*property-test-count* 10)) (funcall next)))
-    (cl-weave:it-property "org table align pads generated ragged tables to the widest cell"
-      ((cell-lists (cl-weave:gen-list
-                    (cl-weave:gen-list (cl-weave:gen-string :min-length 1 :max-length 3 :alphabet "abcXYZ")
-                                       :min-length 1 :max-length 3)
-                    :min-length 3 :max-length 4))
-       (indents (cl-weave:gen-list (cl-weave:gen-member '("" "  ")) :min-length 5 :max-length 5))
-       (bars (cl-weave:gen-list (cl-weave:gen-boolean) :min-length 5 :max-length 5))
-       (rule-cells (cl-weave:gen-list (cl-weave:gen-integer :min 1 :max 4) :min-length 2 :max-length 3))
-       (title (cl-weave:gen-string :min-length 1 :max-length 4 :alphabet "abcXYZ")))
-    (let* ((rows (list* (list :standard (first cell-lists) (first indents) (first bars))
-                        (list :rule rule-cells (fifth indents) (fifth bars))
-                        (loop for cells in (rest cell-lists) for index from 1
-                              collect (list :standard cells (nth index indents) (nth index bars)))))
-           (preamble (list (format nil "# 見出し ~A" title) (format nil "#+VENDOR-FIELD: ~A" title)))
-           (trailing (format nil "after ~A" title))
-           ;; Both texts reuse PREAMBLE and TRAILING, so the surrounding bytes
-           ;; are asserted byte-identical.
-           (text (lambda (table-lines) (format nil "~{~A~%~}~A~%" (append preamble table-lines) trailing)))
-           (source (funcall text (mapcar #'org-table-row-text rows)))
-           (expected (funcall text (org-table-aligned-lines (third (first rows)) rows))))
-      (with-table-workspace (ws)
-        (put ws "align.org" source)
-        (let ((result (org-ok ws '("org" "table" "align" "align.org" "--table" "1") "org table align")))
-          (expect (jget result "table") :to-be 1)
-          (expect (file-text ws "align.org") :to-equal expected)
-          (expect (jget result "changed") :to-be (not (string= source expected)))))))
-  (cl-weave:it-property "org table sort keeps a stable order inside the generated row bounds"
-      ((keys (cl-weave:gen-list (cl-weave:gen-string :min-length 1 :max-length 2 :alphabet "abc")
-                                :min-length 4 :max-length 6))
-       (labels (cl-weave:gen-list (cl-weave:gen-string :min-length 1 :max-length 3 :alphabet "abcXYZ")
-                                  :min-length 6 :max-length 6))
-       (start (cl-weave:gen-integer :min 1 :max 4))
-       (end (cl-weave:gen-integer :min 1 :max 6)))
-    (let* ((count (length keys))
-           (start (min start count))
-           (end (max start (min end count)))
-           (pairs (loop for key in keys for index from 0 collect (cons key (nth index labels))))
-           (source (org-table-pair-text pairs))
-           (expected (org-table-pair-text (append (subseq pairs 0 (1- start))
-                                                  (stable-sort (copy-list (subseq pairs (1- start) end))
-                                                               #'string< :key #'car)
-                                                  (nthcdr end pairs)))))
-      (with-table-workspace (ws)
-        (put ws "sort.org" source)
-        (let ((result (org-ok ws (list "org" "table" "sort" "sort.org" "--table" "1" "--column" "1"
-                                       "--type" "lexical" "--order" "ascending"
-                                       "--start" (princ-to-string start) "--end" (princ-to-string end))
-                              "org table sort")))
-          (expect (jget result "table") :to-be 1)
-          (expect (file-text ws "sort.org") :to-equal expected)
-          (expect (jget result "changed") :to-be (not (string= source expected))))))))
+    (cl-weave:it-property "org table sort keeps a stable order inside the generated row bounds"
+        ((keys (cl-weave:gen-list (cl-weave:gen-string :min-length 1 :max-length 2 :alphabet "abc")
+                                  :min-length 4 :max-length 6))
+         (label-texts (cl-weave:gen-list (cl-weave:gen-string :min-length 1 :max-length 3 :alphabet "abcXYZ")
+                                         :min-length 6 :max-length 6))
+         (start (cl-weave:gen-integer :min 1 :max 4))
+         (end (cl-weave:gen-integer :min 1 :max 6)))
+      (let* ((count (length keys))
+             (start (min start count))
+             (end (max start (min end count)))
+             (pairs (loop for key in keys for index from 0 collect (cons key (nth index label-texts))))
+             (source (org-table-pair-text pairs))
+             (expected (org-table-pair-text (append (subseq pairs 0 (1- start))
+                                                    (stable-sort (copy-list (subseq pairs (1- start) end))
+                                                                 #'string< :key #'car)
+                                                    (nthcdr end pairs)))))
+        (with-table-workspace (ws)
+          (put ws "sort.org" source)
+          (let ((result (org-ok ws (list "org" "table" "sort" "sort.org" "--table" "1" "--column" "1"
+                                         "--type" "lexical" "--order" "ascending"
+                                         "--start" (princ-to-string start) "--end" (princ-to-string end))
+                                "org table sort")))
+            (expect (jget result "table") :to-be 1)
+            (expect (file-text ws "sort.org") :to-equal expected)
+            (expect (jget result "changed") :to-be (not (string= source expected))))))))
   (cl-weave:it-property "org table sort orders generated numbers descending and undoes exactly"
       ((numbers (cl-weave:gen-list (cl-weave:gen-integer :min 0 :max 99) :min-length 2 :max-length 5))
        (tag (cl-weave:gen-string :min-length 1 :max-length 3 :alphabet "abcXYZ")))

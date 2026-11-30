@@ -1,8 +1,18 @@
 ;;;; Generated org archive move, transaction, destination, and CLOSED e2e
 ;;;; properties, split from org-write-workflow-cases.lisp to meet the file
-;;;; line budget; the wf-* helpers and archive-args come from that file.
+;;;; line budget; wf-tree, wf-archive-properties and archive-args come from it.
 (in-package #:aitools.e2e.test)
 (eval-when (:load-toplevel :execute) (ensure-binary-resolved)) ; bypasses DEFINE-ORG-CASE
+
+(defun wf-destination-tree (task file &key existing olpath properties child body preamble)
+  (org-make-tree
+   (append (list (list :level 1 :title "Archived"))
+           (when existing (list (list :level 2 :title existing)))
+           (list (list :level 2 :title task :todo "DONE"
+                       :properties (append properties (wf-archive-properties file olpath))
+                       :body body))
+           (when child (list (list :level 3 :title child))))
+   :preamble preamble))
 
 (describe "aitools e2e org archive move workflows"
   (cl-weave:around-each (next)
@@ -10,10 +20,12 @@
     (let ((cl-weave:*property-test-count* 6)) (funcall next)))
   (cl-weave:it-property "heading path moves one duplicate subtree and dry-run agrees"
       ((parent +wf-title+) (task +wf-title+) (child +wf-title+) (other +wf-title+)
-       (owner-one +wf-value+) (owner-two +wf-value+))
-    (let ((specs (list (list :level 1 :title parent)
+       (owner-one +wf-value+) (owner-two +wf-value+) (note +wf-value+))
+    (let* ((logbook (list ":LOGBOOK:" (format nil "- ~A" note) ":END:"))
+           (specs (list (list :level 1 :title parent)
                         (list :level 2 :title task :todo "DONE"
-                              :properties (list (cons "OWNER" owner-one)))
+                              :properties (list (cons "OWNER" owner-one))
+                              :body logbook)
                         (list :level 3 :title child)
                         (list :level 2 :title task :todo "DONE"
                               :properties (list (cons "OWNER" owner-two)))
@@ -21,30 +33,30 @@
                         (list :level 2 :title (format nil "~A-b" task)))))
       (multiple-value-bind (source nodes)
           (org-make-tree specs :preamble '("#+TODO: TODO | DONE"))
-        (let* ((args (archive-args "source.org" "archive.org"
+        (let* ((args (archive-args "source.org" "sub/archive.org"
                                    (list "--heading-path" (org-path-json (second nodes)))))
                (expected-source (wf-tree (list (first specs) (fourth specs)
                                                (fifth specs) (sixth specs))))
                (expected-destination
-                 (wf-destination-tree task "source.org" :olpath parent
+                 (wf-destination-tree task "../source.org" :olpath parent
                                       :properties (list (cons "OWNER" owner-one))
-                                      :child child)))
+                                      :child child :body logbook)))
           (call-with-workspace
            (lambda (ws)
              (put ws "source.org" source)
-             (put ws "archive.org" "")
+             (put ws "sub/archive.org" "")
              (let ((source-before (file-octets ws "source.org"))
-                   (dest-before (file-octets ws "archive.org"))
+                   (dest-before (file-octets ws "sub/archive.org"))
                    (dry (org-ok ws (append args '("--dry-run")) "org archive")))
                (expect (file-octets ws "source.org") :to-equalp source-before)
-               (expect (file-octets ws "archive.org") :to-equalp dest-before)
+               (expect (file-octets ws "sub/archive.org") :to-equalp dest-before)
                (let ((real (org-ok ws args "org archive")))
                  (expect (jget dry "changes" 0 "diff") :to-be-truthy)
                  (dotimes (index 2)
                    (expect (jget real "changes" index "diff")
                            :to-equal (jget dry "changes" index "diff")))
                  (expect (file-text ws "source.org") :to-equal expected-source)
-                 (expect (file-text ws "archive.org") :to-equal expected-destination)))))))))
+                 (expect (file-text ws "sub/archive.org") :to-equal expected-destination)))))))))
   (cl-weave:it-property "same file dry-run matches actual move"
       ((task +wf-title+) (child +wf-title+) (previous +wf-title+))
     (let* ((source (wf-tree (list (list :level 1 :title task :todo "DONE")

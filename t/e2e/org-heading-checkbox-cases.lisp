@@ -2,7 +2,8 @@
 ;;;;
 ;;;; Trial counts: the checkbox property runs 2 aitools processes per trial (a
 ;;;; write and its undo) and the double-toggle property 3, so this suite sets
-;;;; 6 trials; the four Emacs-oracle cases spawn Emacs and stay fixed.
+;;;; 6; the two boundary shapes run one process each, and the four Emacs-oracle
+;;;; cases spawn Emacs and stay fixed.
 (in-package #:aitools.e2e.test)
 
 (eval-when (:load-toplevel :execute)
@@ -41,8 +42,10 @@
        (child-box (cl-weave:gen-member '(:off :on)))
        (item-boxes (cl-weave:gen-list (cl-weave:gen-member '(:off :on :trans))
                                       :min-length 5 :max-length 5))
-       (kind (cl-weave:gen-member '(:count :percent)))
-       (stale (cl-weave:gen-integer :min 0 :max 8)))
+       (kind (cl-weave:gen-member '(:count :percent :none)))
+       (stale (cl-weave:gen-integer :min 0 :max 8))
+       (unrelated-p (cl-weave:gen-boolean))
+       (unrelated-box (cl-weave:gen-member '(:off :on))))
     (let* ((n (min count 5))
            (k (min leaf n))
            (states (subseq item-boxes 0 n))
@@ -60,9 +63,22 @@
                       (loop for i from 1 to n
                             for box in states
                             collect (if (= target i) (heading-edit-flip box) box))))
-           (before-cookie (heading-edit-cookie kind (heading-edit-on-count top) n))
-           (after-cookie (heading-edit-cookie kind (heading-edit-on-count after) n))
-           (heading-title (format nil "~A ~A" (first titles) before-cookie))
+           (before-cookie (if (eq kind :none)
+                              ""
+                              (heading-edit-cookie kind (heading-edit-on-count top) n)))
+           (after-cookie (if (eq kind :none)
+                             ""
+                             (heading-edit-cookie kind (heading-edit-on-count after) n)))
+           (heading-title (if (eq kind :none)
+                              (first titles)
+                              (format nil "~A ~A" (first titles) before-cookie)))
+           (after-title (if (eq kind :none)
+                            (first titles)
+                            (format nil "~A ~A" (first titles) after-cookie)))
+           (unrelated (when unrelated-p
+                        (list (format nil "** DONE ~A" (nth 5 titles))
+                              (format nil "  - ~A Unrelated"
+                                      (heading-edit-box unrelated-box)))))
            (source (format nil "~{~A~%~}"
                            (cons (format nil "* TODO ~A" heading-title)
                                  (append
@@ -77,7 +93,8 @@
                                         for box in (if nested-p (subseq states 1) states)
                                         collect (format nil "  - ~A ~A"
                                                         (heading-edit-box box)
-                                                        (nth i titles))))))))
+                                                        (nth i titles)))
+                                  unrelated)))))
       (with-hp-workspace ("org checkbox edit" ws)
         (put ws "edit.org" source)
         (let* ((original (file-octets ws "edit.org"))
@@ -94,7 +111,7 @@
                                            (list (1+ target))))
                                   #'<))
           (expect (nth 0 lines) :to-equal
-                  (format nil "* TODO ~A ~A" (first titles) after-cookie))
+                  (format nil "* TODO ~A" after-title))
           (when nested-p
             (expect (nth 1 lines) :to-equal
                     (format nil "  - ~A ~A ~A" (heading-edit-box parent-after)
@@ -156,6 +173,23 @@
                               "org checkbox toggle")))
           (expect (jget result "changed") :to-be nil)
           (expect (file-octets ws "edit.org") :to-equalp before))))))
+
+(describe "aitools e2e org heading checkbox boundaries"
+  ;; The old examples' fixed shapes: a heading with no cookie must not gain one,
+  ;; and an unrelated checkbox under a child heading must not change the cookie.
+  (cl-weave:it-each (("a heading without a cookie gains none"
+                       "* TODO Target~%  - [ ] Item~%" "1"
+                       "* TODO Target~%  - [X] Item~%")
+                      ("an unrelated checkbox under a child heading"
+                       "* TODO Target [0%]~%  - [ ] Parent [0/1]~%    - [ ] Child~%** DONE Other~%  - [ ] Unrelated~%" "2"
+                       "* TODO Target [100%]~%  - [X] Parent [1/1]~%    - [X] Child~%** DONE Other~%  - [ ] Unrelated~%"))
+      "~A"
+      (label before item after)
+    (with-hp-workspace (label ws)
+      (put ws "edit.org" (format nil before))
+      (org-ok ws (heading-edit-args '("checkbox" "toggle") "--match" "/TODO" "--item" item)
+              "org checkbox toggle")
+      (expect (file-text ws "edit.org") :to-equal (format nil after)))))
 
 (describe "aitools e2e org heading checkbox Emacs oracle"
   ;; Emacs spawns a process whose output is the expected value: a host fact that

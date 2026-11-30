@@ -87,19 +87,13 @@ match when the same title and ordinal occur under different parents."
     (if (and lines (string= (car (last lines)) "")) (butlast lines) lines)))
 
 (defun org-changed-line-numbers (before after)
-  "One-based numbers of the lines that differ between BEFORE and AFTER.
-When the line counts differ, every line from the first difference on."
-  (let* ((old (org-line-strings before))
-         (new (org-line-strings after))
-         (limit (min (length old) (length new)))
-         (first (loop for index below limit
-                      unless (string= (nth index old) (nth index new))
-                        return index)))
-    (cond ((null first) (if (= (length old) (length new)) '() (list (1+ limit))))
-          ((/= (length old) (length new))
-           (loop for number from (1+ first) to (max (length old) (length new))
-                 collect number))
-          (t (list (1+ first))))))
+  "One-based numbers of every line that differs between BEFORE and AFTER,
+including lines present in only one of the two."
+  (let ((old (org-line-strings before))
+        (new (org-line-strings after)))
+    (loop for index below (max (length old) (length new))
+          unless (equal (nth index old) (nth index new))
+            collect (1+ index))))
 
 (defun org-assert-only-line-changed (node before after)
   "AFTER differs from BEFORE on NODE's heading line and nowhere else."

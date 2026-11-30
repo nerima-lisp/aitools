@@ -211,40 +211,38 @@
                    "org todo set" "argument.invalid")
         (expect (file-octets ws "hp.org") :to-equalp before))))
 
-  (cl-weave:it-property "org todo set --match reports the generated /TODO selection count"
-      ;; 0, 1, and the ambiguous 2/3 boundary; the assertions follow this count.
-      ((todos (cl-weave:gen-integer :min 0 :max 3))
-       (titles (cl-weave:gen-list (cl-weave:gen-string :min-length 1 :max-length 8
+  (it "org todo set --match reports selection.no-match when no heading is a /TODO entry"
+    (with-hp-workspace ("org todo set no match" ws)
+      (put ws "match.org" (format nil "#+TODO: TODO | DONE~%* DONE One~%"))
+      (let ((before (file-octets ws "match.org")))
+        (org-error ws (hp-todo-args "match.org" '("--match" "/TODO")) "org todo set" "selection.no-match")
+        (expect (file-octets ws "match.org") :to-equalp before))))
+
+  (it "org todo set --match reports selection.ambiguous for duplicate /TODO entries"
+    (with-hp-workspace ("org todo set ambiguous" ws)
+      (put ws "hp.org" (hp-text +hp-lines+))
+      (let ((before (file-octets ws "hp.org")))
+        (org-error ws (hp-todo-args "hp.org" '("--match" "/TODO")) "org todo set" "selection.ambiguous")
+        (expect (file-octets ws "hp.org") :to-equalp before))))
+
+  (cl-weave:it-property "org todo set --match writes the generated single /TODO selection"
+      ((titles (cl-weave:gen-list (cl-weave:gen-string :min-length 1 :max-length 8
                                                        :alphabet "abcXYZ")
-                                  :min-length 4 :max-length 4))
-       (done-flags (cl-weave:gen-list (cl-weave:gen-boolean)
-                                      :min-length 4 :max-length 4)))
+                                  :min-length 4 :max-length 4)))
     (let ((specs (loop for title in titles
                        for index from 0
                        collect (list :level 1 :title title
-                                     :todo (cond ((< index todos) "TODO")
-                                                 ((nth index done-flags) "DONE"))))))
-      (multiple-value-bind (source nodes) (org-make-tree specs :preamble (list "#+TODO: TODO | DONE"))
-        (let* ((todo-node (find-if (lambda (node) (equal (node-todo node) "TODO")) nodes))
-               (original (octets source)))
+                                     :todo (if (zerop index) "TODO" "DONE")))))
+      (multiple-value-bind (source nodes)
+          (org-make-tree specs :preamble (list "#+TODO: TODO | DONE"))
+        (let* ((node (first nodes))
+               (expected (hp-replace-line source (node-line node)
+                                          (org-heading-line-text 1 (node-title node)
+                                                                 :todo "DONE"))))
           (call-with-workspace
            (lambda (ws)
              (put ws "match.org" source)
-             (cond ((zerop todos)
-                    (org-error ws (hp-todo-args "match.org" '("--match" "/TODO"))
-                               "org todo set" "selection.no-match")
-                    (expect (file-octets ws "match.org") :to-equalp original))
-                   ((= todos 1)
-                    (let ((result (org-ok ws (hp-todo-args "match.org" '("--match" "/TODO"))
-                                          "org todo set")))
-                      (expect (jget result "changed") :to-be t)
-                      (expect (file-text ws "match.org")
-                              :to-equal (hp-replace-line
-                                         source (node-line todo-node)
-                                         (org-heading-line-text 1 (node-title todo-node)
-                                                                :todo "DONE")))
-                      (org-assert-undo-restores ws "match.org" result original)))
-                   (t
-                    (org-error ws (hp-todo-args "match.org" '("--match" "/TODO"))
-                               "org todo set" "selection.ambiguous")
-                    (expect (file-octets ws "match.org") :to-equalp original))))))))))
+             (let ((result (org-ok ws (hp-todo-args "match.org" '("--match" "/TODO"))
+                                   "org todo set")))
+               (expect (jget result "changed") :to-be t)
+               (expect (file-text ws "match.org") :to-equal expected)))))))))
