@@ -92,7 +92,7 @@ TRIALS is the cl-weave property-test count this case's process cost allows."
 
 ;; Each trial runs one aitools process (net get); the fixed-status case above
 ;; runs one net get and one net head. Twelve trials plus that case run 14 CLI
-;; processes for this row. Measured on 2026-12-01: 2,102 ms for this property.
+;; processes for this row.
 (define-net-row-property (42 "curl and WebFetch GET and HEAD use net get and net head"
                              :foreign ("curl" "WebFetch")) (ws) 12
     ((lines (cl-weave:gen-list
@@ -118,9 +118,18 @@ TRIALS is the cl-weave property-test count this case's process cost allows."
     (expect (jget envelope "total_lines") :to-be (length lines))
     (expect (jget envelope "truncated") :to-be nil)))
 
-;; The fixture's records mode returns the caller's host and A/AAAA values, so
-;; every address in the assertion comes from the generated inputs. Each trial
-;; runs one aitools process (net resolve). Measured on 2026-12-01: 1,467 ms.
+;; The old resolved fixture address pins the zero-heavy uncompressed AAAA text.
+(define-net-row-case (43 "net resolve renders the old fixture AAAA uncompressed"
+                         :foreign ("dig" "nslookup")) (ws)
+  (let* ((envelope (run-ok ws '("net" "resolve" "fixture.example")
+                           :env '(("AITOOLS_E2E_NET_LOOKUP_MODE" . "resolved"))))
+         (record-values (mapcar (lambda (record) (jget record "value"))
+                                (jlist (jget envelope "records")))))
+    (expect record-values :to-equal '("192.0.2.7" "2001:db8:0:0:0:0:0:1"))))
+
+;; The fixture's records mode returns the caller's host and A/AAAA values. The
+;; product renders raw octets as eight lower-case groups without padding or
+;; `::`; one net resolve per trial, plus the fixed case above.
 (define-net-row-property (43 "dig and nslookup A and AAAA use net resolve"
                              :foreign ("dig" "nslookup")) (ws) 10
     ((label (cl-weave:gen-string :min-length 1 :max-length 12
@@ -129,21 +138,21 @@ TRIALS is the cl-weave property-test count this case's process cost allows."
      (octet1 (cl-weave:gen-integer :min 0 :max 255))
      (octet2 (cl-weave:gen-integer :min 0 :max 255))
      (octet3 (cl-weave:gen-integer :min 0 :max 255))
-     (group0 (cl-weave:gen-integer :min 4096 :max 65535))
-     (group1 (cl-weave:gen-integer :min 4096 :max 65535))
-     (group2 (cl-weave:gen-integer :min 4096 :max 65535))
-     (group3 (cl-weave:gen-integer :min 4096 :max 65535))
-     (group4 (cl-weave:gen-integer :min 4096 :max 65535))
-     (group5 (cl-weave:gen-integer :min 4096 :max 65535))
-     (group6 (cl-weave:gen-integer :min 4096 :max 65535))
-     (group7 (cl-weave:gen-integer :min 4096 :max 65535)))
+     (group0 (cl-weave:gen-integer :min 0 :max 65535))
+     (group1 (cl-weave:gen-integer :min 0 :max 65535))
+     (group2 (cl-weave:gen-integer :min 0 :max 65535))
+     (group3 (cl-weave:gen-integer :min 0 :max 65535))
+     (group4 (cl-weave:gen-integer :min 0 :max 65535))
+     (group5 (cl-weave:gen-integer :min 0 :max 65535))
+     (group6 (cl-weave:gen-integer :min 0 :max 65535))
+     (group7 (cl-weave:gen-integer :min 0 :max 65535)))
   (let* ((host (format nil "e2e-~A.example" label))
          (a (format nil "~D.~D.~D.~D" octet0 octet1 octet2 octet3))
-         ;; Every group is at least 0x1000, so its four lowercase hex digits
-         ;; are the exact text without compression or padding choices.
-         (aaaa (format nil "~(~{~4,'0X~^:~}~)"
-                       (list group0 group1 group2 group3
-                             group4 group5 group6 group7)))
+         ;; Zeros and 65535 occur; the renderer prints eight groups without `::`.
+         (groups (list group0 group1 group2 group3 group4 group5 group6 group7))
+         (aaaa (progn (setf (nth (mod octet0 8) groups) 0)
+                      (setf (nth (mod (1+ octet0) 8) groups) 65535)
+                      (format nil "~(~{~X~^:~}~)" groups)))
          (envelope
            (run-ok ws (list "net" "resolve" host)
                    :env (list (cons "AITOOLS_E2E_NET_LOOKUP_MODE" "records")
