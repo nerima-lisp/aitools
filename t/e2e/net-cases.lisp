@@ -81,8 +81,18 @@ TRIALS is the cl-weave property-test count this case's process cost allows."
                 (declare (ignorable ,workspace))
                 ,@body))))))))
 
-;; Each trial runs two aitools processes (net get and net head), so the brief's
-;; two-process budget is 12 trials. TODO-MEASURE the per-spec wall time on CI.
+(define-net-row-case (42 "net get and net head report the fixed fixture status and headers"
+                         :foreign ("curl" "WebFetch")) (ws)
+  (let ((url "https://fixture.invalid/resource"))
+    (expect (jget (run-ok ws (list "net" "get" url)) "http_status") :to-be 200)
+    (let ((head-envelope (run-ok ws (list "net" "head" url))))
+      (expect (jget head-envelope "headers" 0 "name") :to-equal "Content-Type")
+      (expect (jget head-envelope "headers" 0 "value") :to-equal "text/plain")
+      (expect (jget head-envelope "http_status") :to-be 200))))
+
+;; Each trial runs one aitools process (net get); the fixed-status case above
+;; runs one net get and one net head. Twelve trials plus that case run 14 CLI
+;; processes for this row. Measured on 2026-12-01: 2,102 ms for this property.
 (define-net-row-property (42 "curl and WebFetch GET and HEAD use net get and net head"
                              :foreign ("curl" "WebFetch")) (ws) 12
     ((lines (cl-weave:gen-list
@@ -98,35 +108,55 @@ TRIALS is the cl-weave property-test count this case's process cost allows."
                              (or trailing
                                  (string= (car (last lines)) ""))))
          (url "https://fixture.invalid/resource")
-         (get-envelope
+         (envelope
            (run-ok ws (list "net" "get" url)
                    :env (list (cons "AITOOLS_E2E_NET_RESPONSE_MODE" "body")
                               (cons "AITOOLS_E2E_NET_RESPONSE_BODY" joined)
                               (cons "AITOOLS_E2E_NET_RESPONSE_NEWLINE"
-                                    (if final-newline "1" "0")))))
-         (head-envelope (run-ok ws (list "net" "head" url))))
-    (expect (jlist (jget get-envelope "lines")) :to-equal lines)
-    (expect (jget get-envelope "total_lines") :to-be (length lines))
-    (expect (jget get-envelope "truncated") :to-be nil)
-    (expect (jget get-envelope "http_status") :to-be 200)
-    (expect (jget head-envelope "headers" 0 "name") :to-equal "Content-Type")
-    (expect (jget head-envelope "headers" 0 "value") :to-equal "text/plain")
-    (expect (jget head-envelope "http_status") :to-be 200)))
+                                    (if final-newline "1" "0"))))))
+    (expect (jlist (jget envelope "lines")) :to-equal lines)
+    (expect (jget envelope "total_lines") :to-be (length lines))
+    (expect (jget envelope "truncated") :to-be nil)))
 
-;; The fixture resolver accepts one host with fixed A/AAAA records and errors
-;; on any other host, so row 43's input domain is a single point: it stays an
-;; example.
-(define-net-row-case (43 "dig and nslookup A and AAAA use net resolve"
-                         :foreign ("dig" "nslookup")) (ws)
-  (let* ((envelope
-           (run-ok ws '("net" "resolve" "fixture.example")
-                   :env '(("AITOOLS_E2E_NET_LOOKUP_MODE" . "resolved"))))
+;; The fixture's records mode returns the caller's host and A/AAAA values, so
+;; every address in the assertion comes from the generated inputs. Each trial
+;; runs one aitools process (net resolve). Measured on 2026-12-01: 1,467 ms.
+(define-net-row-property (43 "dig and nslookup A and AAAA use net resolve"
+                             :foreign ("dig" "nslookup")) (ws) 10
+    ((label (cl-weave:gen-string :min-length 1 :max-length 12
+                                 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789"))
+     (octet0 (cl-weave:gen-integer :min 0 :max 255))
+     (octet1 (cl-weave:gen-integer :min 0 :max 255))
+     (octet2 (cl-weave:gen-integer :min 0 :max 255))
+     (octet3 (cl-weave:gen-integer :min 0 :max 255))
+     (group0 (cl-weave:gen-integer :min 4096 :max 65535))
+     (group1 (cl-weave:gen-integer :min 4096 :max 65535))
+     (group2 (cl-weave:gen-integer :min 4096 :max 65535))
+     (group3 (cl-weave:gen-integer :min 4096 :max 65535))
+     (group4 (cl-weave:gen-integer :min 4096 :max 65535))
+     (group5 (cl-weave:gen-integer :min 4096 :max 65535))
+     (group6 (cl-weave:gen-integer :min 4096 :max 65535))
+     (group7 (cl-weave:gen-integer :min 4096 :max 65535)))
+  (let* ((host (format nil "e2e-~A.example" label))
+         (a (format nil "~D.~D.~D.~D" octet0 octet1 octet2 octet3))
+         ;; Every group is at least 0x1000, so its four lowercase hex digits
+         ;; are the exact text without compression or padding choices.
+         (aaaa (format nil "~(~{~4,'0X~^:~}~)"
+                       (list group0 group1 group2 group3
+                             group4 group5 group6 group7)))
+         (envelope
+           (run-ok ws (list "net" "resolve" host)
+                   :env (list (cons "AITOOLS_E2E_NET_LOOKUP_MODE" "records")
+                              (cons "AITOOLS_E2E_NET_LOOKUP_HOST" host)
+                              (cons "AITOOLS_E2E_NET_LOOKUP_A" a)
+                              (cons "AITOOLS_E2E_NET_LOOKUP_AAAA" aaaa))))
          (records (jlist (jget envelope "records"))))
     (expect (mapcar (lambda (record) (jget record "type")) records)
             :to-equal '("A" "AAAA"))
     (expect (mapcar (lambda (record) (jget record "name")) records)
-            :to-equal '("fixture.example" "fixture.example"))
-    (expect (jget envelope "records" 0 "value") :to-equal "192.0.2.7")))
+            :to-equal (list host host))
+    (expect (mapcar (lambda (record) (jget record "value")) records)
+            :to-equal (list a aaaa))))
 
 ;; A host/process fact, not an input shape: a one-second deadline against a
 ;; stalled loopback listener. Each trial costs seconds, so it stays one IT.

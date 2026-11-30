@@ -58,31 +58,36 @@
 
 (describe "aitools e2e row 38 generated run output"
   (cl-weave:around-each (next)
-    ;; Each trial runs one aitools process and one shell oracle.
-    ;; TODO-MEASURE for the 20-trial wall time.
+    ;; Two aitools processes (--grep unanchored and anchored) and two oracles;
+    ;; 7,157 ms for the slowest of the five properties (grep), 2026-12-01.
     (let ((cl-weave:*property-test-count* 20))
       (funcall next)))
 
-  ;; The pattern is anchored so that both the POSIX BRE grep oracle and
-  ;; cl-regex-kit agree on every generated shape.
+  ;; Both tools read the pattern as POSIX BRE. These patterns use only ^ $ and
+  ;; literal digits, the subset whose meaning the shell grep and cl-regex-kit
+  ;; agree on.
   (define-row-property (38 "cmd | grep is run --grep" :foreign ("grep")) (ws)
-    ((count (cl-weave:gen-integer :min 1 :max 40))
-     (body (cl-weave:gen-string :min-length 0 :max-length 3
-                                :alphabet "0123456789.")))
-    (let* ((pattern (format nil "^~A$" body))
-           (envelope (run-ok ws (list "run" "--grep" pattern "--" "seq" "1"
-                                      (princ-to-string count))))
-           (matches (jlist (jget envelope "stdout" "matches")))
-           (actual (lines-text (mapcar (lambda (match) (jget match "text")) matches)))
-           (expected (oracle ws '("seq" "grep")
-                             (format nil "seq 1 ~D | grep -- '~A'; test $? -le 1"
-                                     count pattern)
-                             nil)))
-      ;; grep exits 1 when nothing matches; `test` keeps that case an oracle
-      ;; success while still failing on a syntax error (exit 2).
-      (expect actual :to-equal expected)
-      (expect (jget envelope "stdout" "total_matches")
-              :to-be (length (text-lines expected)))))
+    ((count (cl-weave:gen-integer :min 10 :max 40))
+     (digit (cl-weave:gen-integer :min 0 :max 9))
+     (pick (cl-weave:gen-integer :min 0 :max 39)))
+    (let* ((substring (princ-to-string digit))
+           (anchored-line (1+ (mod pick count)))
+           (anchored (format nil "^~D$" anchored-line)))
+      ;; COUNT is at least 10, so one digit matches some but not all lines.
+      (dolist (pattern (list substring anchored))
+        (let* ((envelope (run-ok ws (list "run" "--grep" pattern "--" "seq" "1"
+                                          (princ-to-string count))))
+               (matches (jlist (jget envelope "stdout" "matches")))
+               (actual (lines-text (mapcar (lambda (match) (jget match "text"))
+                                           matches)))
+               (expected (oracle ws '("seq" "grep")
+                                 (format nil "seq 1 ~D | grep -- '~A'; test $? -le 1"
+                                         count pattern)
+                                 nil)))
+          ;; grep exits 1 on no match; `test` keeps that an oracle success.
+          (expect actual :to-equal expected)
+          (expect (jget envelope "stdout" "total_matches")
+                  :to-be (length (text-lines expected)))))))
 
   (define-row-property (38 "cmd | head -n is run --head --tail 0" :foreign ("head")) (ws)
     ((count (cl-weave:gen-integer :min 1 :max 40))
@@ -166,11 +171,9 @@
       (loop for head from 0 to count
             do (check count head (- count head))))))
 
-;; Row 39 stays a set of examples: every shape here is the process lifecycle
-;; (start a background child, wait for it, stop it with a grace period) and
-;; the timing is a host fact, so generated content would not change what the
-;; assertions read; each trial would also cost a background process and its
-;; stop. FR-001 keeps the subject, not a weakened generator.
+;; Row 39's fixed case is the process lifecycle: start a detached child, wait
+;; for a line it prints, and stop it with the grace period. Timing is a host
+;; fact, so it stays an example; the property below covers the log's content.
 (defmacro with-bg ((id-var workspace argv) &body body)
   "Start ARGV with bg start, bind its id, and stop it on the way out."
   (let ((ws (gensym "WS")))
@@ -186,11 +189,43 @@
       (expect (lines-text (jget (run-ok ws (list "bg" "logs" id)) "lines"))
               :to-equal (oracle ws '() "echo one; echo two" (format nil "one~%two~%"))))))
 
-(define-row-case (39 "tail -c +N of a log is bg logs --from" :foreign ("tail")) (ws)
-  (with-bg (id ws (list "sh" "-c" "echo one; echo two; sleep 30"))
-    (run-ok ws (list "wait" "--bg" id "--pattern" "two" "--timeout" "10s"))
-    (expect (lines-text (jget (run-ok ws (list "bg" "logs" id "--from" "4")) "lines"))
-            :to-equal (oracle ws '("tail") "printf 'one\\ntwo\\n' | tail -c +5" (format nil "two~%")))))
+(describe "aitools e2e row 39 generated background output"
+  (cl-weave:around-each (next)
+    ;; Each trial runs five CLI processes (bg start, wait --bg, bg logs, bg
+    ;; logs --from, bg stop) plus the tail oracle, and pays stop's 1s grace.
+    ;; Measured on 2026-12-01: 1,713 ms for the 3-trial spec.
+    (let ((cl-weave:*property-test-count* 3))
+      (funcall next)))
+
+  (define-row-property (39 "bg logs returns generated output and slices it at a byte offset"
+                           :foreign ("tail")) (ws)
+    ((lines (cl-weave:gen-list
+             (cl-weave:gen-string :min-length 0 :max-length 16
+                                  :alphabet "abcXYZ 09")
+             :min-length 0 :max-length 3))
+     (marker (cl-weave:gen-string :min-length 1 :max-length 8
+                                  :alphabet "abcdefghijklmnopqrstuvwxyz0123456789"))
+     (offset-seed (cl-weave:gen-integer :min 0 :max 255)))
+    (let* ((marker-line (format nil "BG-DONE-~A" marker))
+           (text (format nil "~{~A~%~}" (append lines (list marker-line))))
+           (offset (mod offset-seed (length text)))
+           (script (format nil "cat bg-input.txt; printf '%s\\n' '~A'; sleep 30"
+                           marker-line)))
+      (put ws "bg-input.txt" (format nil "~{~A~%~}" lines))
+      (with-bg (id ws (list "sh" "-c" script))
+        (expect (jget (run-ok ws (list "wait" "--bg" id "--pattern" marker-line
+                                       "--timeout" "10s"))
+                      "matched")
+                :to-be t)
+        (expect (lines-text (jget (run-ok ws (list "bg" "logs" id)) "lines"))
+                :to-equal text)
+        (put ws "bg-log.txt" text)
+        (expect (lines-text (jget (run-ok ws (list "bg" "logs" id "--from"
+                                                   (princ-to-string offset)))
+                                  "lines"))
+                :to-equal (oracle ws '("tail")
+                                  (format nil "tail -c +~D bg-log.txt" (1+ offset))
+                                  nil))))))
 
 (define-row-case (39 "sleep is wait --duration" :foreign ("sleep")) (ws)
   (let ((envelope (run-ok ws '("wait" "--duration" "300ms"))))

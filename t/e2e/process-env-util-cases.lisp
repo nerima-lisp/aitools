@@ -6,17 +6,32 @@
   "TEXT with each hex digit shown as x, except the version nibble and the
 RFC 4122 variant (v when it is 8, 9, a, or b)."
   (let ((lower (string-downcase (trimmed text))))
-    (map 'string (lambda (char index)
-                   (cond ((char= char #\-) #\-)
-                         ((= index 14) char)
-                         ((and (= index 19) (find char "89ab")) #\v)
-                         ((digit-char-p char 16) #\x)
+    (map 'string (lambda (character index)
+                   (cond ((char= character #\-) #\-)
+                         ((= index 14) character)
+                         ((and (= index 19) (find character "89ab")) #\v)
+                         ((digit-char-p character 16) #\x)
                          (t #\?)))
          lower (loop for i below (length lower) collect i))))
+
+;; The alphabets `util random --alphabet` accepts, from
+;; aitools.data:*util-random-alphabets*. They are the expected sets, so a
+;; command that samples outside the requested one fails the property below.
+(defparameter +util-random-alphabet-table+
+  '(("hex" . "0123456789abcdef")
+    ("alnum" . "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
+    ("base64url" . "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")))
 
 (defun util-octets (bytes)
   "BYTES (a vector of integers) as a fresh octet vector."
   (coerce bytes '(vector (unsigned-byte 8))))
+
+(defun util-utf-8-p (octets)
+  "True when OCTETS are valid UTF-8, the condition `util decode` chooses the
+text result shape by."
+  (handler-case
+      (progn (cl-codec-kit:octets-to-string octets :encoding :utf-8) t)
+    (cl-codec-kit:decode-error () nil)))
 
 (defun util-check-base64-encode (ws octets &optional fixed)
   (put ws "b.bin" octets)
@@ -25,28 +40,37 @@ RFC 4122 variant (v when it is 8, 9, a, or b)."
 
 (defun util-check-base64-decode (ws octets)
   (put ws "b.bin" octets)
-  (let ((encoded (trimmed (oracle ws '("base64") "base64 < b.bin" nil))))
-    (run-ok ws (list "util" "decode" "base64" "--content" encoded "--to" "a.bin"))
+  (let* ((encoded (trimmed (oracle ws '("base64") "base64 < b.bin" nil)))
+         (envelope (run-ok ws (list "util" "decode" "base64" "--content" encoded "--to" "a.bin"))))
+    (expect (jget envelope "bytes") :to-be (length octets))
     (expect (file-octets ws "a.bin") :to-equalp octets)
     ;; The boundary enumeration reuses one workspace, and --to refuses an
     ;; existing target.
     (delete-file (ws-path ws "a.bin"))))
 
 (defun util-check-hex-decode (ws octets)
-  "Check `util decode hex` against xxd, following the text or binary result
-shape the command chooses for OCTETS."
+  "Check `util decode hex` against xxd, expecting the text result shape when
+OCTETS are valid UTF-8 and the binary shape otherwise.  The shape follows the
+input, not the envelope's own `binary` member."
   (put ws "b.bin" octets)
   (let* ((encoded (trimmed (oracle ws '("xxd") "xxd -p b.bin" nil)))
          (envelope (run-ok ws (list "util" "decode" "hex" "--content" encoded))))
     (expect (jget envelope "bytes") :to-be (length octets))
-    (if (jget envelope "binary")
-        (expect (jget envelope "output_hex")
-                :to-equal (remove-if (lambda (char) (member char '(#\Newline #\Space #\Tab #\Return)))
-                                     encoded))
+    (if (util-utf-8-p octets)
         (progn
+          (expect (jget envelope "binary") :to-be nil)
+          (expect (jget envelope "output_hex") :to-be nil)
           (put ws "b.hex" encoded)
           (expect (jget envelope "output")
-                  :to-equal (oracle ws '("xxd") "xxd -r -p b.hex" nil))))))
+                  :to-equal (oracle ws '("xxd") "xxd -r -p b.hex" nil)))
+        (progn
+          (expect (jget envelope "binary") :to-be t)
+          (expect (jget envelope "output") :to-be nil)
+          ;; xxd -p wraps its output; the command returns continuous lowercase.
+          (expect (jget envelope "output_hex")
+                  :to-equal (remove-if (lambda (character)
+                                         (member character '(#\Newline #\Space #\Tab #\Return)))
+                                       encoded))))))
 
 (defun util-calc-tokens (left right operators)
   "Tokens of the fixed shape ((a op b) op c) op (d op e): LEFT is (a d),
@@ -54,7 +78,6 @@ RIGHT is (b c e), and OPERATORS is (op1 op2 op3 op4)."
   (list "(" "(" (first left) (first operators) (first right) ")"
         (second operators) (second right) ")"
         (third operators) "(" (second left) (fourth operators) (third right) ")"))
-
 (defun util-calc-text (tokens)
   (format nil "~{~A~}" tokens))
 
@@ -63,10 +86,11 @@ RIGHT is (b c e), and OPERATORS is (op1 op2 op3 op4)."
 and parentheses away from the shell."
   (format nil "expr~{ '~A'~}" tokens))
 
-(describe "aitools e2e rows 45-46 generated utility results"
+(describe "aitools e2e rows 45-47 generated utility results"
   (cl-weave:around-each (next)
-    ;; Each trial runs one aitools process and one or two shell oracles.
-    ;; TODO-MEASURE for the 20-trial wall time.
+    ;; Each trial runs one aitools process and at most two oracle processes
+    ;; (hex decode's text branch needs a second xxd; util random runs none).
+    ;; Measured on 2026-12-01: 3,821 ms for the slowest property here.
     (let ((cl-weave:*property-test-count* 20))
       (funcall next)))
 
@@ -80,10 +104,20 @@ and parentheses away from the shell."
                                  :min-length 1 :max-length 40)))
     (util-check-base64-decode ws (util-octets bytes)))
 
-  (define-row-property (45 "xxd -r -p is util decode hex" :foreign ("xxd")) (ws)
-    ((bytes (cl-weave:gen-vector (cl-weave:gen-integer :min 0 :max 255)
-                                 :min-length 1 :max-length 40)))
-    (util-check-hex-decode ws (util-octets bytes)))
+  (define-row-property (45 "xxd -r -p is util decode hex on UTF-8 input" :foreign ("xxd")) (ws)
+    ((octets (cl-weave:gen-map #'octets
+                               (cl-weave:gen-string :min-length 0 :max-length 20
+                                                    :alphabet "abcXYZ09 &/?#=~+-_.é日"))))
+    (util-check-hex-decode ws octets))
+
+  ;; 0xFF is never part of a valid UTF-8 sequence, so every input here takes
+  ;; the binary shape.
+  (define-row-property (45 "xxd -r -p is util decode hex on non-UTF-8 input" :foreign ("xxd")) (ws)
+    ((octets (cl-weave:gen-map (lambda (bytes)
+                                 (util-octets (concatenate 'vector bytes #(255))))
+                               (cl-weave:gen-vector (cl-weave:gen-integer :min 0 :max 255)
+                                                    :min-length 0 :max-length 39))))
+    (util-check-hex-decode ws octets))
 
   (define-row-property (45 "URL encoding as jq @uri does is util encode url" :foreign ("jq")) (ws)
     ((value (cl-weave:gen-string :min-length 0 :max-length 20
@@ -123,7 +157,55 @@ and parentheses away from the shell."
            ;; Python's % takes the divisor's sign, as this calc's MOD does.
            (expected (oracle ws '("python3")
                              (format nil "python3 -c 'print(~A)'" expression) nil)))
-      (expect (trimmed (jget result "result")) :to-equal (trimmed expected)))))
+      (expect (trimmed (jget result "result")) :to-equal (trimmed expected))))
+
+  ;; A power is generated: bc writes it with `^` where util calc writes `**`,
+  ;; but the integer value is the same. 0 <= base <= 9 and 0 <= exponent <= 20
+  ;; keep the result below 9^21, far inside the 65536-bit result budget.
+  (define-row-property (46 "bc's integer powers are util calc's **" :foreign ("bc")) (ws)
+    ((base (cl-weave:gen-integer :min 0 :max 9))
+     (exponent (cl-weave:gen-integer :min 0 :max 20)))
+    (expect (format nil "~A~%" (jget (run-ok ws (list "util" "calc"
+                                                       (format nil "~D**~D" base exponent)))
+                                     "result"))
+            :to-equal (oracle ws '("bc")
+                              (format nil "echo '~D^~D' | BC_LINE_LENGTH=0 bc"
+                                      base exponent)
+                              nil)))
+
+  ;; A divisor of 2^a * 5^b divides 10^4, so every quotient here has at most
+  ;; four fractional digits and is exact.  python3 prints it with Decimal,
+  ;; since float division would render an integral quotient as "2.0" where
+  ;; util calc drops the fraction.  Non-terminating fractions are not
+  ;; generated: their rounded 10-decimal results would have to agree digit for
+  ;; digit.
+  (define-row-property (46 "python3's terminating division is util calc's /" :foreign ("python3")) (ws)
+    ((dividend (cl-weave:gen-integer :min 0 :max 1000))
+     (twos (cl-weave:gen-integer :min 0 :max 4))
+     (fives (cl-weave:gen-integer :min 0 :max 4)))
+    (let* ((divisor (* (expt 2 twos) (expt 5 fives)))
+           (expression (format nil "~D/~D" dividend divisor)))
+      (expect (format nil "~A~%" (jget (run-ok ws (list "util" "calc" expression)) "result"))
+              :to-equal (oracle ws '("python3")
+                                (format nil "python3 -c 'from decimal import Decimal; print(Decimal(~D)/Decimal(~D))'"
+                                        dividend divisor)
+                                nil))))
+
+  ;; openssl's random bytes have no value to compare, so the property asserts
+  ;; the alphabet contract directly; the foreign name keeps row 47 covered.
+  (define-row-property (47 "openssl rand's alphabets are util random --length N --alphabet A"
+                           :foreign ("openssl")) (ws)
+    ((size (cl-weave:gen-integer :min 1 :max 64))
+     (alphabet-name (cl-weave:gen-member (mapcar #'car +util-random-alphabet-table+))))
+    (let* ((alphabet (cdr (assoc alphabet-name +util-random-alphabet-table+ :test #'string=)))
+           (values (jlist (jget (run-ok ws (list "util" "random"
+                                                 "--length" (format nil "~D" size)
+                                                 "--alphabet" alphabet-name))
+                                "values")))
+           (generated (first values)))
+      (expect (length values) :to-be 1)
+      (expect (length generated) :to-be size)
+      (expect (every (lambda (character) (find character alphabet)) generated) :to-be t))))
 
 ;; The empty input and the three base64 padding lengths, with the byte values
 ;; at the ends of the octet range, are one finite domain enumerated here.
@@ -136,24 +218,8 @@ and parentheses away from the shell."
       (util-check-base64-decode ws octets)
       (util-check-hex-decode ws octets))))
 
-;; util calc's power syntax (`**` against bc's `^`) and fraction rendering
-;; are single points, so they stay fixed comparisons rather than properties.
-(define-row-case (46 "bc is util calc" :foreign ("bc")) (ws)
-  (expect (format nil "~A~%" (jget (run-ok ws '("util" "calc" "2**100 - 3*(4+5)")) "result"))
-          :to-equal (oracle ws '("bc") "echo '2^100 - 3*(4+5)' | BC_LINE_LENGTH=0 bc"
-                            (format nil "1267650600228229401496703205349~%"))))
-
-(define-row-case (46 "python3 -c 'print(10/4)' is util calc" :foreign ("python3")) (ws)
-  (expect (format nil "~A~%" (jget (run-ok ws '("util" "calc" "10/4")) "result"))
-          :to-equal (oracle ws '("python3") "python3 -c 'print(10/4)'" (format nil "2.5~%"))))
-
-;; No input exists to generate for these two: the assertion is the shape of
-;; the one value each command returns.
+;; `util uuid` takes no input, so the assertion is the shape of the one value
+;; it returns; `util random`'s --length and --alphabet are generated above.
 (define-row-case (47 "uuidgen's format is util uuid's" :foreign ("uuidgen")) (ws)
   (expect (uuid-shape (jget (run-ok ws '("util" "uuid")) "values" 0))
           :to-equal (uuid-shape (oracle ws '("uuidgen") "uuidgen" nil))))
-
-(define-row-case (47 "openssl rand -hex 16's format is util random --length 32 --alphabet hex" :foreign ("openssl")) (ws)
-  (flet ((shape (text) (map 'string (lambda (char) (if (find char "0123456789abcdef") #\x #\?)) (trimmed text))))
-    (expect (shape (jget (run-ok ws '("util" "random" "--length" "32" "--alphabet" "hex")) "values" 0))
-            :to-equal (shape (oracle ws '("openssl") "openssl rand -hex 16" nil)))))

@@ -64,4 +64,4 @@
                                   t
                                   :components
                                   ((:file "md-boundary-contract-test") (:file "md-command-test") (:file "md-read-flow-test") (:file "md-coverage-edge-test") (:file "md-write-test") (:file "md-write-edge-test") (:file "md-write-prepare-test")))
-                         (:module "e2e" :pathname "e2e/" :serial t :components ((:file "md-cli-test")))))))
+                         (:module "e2e" :pathname "e2e/" :serial t :components ((:file "md-document-model") (:file "md-cli-test")))))))
