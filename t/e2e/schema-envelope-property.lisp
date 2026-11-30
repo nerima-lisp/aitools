@@ -72,8 +72,22 @@
        (put ws "generated.md" (format nil "# ~A~%" heading))
        (expect-envelope-schema ws (list "md" "headings")
                                (aitools ws (list "md" "headings" "generated.md")) "ok"))))
-  ;; Successful read and info are not checked: their schema output_fields omit
-  ;; "path" while the success envelope carries it (deviation D12).
+  (cl-weave:it-property "checks generated read content"
+      ((content (cl-weave:gen-string :min-length 1 :max-length 32 :alphabet "abcXYZ012-_ ")))
+    (call-with-workspace
+     (lambda (ws)
+       (put ws "generated.txt" content)
+       (let ((result (aitools ws (list "read" "generated.txt"))))
+         (expect-envelope-schema ws (list "read") result "ok")
+         (expect (jlist (jget (aitools-envelope result) "lines")) :to-equal (list content))))))
+  (cl-weave:it-property "checks generated info content"
+      ((content (cl-weave:gen-string :min-length 1 :max-length 32 :alphabet "abcXYZ012-_ ")))
+    (call-with-workspace
+     (lambda (ws)
+       (put ws "generated.txt" content)
+       (let ((result (aitools ws (list "info" "generated.txt"))))
+         (expect-envelope-schema ws (list "info") result "ok")
+         (expect (jget (aitools-envelope result) "size") :to-equal (length content))))))
   (cl-weave:it-property "checks missing read paths"
       ((name (cl-weave:gen-string :min-length 1 :max-length 32 :alphabet "abcXYZ012")))
     (call-with-workspace

@@ -29,6 +29,7 @@ Use one text selector, --tail, --as hex, or --as strings; these choices are mutu
 
 | Output field | Description |
 |---|---|
+| `path` | The file read: workspace-relative, or absolute outside the workspace. |
 | `mode` | text, hex, or strings (the --as value). |
 | `start_line` | text: number of the first returned line. |
 | `lines` | text: line texts without terminators or BOM. |
@@ -38,9 +39,15 @@ Use one text selector, --tail, --as hex, or --as strings; these choices are mutu
 | `hash` | text: SHA-256 of the file bytes (the change-detection hash). |
 | `truncated` | True when --max-lines cut the output or a line or string was cut (status partial, exit 3). |
 | `encoding_errors` | text: invalid UTF-8 sequences replaced in the returned lines. |
+| `encoding` | text with --encoding: the encoding name used to decode. |
 | `binary` | text on a binary file: true, with size and mime instead of lines. |
+| `size` | hex, strings, or text on a binary file: the file size in bytes. |
+| `mime` | text on a binary file: MIME type from magic bytes, then the extension. |
 | `rows` | hex: [{offset,hex}] with 16 bytes per row. |
+| `start` | hex: 0-based offset of the first returned byte. |
+| `end` | hex: 0-based offset one past the last returned byte. |
 | `strings` | strings: [{offset,text}] printable runs; cut:true on a run cut at 16384 characters. |
+| `total` | strings: printable runs found, before --max-lines. |
 | `approx_tokens` | ceil(characters of returned text / 4). |
 | `next_commands` | The command reading the next part, when there is one. |
 
@@ -61,6 +68,7 @@ Path fields always; content fields for an existing file. --allow-missing turns a
 
 | Output field | Description |
 |---|---|
+| `path` | The path reported: workspace-relative, or absolute outside the workspace. |
 | `absolute` | Lexical absolute path. |
 | `real` | Path with every symlink resolved. |
 | `relative` | Path relative to the workspace root, or null outside it. |
