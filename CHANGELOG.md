@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `aitools schema read` and `aitools schema info` list every key of their
+  success output. `read` adds `path`, `size`, `start`, `end`, `total`, `mime`,
+  and `encoding`; `info` adds `path`. The command output itself is unchanged.
+
 - `org dynamic-block update` writes clocktables in Emacs's layout: a
   `#+CAPTION: Clock summary at [<--at time>]` line, and for `:scope agenda` one
   table with a File column (base names), an `ALL` total, and a `*File time*`
