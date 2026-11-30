@@ -20,73 +20,119 @@
   (format nil "~{line ~D~%~}" (loop for i from 1 to count collect i)))
 
 (describe "aitools.store changes->json"
-  (it "renders path, action, hashes and a hunk-only diff"
-    (let* ((result (%result "a.txt" :modified (format nil "one~%two~%") (format nil "one~%2~%")))
-           (change (first (aitools.store.domain:changes->json (list result)))))
+  (cl-weave:it-property "renders generated text changes with hashes and hunks"
+      ((path (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "ab.txt漢é"))
+       (old (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet (format nil "two2漢é~C~C" #\Return #\Tab)))
+       (new (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet (format nil "two2漢é~C~C" #\Return #\Tab))))
+    (let* ((before (format nil "one~%~A~%" old))
+           (after (format nil "one~%~A~%" new))
+           (change (first (aitools.store.domain:changes->json
+                           (list (%result path :modified before after))))))
+      (expect (member-value change "path") :to-equal path)
+      (expect (member-value change "hash_before") :to-equal (aitools.kernel.domain:content-hash (bytes before)))
+      (expect (member-value change "hash_after") :to-equal (aitools.kernel.domain:content-hash (bytes after)))
+      (expect (member-value change "diff")
+              :to-equal (if (equal old new) ""
+                            (format nil "@@ -1,2 +1,2 @@~% one~%-~A~%+~A~%" old new)))))
+  (it "orders the fields, names the modified action and renders no diff for equal input"
+    (let* ((change (first (aitools.store.domain:changes->json
+                           (list (%result "a.txt" :modified "a" "b")))))
+           (same (first (aitools.store.domain:changes->json
+                         (list (%result "a.txt" :modified "a" "a"))))))
       (expect (mapcar #'car (json-alist change))
               :to-equal '("path" "action" "hash_before" "hash_after" "diff"))
       (expect (member-value change "action") :to-equal "modified")
-      (expect (member-value change "hash_before")
-              :to-equal (aitools.kernel.domain:content-hash (bytes (format nil "one~%two~%"))))
-      (expect (member-value change "diff")
-              :to-equal (format nil "@@ -1,2 +1,2 @@~% one~%-two~%+2~%"))))
-
-  (it "diffs a created file against nothing and marks a missing final newline"
-    (let ((change (first (aitools.store.domain:changes->json (list (%result "n.txt" :created nil "x"))))))
-      (expect (member-value change "hash_before") :to-be json-kit:+json-null+)
-      (expect (member-value change "diff")
-              :to-equal (format nil "@@ -0,0 +1,1 @@~%+x~%\\ No newline at end of file~%"))))
-
-  (it "shows an LF to CRLF conversion as a change"
+      (expect (member-value same "diff") :to-equal "")))
+  (it "renders a null before hash for a created file"
     (let ((change (first (aitools.store.domain:changes->json
-                          (list (%result "e.txt" :modified (format nil "a~%") (format nil "a~C~%" #\Return)))))))
-      (expect (search "+a" (member-value change "diff")) :to-be-truthy)))
-
-  (it "omits the diff for binary content, moves and mode changes, and keeps from for a move"
-    (let* ((binary (%result "b.bin" :modified "a" "b" :binary t))
-           (moved (%result "to.txt" :moved nil "same" :from "from.txt"))
-           (changes (aitools.store.domain:changes->json (list binary moved))))
-      (expect (member-value (first changes) "diff" :none) :to-be :none)
-      (expect (member-value (second changes) "diff" :none) :to-be :none)
-      (expect (member-value (second changes) "from") :to-equal "from.txt")
-      (expect (member-value (second changes) "action") :to-equal "moved")))
-
-  (it "cuts a diff at --max-diff-lines and reports the longest cut"
-    (multiple-value-bind (changes longest)
-        (aitools.store.domain:changes->json (list (%result "big.txt" :created nil (%lines 10))) :max-diff-lines 4)
-      (let ((diff (member-value (first changes) "diff")))
-        (expect (count #\Newline diff) :to-be 4)
-        (expect (member-value (first changes) "diff_truncated") :to-be t)
-        ;; hunk header + 10 added lines
-        (expect longest :to-be 11))))
-
-  (it "leaves a diff within the limit whole and unmarked"
-    (multiple-value-bind (changes longest)
-        (aitools.store.domain:changes->json (list (%result "s.txt" :created nil (%lines 3))))
-      (expect (member-value (first changes) "diff_truncated" :none) :to-be :none)
-      (expect longest :to-be nil))))
-
-(defun %big () (list (%result "big.txt" :created nil (%lines 300))))
+                          (list (%result "n" :created nil "x"))))))
+      (expect (member-value change "hash_before") :to-be json-kit:+json-null+)))
+  (cl-weave:it-property "renders created text including empty and multiline input"
+      ((text (cl-weave:gen-string :min-length 0 :max-length 20
+                                  :alphabet (format nil "abcx漢é~%~C~C" #\Return #\Tab))))
+    (let* ((change (first (aitools.store.domain:changes->json (list (%result "n" :created nil text)))))
+           (length (length text))
+           (final-newline (and (plusp length) (char= (char text (1- length)) #\Newline)))
+           (lines (+ (count #\Newline text) (if (and (plusp length) (not final-newline)) 1 0)))
+           (expected
+             (if (zerop length) ""
+                 (with-output-to-string (out)
+                   (format out "@@ -0,0 +1,~D @@~%" lines)
+                   (loop for start = 0 then (1+ end)
+                         for end = (position #\Newline text :start start)
+                         while (< start length)
+                         do (format out "+~A~%" (subseq text start end))
+                         unless end do (format out "\\ No newline at end of file~%")
+                         while end)))))
+      (expect (member-value change "hash_after") :to-equal (aitools.kernel.domain:content-hash (bytes text)))
+      (expect (member-value change "diff") :to-equal expected)))
+  (cl-weave:it-property "shows generated LF to CRLF changes"
+      ((text (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abc漢é")))
+    (let ((change (first (aitools.store.domain:changes->json
+                          (list (%result "e" :modified (format nil "~A~%" text)
+                                         (format nil "~A~C~%" text #\Return)))))))
+      (expect (search (format nil "+~A~C" text #\Return) (member-value change "diff")) :to-be-truthy)))
+  (it "omits diffs for binary content, moves, and mode changes"
+    (dolist (case (list (list (%result "b.bin" :modified "a" "b" :binary t) "modified")
+                        (list (%result "to.txt" :moved nil "same" :from "from.txt") "moved")
+                        (list (%result "mode.txt" :mode-changed "a" "a") "mode-changed")))
+      (let ((change (first (aitools.store.domain:changes->json (list (first case))))))
+        (expect (member-value change "diff" :none) :to-be :none)
+        (expect (member-value change "action") :to-equal (second case)))))
+  (cl-weave:it-property "retains a generated move source"
+      ((source (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "from.txt漢é")))
+    (let ((change (first (aitools.store.domain:changes->json
+                          (list (%result "to.txt" :moved nil "same" :from source))))))
+      (expect (member-value change "from") :to-equal source)))
+  (it "cuts exactly above each limit and leaves the boundary unmarked"
+    (loop for count from 1 to 10 do
+      (loop for limit from 0 to (+ count 2) do
+        (multiple-value-bind (changes longest)
+            (aitools.store.domain:changes->json (list (%result "big" :created nil (%lines count)))
+                                                :max-diff-lines limit)
+          (let* ((change (first changes)) (total (1+ count)) (cut (> total limit)))
+            (expect (count #\Newline (member-value change "diff")) :to-be (min total limit))
+            (expect (member-value change "diff_truncated" :none) :to-be (if cut t :none))
+            (expect longest :to-be (and cut total)))))))
+  (it "checks the default diff limit from 198 through 202 lines"
+    (loop for total from 198 to 202 do
+      (multiple-value-bind (changes longest)
+          (aitools.store.domain:changes->json
+           (list (%result "big" :created nil (%lines (1- total)))))
+        (let* ((change (first changes))
+               (cut (> total 200)))
+          (expect (count #\Newline (member-value change "diff")) :to-be (min total 200))
+          (expect (member-value change "diff_truncated" :none) :to-be (if cut t :none))
+          (expect longest :to-be (and cut total)))))))
 
 (describe "aitools.store write-result-fields"
-  (it "gives op_id and points a cut diff at aitools diff --op"
-    (let ((fields (aitools.store.domain:write-result-fields (%big) :op-id "op-x")))
-      (expect (mapcar #'car fields) :to-equal '("changes" "op_id" "next_commands"))
-      (expect (field fields "next_commands") :to-equal '("aitools diff --op op-x"))))
-
-  (it "gives tx and tx_op for a --tx write and points at tx diff"
-    (let ((fields (aitools.store.domain:write-result-fields (%big) :tx "tx-1" :tx-op 3)))
-      (expect (mapcar #'car fields) :to-equal '("changes" "tx" "tx_op" "next_commands"))
-      (expect (field fields "tx_op") :to-be 3)
-      (expect (field fields "next_commands") :to-equal '("aitools tx diff tx-1 --max-diff-lines 301"))))
-
-  (it "gives dry_run without op_id or next_commands"
-    (let ((fields (aitools.store.domain:write-result-fields (%big) :dry-run t)))
-      (expect (mapcar #'car fields) :to-equal '("changes" "dry_run"))
-      (expect (field fields "dry_run") :to-be t)))
-
-  (it "omits next_commands when nothing was cut"
-    (expect (mapcar #'car (aitools.store.domain:write-result-fields
-                           (list (%result "a" :created nil "a")) :op-id "op-x"))
-            :to-equal '("changes" "op_id"))))
+  (cl-weave:it-property "returns the generated operation and transaction references for cut diffs"
+      ((count (cl-weave:gen-integer :min 200 :max 300))
+       (op (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "op-x123"))
+       (tx (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "tx-123"))
+       (tx-op (cl-weave:gen-integer :min 0 :max 1000)))
+    (let* ((results (list (%result "big" :created nil (%lines count))))
+           (committed (aitools.store.domain:write-result-fields results :op-id op))
+           (staged (aitools.store.domain:write-result-fields results :tx tx :tx-op tx-op)))
+      (expect (field committed "op_id") :to-equal op)
+      (expect (field committed "next_commands") :to-equal (list (format nil "aitools diff --op ~A" op)))
+      (expect (field staged "tx") :to-equal tx)
+      (expect (field staged "tx_op") :to-be tx-op)
+      (expect (field staged "next_commands")
+              :to-equal (list (format nil "aitools tx diff ~A --max-diff-lines ~D" tx (1+ count))))))
+  (it "uses the fields for committed, staged, and dry-run writes"
+    (let* ((results (list (%result "big.txt" :created nil (%lines 300))))
+           (committed (aitools.store.domain:write-result-fields results :op-id "op-x"))
+           (staged (aitools.store.domain:write-result-fields results :tx "tx-1" :tx-op 3))
+           (dry (aitools.store.domain:write-result-fields results :dry-run t)))
+      (expect (mapcar #'car committed) :to-equal '("changes" "op_id" "next_commands"))
+      (expect (mapcar #'car staged) :to-equal '("changes" "tx" "tx_op" "next_commands"))
+      (expect (mapcar #'car dry) :to-equal '("changes" "dry_run"))
+      (expect (field dry "dry_run") :to-be t)))
+  (it "omits next commands for diffs within the limit"
+    (dolist (text (cons "a" (loop for count from 1 to 10 collect (%lines count))))
+      (let ((fields (aitools.store.domain:write-result-fields
+                     (list (%result "a" :created nil text)) :op-id "op-x")))
+        (expect (mapcar #'car fields) :to-equal '("changes" "op_id"))
+        (expect (field fields "op_id") :to-equal "op-x")))))
 
