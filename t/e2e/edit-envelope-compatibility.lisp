@@ -1,5 +1,13 @@
 (in-package #:aitools.e2e.test)
 
+;; Kept as a fixed case, not a property: it pins one exact pre-CPS envelope
+;; (both SHA-256 values, the diff text, and the key set) for the two-line
+;; fixture "one\ntwo\n" -> "one\n2\n". `edit` takes one path and --old/--new
+;; (data/application/edit/command-spec-data.lisp:17-24), so the input text
+;; could be generated, but any generated text changes hash_before,
+;; hash_after and the diff; recomputing them in the test would reuse the
+;; command's own hashing and diff model and would no longer pin the
+;; compatibility value.
 (describe "aitools edit e2e envelope compatibility"
           (it "matches the pre-CPS exact-edit envelope"
               (with-progress ("edit envelope compatibility")

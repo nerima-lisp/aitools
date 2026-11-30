@@ -1,23 +1,21 @@
 ;;;;
-;;;; Correspondence table rows 12-21: text edits, inserts, writes, and patches. An in-place
-;;;; edit runs aitools on a.txt and the shell command on o.txt, both written
-;;;; from the same fixture; the shell script ends by printing o.txt, and that
-;;;; output is the expected content of a.txt. Rows 22-30 are in
-;;;; transform-file-cases.lisp, which uses the helpers defined here.
+;;;; Correspondence table rows 12-16: exact edits and regex replacements.
+;;;; Every case generates the content, the pattern and replacement, and the
+;;;; count or range, then compares the file with the shell command the row
+;;;; replaces. Rows 17-21 (line edits, inserts, writes, patches) are in
+;;;; edit-insert-write-cases.lisp; the transform cases (rows 22-27) are in
+;;;; transform-file-*, transform-whitespace-* and encoding-split-cases.
+;;;;
+;;;; Each trial runs the delivered binary plus one oracle shell, so each
+;;;; property below runs 6 trials.
 (in-package #:aitools.e2e.test)
 
 (defun sed-in-place (expression file)
-  "A `sed -i` that behaves the same under GNU and BSD sed: both accept an
-attached backup suffix, which the script then removes."
   (format nil "sed -i.bak ~A ~A && rm ~A.bak" expression file file))
-
 (defun info-hash (workspace path)
   (jget (run-ok workspace (list "info" path)) "hash"))
 
 (defun expect-same-edit (workspace content tools script fixed arguments &key stdin probe)
-  "Write CONTENT to a.txt and o.txt, take SCRIPT's output (which must print
-o.txt after editing it) as the expected text, run aitools with ARGUMENTS
-(each :HASH replaced by a.txt's current hash), and compare a.txt."
   (put workspace "a.txt" content)
   (put workspace "o.txt" content)
   (let ((expected (if probe
@@ -26,187 +24,227 @@ o.txt after editing it) as the expected text, run aitools with ARGUMENTS
     (run-ok workspace (substitute (info-hash workspace "a.txt") :hash arguments) :stdin stdin)
     (expect (file-text workspace "a.txt") :to-equal expected)))
 
-;;; Row 12
+(defun expect-sed-edit (workspace content expression arguments)
+  (expect-same-edit workspace content '("sed")
+                    (format nil "~A && cat o.txt" (sed-in-place expression "o.txt")) nil arguments))
 
-(define-row-case (12 "sed -i 's/a/b/' on one occurrence is edit --old a --new b" :foreign ("sed")) (ws)
-  (expect-same-edit ws (format nil "one a two~%three~%") '("sed")
-                    (format nil "~A && cat o.txt" (sed-in-place "'s/a/b/'" "o.txt"))
-                    (format nil "one b two~%three~%")
-                    '("edit" "a.txt" "--old" "a" "--new" "b")))
+(defun expect-perl-edit (workspace content program arguments &key slurp)
+  (expect-same-edit workspace content '("perl")
+                    (format nil "perl -~:[~;0~]pi -e '~A' o.txt && cat o.txt" slurp program)
+                    nil arguments))
 
-;;; Row 13
+(defun joined (lines &key (final-newline t))
+  (format nil (if (null final-newline) "~{~A~^~%~}" "~{~A~%~}") lines))
 
-(define-row-case (13 "sed -i 's/x/y/g' is replace --expect-count N" :foreign ("sed")) (ws)
-  (expect-same-edit ws (format nil "x x x~%x~%") '("sed")
-                    (format nil "~A && cat o.txt" (sed-in-place "'s/x/y/g'" "o.txt"))
-                    (format nil "y y y~%y~%")
-                    '("replace" "--expect-count" "4" "x" "y" "a.txt")))
+(defun crlf-lines (lines)
+  (format nil "~{~A~C~%~}" (loop for line in lines append (list line #\Return))))
 
-(define-row-case (13 "perl -pi -e 's/x+/y/g' is replace --expect-count N" :foreign ("perl")) (ws)
-  (expect-same-edit ws (format nil "xx x axxxb~%x~%") '("perl")
-                    "perl -pi -e 's/x+/y/g' o.txt && cat o.txt"
-                    (format nil "y y ayb~%y~%")
-                    '("replace" "--expect-count" "4" "x+" "y" "a.txt")))
+(defun marked-lines (lines token indexes)
+  (loop for line in lines for index from 0
+        collect (if (member index indexes) (concatenate 'string line (string token)) line)))
 
-(define-row-case (13 "replace x y a.txt --expect-count 4 takes the guard after the paths, as the table writes it" :foreign ("sed")) (ws)
-  (expect-same-edit ws (format nil "x x x~%x~%") '("sed")
-                    (format nil "~A && cat o.txt" (sed-in-place "'s/x/y/g'" "o.txt"))
-                    (format nil "y y y~%y~%")
-                    '("replace" "x" "y" "a.txt" "--expect-count" "4")))
+(defun marked-indexes (indexes line-count &key keep-one)
+  (let* ((hits (remove-duplicates (remove-if (lambda (index) (>= index line-count)) indexes)))
+         (hits (or hits (list 0))))
+    (if (and keep-one (>= (length hits) line-count)) (butlast hits) hits)))
 
-(define-row-case (13 "sed 's/x/y/2' on one line is replace --nth 2" :foreign ("sed")) (ws)
-  (expect-same-edit ws (format nil "x x x~%") '("sed")
-                    (format nil "~A && cat o.txt" (sed-in-place "'s/x/y/2'" "o.txt"))
-                    (format nil "x y x~%")
-                    '("replace" "--nth" "2" "--expect-count" "1" "x" "y" "a.txt")))
+(defun rows-text (rows &optional token)
+  (joined (mapcar (lambda (row)
+                    (format nil "~{~A~^ ~}"
+                            (if token
+                                (mapcar (lambda (width) (make-string width :initial-element token)) row)
+                                row)))
+                  rows)))
 
-;;; Row 14
+(defun expect-edit-error (workspace arguments code &key stdin)
+  (expect (jget (aitools-envelope (aitools workspace arguments :stdin stdin)) "error" "code")
+          :to-equal code))
 
-(define-row-case (14 "perl -0pi -e 's/foo\\nbar/X/s' is replace --multiline" :foreign ("perl")) (ws)
-  (expect-same-edit ws (format nil "foo~%bar~%baz~%") '("perl")
-                    "perl -0pi -e 's/foo\\nbar/X/s' o.txt && cat o.txt"
-                    (format nil "X~%baz~%")
-                    '("replace" "--multiline" "--expect-count" "1" "foo\\nbar" "X" "a.txt")))
+;;; Shared generators: lowercase filler, so an uppercase token cannot occur in
+;;; it by accident.
+(defparameter +lines+
+  (cl-weave:gen-list (cl-weave:gen-string :min-length 0 :max-length 6)
+                     :min-length 2 :max-length 5))
+(defparameter +rows+
+  (cl-weave:gen-list (cl-weave:gen-list (cl-weave:gen-integer :min 1 :max 3)
+                                        :min-length 1 :max-length 3)
+                     :min-length 1 :max-length 3))
+;; perl's s/// has no /g, so the upper check takes one word per line, as the
+;; old example did; the inc check's /ge applies to every number on a line.
+(defparameter +word-lines+
+  (cl-weave:gen-list (cl-weave:gen-string :min-length 1 :max-length 4 :alphabet "aZ_09")
+                     :min-length 1 :max-length 3))
+(defparameter +number-rows+
+  (cl-weave:gen-list (cl-weave:gen-list (cl-weave:gen-string :min-length 1 :max-length 3
+                                                             :alphabet "0123456789")
+                                        :min-length 1 :max-length 3)
+                     :min-length 1 :max-length 3))
+(defparameter +indexes+
+  (cl-weave:gen-list (cl-weave:gen-integer :min 0 :max 4) :min-length 1 :max-length 4))
 
-(define-row-case (14 "paste -sd, is replace --multiline joining lines" :foreign ("paste")) (ws)
-  (expect-same-edit ws (format nil "a~%b~%c~%") '("paste")
-                    "paste -sd, o.txt > joined && mv joined o.txt && cat o.txt"
-                    (format nil "a,b,c~%")
-                    '("replace" "--multiline" "--expect-count" "2" "\\n(.)" ",${1}" "a.txt")))
+(describe "aitools e2e rows 12-19 generated edits"
+  (cl-weave:around-each (next)
+    (let ((cl-weave:*property-test-count* 6))
+      (funcall next)))
+  (define-row-property (12 "sed -i 's/a/b/' on one generated occurrence is edit --old" :foreign ("sed")) (ws)
+    ((lines +lines+) (old (cl-weave:gen-string :min-length 1 :max-length 3 :alphabet "AEIOU"))
+     (new (cl-weave:gen-string :min-length 1 :max-length 3 :alphabet "NPQ"))
+     (at (cl-weave:gen-integer :min 0 :max 3)))
+    (expect-sed-edit ws (joined (marked-lines lines old (list (mod at (length lines)))))
+                     (format nil "'s/~A/~A/'" old new)
+                     (list "edit" "a.txt" "--old" old "--new" new)))
 
-;;; Row 15
+  (define-row-property (13 "sed -i 's/x/y/g' and perl -pi -e 's/x+/y/g' are replace --expect-count N"
+                           :foreign ("sed" "perl")) (ws)
+    ((rows +rows+) (token (cl-weave:gen-character :alphabet "AEIOU"))
+     (replacement (cl-weave:gen-character :alphabet "NPQ")))
+    (let ((content (rows-text rows token)))
+      (expect-sed-edit ws content (format nil "'s/~C/~C/g'" token replacement)
+                       (list "replace" "--expect-count"
+                             (princ-to-string (loop for row in rows sum (reduce #'+ row)))
+                             (string token) (string replacement) "a.txt"))
+      (expect-perl-edit ws content (format nil "s/~C+/~C/g" token replacement)
+                        (list "replace" "--expect-count"
+                              (princ-to-string (loop for row in rows sum (length row)))
+                              (format nil "~C+" token) (string replacement) "a.txt"))))
 
-(define-row-case (15 "perl -pi -e 's/(\\w+)/\\U$1/' is replace with ${1:upper}" :foreign ("perl")) (ws)
-  (expect-same-edit ws (format nil "alpha~%beta~%") '("perl")
-                    "perl -pi -e 's/(\\w+)/\\U$1/' o.txt && cat o.txt"
-                    (format nil "ALPHA~%BETA~%")
-                    '("replace" "--expect-count" "2" "(\\w+)" "${1:upper}" "a.txt")))
+  ;; --nth counts matches per file (replace-plan.lisp:26 resets one replacer
+  ;; per path), whereas sed's N flag counts per line, so the content is one
+  ;; line and the two agree on which match is replaced.
+  (define-row-property (13 "sed 's/x/y/2' on one line is replace --nth 2" :foreign ("sed")) (ws)
+    ((occurrences (cl-weave:gen-integer :min 2 :max 5)) (which (cl-weave:gen-integer :min 2 :max 5))
+     (token (cl-weave:gen-character :alphabet "AEIOU"))
+     (replacement (cl-weave:gen-character :alphabet "NPQ")))
+    (let ((which (min which occurrences)))
+      (expect-sed-edit ws (joined (list (format nil "~{~C~^ ~}"
+                                                 (make-list occurrences :initial-element token))))
+                       (format nil "'s/~C/~C/~D'" token replacement which)
+                       (list "replace" "--nth" (princ-to-string which) "--expect-count" "1"
+                             (string token) (string replacement) "a.txt"))))
 
-(define-row-case (15 "incrementing numbers with perl s///e is replace with ${1:inc}" :foreign ("perl")) (ws)
-  (expect-same-edit ws (format nil "v1 v9 v09~%") '("perl")
-                    "perl -pi -e 's/v(\\d+)/sprintf(\"v%0*d\", length($1), $1+1)/ge' o.txt && cat o.txt"
-                    (format nil "v2 v10 v10~%")
-                    '("replace" "--expect-count" "3" "v(\\d+)" "v${1:inc}" "a.txt")))
+  ;; This example pins the order of the words, not an input value: one rest
+  ;; positional holds the pattern, replacement and paths
+  ;; (command-spec-data.lisp:37), and cl-cli recognizes options after it
+  ;; (parser-cps.lisp:73), for every generated value.
+  (define-row-case (13 "replace takes --expect-count after the paths, as the table writes it" :foreign ("sed")) (ws)
+    (expect-same-edit ws (joined '("x x x" "x")) '("sed")
+                      (format nil "~A && cat o.txt" (sed-in-place "'s/x/y/g'" "o.txt"))
+                      (joined '("y y y" "y"))
+                      '("replace" "x" "y" "a.txt" "--expect-count" "4")))
 
-;;; Row 16
+  (define-row-property (14 "perl -0pi and paste -sd, are replace --multiline" :foreign ("perl" "paste")) (ws)
+    ((first (cl-weave:gen-string :min-length 1 :max-length 4 :alphabet "ABC"))
+     (second (cl-weave:gen-string :min-length 1 :max-length 4 :alphabet "DEF"))
+     (before (cl-weave:gen-list (cl-weave:gen-string :min-length 0 :max-length 5)
+                                :min-length 0 :max-length 2))
+     (after (cl-weave:gen-list (cl-weave:gen-string :min-length 0 :max-length 5)
+                               :min-length 0 :max-length 2))
+     (replacement (cl-weave:gen-string :min-length 1 :max-length 4 :alphabet "PQR"))
+     (lines (cl-weave:gen-list (cl-weave:gen-string :min-length 1 :max-length 4)
+                               :min-length 2 :max-length 4))
+     (delimiter (cl-weave:gen-member (list "," ";" ":"))))
+    (let ((content (joined (append before (list first second) after))))
+      (expect-perl-edit ws content (format nil "s/~A\\n~A/~A/s" first second replacement)
+                        (list "replace" "--multiline" "--expect-count" "1"
+                              (format nil "~A\\n~A" first second) replacement "a.txt")
+                        :slurp t)
+      (expect-same-edit ws (joined lines) '("paste")
+                        (format nil "paste -sd'~A' o.txt > joined && mv joined o.txt && cat o.txt"
+                                delimiter)
+                        nil
+                        (list "replace" "--multiline"
+                              "--expect-count" (princ-to-string (1- (length lines)))
+                              "\\n(.)" (format nil "~A${1}" delimiter) "a.txt"))))
 
-(define-row-case (16 "sed -i 'S,Es/x/y/' is replace --range S:E" :foreign ("sed")) (ws)
-  (expect-same-edit ws (format nil "x~%x~%x~%x~%") '("sed")
-                    (format nil "~A && cat o.txt" (sed-in-place "'2,3s/x/y/'" "o.txt"))
-                    (format nil "x~%y~%y~%x~%")
-                    '("replace" "--range" "2:3" "--expect-hash" :hash "--expect-count" "2" "x" "y" "a.txt")))
+  (define-row-property (15 "perl \\U$1 and s///ge are replace with ${1:upper} and ${1:inc}" :foreign ("perl")) (ws)
+    ((words +word-lines+) (prefix (cl-weave:gen-character :alphabet "abcvxyz"))
+     (numbers +number-rows+))
+    (expect-perl-edit ws (joined words) "s/(\\w+)/\\U$1/"
+                      (list "replace" "--expect-count" (princ-to-string (length words))
+                            "(\\w+)" "${1:upper}" "a.txt"))
+    ;; inc keeps the digit count, as %0*d with length($1) does.
+    (expect-perl-edit ws (rows-text
+                          (mapcar (lambda (row)
+                                    (mapcar (lambda (number) (format nil "~C~A" prefix number)) row))
+                                  numbers))
+                      (format nil "s/~C(\\d+)/sprintf(\"~C%0*d\", length($1), $1+1)/ge"
+                              prefix prefix)
+                      (list "replace" "--expect-count"
+                            (princ-to-string (loop for row in numbers sum (length row)))
+                            (format nil "~C(\\d+)" prefix) (format nil "~C${1:inc}" prefix)
+                            "a.txt")))
 
-;;; Row 17
+  (define-row-property (16 "sed -i 'S,Es/x/y/' is replace --range S:E" :foreign ("sed")) (ws)
+    ((lines +lines+) (start-raw (cl-weave:gen-integer :min 0 :max 4))
+     (width (cl-weave:gen-integer :min 1 :max 3)) (token (cl-weave:gen-character :alphabet "AEIOU"))
+     (replacement (cl-weave:gen-character :alphabet "NPQ")))
+    (let* ((start (1+ (mod start-raw (length lines))))
+           (end (min (length lines) (+ start width -1))))
+      (expect-sed-edit ws
+                       (joined (marked-lines lines token
+                                             (loop for index from start to end collect (1- index))))
+                       (format nil "'~D,~Ds/~C/~C/'" start end token replacement)
+                       (list "replace" "--range" (format nil "~D:~D" start end)
+                             "--expect-hash" :hash
+                             "--expect-count" (princ-to-string (1+ (- end start)))
+                             (string token) (string replacement) "a.txt")))))
 
-(define-row-case (17 "sed -i 'Nd' is edit --range N --new ''" :foreign ("sed")) (ws)
-  (expect-same-edit ws (format nil "a~%b~%c~%") '("sed")
-                    (format nil "~A && cat o.txt" (sed-in-place "'2d'" "o.txt"))
-                    (format nil "a~%c~%")
-                    '("edit" "a.txt" "--range" "2" "--new" "" "--expect-hash" :hash)))
+(describe "aitools e2e edit boundaries"
+  (it "replace --nth accepts 1 and the last match and refuses 0"
+    (aitools-binary)
+    (call-with-workspace
+     (lambda (ws)
+       (dolist (which '(1 3))
+         (expect-sed-edit ws (joined '("x x x")) (format nil "'s/x/y/~D'" which)
+                          (list "replace" "--nth" (princ-to-string which)
+                                "--expect-count" "1" "x" "y" "a.txt")))
+       (expect-edit-error ws '("replace" "--nth" "0" "x" "y" "a.txt") "argument.invalid"))))
 
-(define-row-case (17 "sed -i 'Nc text' is edit --range N --new text" :foreign ("sed")) (ws)
-  (expect-same-edit ws (format nil "a~%b~%c~%") '("sed")
-                    (format nil "~A && cat o.txt" (sed-in-place (format nil "'2c\\~%text~%'") "o.txt"))
-                    (format nil "a~%text~%c~%")
-                    '("edit" "a.txt" "--range" "2" "--new" "text" "--expect-hash" :hash)))
-
-;;; Row 18
-
-(define-row-case (18 "sed -i '/re/d' is edit --match re --new '' --expect-count N" :foreign ("sed")) (ws)
-  (expect-same-edit ws (format nil "keep~%drop me~%keep too~%drop~%") '("sed")
-                    (format nil "~A && cat o.txt" (sed-in-place "'/drop/d'" "o.txt"))
-                    (format nil "keep~%keep too~%")
-                    '("edit" "a.txt" "--match" "drop" "--new" "" "--expect-count" "2")))
-
-(define-row-case (18 "grep -v re > tmp && mv is edit --match re --new ''" :foreign ("grep" "mv")) (ws)
-  (expect-same-edit ws (format nil "keep~%drop me~%keep too~%drop~%") '("grep" "mv")
-                    "grep -v drop o.txt > tmp && mv tmp o.txt && cat o.txt"
-                    (format nil "keep~%keep too~%")
-                    '("edit" "a.txt" "--match" "drop" "--new" "" "--expect-count" "2")))
-
-;;; Row 19
-
-(defparameter +insert-fixture+ (format nil "x~%re1~%y~%re2~%"))
-
-(define-row-case (19 "sed -i '/re/a text' is insert --after --match re" :foreign ("sed")) (ws)
-  (expect-same-edit ws +insert-fixture+ '("sed")
-                    (format nil "~A && cat o.txt" (sed-in-place (format nil "'/re/a\\~%T~%'") "o.txt"))
-                    (format nil "x~%re1~%T~%y~%re2~%T~%")
-                    '("insert" "a.txt" "--after" "--match" "re" "--content" "T" "--expect-count" "2")))
-
-(define-row-case (19 "sed -i '/re/i text' is insert --before --match re" :foreign ("sed")) (ws)
-  (expect-same-edit ws +insert-fixture+ '("sed")
-                    (format nil "~A && cat o.txt" (sed-in-place (format nil "'/re/i\\~%T~%'") "o.txt"))
-                    (format nil "x~%T~%re1~%y~%T~%re2~%")
-                    '("insert" "a.txt" "--before" "--match" "re" "--content" "T" "--expect-count" "2")))
-
-(define-row-case (19 "sed -i '1i text' is insert --at start" :foreign ("sed")) (ws)
-  (expect-same-edit ws +insert-fixture+ '("sed")
-                    (format nil "~A && cat o.txt" (sed-in-place (format nil "'1i\\~%FIRST~%'") "o.txt"))
-                    (format nil "FIRST~%x~%re1~%y~%re2~%")
-                    '("insert" "a.txt" "--at" "start" "--content" "FIRST")))
-
-;;; Row 20
-
-(defparameter +literal-content+ (format nil "hello~%$1 \"q\" \\n `x`~%")
-  "Newlines, quotes, a backslash, and $1, all of which must arrive
-unchanged through --stdin.")
-
-(define-row-case (20 "cat > file <<'EOF' is write --stdin" :foreign ("cat")) (ws)
-  (let ((expected (oracle ws '("cat") (format nil "cat > o.txt <<'EOF'~%~AEOF~%cat o.txt" +literal-content+)
-                          +literal-content+)))
-    (run-ok ws '("write" "a.txt" "--stdin") :stdin +literal-content+)
-    (expect (file-text ws "a.txt") :to-equal expected)))
-
-(define-row-case (20 "tee is write --stdin" :foreign ("tee")) (ws)
-  (let ((expected (oracle ws '("tee") "tee o.txt > /dev/null && cat o.txt" +literal-content+
-                          :stdin +literal-content+)))
-    (run-ok ws '("write" "a.txt" "--stdin") :stdin +literal-content+)
-    (expect (file-text ws "a.txt") :to-equal expected)))
-
-(define-row-case (20 "echo >> file is insert --at end" :foreign ("echo")) (ws)
-  (expect-same-edit ws (format nil "a~%b~%") '()
-                    "echo tail >> o.txt && cat o.txt"
-                    (format nil "a~%b~%tail~%")
-                    '("insert" "a.txt" "--at" "end" "--content" "tail")))
-
-(define-row-case (20 "cat a b > c is write --content-file a --content-file b" :foreign ("cat")) (ws)
-  (put ws "p1" (format nil "first~%"))
-  (put ws "p2" (concatenate '(vector (unsigned-byte 8)) (octets "second") #(0 255 10)))
-  (let ((expected (oracle ws '("cat") "cat p1 p2 > o.bin && cat o.bin" nil :octets t)))
-    (run-ok ws '("write" "c.bin" "--content-file" "p1" "--content-file" "p2"))
-    (expect (file-octets ws "c.bin") :to-equalp expected)))
-
-;;; Row 21
-
-(defparameter +patch-before+ (format nil "one~%two~%three~%"))
-(defparameter +patch-after+ (format nil "one~%TWO~%three~%"))
-
-(defun unified-patch (old new)
-  (format nil "--- ~A~%+++ ~A~%@@ -1,3 +1,3 @@~% one~%-two~%+TWO~% three~%" old new))
-
-(defun expect-same-patch (workspace tool script patch arguments start expected-fixed)
-  "Apply PATCH to a.txt holding START with SCRIPT (run in o/, which holds the
-same a.txt) and with aitools ARGUMENTS in the workspace root."
-  (put workspace "a.txt" start)
-  (put workspace "o/a.txt" start)
-  (put workspace "p.diff" patch)
-  (let ((expected (oracle workspace (list tool) (format nil "cd o && ~A && cat a.txt" script) expected-fixed)))
-    (run-ok workspace arguments :stdin patch)
-    (expect (file-text workspace "a.txt") :to-equal expected)))
-
-(define-row-case (21 "patch is apply" :foreign ("patch")) (ws)
-  (expect-same-patch ws "patch" "patch -s -p0 < ../p.diff" (unified-patch "a.txt" "a.txt")
-                     '("apply" "--stdin") +patch-before+ +patch-after+))
-
-(define-row-case (21 "git apply is apply --strip 1" :foreign ("git")) (ws)
-  (expect-same-patch ws "git" "git apply ../p.diff" (unified-patch "a/a.txt" "b/a.txt")
-                     '("apply" "--strip" "1" "--stdin") +patch-before+ +patch-after+))
-
-(define-row-case (21 "patch -R is apply --reverse" :foreign ("patch")) (ws)
-  (expect-same-patch ws "patch" "patch -s -R -p0 < ../p.diff" (unified-patch "a.txt" "a.txt")
-                     '("apply" "--reverse" "--stdin") +patch-after+ +patch-before+))
-
-(define-row-case (21 "patch -p1 is apply --strip 1" :foreign ("patch")) (ws)
-  (expect-same-patch ws "patch" "patch -s -p1 < ../p.diff" (unified-patch "a/a.txt" "b/a.txt")
-                     '("apply" "--strip" "1" "--stdin") +patch-before+ +patch-after+))
+  (it "replace --expect-count accepts the actual match count and refuses 0, 1, and N+1"
+    (aitools-binary)
+    (call-with-workspace
+     (lambda (ws)
+       (let ((content (joined '("x" "x"))))
+         (expect-sed-edit ws content "'s/x/y/g'"
+                          '("replace" "--expect-count" "2" "x" "y" "a.txt"))
+         (dolist (wrong '("0" "1" "3"))
+           (put ws "a.txt" content)
+           (expect-edit-error ws (list "replace" "--expect-count" wrong "x" "y" "a.txt")
+                              "selection.count-mismatch"))))))
+  (it "replace --range accepts line 1, the last line, and the whole file, and refuses 0"
+    (aitools-binary)
+    (call-with-workspace
+     (lambda (ws)
+       (let ((content (joined '("x" "x" "x"))))
+         (dolist (case '(("1:1" 1 1 1) ("3:3" 3 3 1) ("1:3" 1 3 3) ("1:9" 1 9 3)))
+           (destructuring-bind (range start end count) case
+             (expect-sed-edit ws content (format nil "'~D,~Ds/x/y/'" start end)
+                              (list "replace" "--range" range "--expect-hash" :hash
+                                    "--expect-count" (princ-to-string count)
+                                    "x" "y" "a.txt"))))
+         ;; A start past the last line is a reported deviation: the selector
+         ;; no-match is skipped for an explicit file (resolve-lines/k omits
+         ;; :path), reporting count-mismatch or ok, not selection.no-match.
+         (let ((hash (info-hash ws "a.txt")))
+           (expect-edit-error ws
+                              (list "replace" "--range" "0" "--expect-hash" hash
+                                    "--expect-count" "1" "x" "y" "a.txt")
+                              "argument.invalid")))))))
+;;; The shapes where the shell tools and the text document model agree: sed
+;;; keeps each line's CRLF terminator and perl keeps a missing final newline.
+(describe "aitools e2e edit document shapes"
+  (it "keeps CRLF terminators and a missing final newline as sed and perl do"
+    (aitools-binary)
+    (call-with-workspace
+     (lambda (ws)
+       (dolist (content (list (crlf-lines '("one a two" "three"))
+                              (joined '("one a two" "three") :final-newline nil)))
+         (expect-sed-edit ws content "'s/a/b/'"
+                          '("edit" "a.txt" "--old" "a" "--new" "b")))
+       (expect-sed-edit ws (crlf-lines '("x" "x")) "'1,2s/x/y/'"
+                        '("replace" "--range" "1:2" "--expect-hash" :hash
+                          "--expect-count" "2" "x" "y" "a.txt"))
+       (expect-perl-edit ws (joined '("foo" "bar") :final-newline nil) "s/foo\\nbar/X/s"
+                         '("replace" "--multiline" "--expect-count" "1"
+                           "foo\\nbar" "X" "a.txt")
+                         :slurp t)))))

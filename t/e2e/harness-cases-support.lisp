@@ -168,33 +168,12 @@ sorted: an observer independent of both aitools and the shell tools."
   (put workspace "x.txt" (format nil "a~%b~%c~%e~%"))
   (put workspace "y.txt" (format nil "a~%B~%c~%d~%e~%")))
 
-(defparameter +json-fixture+
-  (format nil "{\"b\":{\"c\":\"hi\\n\",\"d\":[1,2]},\"a\":[1,2,3],\"name\":\"x\"}~%"))
-
 (defun parse-json-text (text)
   (json-kit:parse text :false-value nil :null-value nil))
 
 (defun jq (workspace filter file fixed &rest flags)
   "jq -c FILTER FILE's single output value, parsed."
   (parse-json-text (oracle workspace '("jq") (format nil "jq -c~{ ~A~} '~A' ~A" flags filter file) fixed)))
-
-(defun put-archive-sources (workspace)
-  (put workspace "src/a.txt" (format nil "hello~%"))
-  (put workspace "src/sub/b.txt" (format nil "world~%second~%")))
-
-(defun make-archives (workspace)
-  "Build t.tar, t.tgz, z.zip, and a.gz from src/ with the real tools."
-  (put-archive-sources workspace)
-  (shell workspace "tar -cf t.tar src && tar -czf t.tgz src && zip -qr z.zip src && gzip -c src/a.txt > a.gz"))
-
-(defun expect-same-json-edit (workspace filter arguments &key stdin)
-  "Apply jq FILTER to o.json and aitools ARGUMENTS to a.json (both
-+JSON-FIXTURE+) and compare the documents structurally."
-  (put workspace "a.json" +json-fixture+)
-  (put workspace "o.json" +json-fixture+)
-  (let ((expected (jq workspace filter "o.json" nil)))
-    (run-ok workspace arguments :stdin stdin)
-    (expect (json= (parse-json-text (file-text workspace "a.json")) expected) :to-be t)))
 
 (defun expect-child-process-span (envelope name outcome)
   (let* ((spans (jlist (jget envelope "meta" "trace" "spans")))
