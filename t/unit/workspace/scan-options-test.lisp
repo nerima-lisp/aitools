@@ -20,10 +20,39 @@
       (expect (getf options :glob) :to-be nil)
       (expect (getf options :no-ignore) :to-be nil)))
 
-  (it-property
-   "normalizes generated sizes and durations before calling ON-OPTIONS"
-   ((size (cl-weave:gen-integer :min 0 :max 100))
-    (hours (cl-weave:gen-integer :min 1 :max 24)))
+  (it "normalizes a size, duration, and known language before calling ON-OPTIONS"
+    (let* ((host (make-fake-workspace-boundaries))
+           (overlay (make-workspace-overlay))
+           (options
+             (call-with-scan-options/k
+              host
+              :path-absolute (lambda (path) (declare (ignore path)) nil)
+              :current-time (constantly 10000)
+              :language-predicate
+              (lambda (language)
+                (when (string= language "common-lisp")
+                  (lambda (path) (search ".lisp" path))))
+              :language-names '("common-lisp" "markdown")
+              :glob '("*.lisp")
+              :lang "common-lisp"
+              :no-ignore t
+              :skip-larger-than "1KiB"
+              :newer "1h"
+              :overlay overlay
+              :on-options #'identity
+              :on-error (lambda (&rest arguments)
+                          (declare (ignore arguments))
+                          (fail "unexpected scan option error")))))
+      (expect (getf options :skip-larger-than) :to-be 1024)
+      (expect (getf options :newer) :to-be 6400)
+      (expect (funcall (getf options :lang) "main.lisp") :to-be-truthy)
+      (expect (getf options :glob) :to-equal '("*.lisp"))
+      (expect (getf options :no-ignore) :to-be t)
+      (expect (getf options :overlay) :to-be overlay)))
+
+  (it-each ((0 2 0 92800) (4 2 4096 92800))
+      "normalizes ~D KiB and ~D hours to ~D bytes and time ~D"
+      (size hours expected-size expected-time)
    (let* ((host (make-fake-workspace-boundaries))
           (overlay (make-workspace-overlay))
           (options
@@ -43,8 +72,8 @@
              :on-error (lambda (&rest arguments)
                          (declare (ignore arguments))
                          (fail "unexpected scan option error")))))
-     (expect (getf options :skip-larger-than) :to-be (* size 1024))
-     (expect (getf options :newer) :to-be (- 100000 (* hours 3600)))
+     (expect (getf options :skip-larger-than) :to-be expected-size)
+     (expect (getf options :newer) :to-be expected-time)
      (expect (funcall (getf options :lang) "main.lisp") :to-be-truthy)
      (expect (getf options :glob) :to-equal (list "*.lisp"))
      (expect (getf options :no-ignore) :to-be t)

@@ -34,7 +34,7 @@
   (it "accepts paths with an absolute jj git_target"
     (let* ((host (%spoof-jj-host "/a/r.git"))
            (root (resolved-root host))
-           (path "src/newabc.txt"))
+           (path "src/new.txt"))
       (call-with-workspace-boundary/k host root path
                                       :on-inside (lambda (resolved verdict)
                                                    (expect verdict :to-be :inside)
@@ -43,7 +43,7 @@
   (it "accepts paths with a relative jj git_target"
     (let* ((host (%spoof-jj-host "../../a/r.git"))
            (root (resolved-root host))
-           (path "src/newabc.txt"))
+           (path "src/new.txt"))
       (call-with-workspace-boundary/k host root path
                                       :on-inside (lambda (resolved verdict)
                                                    (expect verdict :to-be :inside)
@@ -52,7 +52,7 @@
   (it "accepts paths with a symlinked jj git_target"
     (let* ((host (%spoof-jj-host "/a/link/../../a/r.git"))
            (root (resolved-root host))
-           (path "src/newabc.txt"))
+           (path "src/new.txt"))
       (call-with-workspace-boundary/k host root path
                                       :on-inside (lambda (resolved verdict)
                                                    (expect verdict :to-be :inside)
@@ -77,7 +77,7 @@
   (it "accepts local worktree paths with a valid back-pointer"
     (let* ((host (%spoof-worktree-host "../../.worktrees/wt/.git"))
            (root (resolved-root host))
-           (path "src/newabc.txt"))
+           (path "src/new.txt"))
       (call-with-workspace-boundary/k host root path
                                       :on-inside (lambda (resolved verdict)
                                                    (expect verdict :to-be :inside)
@@ -193,14 +193,20 @@
   (it "resolves a metadata path only when every component before the last is a directory"
     (let ((host (%metadata-pointer-host :jj-repo "/bare/.jj/repo")))
       (flet ((strict (path) (aitools.workspace.application::resolve-existing-path host path)))
+        (expect (strict "/x/plain") :to-equal "/x/plain")
         (expect (strict "/x/plain/..") :to-be nil)
         (expect (strict "/x/plain/") :to-be nil)
         (expect (strict "/x/plain/.") :to-be nil)
+        (expect (strict "/x/slashlink") :to-equal "/bare/.jj/repo")
+        (expect (strict "/bare/") :to-equal "/bare")
         (expect (strict "/x/dangle/../bare") :to-be nil)
-        (expect (strict "/x/loop/../bare") :to-be nil))
+        (expect (strict "/x/loop/../bare") :to-be nil)
+        (expect (strict "/bare/./worktrees/../HEAD") :to-equal "/bare/HEAD")
+        (expect (strict "/../bare/HEAD") :to-equal "/bare/HEAD"))
       (let ((broken (make-fake-workspace-boundaries :symlinks '(("/r/broken" . nil)))))
-        (expect (aitools.workspace.application::resolve-existing-path broken "/r/broken")
-                :to-be nil))))
+        (expect (aitools.workspace.application::resolve-existing-path broken "/r/broken") :to-be nil))
+      ;; Write targets keep a missing tail lexical, so the lenient resolver folds it.
+      (expect (aitools.workspace.application::resolve-real-path host "/x/dangle/../bare") :to-equal "/bare")))
   (it "keeps unresolvable commondir components unfolded"
     (let* ((missing "missing")
            (text (format nil "~A/../.." missing))
@@ -209,5 +215,16 @@
       (expect (git-repository-common-dir (workspace-root-repository root))
               :to-equal
               (format nil "/bare/worktrees/wt/~A" text))
-      (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory))))
+      (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory)))
+  (it "checks folded write targets at their real paths"
+    (let* ((host (%metadata-pointer-host :commondir "../.."))
+           (root (resolved-root host :root "/bare/.worktrees/wt")))
+      (expect (boundary-verdict host root "src/new.txt") :to-be :inside)
+      (loop for (target folded) in '(("/x/dangle/../bare/HEAD" "/bare/HEAD")
+                                     ("/x/dangle/../bare/refs/x" "/bare/refs/x")
+                                     ("/x/plain/../../bare/config" "/bare/config")
+                                     ("src/dangle/../../../../HEAD" "/bare/HEAD"))
+            do (let ((verdict (boundary-verdict host root target)))
+                 (expect verdict :to-equal (boundary-verdict host root folded))
+                 (expect (list target (eq verdict :inside)) :to-equal (list target nil)))))))
 

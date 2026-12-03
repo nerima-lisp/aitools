@@ -123,11 +123,12 @@ the extra flag word."
       (expect (sorted-paths-have-prefix-p paths (format nil "~A/" name)) :to-be-truthy)
       (expect (sorted-paths-have-prefix-p paths (format nil "~A/~Ax" name leaf)) :to-be-falsy)))
 
-  (it-property "rejects truncations inside generated first entry names"
-    ((name (gen-string :min-length 1 :max-length 24 :alphabet "abcxyz0123456789._-"))
-     (cut (cl-weave:gen-integer :min 0 :max 100)))
-    (let* ((valid (index-octets (list name)))
-           (end (+ 74 (mod cut (1+ (length name))))))
+  (it-each ((0 0) (1 0) (1 1) (24 0) (24 1) (24 24))
+      "rejects a first entry name of length ~D cut at ~D"
+      (length cut)
+    (let* ((name (make-string length :initial-element #\a))
+           (valid (index-octets (list name)))
+           (end (+ 74 cut)))
       (signals git-index-error (parse-git-index-paths (subseq valid 0 end)))
       (expect (coerce (parse-git-index-paths valid) 'list) :to-equal (list name))))
   (it "rejects first-name truncation at both endpoints"

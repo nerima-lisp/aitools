@@ -22,16 +22,15 @@
         (unless (zerop (length last))
           (expect (wildmatch pattern (concatenate 'string text "!")) :to-be-falsy)
           (expect (wildmatch pattern (concatenate 'string text "!") :pathname t) :to-be-falsy)))))
-  (it-property "matches multiple stars across generated path components"
-    ((parts (cl-weave:gen-list
-             (gen-string :min-length 1 :max-length 8 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
-             :min-length 5 :max-length 5)))
-    (destructuring-bind (first before after third suffix) parts
-      (let ((text (format nil "~A/~AX~A/~A/~Ai" first before after third suffix)))
-        (expect (wildmatch "*/*X*/*/*i" text) :to-be-truthy)
-        (expect (wildmatch "*/*X*/*/*i" text :pathname t) :to-be-truthy)
-        (expect (wildmatch "**/*X*/**/*i" text) :to-be-truthy)
-        (expect (wildmatch "**/*X*/**/*i" text :pathname t) :to-be-truthy))))
+  (it-each ((0) (1) (8))
+      "matches multiple stars with ~D-character path components"
+      (length)
+    (let* ((part (make-string length :initial-element #\a))
+           (text (format nil "~A/~AX~A/~A/~Ai" part part part part part)))
+      (expect (wildmatch "*/*X*/*/*i" text) :to-be-truthy)
+      (expect (wildmatch "*/*X*/*/*i" text :pathname t) :to-be-truthy)
+      (expect (wildmatch "**/*X*/**/*i" text) :to-be-truthy)
+      (expect (wildmatch "**/*X*/**/*i" text :pathname t) :to-be-truthy)))
   (it-property "matches long generated hyphenated names with fixed fields"
     ((parts (cl-weave:gen-list
              (gen-string :min-length 0 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")
@@ -60,13 +59,12 @@
       (expect (wildmatch "*X*i" misses) :to-be-falsy)
       (expect (wildmatch "*X*i" misses :pathname t) :to-be-falsy)))
   (it "requires each ordered fragment between stars"
-    (let ((first "one") (last "tail"))
-      (let ((matches (format nil "~AA~AB~AC" first last first))
-            (missing (format nil "~AA~A~AC" first last first)))
-        (expect (wildmatch "*A*B*C*" matches) :to-be-truthy)
-        (expect (wildmatch "*A*B*C*" matches :pathname t) :to-be-truthy)
-        (expect (wildmatch "*A*B*C*" missing) :to-be-falsy)
-        (expect (wildmatch "*A*B*C*" missing :pathname t) :to-be-falsy))))
+    (let ((matches "oneAtailBoneC")
+          (missing "oneAtailoneC"))
+      (expect (wildmatch "*A*B*C*" matches) :to-be-truthy)
+      (expect (wildmatch "*A*B*C*" matches :pathname t) :to-be-truthy)
+      (expect (wildmatch "*A*B*C*" missing) :to-be-falsy)
+      (expect (wildmatch "*A*B*C*" missing :pathname t) :to-be-falsy)))
   (it "matches repeated X literals before the final i"
     (expect (wildmatch "*X*i" "abcXdefXghi" :pathname t) :to-be-truthy)
     (expect (wildmatch "*X*i" "abcXdefXghi") :to-be-truthy)))

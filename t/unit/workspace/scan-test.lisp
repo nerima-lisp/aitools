@@ -21,8 +21,7 @@
    :working-directory (cl-boundary-kit:boundary-context-require host :working-directory)
    :home-directory (lambda () (host-home-directory host))))
 
-(describe "aitools.workspace.application scan: ignore sources"
-  (it "applies .gitignore rules, nested files, and negation inside git"
+(describe "aitools.workspace.application scan: ignore sources" (it "applies .gitignore rules, nested files, and negation inside git"
     (let ((host (repo-host '((".gitignore" . "*.log
 build/
 !keep.log
@@ -67,9 +66,9 @@ build/
                  :cwd "/r")))
       (expect (scan-paths host (resolved-root host)) :to-equal '("b.txt" "extra.config"))))
 
-  (it "folds representative filenames under core.ignoreCase"
-   (let ((stem "a"))
-     (let* ((visible (format nil "~A.txt" stem))
+  (it-each (("a") ("漢") ("a b"))
+    "folds representative filenames under core.ignoreCase: ~A" (stem)
+    (let* ((visible (format nil "~A.txt" stem))
             (host (make-fake-workspace-boundaries
                    :files (list (cons "/r/.git/HEAD" "x")
                                 (cons "/r/.git/config" (format nil "[core]~%~Cignorecase = true" #\Tab))
@@ -77,7 +76,7 @@ build/
                                 (cons (format nil "/r/~A.log" stem) "")
                                 (cons (join-path "/r" visible) ""))
                    :cwd "/r")))
-       (expect (scan-paths host (resolved-root host)) :to-equal (list ".gitignore" visible)))))
+       (expect (scan-paths host (resolved-root host)) :to-equal (list ".gitignore" visible))))
 
   (it "keeps tracked files even when a pattern matches them"
     (let ((host (repo-host `((".gitignore" . "vendor/
@@ -113,18 +112,24 @@ build/
                                         (values t (string-bytes "*.txt"))
                                         (values nil nil))))))
       (let ((defaults (make-workspace-overlay)))
-  (expect (list (list (aitools.workspace.application::workspace-overlay-list-directory defaults) (aitools.workspace.application::workspace-overlay-read-octets defaults))
+  (expect (list (list (aitools.workspace.application::workspace-overlay-list-directory defaults)
+                   (aitools.workspace.application::workspace-overlay-read-octets defaults))
                 (scan-paths host (resolved-root host) :overlay overlay))
-          :to-equal (quote ((nil nil) (".gitignore" "a.log"))))))))
+          :to-equal (quote ((nil nil) (".gitignore" "a.log")))))))
+  (it "folds case under core.ignoreCase"
+    (let ((host (make-fake-workspace-boundaries :files '(("/r/.git/HEAD" . "x") ("/r/.git/config" . "[core]
+	ignorecase = true")
+                                         ("/r/.gitignore" . "*.LOG") ("/r/a.log" . ""))
+                                :cwd "/r")))
+      (expect (scan-paths host (resolved-root host)) :to-equal '(".gitignore")))))
 
-(describe "aitools.workspace.application ignored-path query"
-  (it "always ignores git metadata paths"
+(describe "aitools.workspace.application ignored-path query" (it "always ignores git metadata paths"
     (let* ((host (repo-host nil))
            (root (resolved-root host)))
       (expect (workspace-path-ignored-p host root ".git/config") :to-be-truthy)))
-  (it "reports representative paths ignored directly or through an ignored ancestor"
-    (let ((stem "a"))
-      (let* ((object (format nil "src/~A.o" stem))
+  (it-each (("a") ("漢") ("a b"))
+    "reports representative paths ignored directly or through an ignored ancestor: ~A" (stem)
+    (let* ((object (format nil "src/~A.o" stem))
              (source (format nil "src/~A.c" stem))
              (built (format nil "build/~A.txt" stem))
              (host (repo-host (list (cons ".gitignore" (format nil "build/~%*.o"))
@@ -133,4 +138,13 @@ build/
         (expect (workspace-path-ignored-p host root object) :to-be-truthy)
         (expect (workspace-path-ignored-p host root built) :to-be-truthy)
         (expect (workspace-path-ignored-p host root source) :to-be-falsy)
-        (expect (workspace-path-ignored-p host root object :no-ignore t) :to-be-falsy)))))
+        (expect (workspace-path-ignored-p host root object :no-ignore t) :to-be-falsy)))
+  (it "reports a path ignored by itself or through an ignored ancestor"
+    (let* ((host (repo-host '((".gitignore" . "build/
+*.o") ("build/x.txt" . "") ("src/a.o" . "") ("src/a.c" . ""))))
+           (root (resolved-root host)))
+      (expect (workspace-path-ignored-p host root "src/a.o") :to-be-truthy)
+      (expect (workspace-path-ignored-p host root "build/x.txt") :to-be-truthy)
+      (expect (workspace-path-ignored-p host root "src/a.c") :to-be-falsy)
+      (expect (workspace-path-ignored-p host root ".git/config") :to-be-truthy)
+      (expect (workspace-path-ignored-p host root "src/a.o" :no-ignore t) :to-be-falsy))))

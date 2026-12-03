@@ -30,8 +30,9 @@
     (it "allows the original registered worktree and protects metadata"
       (unless (program-path "git") (skip "git is not on PATH; linked worktrees not created"))
       (%expect-linked-worktree-allowed *bare-property-scratch* (third *bare-property-fixture*) "gw"))
-    (it "classifies representative targets in a registered worktree"
-      (let ((name "a"))
+    (cl-weave:it-each (("a") ("漢") ("a b"))
+     "classifies representative targets in a registered worktree ~S"
+     (name)
         (unless (program-path "git")
           (skip "git is not on PATH; linked worktrees not created"))
         (destructuring-bind (host root bare) *bare-property-fixture*
@@ -39,7 +40,7 @@
           (let ((target (format nil "src/~A.txt" name)))
             (expect (%bare-property-result host root target) :to-equal (list :inside target)))
           (expect (%bare-checkout-verdict host root (format nil "../../objects/~A" name)) :to-be :outside-root)
-          (expect (%bare-checkout-verdict host root (format nil ".git/~A" name)) :to-be :git-directory)))))
+          (expect (%bare-checkout-verdict host root (format nil ".git/~A" name)) :to-be :git-directory))))
   (describe "relative linked worktree"
     (cl-weave:around-each (next)
       (when (program-path "git")
@@ -59,8 +60,9 @@
                                          :external-format :utf-8)
                 :to-equal (format nil "~A/worktrees/gwrel~%" bare))
         (%expect-linked-worktree-allowed *bare-property-scratch* bare "gwrel")))
-    (it "classifies representative targets in a relative registered worktree"
-      (let ((name "a"))
+    (cl-weave:it-each (("a") ("漢") ("a b"))
+     "classifies representative targets in a relative registered worktree ~S"
+     (name)
         (unless (program-path "git")
           (skip "git is not on PATH; linked worktrees not created"))
         (destructuring-bind (host root bare worktree) *bare-property-fixture*
@@ -68,7 +70,7 @@
           (let ((target (format nil "src/~A.txt" name)))
             (expect (%bare-property-result host root target) :to-equal (list :inside target)))
           (expect (%bare-checkout-verdict host root (format nil "../../objects/~A" name)) :to-be :outside-root)
-          (expect (%bare-checkout-verdict host root (format nil ".git/~A" name)) :to-be :git-directory)))))
+          (expect (%bare-checkout-verdict host root (format nil ".git/~A" name)) :to-be :git-directory))))
   (describe "removed worktree registration"
     (cl-weave:around-each (next)
       (when (program-path "git")
@@ -85,8 +87,9 @@
         (expect (aitools.workspace.application:workspace-root-path root) :to-equal bare)
         (expect (%bare-checkout-verdict host root ".worktrees/gone/new.txt") :to-be :git-directory)
         (expect (%bare-checkout-verdict host option-root "new.txt") :to-be :git-directory)))
-    (it "refuses representative targets when registration was removed"
-      (let ((name "a"))
+    (cl-weave:it-each (("a") ("漢") ("a b"))
+     "refuses representative targets when registration was removed ~S"
+     (name)
         (unless (program-path "git")
           (skip "git is not on PATH; linked worktrees not created"))
         (destructuring-bind (host root option-root bare) *bare-property-fixture*
@@ -95,7 +98,7 @@
           (let ((target (format nil "~A.txt" name)))
             (expect (%bare-property-result host option-root target)
                     :to-equal
-                    (list :git-directory (format nil "~A/~A" (aitools.workspace.application:workspace-root-path option-root) target))))))))
+                    (list :git-directory (format nil "~A/~A" (aitools.workspace.application:workspace-root-path option-root) target)))))))
   (describe "jj workspace"
     (cl-weave:around-each (next)
       (when (program-path "git")
@@ -124,8 +127,9 @@
         (let ((bare-root (%bare-checkout-root host bare)))
           (dolist (target (list "HEAD" "config" "refs/x" "objects/x" ".jj/x" ".worktrees/jw/new.txt"))
             (expect (%bare-checkout-verdict host bare-root target) :to-be :git-directory)))))
-    (it "classifies representative jj workspace targets"
-      (let ((name "a"))
+    (cl-weave:it-each (("a") ("漢") ("a b"))
+     "classifies representative jj workspace targets ~S"
+     (name)
         (unless (program-path "git")
           (skip "git is not on PATH; bare repository not created"))
         (let* ((host (first *bare-property-fixture*))
@@ -133,7 +137,7 @@
                (target (format nil "~A.txt" name)))
           (expect (%bare-property-result host root target) :to-equal (list :inside target))
           (expect (%bare-checkout-verdict host root (format nil ".jj/~A" name)) :to-be :git-directory)
-          (expect (%bare-checkout-verdict host root (format nil "objects-link/~A" name)) :to-be :symlink-escape)))))
+          (expect (%bare-checkout-verdict host root (format nil "objects-link/~A" name)) :to-be :symlink-escape))))
   (describe "missing jj repository pointer"
     (cl-weave:around-each (next)
       (when (program-path "git")
@@ -148,8 +152,9 @@
         (expect (aitools.workspace.application:workspace-root-path (%bare-checkout-root host)) :to-equal bare)
         (expect (%bare-checkout-verdict host root "new.txt") :to-be :git-directory)
         (expect (%bare-checkout-verdict host root ".jj/x") :to-be :git-directory)))
-    (it "refuses representative targets under the broken pointer"
-      (let ((name "a"))
+    (cl-weave:it-each (("a") ("漢") ("a b"))
+     "refuses representative targets under the broken pointer ~S"
+     (name)
         (unless (program-path "git")
           (skip "git is not on PATH; bare repository not created"))
         (let* ((host (first *bare-property-fixture*))
@@ -157,7 +162,7 @@
                (target (format nil "~A.txt" name)))
           (expect (%bare-property-result host root target)
                   :to-equal
-                  (list :git-directory (format nil "~A/~A" (aitools.workspace.application:workspace-root-path root) target)))))))
+                  (list :git-directory (format nil "~A/~A" (aitools.workspace.application:workspace-root-path root) target))))))
   (describe "jj target symlinks"
     (cl-weave:around-each (next)
       (when (program-path "git")
@@ -183,8 +188,9 @@
           (expect (verdict other) :to-be :git-directory)
           (expect (verdict (format nil "~A/loop/../r.git" *bare-property-scratch*)) :to-be :git-directory)
           (expect (verdict "../../..") :to-be :inside))))
-    (it "refuses representative targets through a symlink before dot-dot"
-      (let ((name "a"))
+    (cl-weave:it-each (("a") ("漢") ("a b"))
+     "refuses representative targets through a symlink before dot-dot ~S"
+     (name)
         (unless (program-path "git")
           (skip "git is not on PATH; bare repository not created"))
         (let* ((workspace (second *bare-property-fixture*))
@@ -193,7 +199,7 @@
                (target (format nil "~A.txt" name)))
           (expect (%bare-property-result host root target)
                   :to-equal
-                  (list :git-directory (format nil "~A/~A" (aitools.workspace.application:workspace-root-path root) target)))))))
+                  (list :git-directory (format nil "~A/~A" (aitools.workspace.application:workspace-root-path root) target))))))
   (describe "foreign jj repository"
     (cl-weave:around-each (next)
       (when (program-path "git")
@@ -211,8 +217,9 @@
       (destructuring-bind (host root workspace) *bare-property-fixture*
         (expect (aitools.workspace.application:workspace-root-path root) :to-equal workspace)
         (expect (%bare-checkout-verdict host root "new.txt") :to-be :git-directory)))
-    (it "refuses representative targets backed by another Git directory"
-      (let ((name "a"))
+    (cl-weave:it-each (("a") ("漢") ("a b"))
+     "refuses representative targets backed by another Git directory ~S"
+     (name)
         (unless (program-path "git")
           (skip "git is not on PATH; bare repository not created"))
         (let* ((host (first *bare-property-fixture*))
@@ -220,4 +227,4 @@
                (target (format nil "~A.txt" name)))
           (expect (%bare-property-result host root target)
                   :to-equal
-                  (list :git-directory (format nil "~A/~A" (aitools.workspace.application:workspace-root-path root) target))))))))
+                  (list :git-directory (format nil "~A/~A" (aitools.workspace.application:workspace-root-path root) target)))))))

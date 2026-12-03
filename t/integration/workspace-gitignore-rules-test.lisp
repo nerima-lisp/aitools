@@ -47,13 +47,14 @@
          (when (program-path "git")
            (git scratch scratch "init" "-q" *generated-rules-repository*))
          (funcall next)))))
-  (it "matches git for representative negated filenames"
-    (let ((name "a"))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative negated filenames ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
       (let ((log (format nil "~A.log" name))
             (keep (format nil "keep~A.log" name)))
-        (expect-generated-rule-parity (format nil "*.log~%!~A~%" keep) (list (list log nil) (list keep t))))))
+        (expect-generated-rule-parity (format nil "*.log~%!~A~%" keep) (list (list log nil) (list keep t)))))
   (it "matches git for negated filename length boundaries"
     (unless (program-path "git")
       (skip "git is not on PATH; parity with git ls-files not checked"))
@@ -73,58 +74,68 @@
                                   (list (list "build/child" nil)))
     (expect-generated-rule-parity (format nil "build~%!build/~%")
                                   (list (list "build/child" t))))
-  (it "matches git for representative nested negated filenames"
-    (let ((name "a"))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative nested negated filenames ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
       (let ((log (format nil "~A.log" name))
             (keep (format nil "keep~A.log" name)))
-        (expect-generated-rule-parity (format nil "*.log~%!~A~%" keep) (list (list (format nil "sub/~A" log) nil) (list (format nil "sub/~A" keep) t))))))
-  (it "matches git for representative root anchored paths"
-    (let ((name "a"))
+        (expect-generated-rule-parity (format nil "*.log~%!~A~%" keep) (list (list (format nil "sub/~A" log) nil) (list (format nil "sub/~A" keep) t)))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative root anchored paths ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
       (let ((root (format nil "~A.txt" name)))
-        (expect-generated-rule-parity (format nil "/~A~%" root) (list (list root nil) (list (format nil "sub/~A" root) t))))))
-  (it "matches git for representative nested pdf double-star paths"
-    (let ((name "a"))
+        (expect-generated-rule-parity (format nil "/~A~%" root) (list (list root nil) (list (format nil "sub/~A" root) t)))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative nested pdf double-star paths ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-rule-parity (format nil "doc/**/*.pdf~%") (list (list (format nil "doc/x/y/~A.pdf" name) nil)))))
-  (it "matches git for representative tmp double-star paths"
-    (let ((name "a"))
+      (expect-generated-rule-parity (format nil "doc/**/*.pdf~%") (list (list (format nil "doc/x/y/~A.pdf" name) nil))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative tmp double-star paths ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-rule-parity (format nil "**/tmp-*~%") (list (list (format nil "sub/tmp-~A" name) nil)))))
-  (it "matches git for representative escaped spaces"
-    (let ((name "a"))
+      (expect-generated-rule-parity (format nil "**/tmp-*~%") (list (list (format nil "sub/tmp-~A" name) nil))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative escaped spaces ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-rule-parity (format nil "~A\\ space.txt\\ ~%" name) (list (list (format nil "~A space.txt " name) nil)))))
-  (it "matches git for representative escaped hash names"
-    (let ((name "a"))
+      (expect-generated-rule-parity (format nil "~A\\ space.txt\\ ~%" name) (list (list (format nil "~A space.txt " name) nil))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative escaped hash names ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-rule-parity (format nil "\\#~A.txt~%" name) (list (list (format nil "#~A.txt" name) nil)))))
-  (it "matches git for representative escaped bang names"
-    (let ((name "a"))
+      (expect-generated-rule-parity (format nil "\\#~A.txt~%" name) (list (list (format nil "#~A.txt" name) nil))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative escaped bang names ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-rule-parity (format nil "\\!~A.txt~%" name) (list (list (format nil "!~A.txt" name) nil)))))
-  (it "matches git for representative escaped bracket names"
-    (let ((name "a"))
+      (expect-generated-rule-parity (format nil "\\!~A.txt~%" name) (list (list (format nil "!~A.txt" name) nil))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative escaped bracket names ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-rule-parity (format nil "\\[~A\\].txt~%" name) (list (list (format nil "[~A].txt" name) nil)))))
-  (it "matches git for representative tracked files in ignored directories"
-    (let ((name "a"))
+      (expect-generated-rule-parity (format nil "\\[~A\\].txt~%" name) (list (list (format nil "[~A].txt" name) nil))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative tracked files in ignored directories ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
       (let ((tracked (format nil "vendor/~A.c" name)))
-        (expect-generated-rule-parity (format nil "vendor/~%") (list (list tracked t)) :tracked tracked))))
-  (it "matches git for representative symlink names"
-    (let ((name "a"))
+        (expect-generated-rule-parity (format nil "vendor/~%") (list (list tracked t)) :tracked tracked)))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative symlink names ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
       (let ((link (format nil "link-~A" name)))
-        (expect-generated-rule-parity (format nil "~A/~%" link) (list (list link :oracle)) :symlink link)))))
+        (expect-generated-rule-parity (format nil "~A/~%" link) (list (list link :oracle)) :symlink link))))

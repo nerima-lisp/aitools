@@ -1,7 +1,6 @@
 (in-package #:aitools.workspace.test)
 
-(describe "aitools.workspace.application scan: order, filters, and exits"
-  (it
+(describe "aitools.workspace.application scan: order, filters, and exits" (it
    "applies scan filter reasons at generated size and mtime boundaries"
    (let ((size 8) (mtime 100))
    (let* ((entry (make-workspace-entry :name "a.lisp" :kind :file :size size :mtime mtime))
@@ -12,18 +11,18 @@
      (expect (scan-filter-reason entry "a.lisp" nil filter nil (1- size) nil) :to-be :too-large)
      (expect (scan-filter-reason directory "a.lisp" nil filter nil (1- size) nil) :to-be nil))))
 
-  (it "emits representative names in full-path order, with a directory sorting as NAME/"
-   (let ((name "a"))
-     (let* ((file (format nil "~A.txt" name))
+  (it-each (("a") ("漢") ("a b"))
+    "emits representative names in full-path order, with a directory sorting as NAME/: ~A" (name)
+    (let* ((file (format nil "~A.txt" name))
             (directory name)
             (child (format nil "~A/b" name))
             (later (format nil "~A0" name))
             (host (repo-host (list (cons file "") (cons child "") (cons later "")))))
-       (expect (scan-paths host (resolved-root host)) :to-equal (list file directory child later)))))
+       (expect (scan-paths host (resolved-root host)) :to-equal (list file directory child later))))
 
-  (it "filters representative filenames by glob, language predicate, and mtime"
-   (let ((stem "a"))
-     (let* ((lisp (format nil "~A.lisp" stem))
+  (it-each (("a") ("漢") ("a b"))
+    "filters representative filenames by glob, language predicate, and mtime: ~A" (stem)
+    (let* ((lisp (format nil "~A.lisp" stem))
             (python (format nil "~A.py" stem))
             (nested (format nil "d/~A.lisp" stem))
             (host (repo-host (list (cons lisp "") (cons python "") (cons nested ""))))
@@ -33,7 +32,7 @@
        (expect (scan-paths host root :lang (lambda (path) (search ".py" path)))
                :to-equal (list python))
        (expect (scan-paths host root :newer 1000) :to-equal nil)
-       (expect (length (scan-paths host root :newer 999)) :to-be 4))))
+       (expect (length (scan-paths host root :newer 999)) :to-be 4)))
 
   (it
    "reports files above generated size limits and emits files at the limit"
@@ -49,9 +48,9 @@
              :to-equal (list "small"))
      (expect skipped :to-equal (list (list "big" :too-large))))))
 
-  (it "stops at representative directory without listing its child"
-   (let ((stem "a"))
-     (let* ((directory (format nil "m~A" stem))
+  (it-each (("a") ("漢") ("a b"))
+    "stops at representative directory without listing its child: ~A" (stem)
+    (let* ((directory (format nil "m~A" stem))
             (counts (make-hash-table :test 'equal))
             (host (counting-host (repo-host (list (cons "a" "")
                                                  (cons (format nil "~A/child" directory) "")
@@ -68,12 +67,11 @@
                  :on-error (lambda (&rest args) args)))
                :to-equal (list :gitignore t :stopped))
        (expect (reverse seen) :to-equal (list "a" directory))
-       (expect (gethash (format nil "/r/~A" directory) counts) :to-be-falsy))))
+       (expect (gethash (format nil "/r/~A" directory) counts) :to-be-falsy)))
 
   (it
    "delivers generated WORK results in path order when the mapper runs them backwards"
-   (let ((count 2))
-   (let* ((files (loop for i below count collect (cons (format nil "f~3,'0D" i) "")))
+   (let ((count 150)) (let* ((files (loop for i below count collect (cons (format nil "f~3,'0D" i) "")))
           (base (repo-host files))
           (host (make-workspace-boundaries
                  :list-directory (lambda (path) (host-list-directory base path))
@@ -93,19 +91,23 @@
                                 :emit (lambda (entry result)
                                         (push (list (scan-entry-path entry) result) results) nil)
                                 :on-complete (constantly nil) :on-error (constantly nil))
-     (expect (nreverse results)
-             :to-equal (mapcar (lambda (file) (list (car file) (string-upcase (car file)))) files)))))
+     (setf results (nreverse results))
+      (expect (length results) :to-be 150)
+      (expect (first results) :to-equal '("f000" "F000"))
+      (expect (car (last results)) :to-equal '("f149" "F149"))
+      (expect (mapcar #'first results) :to-equal (sort (mapcar #'first results) #'string<))
+      (expect results :to-equal (mapcar (lambda (file) (list (car file) (string-upcase (car file)))) files)))))
 
-  (it "scans explicit starting points, including representative ignored files"
-   (let ((stem "a"))
-     (let* ((ignored (format nil "x/~A.log" stem))
+  (it-each (("a") ("漢") ("a b"))
+    "scans explicit starting points, including representative ignored files: ~A" (stem)
+    (let* ((ignored (format nil "x/~A.log" stem))
             (visible (format nil "x/~A.txt" stem))
             (other (format nil "y/~A.txt" stem))
             (host (repo-host (list (cons ".gitignore" "*.log") (cons ignored "")
                                    (cons visible "") (cons other ""))))
             (root (resolved-root host)))
        (expect (scan-paths host root :paths (list "y" ignored)) :to-equal (list ignored other))
-       (expect (scan-paths host root :paths (list "x" visible)) :to-equal (list visible)))))
+       (expect (scan-paths host root :paths (list "x" visible)) :to-equal (list visible))))
 
   (it "refuses starting points outside the root and reports missing ones"
     (let* ((host (repo-host '(("a" . ""))))
@@ -139,7 +141,49 @@
     (let* ((host (repo-host '(("empty" . "") ("one" . "a") ("two" . "ab"))))
            (root (resolved-root host)))
       (expect (scan-paths host root :skip-larger-than 0) :to-equal '("empty"))
-      (expect (scan-paths host root :skip-larger-than 1) :to-equal '("empty" "one")))))
+      (expect (scan-paths host root :skip-larger-than 1) :to-equal '("empty" "one"))))
+  (it "filters by glob, language predicate, and mtime"
+    (let* ((host (repo-host '(("a.lisp" . "") ("b.py" . "") ("d/c.lisp" . ""))))
+           (root (resolved-root host)))
+      (expect (scan-paths host root :glob '("*.lisp")) :to-equal '("a.lisp" "d/c.lisp"))
+      (expect (scan-paths host root :lang (lambda (path) (search ".py" path))) :to-equal '("b.py"))
+      (expect (scan-paths host root :newer 1000) :to-equal '())
+      (expect (length (scan-paths host root :newer 999)) :to-be 4)))
+  (it "reports files above --skip-larger-than instead of emitting them"
+    (let* ((host (repo-host '(("small" . "x") ("big" . "0123456789"))))
+           (skipped '()))
+      (expect (scan-paths host (resolved-root host) :skip-larger-than 5
+                                                    :on-skip (lambda (entry reason)
+                                                               (expect (list (scan-entry-name entry) (scan-entry-mtime entry)) :to-equal (list "big" 1000))
+                                                               (push (list (scan-entry-path entry) reason) skipped)))
+              :to-equal '("small"))
+      (expect skipped :to-equal '(("big" :too-large)))))
+  (it "stops when EMIT returns :STOP without listing the child directory"
+    (let* ((counts (make-hash-table :test 'equal))
+           (host (counting-host
+                  (repo-host '(("a" . "") ("b/child" . "") ("c" . "")))
+                  counts))
+           (seen '()))
+      (expect
+       (multiple-value-list
+        (call-with-workspace-scan/k
+         host
+         (resolved-root host)
+         :emit (lambda (entry result)
+                 (declare (ignore result))
+                 (push (scan-entry-path entry) seen)
+                 (when (string= (scan-entry-path entry) "b") :stop))
+         :on-complete (lambda (source stopped)
+                        (values source stopped :stopped))
+         :on-error (lambda (&rest args) args)))
+       :to-equal '(:gitignore t :stopped))
+      (expect (reverse seen) :to-equal '("a" "b"))
+      (expect (gethash "/r/b" counts) :to-be-falsy)))
+  (it "scans explicit starting points, emitting a named file even when ignored"
+    (let* ((host (repo-host '((".gitignore" . "*.log") ("x/a.log" . "") ("x/b" . "") ("y/c" . ""))))
+           (root (resolved-root host)))
+      (expect (scan-paths host root :paths '("y" "x/a.log")) :to-equal '("x/a.log" "y/c"))
+      (expect (scan-paths host root :paths '("x" "x/b")) :to-equal '("x/b")))))
 
 (describe "workspace fixed scan filter classifications"
   (it "classifies language, glob, and explicit-start filters"

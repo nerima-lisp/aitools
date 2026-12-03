@@ -1,6 +1,6 @@
 (in-package #:aitools.workspace.test)
 
-(describe "git config generated unsupported paths and malformed text"
+(describe "git config unsupported paths and malformed text"
   (it "preserves unsupported tilde user paths"
     (let ((path "~alice/file"))
       (expect (expand-config-path path "/home/user") :to-equal path)))

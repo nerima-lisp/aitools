@@ -1,8 +1,12 @@
 (in-package #:aitools.workspace.test)
 
-(describe "wildmatch generated bracket ranges and literals"
-  (it-property "matches generated letters against positive and negated ranges"
-    ((letter (gen-string :min-length 1 :max-length 1 :alphabet "abcdefghijklmnopqrstuvwxyz")))
+(describe "wildmatch bracket ranges and literals"
+  (it-each (("a") ("b") ("c") ("d") ("e") ("f") ("g")
+            ("h") ("i") ("j") ("k") ("l") ("m") ("n")
+            ("o") ("p") ("q") ("r") ("s") ("t") ("u")
+            ("v") ("w") ("x") ("y") ("z"))
+      "classifies ~S against positive and negated ranges"
+      (letter)
     (let* ((left "t")
            (right "n")
            (text (format nil "~A~A~A" left letter right))
@@ -49,11 +53,10 @@
       (expect (wildmatch "*[al]?" invalid) :to-be-falsy)
       (expect (wildmatch "*[al]?" invalid :pathname t) :to-be-falsy)))
   (it "keeps slash outside repeated negated classes in pathname mode"
-    (let ((left "f") (right "r"))
-      (let ((pattern (format nil "~A[^eiu][^eiu][^eiu][^eiu][^eiu]~A" left right))
-            (slash (format nil "~Aoo/ba~A" left right))
-            (hyphen (format nil "~Aoo-ba~A" left right)))
-        (expect (wildmatch pattern slash) :to-be-truthy)
-        (expect (wildmatch pattern slash :pathname t) :to-be-falsy)
-        (expect (wildmatch pattern hyphen) :to-be-truthy)
-        (expect (wildmatch pattern hyphen :pathname t) :to-be-truthy)))))
+    (let ((pattern "f[^eiu][^eiu][^eiu][^eiu][^eiu]r")
+          (slash "foo/bar")
+          (hyphen "foo-bar"))
+      (expect (wildmatch pattern slash) :to-be-truthy)
+      (expect (wildmatch pattern slash :pathname t) :to-be-falsy)
+      (expect (wildmatch pattern hyphen) :to-be-truthy)
+      (expect (wildmatch pattern hyphen :pathname t) :to-be-truthy))))

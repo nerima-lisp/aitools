@@ -9,38 +9,45 @@
          (when (program-path "git")
            (git scratch scratch "init" "-q" *generated-rules-repository*))
          (funcall next)))))
-  (it "matches git for representative shallow double-star pdf paths"
-    (let ((name "a"))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative shallow double-star pdf paths ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-rule-parity (format nil "doc/**/*.pdf~%") (list (list (format nil "doc/~A.pdf" name) nil)))))
-  (it "matches git for representative root tmp double-star paths"
-    (let ((name "a"))
+      (expect-generated-rule-parity (format nil "doc/**/*.pdf~%") (list (list (format nil "doc/~A.pdf" name) nil))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative root tmp double-star paths ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-rule-parity (format nil "**/tmp-*~%") (list (list (format nil "tmp-~A" name) nil)))))
-  (it "matches git for representative rules with trailing spaces"
-    (let ((name "a"))
+      (expect-generated-rule-parity (format nil "**/tmp-*~%") (list (list (format nil "tmp-~A" name) nil))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative rules with trailing spaces ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-rule-parity (format nil "~A.txt   ~%" name) (list (list (format nil "~A.txt" name) nil)))))
-  (it "matches git for representative paths under a double-star directory"
-    (let ((name "a"))
+      (expect-generated-rule-parity (format nil "~A.txt   ~%" name) (list (list (format nil "~A.txt" name) nil))))
+  (cl-weave:it-each (("a") ("漢") ("a b"))
+     "matches git for representative paths under a double-star directory ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-rule-parity (format nil "nested/deep/**~%") (list (list (format nil "nested/deep/~A" name) nil)))))
-  (it "matches git when negation is below an ignored directory"
-    (let ((name "a"))
+      (expect-generated-rule-parity (format nil "nested/deep/**~%") (list (list (format nil "nested/deep/~A" name) nil))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git when negation is below an ignored directory ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-rule-parity (format nil "build/~%!build/~A.bin~%" name) (list (list (format nil "build/~A.bin" name) nil)))))
-  (it "matches git for representative unicode filenames"
-    (let ((name "漢"))
+      (expect-generated-rule-parity (format nil "build/~%!build/~A.bin~%" name) (list (list (format nil "build/~A.bin" name) nil))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative unicode filenames ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-rule-parity "" (list (list (format nil "~A.txt" name) t)))))
-  (it "matches the complete git listing for representative workspace paths"
-    (let ((name "a"))
+      (expect-generated-rule-parity "" (list (list (format nil "~A.txt" name) t))))
+  (cl-weave:it-each (("a") ("漢") ("a b"))
+     "matches the complete git listing for representative workspace paths ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
       (let* ((repo *generated-rules-repository*)
@@ -63,35 +70,41 @@
               (when (probe-file absolute)
                 (delete-file absolute))))
           (when (probe-file ignore)
-            (delete-file ignore))))))
-  (it "matches git for representative case variants"
-    (let ((name "a"))
+            (delete-file ignore)))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative case variants ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-rule-parity (format nil "UPPER~A.md~%" name) (list (list (format nil "upper~A.md" name) :oracle)))))
-  (it "matches git for representative filenames containing a literal star"
-    (let ((name "a"))
+      (expect-generated-rule-parity (format nil "UPPER~A.md~%" name) (list (list (format nil "upper~A.md" name) :oracle))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative filenames containing a literal star ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-rule-parity "" (list (list (format nil "star*~A.c" name) t)))))
-  (it "matches git for representative forced tracked log files"
-    (let ((name "a"))
+      (expect-generated-rule-parity "" (list (list (format nil "star*~A.c" name) t))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative forced tracked log files ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
       (let ((tracked (format nil "~A.log" name)))
-        (expect-generated-rule-parity (format nil "*.log~%") (list (list tracked t)) :tracked tracked))))
-  (it "matches git for representative object glob filenames"
-    (let ((name "a"))
+        (expect-generated-rule-parity (format nil "*.log~%") (list (list tracked t)) :tracked tracked)))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative object glob filenames ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-rule-parity (format nil "*.[oa]~%") (list (list (format nil "~A.o" name) nil)))))
-  (it "matches git for representative archive glob filenames"
-    (let ((name "a"))
+      (expect-generated-rule-parity (format nil "*.[oa]~%") (list (list (format nil "~A.o" name) nil))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative archive glob filenames ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-rule-parity (format nil "*.[oa]~%") (list (list (format nil "~A.a" name) nil)))))
-  (it "matches git for representative nested negation"
-    (let ((name "a"))
+      (expect-generated-rule-parity (format nil "*.[oa]~%") (list (list (format nil "~A.a" name) nil))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative nested negation ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
       (let* ((relative (format nil "sub/~A.log" name))
@@ -101,9 +114,10 @@
                (write-file nested (format nil "!~A.log~%" name))
                (expect-generated-rule-parity (format nil "*.log~%") (list (list relative t))))
           (when (probe-file nested)
-            (delete-file nested))))))
-  (it "matches git for representative nested anchored negation"
-    (let ((name "a"))
+            (delete-file nested)))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative nested anchored negation ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
       (let* ((filename (format nil "~A.txt" name))
@@ -113,9 +127,10 @@
                (write-file nested (format nil "*.txt~%!/~A~%" filename))
                (expect-generated-rule-parity "" (list (list (format nil "sub/~A" filename) t) (list (format nil "sub/nested/~A" filename) nil))))
           (when (probe-file nested)
-            (delete-file nested))))))
-  (it "matches git for representative info exclude paths"
-    (let ((name "a"))
+            (delete-file nested)))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative info exclude paths ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
       (let ((exclude (format nil "~A/.git/info/exclude" *generated-rules-repository*)))
@@ -124,9 +139,10 @@
                (write-file exclude (format nil "*.exclude~%"))
                (expect-generated-rule-parity "" (list (list (format nil "~A.exclude" name) nil))))
           (when (probe-file exclude)
-            (delete-file exclude))))))
-  (it "matches git for representative global exclude paths"
-    (let ((name "a"))
+            (delete-file exclude)))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git for representative global exclude paths ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
       (let ((exclude (format nil "~A/xdg/git/ignore" *generated-rules-scratch*)))
@@ -135,9 +151,10 @@
                (write-file exclude (format nil "*.globalignore~%"))
                (expect-generated-rule-parity "" (list (list (format nil "~A.globalignore" name) nil))))
           (when (probe-file exclude)
-            (delete-file exclude))))))
-  (it "matches git when info exclude negates a global rule"
-    (let ((name "a"))
+            (delete-file exclude)))))
+  (cl-weave:it-each (("") ("a") ("漢") ("a b"))
+     "matches git when info exclude negates a global rule ~S"
+     (name)
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
       (let ((global (format nil "~A/xdg/git/ignore" *generated-rules-scratch*))
@@ -150,4 +167,4 @@
           (when (probe-file global)
             (delete-file global))
           (when (probe-file info)
-            (delete-file info)))))))
+            (delete-file info))))))

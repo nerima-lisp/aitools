@@ -36,11 +36,12 @@
           (write-file (format nil "~A/new.log" repository) "x")
           (setf *parity-fixture* repository)))
       (funcall next))
-    (it "keeps representative tracked files under nested ignore rules"
-      (let ((name "a"))
+    (cl-weave:it-each (("a") ("漢") ("a b"))
+     "keeps representative tracked files under nested ignore rules ~S"
+     (name)
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
-        (expect-generated-tracked-parity *parity-scratch* *parity-fixture* (format nil "vendor/~A.c" name))))
+        (expect-generated-tracked-parity *parity-scratch* *parity-fixture* (format nil "vendor/~A.c" name)))
     (it "preserves an existing tracked file and index across repeated scans"
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
@@ -57,11 +58,12 @@
                   :to-be-truthy)
           (expect (equalp (read-file index) index-before) :to-be t)
           (expect (equalp (read-file file) file-before) :to-be t))))
-    (it "matches git for representative names with nested ignore rules"
-      (let ((name "a"))
+    (cl-weave:it-each (("a") ("漢") ("a b"))
+     "matches git for representative names with nested ignore rules ~S"
+     (name)
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
-        (expect-generated-parity *parity-fixture* name "txt" "log")))
+        (expect-generated-parity *parity-fixture* name "txt" "log"))
     (it "matches the complete nested ignore and index fixture with git"
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
@@ -82,20 +84,22 @@
           (write-file (format nil "~A/new.log" repository) "ignored")
           (setf *parity-fixture* repository)))
       (funcall next))
-    (it "keeps representative tracked log files with a separate gitdir"
-      (let ((name "a"))
+    (cl-weave:it-each (("a") ("漢") ("a b"))
+     "keeps representative tracked log files with a separate gitdir ~S"
+     (name)
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
         (expect-generated-tracked-parity *parity-scratch*
                                          *parity-fixture*
                                          (format nil "~A.log" name)
                                          :index
-                                         (format nil "~A/.git-state/index" *parity-fixture*))))
-    (it "matches git for representative names with a separate gitdir"
-      (let ((name "a"))
+                                         (format nil "~A/.git-state/index" *parity-fixture*)))
+    (cl-weave:it-each (("a") ("漢") ("a b"))
+     "matches git for representative names with a separate gitdir ~S"
+     (name)
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
-        (expect-generated-parity *parity-fixture* name "txt" "log")))
+        (expect-generated-parity *parity-fixture* name "txt" "log"))
     (it "matches the complete separate gitdir fixture with git"
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
@@ -114,25 +118,28 @@
             (write-file (format nil "~A/~A" repository file) file))
           (setf *parity-fixture* repository)))
       (funcall next))
-    (it "matches representative root paths under configured excludes"
-      (let ((name "a"))
+    (cl-weave:it-each (("a") ("漢") ("a b"))
+     "matches representative root paths under configured excludes ~S"
+     (name)
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
         (expect-generated-untracked-parity *parity-scratch*
                                            *parity-fixture*
-                                           (list (list (format nil "~A.custom" name) nil) (list (format nil "~A.xdg" name) t)))))
-    (it "matches representative nested paths under configured excludes"
-      (let ((name "a"))
+                                           (list (list (format nil "~A.custom" name) nil) (list (format nil "~A.xdg" name) t))))
+    (cl-weave:it-each (("a") ("漢") ("a b"))
+     "matches representative nested paths under configured excludes ~S"
+     (name)
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
         (expect-generated-untracked-parity *parity-scratch*
                                            *parity-fixture*
-                                           (list (list (format nil "d/~A.custom" name) nil) (list (format nil "d/~A.xdg" name) t)))))
-    (it "matches git for representative names with configured excludes"
-      (let ((name "a"))
+                                           (list (list (format nil "d/~A.custom" name) nil) (list (format nil "d/~A.xdg" name) t))))
+    (cl-weave:it-each (("a") ("漢") ("a b"))
+     "matches git for representative names with configured excludes ~S"
+     (name)
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
-        (expect-generated-parity *parity-fixture* name "xdg" "custom")))
+        (expect-generated-parity *parity-fixture* name "xdg" "custom"))
     (it "matches the complete configured excludes fixture with git"
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
@@ -162,8 +169,9 @@
           (aitools.workspace.application:host-stat boundaries (aitools.workspace.domain:join-path worktree ".git")))
          :to-be
          :file)))
-    (it "protects representative linked worktree metadata paths"
-      (let ((name "a"))
+    (cl-weave:it-each (("a") ("漢") ("a b"))
+     "protects representative linked worktree metadata paths ~S"
+     (name)
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
         (let* ((worktree *parity-fixture*)
@@ -196,17 +204,28 @@
                                                                                    (list result lexical)))))
             (expect (verdict marker-relative) :to-equal (list :git-directory marker))
             (expect (verdict git-path) :to-equal (list :outside-root git-path))
-            (expect (verdict common-path) :to-equal (list :outside-root common-path))))))
-    (it "matches representative common-dir excludes in a linked worktree"
-      (let ((name "a"))
+            (expect (verdict common-path) :to-equal (list :outside-root common-path))
+            (expect (first (verdict ".git/index")) :to-be :git-directory)
+            (expect (first (verdict (aitools.workspace.domain:join-path
+                                     (aitools.workspace.application:git-repository-git-dir repository)
+                                     "index.lock")))
+                    :to-be :outside-root)
+            (expect (first (verdict (aitools.workspace.domain:join-path
+                                     (aitools.workspace.application:git-repository-common-dir repository)
+                                     "config")))
+                    :to-be :outside-root))))
+    (cl-weave:it-each (("a") ("漢") ("a b"))
+     "matches representative common-dir excludes in a linked worktree ~S"
+     (name)
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
-        (expect-generated-untracked-parity *parity-scratch* *parity-fixture* (list (list (format nil "~A.exclude" name) nil)))))
-    (it "matches git for representative names in a linked worktree"
-      (let ((name "a"))
+        (expect-generated-untracked-parity *parity-scratch* *parity-fixture* (list (list (format nil "~A.exclude" name) nil))))
+    (cl-weave:it-each (("a") ("漢") ("a b"))
+     "matches git for representative names in a linked worktree ~S"
+     (name)
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
-        (expect-generated-parity *parity-fixture* name "txt" "log")))
+        (expect-generated-parity *parity-fixture* name "txt" "log"))
     (it "matches the complete linked worktree fixture with git"
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))

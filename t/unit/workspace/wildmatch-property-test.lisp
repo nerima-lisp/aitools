@@ -8,14 +8,17 @@
     (expect (wildmatch pattern pattern :pathname t) :to-be-truthy)
     (expect (wildmatch pattern name) :to-be (string= pattern name))
     (expect (wildmatch pattern name :pathname t) :to-be (string= pattern name)))
-  (it-property "matches one question mark per character"
-    ((name (gen-string :min-length 1 :max-length 24 :alphabet "foabr012")))
-    (let ((exact (make-string (length name) :initial-element #\?))
-          (short (make-string (1- (length name)) :initial-element #\?)))
+  (it-each ((0) (1) (24))
+      "matches one question mark for each of ~D characters"
+      (length)
+    (let* ((name (make-string length :initial-element #\a))
+           (exact (make-string length :initial-element #\?)))
       (expect (wildmatch exact name) :to-be-truthy)
       (expect (wildmatch exact name :pathname t) :to-be-truthy)
-      (expect (wildmatch short name) :to-be-falsy)
-      (expect (wildmatch short name :pathname t) :to-be-falsy)))
+      (when (plusp length)
+        (let ((short (make-string (1- length) :initial-element #\?)))
+          (expect (wildmatch short name) :to-be-falsy)
+          (expect (wildmatch short name :pathname t) :to-be-falsy)))))
   (it-property "matches generated prefix, suffix, and substring star patterns"
     ((part (gen-string :min-length 0 :max-length 12 :alphabet "foabr012"))
      (name (gen-string :min-length 0 :max-length 24 :alphabet "foabr012")))

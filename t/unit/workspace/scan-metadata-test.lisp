@@ -12,7 +12,5 @@
   (it "recognizes sixty-four-digit shared-index names"
     (let ((digest "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"))
     (expect (git-common-root-entry-name-p (concatenate 'string "sharedindex." digest)) :to-be-truthy)))
-  (it "parses representative absolute gitdir paths"
-   (let ((name "a"))
-      (let ((path (format nil "/worktrees/~A" name)))
-        (expect (aitools.workspace.domain::parse-gitdir-file (format nil "gitdir: ~A" path)) :to-equal path)))))
+  (it-each (("a") ("漢") ("a b")) "parses absolute gitdir path with name ~A" (name) (let ((path (format nil "/worktrees/~A" name)))
+        (expect (aitools.workspace.domain::parse-gitdir-file (format nil "gitdir: ~A" path)) :to-equal path))))

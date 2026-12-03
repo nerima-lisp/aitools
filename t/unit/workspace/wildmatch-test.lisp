@@ -1,7 +1,6 @@
 ;;;;
-;;;; Properties derived from git's t/t3070-wildmatch.sh cover pathname and
-;;;; plain modes; the gitignore parity integration test checks the same matcher
-;;;; against a real git.
+;;;; Cases from git's t/t3070-wildmatch.sh cover pathname and plain modes;
+;;;; the gitignore parity integration test checks the same matcher against a real git.
 (in-package #:aitools.workspace.test)
 
 (describe "aitools.workspace.domain wildmatch"

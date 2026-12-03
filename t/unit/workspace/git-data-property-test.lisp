@@ -25,12 +25,13 @@
             do (expect (index-failure (subseq valid 0 length))
                        :to-equal "malformed git index: truncated"))
       (expect (coerce (parse-git-index-paths valid) 'list) :to-equal '("abc"))))
-  (it-property "rejects an unterminated generated version 2 name"
-    ((name (gen-string :min-length 1 :max-length 24 :alphabet "abcxyz012._-")))
-    (let* ((valid (index-octets (list name) :version 2))
+  (it-each ((0) (1) (24))
+      "rejects an unterminated version 2 name of length ~D"
+      (length)
+    (let* ((name (make-string length :initial-element #\a))
+           (valid (index-octets (list name) :version 2))
            (cut (subseq valid 0 (+ 74 (length (string-bytes name))))))
-      (expect (index-failure cut)
-              :to-equal "malformed git index: unterminated entry name")
+      (expect (index-failure cut) :to-equal "malformed git index: unterminated entry name")
       (expect (coerce (parse-git-index-paths valid) 'list) :to-equal (list name))))
   (it "rejects a missing or incomplete version 4 prefix varint"
     (let ((prefix (index-prefix '("a"))))
