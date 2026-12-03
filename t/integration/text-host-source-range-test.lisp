@@ -82,6 +82,20 @@
          (expect (multiple-value-list (funcall reader path 8192 (constantly t) :max-bytes (1- size)))
                  :to-equal '(nil :too-large))
          (expect (funcall reader path 8192 (constantly t) :max-bytes size) :to-equalp bytes)))))
+  (cl-weave:it-each ((8191) (8192) (8193))
+      "bounds sniffed whole-file reads at size ~A"
+      (size)
+    (call-with-scratch-directory
+     (lambda (scratch)
+       (let* ((path (concatenate (quote string) scratch "/bounded"))
+              (bytes (make-array size :element-type (quote (unsigned-byte 8)) :initial-element 65))
+              (reader (cl-boundary-kit:boundary-context-require
+                       (aitools.text.infrastructure:make-host-text-source)
+                       :text-read-sniffed)))
+         (write-file path bytes)
+         (expect (multiple-value-list (funcall reader path 4096 (constantly t) :max-bytes (1- size)))
+                 :to-equal (quote (nil :too-large)))
+         (expect (funcall reader path 4096 (constantly t) :max-bytes size) :to-equalp bytes)))))
   (cl-weave:it-property "detects a whole-file growth after fstat for generated lengths"
     ((size (cl-weave:gen-integer :min 1 :max 512)))
     (call-with-scratch-directory

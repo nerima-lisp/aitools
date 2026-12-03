@@ -87,7 +87,8 @@
     (call-with-scratch-directory
      (lambda (scratch)
        (let ((path (concatenate 'string scratch "/binary"))
-             (size (length bytes)))
+             (size (length bytes))
+             (bytes (copy-seq bytes)))
          ;; Prevent MIME signatures at offsets zero and four while varying the other bytes.
          (setf (aref bytes 0) 1)
          (when (> size 1) (setf (aref bytes 1) 1))
