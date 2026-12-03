@@ -80,9 +80,7 @@
                                "    ''\\ } inside" "  '';" "}" "next = {};"))
             :to-equal '((1 8 "attribute" "f") (2 7 "attribute" "text")
                         (9 9 "attribute" "next")))
-    (expect (outline-of "/w/a.nix" "f = {
-  text = ''
-    } inside")
+    (expect (outline-of "/w/a.nix" (format nil "f = {~%  text = ''~%    } inside"))
             :to-equal '((1 3 "attribute" "f") (2 3 "attribute" "text"))))
 
   (it "handles Rust Unicode escapes without an opening brace"
@@ -95,11 +93,9 @@
               :to-be 2)))
 
   (it "handles Rust escapes and characters ending at EOF"
-    (expect (outline-of "/w/a.rs" "fn f() {
-  let value = '\\")
+    (expect (outline-of "/w/a.rs" (format nil "fn f() {~%  let value = '\\"))
             :to-equal '((1 2 "function" "f")))
-    (expect (outline-of "/w/a.rs" "fn f() {
-  let value = '")
+    (expect (outline-of "/w/a.rs" (format nil "fn f() {~%  let value = '"))
             :to-equal '((1 2 "function" "f"))))
 
   (it "tracks brackets across a Rust array return type"

@@ -27,18 +27,13 @@
                                      (list (+ blanks 5) (+ blanks 5) "function" "e")))))
 
   (it "ends a definition in an unclosed comment at the end of the file"
-    (expect (outline-of "/w/a.rs" "fn f() {
-/* never closed")
+    (expect (outline-of "/w/a.rs" (format nil "fn f() {~%/* never closed"))
             :to-equal '((1 2 "function" "f"))))
 
   (it "closes the outermost brace and stops at an unclosed string"
-    (expect (outline-of "/w/a.rs" "fn f() { { } }
-fn g() { \"abc")
+    (expect (outline-of "/w/a.rs" (format nil "fn f() { { } }~%fn g() { \"abc"))
             :to-equal '((1 1 "function" "f") (2 2 "function" "g")))
-    (expect (outline-of "/w/a.rs" "fn f() {
-  { }
-}
-")
+    (expect (outline-of "/w/a.rs" (format nil "fn f() {~%  { }~%}~%"))
             :to-equal '((1 3 "function" "f")))
     (expect (outline-of "/w/a.lisp" "(defun f () \"abc")
             :to-equal '((1 1 "function" "f"))))

@@ -208,7 +208,7 @@
              (expect message :to-contain "partial error after GO")
              (expect (%allocation-protocol-test-cleanup-process-terminated-p cleanup) :to-be t)
              (expect (%allocation-protocol-test-cleanup-streams-closed-p cleanup) :to-be t))))
-    
+
     (it "reports a post-GO timeout without an exit code" (check-post-go-timeout nil 0.25))
     (it "reports the post-GO timeout at exit-code boundaries"
       (dolist (exit-code '(0 1 255))

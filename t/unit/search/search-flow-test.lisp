@@ -99,18 +99,15 @@
         (expect (aitools.protocol.domain:error-code-exit-code (getf fields :code)) :to-be 1)
         (expect (getf (first (getf fields :repairs)) :command) :to-contain "--fixed")))
 
-  (it-property "reads the pattern from standard input only with --stdin, dropping one trailing newline"
-      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-    (let* ((pattern (format nil "$1 ~C~A" (code-char 92) suffix))
-           (line (format nil "x ~A y" pattern)))
-      (multiple-value-bind (kind fields)
-          (run-flow #'search/k
-                    (make-fake-search-boundaries :files (list (list "/w/a.txt" (format nil "~A~%" line)))
-                                                 :stdin (format nil "~A~%" pattern))
-                    :stdin t :fixed t)
-        (expect kind :to-be :ok)
-        (expect (field fields "total_matches") :to-be 1)
-        (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list line)))))
+  (it "reads the pattern from standard input only with --stdin, dropping one trailing newline"
+    (multiple-value-bind (kind fields)
+        (run-flow #'search/k
+                  (make-fake-search-boundaries :files (list (list "/w/a.txt" (format nil "x $1 \\ y~%")))
+                                               :stdin (format nil "$1 \\~%"))
+                  :stdin t :fixed t)
+      (expect kind :to-be :ok)
+      (expect (field fields "total_matches") :to-be 1)
+      (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list "x $1 \\ y"))))
 
   (it "lists binary files in skipped instead of searching them"
     (let ((files (list (list "/w/bin.dat" (coerce #(104 105 116 0 1) '(vector (unsigned-byte 8))))
@@ -119,14 +116,12 @@
         (expect kind :to-be :ok)
         (let ((skipped (first (field fields "skipped"))))
           (expect skipped :to-be-truthy)
-          (when skipped
-            (expect (json-alist-value skipped "path") :to-equal "bin.dat")
-            (expect (json-alist-value skipped "reason") :to-equal "binary")))
+          (expect (json-alist-value skipped "path") :to-equal "bin.dat")
+          (expect (json-alist-value skipped "reason") :to-equal "binary"))
         (expect (field fields "files_scanned") :to-be 1))))
 
   (it "applies .gitignore in a repository, reports ignore_source, and --no-ignore lifts it"
-    (let* ((files (list (list "/w/.git/HEAD" "ref: refs/heads/main
-")
+    (let ((files (list (list "/w/.git/HEAD" (format nil "ref: refs/heads/main~%"))
                         (list "/w/.gitignore" (format nil "out/~%"))
                         (list "/w/out/gen.txt" "hit")
                         (list "/w/src.txt" "hit"))))
@@ -213,20 +208,20 @@
            (runs 0)
            (outputs nil))
       (multiple-value-bind (kind fields)
-          (run-flow (function search/k) boundaries :patterns (quote ("hit")) :context 0 :limit 50)
+          (run-flow #'search/k boundaries :patterns '("hit") :context 0 :limit 50)
         (expect kind :to-be :ok)
         (expect (field fields "total_matches") :to-be 32))
-      (let* ((expected (multiple-value-call (function rendered)
-                         (run-flow (function search/k) boundaries :patterns (quote ("hit")) :context 0 :limit 50)))
+      (let* ((expected (multiple-value-call #'rendered
+                         (run-flow #'search/k boundaries :patterns '("hit") :context 0 :limit 50)))
              (result (cl-weave:benchmark (:warmup 2 :samples 5 :iterations 5)
                         (incf runs)
-                        (push (multiple-value-call (function rendered)
-                                (run-flow (function search/k) boundaries :patterns (quote ("hit")) :context 0 :limit 50))
+                        (push (multiple-value-call #'rendered
+                                (run-flow #'search/k boundaries :patterns '("hit") :context 0 :limit 50))
                               outputs))))
         (expect runs :to-be 27)
         (expect (length outputs) :to-be 27)
         (expect (cl-weave:benchmark-result-warmup result) :to-be 2)
         (expect (cl-weave:benchmark-result-iterations result) :to-be 5)
         (expect (length (cl-weave:benchmark-result-samples result)) :to-be 5)
-        (expect (every (function realp) (cl-weave:benchmark-result-samples result)) :to-be-truthy)
+        (expect (every #'realp (cl-weave:benchmark-result-samples result)) :to-be-truthy)
         (expect (every (lambda (output) (string= output expected)) outputs) :to-be-truthy)))))

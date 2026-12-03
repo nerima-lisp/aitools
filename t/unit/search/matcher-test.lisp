@@ -130,15 +130,13 @@ walk that never ends fails the spec instead of hanging the suite."
 
   (describe "selection for patterns matching the empty string"
     (cl-weave:it-property "selects every existing line for an empty pattern"
-        ((text (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "ab
-")))
+        ((text (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet (format nil "ab~%"))))
       (let ((lines (if (zerop (length text)) 0
                        (+ (count #\Newline text) (if (char= (char text (1- (length text))) #\Newline) 0 1)))))
         (expect (%within-seconds 5 (lambda () (selected-lines (list "") text)))
                 :to-equal (loop for n from 1 to lines collect n))))
     (cl-weave:it-property "selects every existing line for an optional character"
-        ((text (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "ab
-")))
+        ((text (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet (format nil "ab~%"))))
       (let ((lines (if (zerop (length text)) 0
                        (+ (count #\Newline text) (if (char= (char text (1- (length text))) #\Newline) 0 1)))))
         (expect (%within-seconds 5 (lambda () (selected-lines (list "b?") text)))

@@ -46,11 +46,11 @@
       (destructuring-bind (start path expected) case
         (expect (entry-depth start path) :to-be expected))))
   (cl-weave:it-property
- "counts generated descendants relative to their start path"
- ((start-depth (cl-weave:gen-integer :min 0 :max 5))
-  (depth (cl-weave:gen-integer :min 1 :max 10)))
- (let* ((start (format nil "~{~A~^/~}" (make-list start-depth :initial-element "src")))
-        (suffix (format nil "~{~A~^/~}" (make-list depth :initial-element "part")))
-        (path (if (zerop start-depth) suffix (format nil "~A/~A" start suffix))))
-   (expect (entry-depth start path) :to-be depth))))
+      "counts generated descendants relative to their start path"
+      ((start-depth (cl-weave:gen-integer :min 0 :max 5))
+       (depth (cl-weave:gen-integer :min 1 :max 10)))
+    (let* ((start (format nil "~{~A~^/~}" (make-list start-depth :initial-element "src")))
+           (suffix (format nil "~{~A~^/~}" (make-list depth :initial-element "part")))
+           (path (if (zerop start-depth) suffix (format nil "~A/~A" start suffix))))
+      (expect (entry-depth start path) :to-be depth))))
 

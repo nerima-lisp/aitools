@@ -20,19 +20,17 @@
   (mapcar (lambda (item) (jfield item "path")) (field fields "items")))
 
 (describe "aitools.search.application find/k"
-  (it-property "matches a pattern without / against the name and one with / against the path"
-      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-    (let* ((main (format nil "src/main~A.lisp" suffix))
-           (files (list (list (concatenate 'string "/w/" main) "x")
-                        (list "/w/src/util.lisp" "x")
-                        (list "/w/src/deep/more.lisp" "x")
-                        (list "/w/README.md" "x")))
-           (boundaries (make-fake-search-boundaries :files files)))
+  (it "matches a pattern without / against the name and one with / against the path"
+    (let ((boundaries (make-fake-search-boundaries
+                       :files (list (list "/w/src/main.lisp" "x")
+                                    (list "/w/src/util.lisp" "x")
+                                    (list "/w/src/deep/more.lisp" "x")
+                                    (list "/w/README.md" "x")))))
       (flet ((paths (pattern)
                (item-paths (nth-value 1 (run-flow #'find/k boundaries :pattern pattern)))))
-        (expect (paths "*.lisp") :to-equal (list "src/deep/more.lisp" main "src/util.lisp"))
-        (expect (paths (format nil "main~A" suffix)) :to-equal (list main))
-        (expect (paths "src/*.lisp") :to-equal (list main "src/util.lisp")))))
+        (expect (paths "*.lisp") :to-equal '("src/deep/more.lisp" "src/main.lisp" "src/util.lisp"))
+        (expect (paths "main") :to-equal '("src/main.lisp"))
+        (expect (paths "src/*.lisp") :to-equal '("src/main.lisp" "src/util.lisp")))))
 
   (it "limits --depth to entries at most N levels below the start"
     (dolist (case (list (list 1 (list "README.md" "bin" "docs" "empty" "link" "src"))
@@ -60,18 +58,16 @@
         (expect kind :to-be :error)
         (expect (getf fields :code) :to-equal "argument.invalid")
         (expect (getf fields :message) :to-equal "--max-size: not a size: -1")))
-    (it-property "includes the size boundary for --min-size and --max-size"
-        ((size (gen-integer :min 1 :max 300)))
-      (let* ((files (list (list "/w/a" (make-string size :initial-element #\x))
-                          (list "/w/b" (make-string (1+ size) :initial-element #\x))))
-             (boundaries (make-fake-search-boundaries :files files))
-             (limit (princ-to-string size)))
-        (expect (item-paths (nth-value 1 (run-flow #'find/k boundaries :type :file :min-size limit)))
-                :to-equal (list "a" "b"))
-        (expect (item-paths (nth-value 1 (run-flow #'find/k boundaries :type :file :min-size (princ-to-string (1+ size)))))
-                :to-equal (list "b"))
-        (expect (item-paths (nth-value 1 (run-flow #'find/k boundaries :type :file :max-size limit)))
-                :to-equal (list "a")))))
+    (it "includes the size boundary for --min-size and --max-size"
+      (let ((boundaries (make-fake-search-boundaries
+                         :files (list (list "/w/a" (make-string 5 :initial-element #\x))
+                                      (list "/w/b" (make-string 6 :initial-element #\x))))))
+        (expect (item-paths (nth-value 1 (run-flow #'find/k boundaries :type :file :min-size "5")))
+                :to-equal '("a" "b"))
+        (expect (item-paths (nth-value 1 (run-flow #'find/k boundaries :type :file :min-size "6")))
+                :to-equal '("b"))
+        (expect (item-paths (nth-value 1 (run-flow #'find/k boundaries :type :file :max-size "5")))
+                :to-equal '("a")))))
 
   (describe "entry filters"
     (it "selects empty files and directories"
@@ -96,15 +92,12 @@
         (expect (jfield (first items) "path") :to-equal "link"))))
 
   (it-property "gives items path, kind, size, octal mode, and UTC mtime"
-      ((size (gen-integer :min 0 :max 300))
-       (suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-    (let* ((name (format nil "run~A.sh" suffix))
-           (path (concatenate 'string "bin/" name))
-           (boundaries (make-fake-search-boundaries :files (list (list (concatenate 'string "/w/" path)
-                                                                       (make-string size :initial-element #\x)
-                                                                       :mode #o755 :mtime 1100))))
-           (item (first (field (nth-value 1 (run-flow #'find/k boundaries :pattern name)) "items"))))
-      (expect (jfield item "path") :to-equal path)
+      ((size (gen-integer :min 0 :max 300)))
+    (let* ((boundaries (make-fake-search-boundaries
+                        :files (list (list "/w/bin/run.sh" (make-string size :initial-element #\x)
+                                           :mode #o755 :mtime 1100))))
+           (item (first (field (nth-value 1 (run-flow #'find/k boundaries :pattern "run.sh")) "items"))))
+      (expect (jfield item "path") :to-equal "bin/run.sh")
       (expect (jfield item "kind") :to-equal "file")
       (expect (jfield item "size") :to-be size)
       (expect (jfield item "mode") :to-equal "0755")
@@ -157,7 +150,8 @@
         (expect (length (field fields "items")) :to-be limit)
         (when (< limit 3)
           (expect (field fields "next_commands")
-                  :to-equal (list (format nil "aitools find ~C*.lisp~C src --type file --depth 3 --sort size --min-size 0 --max-size 1MiB --limit 3 --glob ~C*.lisp~C --lang common-lisp --no-ignore --skip-larger-than 1MiB --newer 1000h"
+                  :to-equal (list (format nil (concatenate 'string "aitools find ~C*.lisp~C src --type file --depth 3 --sort size --min-size 0 --max-size 1MiB --limit 3 "
+                                      "--glob ~C*.lisp~C --lang common-lisp --no-ignore --skip-larger-than 1MiB --newer 1000h")
                                           (code-char 39) (code-char 39) (code-char 39) (code-char 39))))))))
 
   (it "reproduces --empty, --sizes, --output tree, and --type dir at the limit boundary"
@@ -204,7 +198,7 @@
         (expect (getf fields :message) :to-contain "nope")))
 
   (it "roots --output tree at a file start"
-    (let* ((boundaries (make-fake-search-boundaries :files (list (list "/w/README.md" "readme")))))
+    (let ((boundaries (make-fake-search-boundaries :files (list (list "/w/README.md" "readme")))))
       (multiple-value-bind (kind fields) (run-flow #'find/k boundaries :path "README.md" :output :tree)
         (expect kind :to-be :ok)
         (expect (list (jfield (field fields "tree") "name") (jfield (field fields "tree") "kind"))

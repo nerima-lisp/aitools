@@ -125,13 +125,7 @@
             :to-equal (list (list 1 3 "function" "f"))))
 
   (it "keeps a two-marker line inside a three-marker fence"
-    (let* ((fences (aitools.search.domain::%fence-lines (%bytes "```
-# inside
-``
-# still inside
-```
-# visible
-"))))
+    (let* ((fences (aitools.search.domain::%fence-lines (%bytes (format nil "```~%# inside~%``~%# still inside~%```~%# visible~%")))))
       (loop for line from 1 to 5 do (expect (gethash line fences) :to-be t))
       (expect (gethash 6 fences) :to-be nil)))
   (cl-weave:it-property
