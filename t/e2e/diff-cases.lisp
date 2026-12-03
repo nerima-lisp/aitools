@@ -153,8 +153,8 @@ there, so only the hunks and their bodies are comparable)."
 
 (describe "aitools e2e row 11 generated comparisons"
   (cl-weave:around-each (next)
-    ;; The unified trial runs aitools twice and diff twice; the set trial runs
-    ;; aitools once and three comm oracles; the binary trial aitools and diff.
+    ;; The unified trial runs aitools twice and diff twice; the binary trial
+    ;; aitools and diff.
     (let ((cl-weave:*property-test-count* 6))
       (funcall next)))
 
@@ -167,6 +167,7 @@ there, so only the hunks and their bodies are comparable)."
   ;; diff-flow.lisp:73-79 take identical from the bytes). That is a deviation
   ;; in the unified output of a newline-only change, reported with a shrunk
   ;; counterexample and excluded from the property rather than asserted.
+  ;; Generated: the line texts decide whether any hunk exists and where the LCS splits it; the shared final-newline flag decides the marker branch.
   (define-row-property (11 "diff -u and diff -w agree with the generated line texts" :foreign ("diff")) (ws)
       ((a-lines (cl-weave:gen-list (diff-cases-line-generator) :min-length 1 :max-length 5))
        (b-lines (cl-weave:gen-list (diff-cases-line-generator) :min-length 1 :max-length 5))
@@ -184,23 +185,7 @@ there, so only the hunks and their bodies are comparable)."
       (diff-cases-expect-unified ws '("diff" "a.txt" "b.txt" "--ignore-whitespace")
                                  "diff -w -u a.txt b.txt")))
 
-  (define-row-property (11 "comm is diff --output set" :foreign ("comm")) (ws)
-      ((a-lines (cl-weave:gen-list (diff-cases-line-generator) :min-length 1 :max-length 5))
-       (b-lines (cl-weave:gen-list (diff-cases-line-generator) :min-length 1 :max-length 5))
-       (crlf-p (cl-weave:gen-boolean))
-       (final-newline-a (cl-weave:gen-boolean))
-       (final-newline-b (cl-weave:gen-boolean)))
-    (let ((eol (if crlf-p (format nil "~C~C" #\Return #\Newline) (string #\Newline))))
-      (put ws "a.txt" (diff-cases-text (diff-cases-distinct-lines a-lines) eol final-newline-a))
-      (put ws "b.txt" (diff-cases-text (diff-cases-distinct-lines b-lines) eol final-newline-b))
-      (let ((envelope (run-ok ws '("diff" "a.txt" "b.txt" "--output" "set"))))
-        (expect (sorted (jlist (jget envelope "only_a")))
-                :to-equal (sorted (diff-cases-oracle-comm ws "23")))
-        (expect (sorted (jlist (jget envelope "only_b")))
-                :to-equal (sorted (diff-cases-oracle-comm ws "13")))
-        (expect (jget envelope "both_count")
-                :to-be (length (diff-cases-oracle-comm ws "12"))))))
-
+  ;; Generated: a NUL on either side decides the binary branch, and byte equality decides the identical flag the oracle must match.
   (define-row-property (11 "diff classifies generated binary bytes as the reference diff does" :foreign ("diff")) (ws)
       ((a-bytes (cl-weave:gen-vector (cl-weave:gen-integer :min 0 :max 255)
                                      :min-length 1 :max-length 16))
@@ -220,4 +205,23 @@ there, so only the hunks and their bodies are comparable)."
           ;; GNU diff calls a file binary when a NUL occurs in its first block
           ;; and then prints this sentence instead of hunks.
           (expect (jget envelope "binary")
-                  :to-be (not (null (search (octets "Binary files") diff-octets)))))))))
+                  :to-be (not (null (search (octets "Binary files") diff-octets))))))))
+
+  ;; The comm property's files only fed the expected lists; these fixed pairs
+  ;; keep its shapes (CRLF, one line, a one-sided final newline, no overlap).
+  (define-row-case (11 "comm is diff --output set" :foreign ("comm")) (ws)
+    (dolist (config '((("alpha" "beta") ("beta" "gamma") t t nil)
+                      (("solo") ("solo") nil nil nil)
+                      (("same" "lines") ("same" "lines") nil t t)
+                      (("alpha" "beta") ("gamma" "delta") t nil t)))
+      (destructuring-bind (a-lines b-lines crlf final-a final-b) config
+        (let ((eol (if crlf (format nil "~C~C" #\Return #\Newline) (string #\Newline))))
+          (put ws "a.txt" (diff-cases-text a-lines eol final-a))
+          (put ws "b.txt" (diff-cases-text b-lines eol final-b))
+          (let ((envelope (run-ok ws '("diff" "a.txt" "b.txt" "--output" "set"))))
+            (expect (sorted (jlist (jget envelope "only_a")))
+                    :to-equal (sorted (diff-cases-oracle-comm ws "23")))
+            (expect (sorted (jlist (jget envelope "only_b")))
+                    :to-equal (sorted (diff-cases-oracle-comm ws "13")))
+            (expect (jget envelope "both_count")
+                    :to-be (length (diff-cases-oracle-comm ws "12")))))))))

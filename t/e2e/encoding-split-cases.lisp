@@ -1,7 +1,7 @@
 ;;;;
 ;;;; Correspondence table rows 26-27: transcoding, reading in an encoding, and
-;;;; splitting.  The encoding name is fixed per property because the character
-;;;; repertoire differs between libraries; the generated text stays inside the
+;;;; splitting.  The encoding name is fixed per case because the character
+;;;; repertoire differs between libraries; the fixed text stays inside the
 ;;;; JIS X 0208 subset whose CP932 and SHIFT_JIS mappings agree, and the
 ;;;; reference tool supplies every expected value.  Rows 22-25 are in
 ;;;; transform-file-cases.lisp and transform-whitespace-cases.lisp.
@@ -43,41 +43,36 @@
           (mapcar (lambda (change) (file-text workspace (jget change "path")))
                   (jlist (jget envelope "changes")))))
 
-(defun expected-csplit-pieces (intro sections bodies)
-  "The pieces `csplit /^## /` cuts: INTRO, then each header with its body."
-  (with-output-to-string (out)
-    (flet ((piece (lines)
-             (dolist (line lines) (format out "~A~%" line))
-             (format out "#~%")))
-      (piece intro)
-      (loop for section in sections
-            for body in bodies
-            do (piece (cons (format nil "## ~A" section) body))))))
-
-(describe "aitools e2e rows 26-27 generated encodings and splits"
-  (cl-weave:around-each (next)
-    ;; A trial runs two processes for transcode and split and three for read,
-    ;; so the count is 6.
-    (let ((cl-weave:*property-test-count* 6))
-      (funcall next)))
-
+(describe "aitools e2e rows 26-27 encodings and splits"
   ;;; Row 26
 
-  (define-row-property (26 "iconv -t SHIFT_JIS is transcode --to shift_jis" :foreign ("iconv")) (ws)
-    ((lines (transform-lines-generator :alphabet +transform-japanese-alphabet+)))
-    (expect-same-transcode ws (transform-text-lines lines) "shift_jis" "SHIFT_JIS"))
+  (define-row-case (26 "iconv -t SHIFT_JIS is transcode --to shift_jis" :foreign ("iconv")) (ws)
+    (dolist (text (list ""
+                        (format nil "あいう漢字カナ~%")
+                        (format nil "~A~%" +transform-japanese-alphabet+)
+                        (format nil "abc 09~%あ~%漢字~%カナ~%")))
+      (expect-same-transcode ws text "shift_jis" "SHIFT_JIS")))
 
-  (define-row-property (26 "iconv -t EUC-JP is transcode --to euc-jp" :foreign ("iconv")) (ws)
-    ((lines (transform-lines-generator :alphabet +transform-japanese-alphabet+)))
-    (expect-same-transcode ws (transform-text-lines lines) "euc-jp" "EUC-JP"))
+  (define-row-case (26 "iconv -t EUC-JP is transcode --to euc-jp" :foreign ("iconv")) (ws)
+    (dolist (text (list ""
+                        (format nil "あいう漢字カナ~%")
+                        (format nil "~A~%" +transform-japanese-alphabet+)
+                        (format nil "abc 09~%あ~%漢字~%カナ~%")))
+      (expect-same-transcode ws text "euc-jp" "EUC-JP")))
 
-  (define-row-property (26 "iconv -f SHIFT_JIS is read --encoding shift_jis" :foreign ("iconv")) (ws)
-    ((lines (transform-lines-generator :alphabet +transform-japanese-alphabet+)))
-    (expect-same-read-encoding ws (transform-text-lines lines) "shift_jis" "SHIFT_JIS"))
+  (define-row-case (26 "iconv -f SHIFT_JIS is read --encoding shift_jis" :foreign ("iconv")) (ws)
+    (dolist (text (list ""
+                        (format nil "あいう漢字カナ~%")
+                        (format nil "~A~%" +transform-japanese-alphabet+)
+                        (format nil "abc 09~%あ~%漢字~%カナ~%")))
+      (expect-same-read-encoding ws text "shift_jis" "SHIFT_JIS")))
 
-  (define-row-property (26 "iconv -f EUC-JP is read --encoding euc-jp" :foreign ("iconv")) (ws)
-    ((lines (transform-lines-generator :alphabet +transform-japanese-alphabet+)))
-    (expect-same-read-encoding ws (transform-text-lines lines) "euc-jp" "EUC-JP"))
+  (define-row-case (26 "iconv -f EUC-JP is read --encoding euc-jp" :foreign ("iconv")) (ws)
+    (dolist (text (list ""
+                        (format nil "あいう漢字カナ~%")
+                        (format nil "~A~%" +transform-japanese-alphabet+)
+                        (format nil "abc 09~%あ~%漢字~%カナ~%")))
+      (expect-same-read-encoding ws text "euc-jp" "EUC-JP")))
 
   ;; nkf is a second reference for the same old fixture; it stays fixed because
   ;; nkf is an optional host tool and the old octets are the repertoire it pins.
@@ -90,47 +85,41 @@
 
   ;;; Row 27
 
-  (define-row-property (27 "split -l 2 is split --lines 2" :foreign ("split")) (ws)
-    ((lines (transform-lines-generator :alphabet "abc 09é日" :min-lines 1 :max-lines 9))
-     (lines-per-piece (cl-weave:gen-integer :min 2 :max 5)))
-    (let ((content (transform-text-lines lines)))
-      (put ws "a.txt" content)
-      (put ws "o.txt" content)
-      (let ((expected (oracle ws '("split")
-                              (format nil "split -l ~D o.txt p_ && for f in p_*; do cat \"$f\"; echo '#'; done"
-                                      lines-per-piece)
-                              nil)))
-        (expect (pieces-text ws (run-ok ws (list "split" "a.txt" "--lines"
-                                                 (format nil "~D" lines-per-piece))))
-                :to-equal expected))))
+  (define-row-case (27 "split -l 2 is split --lines 2" :foreign ("split")) (ws)
+    (dolist (content (list (transform-text-lines '("1" "あ" "3" "漢字" "5" "é" "7" "09" "x"))
+                           (format nil "only~%")))
+      (dolist (lines-per-piece '(2 3 4 5))
+        (shell ws "rm -f a.txt.* p_*")
+        (put ws "a.txt" content)
+        (put ws "o.txt" content)
+        (let ((expected (oracle ws '("split")
+                                (format nil "split -l ~D o.txt p_ && for f in p_*; do cat \"$f\"; echo '#'; done"
+                                        lines-per-piece)
+                                nil)))
+          (expect (pieces-text ws (run-ok ws (list "split" "a.txt" "--lines"
+                                                   (format nil "~D" lines-per-piece))))
+                  :to-equal expected)))))
 
-  (define-row-property (27 "csplit at a pattern is split --at-match" :foreign ("csplit")) (ws)
-    ((intro (transform-lines-generator :alphabet "abc 09" :min-length 1 :max-length 8
-                                       :min-lines 1 :max-lines 2))
-     (sections (cl-weave:gen-list (cl-weave:gen-string :min-length 1 :max-length 6
-                                                       :alphabet "abc 09")
-                                  :min-length 3 :max-length 3))
-     (bodies (cl-weave:gen-list (transform-lines-generator :alphabet "abc 09"
-                                                           :min-lines 1 :max-lines 2)
-                                :min-length 3 :max-length 3))
-     (match-count (cl-weave:gen-integer :min 1 :max 3)))
-    (let* ((content (with-output-to-string (out)
-                      (dolist (line intro) (format out "~A~%" line))
-                      (loop for section in (subseq sections 0 match-count)
-                            for body in (subseq bodies 0 match-count)
-                            do (format out "## ~A~%" section)
-                               (dolist (line body) (format out "~A~%" line)))))
-           ;; The model is the row's contract: the first piece is the intro,
-           ;; each later piece starts at a matching header.  csplit itself is
-           ;; exercised by the fixed fixture below.
-           (expected (expected-csplit-pieces intro (subseq sections 0 match-count)
-                                             (subseq bodies 0 match-count))))
+  ;; This case keeps the property's assertions and replaces its model expected
+  ;; value with the csplit oracle, so the generated intro, sections and bodies
+  ;; are checked against the tool the row replaces rather than a reimplementation.
+  (define-row-case (27 "csplit at a pattern is split --at-match" :foreign ("csplit")) (ws)
+    (dolist (content (list (format nil "intro~%## a~%x~%")
+                           (format nil "intro~%## a~%x~%## b~%y~%")
+                           (format nil "one~%two~%## a~%x~%y~%## b~%z~%## c~%w~%")))
+      (shell ws "rm -f a.txt.* q_*")
       (put ws "a.txt" content)
       (put ws "o.txt" content)
-      (let ((result (aitools ws '("split" "a.txt" "--at-match" "^## "))))
-        (expect (jget (aitools-envelope result) "status") :to-equal "ok")
-        (expect (aitools-exit-code result) :to-be 0)
-        (expect (pieces-text ws (aitools-envelope result)) :to-equal expected))))
+      (let* ((matches (loop for line in (text-lines content)
+                            count (and (>= (length line) 3) (string= "## " line :end2 3))))
+             (expected (oracle ws '("csplit")
+                               (format nil "csplit -s -f q_ o.txt '/^## /' '{~D}' && for f in q_*; do cat \"$f\"; echo '#'; done"
+                                       (1- matches))
+                               nil)))
+        (let ((result (aitools ws '("split" "a.txt" "--at-match" "^## "))))
+          (expect (jget (aitools-envelope result) "status") :to-equal "ok")
+          (expect (aitools-exit-code result) :to-be 0)
+          (expect (pieces-text ws (aitools-envelope result)) :to-equal expected)))))
 
   ;; The row's external reference, on the fixture the old example used.
   (define-row-case (27 "csplit at a pattern groups the old fixture as split --at-match" :foreign ("csplit")) (ws)

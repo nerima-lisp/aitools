@@ -71,6 +71,7 @@
     (let ((cl-weave:*property-test-count* 6))
       (funcall next)))
 
+  ;; Generated: whether the member's length exceeds the chosen --max-bytes selects the refusal.too-large branch or the success branch, and the varied limit moves the boundary across the size range.
   (define-row-property (37 "archive extract enforces the gzip output limit without partial writes" :foreign ("gzip")) (ws)
       ((name (cl-weave:gen-string :min-length 1 :max-length 6 :alphabet "abcxyz09"))
        (content (cl-weave:gen-vector (cl-weave:gen-integer :min 0 :max 255)

@@ -118,6 +118,19 @@ lists: strings for object keys, integers for array indexes."
     (let ((cl-weave:*property-test-count* 6))
       (funcall next)))
 
+  ;; Generated: an object-valued patch member recurses while a scalar or array
+  ;; replaces it; the fixed case below pins an update on a colliding key.
+  (define-row-case (33 "jq '. * {…}' merges a colliding key" :foreign ("jq")) (ws)
+    (let* ((document (json-write-object (list (list "a" 1) (list "c" (vector 2 3)))))
+           (patch (json-write-object (list (list "a" 4) (list "b" 5)))))
+      (json-write-write-documents ws document t)
+      (let* ((patch-text (json-kit:stringify patch))
+             (expected (oracle ws '("jq")
+                               (format nil "jq -c '. * $patch' --argjson patch ~A o.json"
+                                       (json-write-quote patch-text))
+                               nil)))
+        (run-ok ws '("doc" "merge" "a.json" "--stdin") :stdin patch-text)
+        (json-write-expect-same ws expected))))
   (define-row-property (33 "jq '. * {…}' is doc merge" :foreign ("jq")) (ws)
       ((document (json-write-object-generator (json-write-value-generator 2)))
        (patch (json-write-object-generator (json-write-patch-value-generator 1)))
@@ -131,6 +144,7 @@ lists: strings for object keys, integers for array indexes."
       (run-ok ws '("doc" "merge" "a.json" "--stdin") :stdin patch-text)
       (json-write-expect-same ws expected)))
 
+  ;; Generated: a picked path ending in an object key or an array index selects the object or array branch of json-model-add, at one or two levels.
   (define-row-property (33 "jq '.a = 1' is doc set" :foreign ("jq")) (ws)
       ((document (json-write-object-generator (json-write-value-generator 2)
                                               :min-length 1))
@@ -151,31 +165,17 @@ lists: strings for object keys, integers for array indexes."
                        (json-write-pointer components) value-text))
       (json-write-expect-same ws expected)))
 
-  (define-row-property (33 "jq '.a += [4]' is doc set /a/-" :foreign ("jq")) (ws)
-      ((key (json-write-key-generator))
-       (elements (cl-weave:gen-list (json-write-scalar-generator)
-                                    :min-length 0 :max-length 3))
-       (others (cl-weave:gen-list (cl-weave:gen-tuple (json-write-key-generator)
-                                                      (json-write-scalar-generator))
-                                  :min-length 0 :max-length 2))
-       (value (json-write-scalar-generator))
-       (final-newline (cl-weave:gen-boolean)))
-    ;; Members are (KEY VALUE) lists (not dotted pairs): json-write-object
-    ;; reads a member's value with SECOND, and the array value is a vector.
-    (let* ((document (json-write-object
-                      (cons (list key (coerce elements 'vector)) others)))
-           (value-text (json-kit:stringify value)))
-      (json-write-write-documents ws document final-newline)
-      (let ((expected (oracle ws '("jq")
-                              (format nil "jq -c '. as $d | setpath($path + [($d|getpath($path)|length)]; $value)' --argjson path ~A --argjson value ~A o.json"
-                                      (json-write-quote (json-write-components-text (list key)))
-                                      (json-write-quote value-text))
-                              nil)))
-        (run-ok ws (list "doc" "set" "--" "a.json"
-                         (format nil "~A/-" (json-write-pointer (list key)))
-                         value-text))
-        (json-write-expect-same ws expected))))
+  ;; The append boundary: an empty array adds element 0 and a non-empty one
+  ;; adds at its length; both go through the index the oracle computes.
+  (define-row-case (33 "jq '.a += [4]' is doc set /a/-" :foreign ("jq")) (ws)
+    (dolist (elements '(() (1 2 3)))
+      (let ((document (json-write-object (list (list "a" (coerce elements 'vector))))))
+        (json-write-write-documents ws document t)
+        (let ((expected (oracle ws '("jq") "jq -c '.a += [4]' o.json" nil)))
+          (run-ok ws '("doc" "set" "--" "a.json" "/a/-" "4"))
+          (json-write-expect-same ws expected)))))
 
+  ;; Generated: a path ending in an object key or an array index selects the object-remove or array-remove branch of json-model-remove.
   (define-row-property (33 "jq 'del(.b)' is doc delete" :foreign ("jq")) (ws)
       ((document (json-write-object-generator (json-write-value-generator 2)
                                               :min-length 1))

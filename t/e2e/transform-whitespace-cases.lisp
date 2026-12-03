@@ -2,29 +2,12 @@
 ;;;; Correspondence table rows 24-25: whitespace cleanup, final newlines, BOM,
 ;;;; and Unicode normalization, plus the fixed boundary enumerations for the
 ;;;; tab and wrap parameters of row 23.  The expected values come from the
-;;;; reference tools; the boundary cases enumerate a fixed input, so they stay
-;;;; as `it`s.  Rows 22-23 are in transform-file-cases.lisp and rows 26-27 in
-;;;; encoding-split-cases.lisp.
+;;;; reference tools; the fixed cases enumerate their boundary and
+;;;; representative inputs.  Rows 22-23 are in transform-file-cases.lisp and
+;;;; rows 26-27 in encoding-split-cases.lisp.
 (in-package #:aitools.e2e.test)
 
-;; U+0301 and U+030A combine with the base letter before them; U+00E9 and
-;; U+00C5 are their precomposed forms.  NFC therefore changes a generated line
-;; whenever a combining mark follows a base letter.
-(defparameter +transform-nfc-alphabet+
-  (coerce (list #\e #\E #\a #\A (code-char #x301) (code-char #x30A)
-                (code-char #xE9) (code-char #xC5) #\o #\O #\u #\U
-                (code-char #x308) (code-char #xF6) (code-char #xC4))
-          'string))
-
-;; Full-width letters and digits, half-width katakana, a circled digit, and a
-;; kana followed by the separate voiced sound mark, all of which NFKC folds.
-(defparameter +transform-nfkc-alphabet+
-  (coerce (list #\A #\1 #\a (code-char #xFF21) (code-char #xFF11) (code-char #xFF71)
-                (code-char #x2460) (code-char #x30A2) (code-char #x30AB) (code-char #x3099)
-                (code-char #xFF8A) (code-char #xFF9F) (code-char #xFF0E) (code-char #xFF0D))
-          'string))
-
-(describe "aitools e2e rows 24-25 generated whitespace and normalization"
+(describe "aitools e2e rows 24-25 whitespace and normalization"
   (cl-weave:around-each (next)
     ;; A trial runs one aitools process and one shell oracle, so the count is 6.
     (let ((cl-weave:*property-test-count* 6))
@@ -32,12 +15,16 @@
 
   ;;; Row 24
 
-  (define-row-property (24 "stripping trailing blanks with sed is transform --op strip-trailing" :foreign ("sed")) (ws)
-    ((lines (transform-lines-generator :alphabet "ab \t" :min-length 0 :max-length 8)))
-    (expect-same-edit ws (transform-text-lines lines) '("sed")
-                      "sed -E 's/[[:blank:]]+$//' o.txt" nil
-                      '("transform" "a.txt" "--op" "strip-trailing")))
+  (define-row-case (24 "stripping trailing blanks with sed is transform --op strip-trailing" :foreign ("sed")) (ws)
+    (dolist (content (list ""
+                           (format nil "a ~%")
+                           (format nil "a  ~%b~C~%c~%" #\Tab)
+                           (format nil "   ~%a~%~C~%" #\Tab)))
+      (expect-same-edit ws content '("sed")
+                        "sed -E 's/[[:blank:]]+$//' o.txt" nil
+                        '("transform" "a.txt" "--op" "strip-trailing"))))
 
+  ;; Generated: each blank line decides whether %blank-p removes it or keeps it.
   (define-row-property (24 "deleting blank lines with grep -v is transform --op delete-blank" :foreign ("grep")) (ws)
     ((lines (cl-weave:gen-list
              (cl-weave:gen-one-of
@@ -49,6 +36,7 @@
       (expect-same-edit ws content '("grep") "grep -v '^[[:space:]]*$' o.txt" nil
                         '("transform" "a.txt" "--op" "delete-blank"))))
 
+  ;; Generated: a run of two or more blank lines decides whether squeeze-blank skips the repeat.
   (define-row-property (24 "cat -s is transform --op squeeze-blank" :foreign ("cat")) (ws)
     ((bodies (transform-lines-generator :alphabet "abc 09" :min-length 1 :max-length 8
                                         :min-lines 1 :max-lines 4))
@@ -62,34 +50,47 @@
       (expect-same-edit ws content '("cat") "cat -s o.txt" nil
                         '("transform" "a.txt" "--op" "squeeze-blank"))))
 
-  (define-row-property (24 "adding a missing final newline with perl is transform --op final-newline" :foreign ("perl")) (ws)
-    ((lines (transform-lines-generator :alphabet "abc 09é日" :min-length 1 :max-length 8))
-     (final-p (cl-weave:gen-boolean)))
-    (expect-same-edit ws (if final-p
-                             (transform-text-lines lines)
-                             (transform-text-without-final-newline lines))
-                      '("perl") "perl -0pe 's/\\n?\\z/\\n/' o.txt" nil
-                      '("transform" "a.txt" "--op" "final-newline")))
+  (define-row-case (24 "adding a missing final newline with perl is transform --op final-newline" :foreign ("perl")) (ws)
+    (dolist (content (list ""
+                           "a"
+                           (format nil "a~%")
+                           (format nil "a~%b")
+                           (transform-text-lines '("a" "b"))
+                           (transform-text-without-final-newline '("é日" "09"))))
+      (expect-same-edit ws content '("perl") "perl -0pe 's/\\n?\\z/\\n/' o.txt" nil
+                        '("transform" "a.txt" "--op" "final-newline"))))
 
-  (define-row-property (24 "dropping a BOM with tail -c +4 is transform --op strip-bom" :foreign ("tail")) (ws)
-    ((lines (transform-lines-generator :alphabet "abc 09é日" :min-length 0 :max-length 8)))
-    (let ((content (format nil "~C~A" (code-char #xFEFF) (transform-text-lines lines))))
+  (define-row-case (24 "dropping a BOM with tail -c +4 is transform --op strip-bom" :foreign ("tail")) (ws)
+    (dolist (content (list (format nil "~C" (code-char #xFEFF))
+                           (format nil "~Ca~%" (code-char #xFEFF))
+                           (format nil "~Cé日~%abc~%" (code-char #xFEFF))))
       (expect-same-edit ws content '("tail") "tail -c +4 o.txt" nil
                         '("transform" "a.txt" "--op" "strip-bom"))))
 
   ;;; Row 25
 
-  (define-row-property (25 "perl Unicode::Normalize NFC is transform --op nfc" :foreign ("perl")) (ws)
-    ((lines (transform-lines-generator :alphabet +transform-nfc-alphabet+)))
-    (expect-same-edit ws (transform-text-lines lines) '("perl")
-                      "perl -CSD -MUnicode::Normalize -pe '$_ = NFC($_)' o.txt" nil
-                      '("transform" "a.txt" "--op" "nfc")))
+  (define-row-case (25 "perl Unicode::Normalize NFC is transform --op nfc" :foreign ("perl")) (ws)
+    ;; A combining mark after its base, a precomposed letter, and a mark that
+    ;; composes with an ASCII base: NFC reaches each case.
+    (dolist (content (list ""
+                           (format nil "e~C~%" (code-char #x301))
+                           (format nil "~C~%" (code-char #xE9))
+                           (format nil "A~C~%o~C~%" (code-char #x30A) (code-char #x308))))
+      (expect-same-edit ws content '("perl")
+                        "perl -CSD -MUnicode::Normalize -pe '$_ = NFC($_)' o.txt" nil
+                        '("transform" "a.txt" "--op" "nfc"))))
 
-  (define-row-property (25 "full-width to half-width with perl NFKC is transform --op nfkc" :foreign ("perl")) (ws)
-    ((lines (transform-lines-generator :alphabet +transform-nfkc-alphabet+)))
-    (expect-same-edit ws (transform-text-lines lines) '("perl")
-                      "perl -CSD -MUnicode::Normalize -pe '$_ = NFKC($_)' o.txt" nil
-                      '("transform" "a.txt" "--op" "nfkc")))
+  (define-row-case (25 "full-width to half-width with perl NFKC is transform --op nfkc" :foreign ("perl")) (ws)
+    ;; Full- and half-width forms, a circled digit, and a separately written
+    ;; voiced sound mark: NFKC folds or composes each.
+    (dolist (content (list ""
+                           (format nil "~C~C~C~%" (code-char #xFF21) (code-char #xFF11) (code-char #xFF71))
+                           (format nil "~C~C~%" (code-char #x2460) (code-char #xFF0E))
+                           (format nil "~C~C~%" (code-char #x30AB) (code-char #x3099))
+                           (format nil "~C~C~%" (code-char #xFF8A) (code-char #xFF9F))))
+      (expect-same-edit ws content '("perl")
+                        "perl -CSD -MUnicode::Normalize -pe '$_ = NFKC($_)' o.txt" nil
+                        '("transform" "a.txt" "--op" "nfkc"))))
 
   ;;; Fixed parameter boundaries.  Each enumerates the accept side at the edge
   ;;; of its range and compares with the installed reference tool.
