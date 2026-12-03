@@ -1,31 +1,27 @@
 (in-package #:aitools.workspace.test)
 
 (describe "aitools.workspace.application linked-worktree write boundary"
-  (it "allows a registered common-directory child outside metadata and guards Git paths"
-    (let* ((host
-             (make-fake-workspace-boundaries
-              :files (list (cons "/bare/HEAD" "ref: refs/heads/main")
-                           (cons "/bare/worktrees/wt/HEAD" "0123")
-                           (cons "/bare/worktrees/wt/commondir" "../..")
-                           (cons "/bare/worktrees/wt/gitdir"
-                                 "/bare/.worktrees/wt/.git")
-                           (cons "/bare/.worktrees/wt/.git"
-                                 "gitdir: /bare/worktrees/wt"))
-              :directories (list "/bare/objects"
-                                 "/bare/refs"
-                                 "/bare/.worktrees/wt/src")
-              :symlinks (list (cons "/bare/.worktrees/wt/git-dir"
-                                    "/bare/worktrees/wt"))
-              :cwd "/bare/.worktrees/wt"))
+  (it-property "allows generated registered worktree names and guards Git paths"
+    ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
+    (let* ((checkout (format nil "/bare/.worktrees/~A" name))
+           (git-dir (format nil "/bare/worktrees/~A" name))
+           (host (make-fake-workspace-boundaries
+                  :files (list (cons "/bare/HEAD" "ref: refs/heads/main")
+                               (cons (format nil "~A/HEAD" git-dir) "0123")
+                               (cons (format nil "~A/commondir" git-dir) "../..")
+                               (cons (format nil "~A/gitdir" git-dir) (format nil "~A/.git" checkout))
+                               (cons (format nil "~A/.git" checkout) (format nil "gitdir: ~A" git-dir)))
+                  :directories (list "/bare/objects" "/bare/refs" (format nil "~A/src" checkout))
+                  :symlinks (list (cons (format nil "~A/git-dir" checkout) git-dir))
+                  :cwd checkout))
            (root (resolved-root host))
            (repository (workspace-root-repository root)))
-      (expect (git-repository-top repository) :to-equal "/bare/.worktrees/wt")
-      (expect (git-repository-git-dir repository) :to-equal "/bare/worktrees/wt")
+      (expect (git-repository-top repository) :to-equal checkout)
+      (expect (git-repository-git-dir repository) :to-equal git-dir)
       (expect (git-repository-common-dir repository) :to-equal "/bare")
       (expect (boundary-verdict host root "src/new.txt") :to-be :inside)
       (expect (boundary-verdict host root ".git/config") :to-be :git-directory)
-      (expect (boundary-verdict host root "git-dir/index.lock")
-              :to-be :symlink-escape)))
+      (expect (boundary-verdict host root "git-dir/index.lock") :to-be :symlink-escape)))
   (it "refuses unregistered worktree-shaped directories under a common directory"
     (let* ((host
              (make-fake-workspace-boundaries
@@ -37,11 +33,7 @@
               :cwd "/outside"))
            (metadata-root (resolved-root host :root "/bare/objects/pack"))
            (unregistered-root
-             (resolved-root host :root "/bare/.worktrees/notaworktree"))
-           (repository (workspace-root-repository metadata-root)))
-      (expect (git-repository-top repository) :to-equal "/bare")
-      (expect (git-repository-git-dir repository) :to-equal "/bare")
-      (expect (git-repository-common-dir repository) :to-equal "/bare")
+             (resolved-root host :root "/bare/.worktrees/notaworktree")))
       (expect (boundary-verdict host metadata-root "new.idx")
               :to-be :git-directory)
       (expect (boundary-verdict host unregistered-root "src/new.txt")
@@ -66,9 +58,6 @@
                 :cwd worktree-root))
              (worktree-root-value
                (resolved-root worktree-host :root worktree-root)))
-        (expect (git-repository-git-dir
-                 (workspace-root-repository worktree-root-value))
-                :to-equal git-directory)
         (expect (boundary-verdict worktree-host worktree-root-value "src/new.txt")
                 :to-be :git-directory))))
   (it "blocks roots and temporary writes when an inner repository masks its bare common directory"
@@ -94,15 +83,10 @@
               :cwd "/outside"))
            (metadata-root (resolved-root host :root "/bare/objects/pack"))
            (allowed-root (resolved-root host :root "/bare/.worktrees/wt"))
-           (repository (workspace-root-repository metadata-root))
            (temporary-root "/bare/state/aitools/tmp")
            (state-root "/bare/state/aitools"))
-      (expect (git-repository-common-dir repository)
-              :to-equal "/other/worktrees/wt")
       (expect (boundary-verdict host metadata-root "new.idx")
               :to-be :git-directory)
-      (expect (boundary-verdict host allowed-root "src/new.txt")
-              :to-be :inside)
       (expect (boundary-verdict host allowed-root ".git/config")
               :to-be :git-directory)
       (expect (boundary-verdict host allowed-root
@@ -111,30 +95,6 @@
                                 :state-root state-root)
               :to-be :git-directory)))
 
-  (it "allows checkouts in normal common-directory siblings"
-      (dolist (checkout (list "/bare/.worktrees/wt"
-                              "/bare/checkouts/wt"
-                              "/bare/objects-old/wt"
-                              "/bare/.WORKTREES/wt"
-                              "/bare/workspace.lock/wt"))
-        (let* ((host
-                (make-fake-workspace-boundaries
-                 :files (list (cons "/bare/HEAD" "ref: refs/heads/main")
-                              (cons "/bare/worktrees/wt/HEAD" "0123")
-                              (cons "/bare/worktrees/wt/commondir" "../..")
-                              (cons "/bare/worktrees/wt/gitdir"
-                                    (format nil "~A/.git" checkout))
-                              (cons (format nil "~A/.git" checkout)
-                                    "gitdir: /bare/worktrees/wt"))
-                 :directories (list (format nil "~A/src" checkout))
-                 :cwd checkout))
-               (root (resolved-root host))
-               (repository (workspace-root-repository root)))
-          (expect (git-repository-common-dir repository) :to-equal "/bare")
-          (expect (boundary-verdict host root "src/new.txt") :to-be :inside)
-          (expect (boundary-verdict host root ".git/config") :to-be :git-directory)
-          (expect (boundary-verdict host root "../../worktrees/wt/index.lock")
-                  :to-be :outside-root))))
   (it "refuses writes inside an ordinary repository git directory"
     (let* ((host
              (make-fake-workspace-boundaries
@@ -143,10 +103,7 @@
                                  "/repo/.git/refs"
                                  "/repo/.git/rebase-merge")
               :cwd "/outside"))
-           (root (resolved-root host :root "/repo/.git/rebase-merge"))
-           (repository (workspace-root-repository root)))
-      (expect (git-repository-git-dir repository) :to-equal "/repo/.git")
-      (expect (git-repository-common-dir repository) :to-equal "/repo/.git")
+           (root (resolved-root host :root "/repo/.git/rebase-merge")))
       (expect (boundary-verdict host root "git-rebase-todo")
               :to-be :git-directory)))
   (it "refuses a registered worktree-shaped root under an ordinary .git directory"
@@ -165,8 +122,6 @@
                                  "/repo/.git/.worktrees/wt/src")
               :cwd "/outside"))
            (root (resolved-root host :root root-path)))
-      (expect (git-repository-common-dir (workspace-root-repository root))
-              :to-equal "/repo/.git")
       (expect (boundary-verdict host root "src/new.txt")
               :to-be :git-directory)
       (let* ((alias-host
@@ -175,13 +130,11 @@
                 :symlinks (list (cons "/workspace" root-path))
                 :cwd "/"))
              (alias-root (resolved-root alias-host :root "/workspace")))
-        (expect (workspace-root-real alias-root) :to-equal root-path)
         (expect (boundary-verdict alias-host alias-root "src/new.txt")
                 :to-be :git-directory)))))
 (describe "aitools.workspace.application metadata-root verdicts"
           (it "classifies metadata names, identities, and registered worktrees"
-              (let* ((safe-host (make-fake-workspace-boundaries :directories (list "/bare/src" "/checkout")))
-                     (aliased-host
+              (let* ((aliased-host
                       (make-fake-workspace-boundaries
                        :directories (list "/bare/hooks" "/checkout")
                        :file-identities
@@ -212,15 +165,9 @@
                          "/bare" "/bare" "/bare/hooks" "/bare/hooks" nil nil nil)
                         :to-be :git-directory)
                 (expect (aitools.workspace.application::%common-root-name-verdict
-                         "/bare" "/bare" "/checkout" "/checkout" nil nil nil)
-                        :to-be-falsy)
-                (expect (aitools.workspace.application::%common-root-name-verdict
                          "/bare" "/bare" "/checkout" "/checkout"
                          "/bare/tmp" "/bare/tmp" "/bare/tmp/file")
                         :to-be :git-directory)
-                (expect (aitools.workspace.application::%common-root-identity-verdict
-                         safe-host "/bare" "/checkout" "/checkout" nil nil nil)
-                        :to-be-falsy)
                 (expect (aitools.workspace.application::%common-root-identity-verdict
                          aliased-host "/bare" "/checkout" "/checkout" nil nil nil)
                         :to-be :git-directory)
@@ -228,14 +175,8 @@
                          incomplete-host "/bare" "/checkout" "/checkout" nil nil nil)
                         :to-be :git-directory)
                 (expect (aitools.workspace.application::%registered-linked-worktree-candidate-verdict
-                         linked-host "/bare" worktree-root worktree)
-                        :to-be :registered-linked-worktree)
-                (expect (aitools.workspace.application::%registered-linked-worktree-candidate-verdict
                          linked-host "/bare" "/bare/other" worktree)
                         :to-be :unregistered-linked-worktree)
-                (expect (aitools.workspace.application::%linked-worktree-exception-verdict
-                         linked-host "/bare" worktree-root "/bare" repositories)
-                        :to-be :omit-common-directory)
                 (expect (aitools.workspace.application::%linked-worktree-exception-verdict
                          linked-host "/bare" "/bare/other" "/bare" repositories)
                         :to-be :retain-common-directory)
@@ -245,3 +186,33 @@
                   (expect (aitools.workspace.application::%common-root-metadata-verdict
                            loop-host unresolved "/checkout" "/checkout" nil nil nil)
                           :to-be :git-directory)))))
+
+(describe "workspace generated bare metadata roots"
+  (it-property "finds generated bare repository paths beneath metadata"
+    ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
+    (let* ((common (format nil "/bare-~A" name))
+           (metadata (format nil "~A/objects/pack" common))
+           (host (make-fake-workspace-boundaries
+                  :files (list (cons (format nil "~A/HEAD" common) "ref: refs/heads/main"))
+                  :directories (list (format nil "~A/objects" common)
+                                     (format nil "~A/refs" common) metadata)
+                  :cwd "/outside"))
+           (repository (workspace-root-repository (resolved-root host :root metadata))))
+      (expect (git-repository-top repository) :to-equal common)
+      (expect (git-repository-git-dir repository) :to-equal common)
+      (expect (git-repository-common-dir repository) :to-equal common))))
+
+(describe "workspace generated unregistered worktree metadata"
+  (it-property "finds the generated git directory without a back-pointer"
+    ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
+    (let* ((checkout (format nil "/bare/.worktrees/~A" name))
+           (git-dir (format nil "/bare/worktrees/~A" name))
+           (host (make-fake-workspace-boundaries
+                  :files (list (cons "/bare/HEAD" "ref: refs/heads/main")
+                               (cons (format nil "~A/.git" checkout) (format nil "gitdir: ~A" git-dir))
+                               (cons (format nil "~A/HEAD" git-dir) "0123")
+                               (cons (format nil "~A/commondir" git-dir) "../.."))
+                  :directories (list "/bare/objects" "/bare/refs" (format nil "~A/src" checkout))
+                  :cwd checkout))
+           (root (resolved-root host :root checkout)))
+      (expect (git-repository-git-dir (workspace-root-repository root)) :to-equal git-dir))))

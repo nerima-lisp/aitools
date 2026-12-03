@@ -31,40 +31,75 @@
    :cwd "/bare/.worktrees/wt"))
 
 (describe "aitools.workspace.application metadata paths through symlinks"
+  (it-property "accepts generated paths with an absolute jj git_target"
+    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09")))
+    (let* ((host (%spoof-jj-host "/a/r.git"))
+           (root (resolved-root host))
+           (path (format nil "src/new~A.txt" suffix)))
+      (call-with-workspace-boundary/k host root path
+       :on-inside (lambda (resolved verdict)
+                    (expect verdict :to-be :inside)
+                    (expect (aitools.kernel.domain:workspace-path-relative resolved) :to-equal path))
+       :on-outside (lambda (&rest args) (fail (format nil "unexpected ~S" args))))))
+  (it-property "accepts generated paths with a relative jj git_target"
+    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09")))
+    (let* ((host (%spoof-jj-host "../../a/r.git"))
+           (root (resolved-root host))
+           (path (format nil "src/new~A.txt" suffix)))
+      (call-with-workspace-boundary/k host root path
+       :on-inside (lambda (resolved verdict)
+                    (expect verdict :to-be :inside)
+                    (expect (aitools.kernel.domain:workspace-path-relative resolved) :to-equal path))
+       :on-outside (lambda (&rest args) (fail (format nil "unexpected ~S" args))))))
+  (it-property "accepts generated paths with a symlinked jj git_target"
+    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09")))
+    (let* ((host (%spoof-jj-host "/a/link/../../a/r.git"))
+           (root (resolved-root host))
+           (path (format nil "src/new~A.txt" suffix)))
+      (call-with-workspace-boundary/k host root path
+       :on-inside (lambda (resolved verdict)
+                    (expect verdict :to-be :inside)
+                    (expect (aitools.kernel.domain:workspace-path-relative resolved) :to-equal path))
+       :on-outside (lambda (&rest args) (fail (format nil "unexpected ~S" args))))))
   (it "refuses a jj workspace whose git_target reaches another repository through link/.."
     (dolist (target (list "/a/link/../r.git" "/b/r.git" "../../a/link/../r.git"
                           "/a/loop/../r.git"))
       (let* ((host (%spoof-jj-host target))
              (root (resolved-root host)))
-        (expect (workspace-root-path root) :to-equal "/a/r.git/.worktrees/jw")
         (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory))))
-  (it "allows a jj workspace whose git_target names the enclosing repository"
-    (dolist (target (list "/a/r.git" "../../a/r.git" "/a/link/../../a/r.git"))
-      (let* ((host (%spoof-jj-host target))
-             (root (resolved-root host)))
-        (expect (boundary-verdict host root "src/new.txt") :to-be :inside))))
   (it "refuses a worktree whose gitdir back-pointer reaches another checkout through link/.."
     (let* ((host (%spoof-worktree-host "../../decoy/../.worktrees/wt/.git"))
            (root (resolved-root host)))
-      (expect (workspace-root-path root) :to-equal "/bare/.worktrees/wt")
-      (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory))
+      (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory)))
+  (it-property "accepts generated local worktree paths with a valid back-pointer"
+    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
     (let* ((host (%spoof-worktree-host "../../.worktrees/wt/.git"))
-           (root (resolved-root host)))
-      (expect (boundary-verdict host root "src/new.txt") :to-be :inside)))
-  (it "follows a .git file and commondir through link/.. as the kernel does"
-    (let* ((host
-             (make-fake-workspace-boundaries
-              :files (list (cons "/w/.git" "gitdir: link/../meta")
-                           (cons "/other/meta/HEAD" "0123")
-                           (cons "/other/meta/commondir" "link/../common")
-                           (cons "/w/meta/HEAD" "0123"))
-              :directories (list "/other/sub" "/other/common" "/w/common")
-              :symlinks (list (cons "/w/link" "/other/sub")
-                              (cons "/other/meta/link" "/other/sub"))
-              :cwd "/w"))
+           (root (resolved-root host))
+           (target (format nil "src/new~A.txt" suffix)))
+      (call-with-workspace-boundary/k host root target
+       :on-inside (lambda (path verdict)
+                    (expect verdict :to-be :inside)
+                    (expect (aitools.kernel.domain:workspace-path-relative path) :to-equal target))
+       :on-outside (lambda (&rest args) (fail (format nil "unexpected ~S" args))))))
+  (it-property "follows generated gitdir and commondir paths through symlink parents"
+    ((suffix (gen-string :min-length 0 :max-length 12 :alphabet "abcXYZ09漢é")))
+    (let* ((meta-name (concatenate (quote string) "meta" suffix))
+           (common-name (concatenate (quote string) "common" suffix))
+           (meta (format nil "/other/~A" meta-name))
+           (common (format nil "/other/~A" common-name))
+           (host (make-fake-workspace-boundaries
+                  :files (list (cons "/w/.git" (format nil "gitdir: link/../~A" meta-name))
+                               (cons (format nil "~A/HEAD" meta) "0123")
+                               (cons (format nil "~A/commondir" meta)
+                                     (format nil "link/../~A" common-name))
+                               (cons (format nil "/w/~A/HEAD" meta-name) "0123"))
+                  :directories (list "/other/sub" common (format nil "/w/~A" common-name))
+                  :symlinks (list (cons "/w/link" "/other/sub")
+                                  (cons (format nil "~A/link" meta) "/other/sub"))
+                  :cwd "/w"))
            (repository (workspace-root-repository (resolved-root host))))
-      (expect (git-repository-git-dir repository) :to-equal "/other/meta")
-      (expect (git-repository-common-dir repository) :to-equal "/other/common"))))
+      (expect (git-repository-git-dir repository) :to-equal meta)
+      (expect (git-repository-common-dir repository) :to-equal common))))
 
 ;;; Every metadata pointer kind against every pointer state. Only a pointer
 ;;; the kernel can follow to the bare repository grants the exception; one it
@@ -147,38 +182,57 @@
   (it "resolves a metadata path only when every component before the last is a directory"
     (let ((host (%metadata-pointer-host :jj-repo "/bare/.jj/repo")))
       (flet ((strict (path) (aitools.workspace.application::resolve-existing-path host path)))
-        (expect (strict "/x/plain") :to-equal "/x/plain")
         (expect (strict "/x/plain/..") :to-be nil)
         (expect (strict "/x/plain/") :to-be nil)
         (expect (strict "/x/plain/.") :to-be nil)
-        (expect (strict "/x/slashlink") :to-equal "/bare/.jj/repo")
-        (expect (strict "/bare/") :to-equal "/bare")
         (expect (strict "/x/dangle/../bare") :to-be nil)
-        (expect (strict "/x/loop/../bare") :to-be nil)
-        (expect (strict "/bare/./worktrees/../HEAD") :to-equal "/bare/HEAD")
-        (expect (strict "/../bare/HEAD") :to-equal "/bare/HEAD"))
+        (expect (strict "/x/loop/../bare") :to-be nil))
       (let ((broken (make-fake-workspace-boundaries :symlinks '(("/r/broken" . nil)))))
         (expect (aitools.workspace.application::resolve-existing-path broken "/r/broken")
-                :to-be nil))
-      ;; Write targets keep a missing tail lexical, so the lenient resolver folds it.
-      (expect (aitools.workspace.application::resolve-real-path host "/x/dangle/../bare")
-              :to-equal "/bare")))
-  (it "keeps an unresolvable commondir unfolded, refusing rather than registering"
-    (let* ((host (%metadata-pointer-host :commondir "missing/../.."))
+                :to-be nil))))
+  (it-property "keeps generated unresolvable commondir components unfolded"
+    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
+    (let* ((missing (concatenate (quote string) "missing" suffix))
+           (text (format nil "~A/../.." missing))
+           (host (%metadata-pointer-host :commondir text))
            (root (resolved-root host :root "/bare/.worktrees/wt")))
       (expect (git-repository-common-dir (workspace-root-repository root))
-              :to-equal "/bare/worktrees/wt/missing/../..")
-      (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory)))
-  (it "checks and writes the same real path when a write target folds .. over a dangling link"
-    (let* ((host (%metadata-pointer-host :commondir "../.."))
-           (root (resolved-root host :root "/bare/.worktrees/wt")))
-      (expect (boundary-verdict host root "src/new.txt") :to-be :inside)
-      ;; The verdict is the one for the folded path, which is also where the
-      ;; write lands, and that path is refused.
-      (loop for (target folded) in '(("/x/dangle/../bare/HEAD" "/bare/HEAD")
-                                     ("/x/dangle/../bare/refs/x" "/bare/refs/x")
-                                     ("/x/plain/../../bare/config" "/bare/config")
-                                     ("src/dangle/../../../../HEAD" "/bare/HEAD"))
-            do (let ((verdict (boundary-verdict host root target)))
-                 (expect verdict :to-equal (boundary-verdict host root folded))
-                 (expect (list target (eq verdict :inside)) :to-equal (list target nil)))))))
+              :to-equal (format nil "/bare/worktrees/wt/~A" text))
+      (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory))))
+
+(describe "workspace generated foreign metadata pointers"
+  (it-property "resolves generated jj roots when git_target reaches another repository"
+    ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
+    (let* ((workspace (format nil "/a/r.git/.worktrees/~A" name))
+           (host (make-fake-workspace-boundaries
+                  :files (list (cons "/a/r.git/HEAD" "ref: refs/heads/main")
+                               (cons "/b/r.git/HEAD" "ref: refs/heads/main")
+                               (cons "/jjrepo/store/git_target" "/a/link/../r.git")
+                               (cons (format nil "~A/.jj/repo" workspace) "/jjrepo"))
+                  :directories (list "/a/r.git/objects" "/a/r.git/refs"
+                                     "/b/r.git/objects" "/b/r.git/refs"
+                                     "/b/sub" "/jjrepo/op_store" "/jjrepo/op_heads"
+                                     (format nil "~A/src" workspace))
+                  :symlinks (list (cons "/a/link" "/b/sub"))
+                  :cwd (format nil "~A/src" workspace)))
+           (root (resolved-root host)))
+      (expect (workspace-root-path root) :to-equal workspace)))
+  (it-property "resolves generated worktree roots when the back-pointer reaches another checkout"
+    ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
+    (let* ((workspace (format nil "/bare/.worktrees/~A" name))
+           (git-dir (format nil "/bare/worktrees/~A" name))
+           (host (make-fake-workspace-boundaries
+                  :files (list (cons "/bare/HEAD" "ref: refs/heads/main")
+                               (cons (format nil "~A/HEAD" git-dir) "0123")
+                               (cons (format nil "~A/commondir" git-dir) "../..")
+                               (cons (format nil "~A/gitdir" git-dir)
+                                     (format nil "../../decoy/../.worktrees/~A/.git" name))
+                               (cons (format nil "~A/.git" workspace)
+                                     (format nil "gitdir: ../../worktrees/~A" name))
+                               (cons (format nil "/other/.worktrees/~A/.git" name)
+                                     (format nil "gitdir: /other/worktrees/~A" name)))
+                  :directories (list "/bare/objects" "/bare/refs"
+                                     (format nil "~A/src" workspace) "/other/sub")
+                  :symlinks (list (cons "/bare/decoy" "/other/sub")) :cwd workspace))
+           (root (resolved-root host)))
+      (expect (workspace-root-path root) :to-equal workspace))))

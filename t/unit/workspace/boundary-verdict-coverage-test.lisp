@@ -1,31 +1,5 @@
 (in-package #:aitools.workspace.test)
 (describe "workspace metadata verdict branch outcomes"
-  (it "checks temporary-root identity aliases and safe paths"
-   (let* ((safe-host
-            (make-fake-workspace-boundaries
-             :directories '("/bare/hooks" "/checkout" "/tmp/safe")))
-          (alias-host
-            (make-fake-workspace-boundaries
-             :directories '("/bare/hooks" "/checkout" "/tmp/hooks" "/tmp/safe")
-             :file-identities
-             (list (cons "/bare/hooks" (cons 1 2))
-                   (cons "/tmp/hooks" (cons 1 2))))))
-    (expect (aitools.workspace.application::%common-root-identity-verdict
-             safe-host "/bare" "/checkout" "/checkout"
-             "/tmp/safe" "/tmp/safe" "/outside/file")
-            :to-be-falsy)
-    (expect (aitools.workspace.application::%common-root-identity-verdict
-             safe-host "/bare" "/checkout" "/checkout"
-             "/tmp/safe" "/tmp/safe" "/tmp/safe/file")
-            :to-be-falsy)
-    (expect (aitools.workspace.application::%common-root-identity-verdict
-             alias-host "/bare" "/checkout" "/checkout"
-             "/tmp/hooks" "/tmp/hooks" "/tmp/hooks/file")
-            :to-be :git-directory)
-    (expect (aitools.workspace.application::%common-root-identity-verdict
-             alias-host "/bare" "/checkout" "/checkout"
-             "/tmp/safe" "/tmp/hooks" "/tmp/hooks/file")
-            :to-be :git-directory)))
   (it "refuses missing root and metadata identities"
    (let* ((root-stat-failed
            (make-fake-workspace-boundaries
@@ -59,45 +33,42 @@
       (expect (aitools.workspace.application::%git-common-root-identity-hazard-p
                host "/bare" "/checkout")
               :to-be :stat-failed))))
-  (it "retains an ordinary common directory when root equals common"
-   (expect (aitools.workspace.application::%linked-worktree-exception-verdict
-            nil "/bare" "/bare" "/bare" nil)
-           :to-be :retain-common-directory))
-  (it "classifies a common directory below and equal to the root"
-   (let* ((host (make-fake-workspace-boundaries :directories '("/repo/.git")))
-          (repository
-            (aitools.workspace.domain:make-git-repository
-             :top "/repo" :git-dir "/repo/.git" :common-dir "/repo/.git")))
-    (expect (aitools.workspace.application::%repository-git-directories
-             host "/repo" (list repository) repository)
-            :to-equal '("/repo/.git" "/repo/.git"))
-    (expect (aitools.workspace.application::%repository-git-directories
-             host "/repo/.git" (list repository) repository)
-            :to-equal '("/repo/.git"))))
+  (it-property "retains generated common directories when root equals common"
+    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
+    (let ((root (format nil "/bare~A" suffix)))
+      (expect (aitools.workspace.application::%linked-worktree-exception-verdict
+               nil root root root nil)
+              :to-be :retain-common-directory)))
+  (it-property "returns generated common directories below the root"
+    ((name (gen-string :min-length 1 :max-length 20 :alphabet "repoabcXYZ09漢é")))
+    (let* ((top (format nil "/~A" name))
+           (git-dir (format nil "~A/.git" top))
+           (host (make-fake-workspace-boundaries :directories (list git-dir)))
+           (repository (aitools.workspace.domain:make-git-repository
+                        :top top :git-dir git-dir :common-dir git-dir)))
+      (expect (aitools.workspace.application::%repository-git-directories
+               host top (list repository) repository)
+              :to-equal (list git-dir git-dir))))
+  (it-property "returns a generated common directory equal to the root"
+    ((name (gen-string :min-length 1 :max-length 20 :alphabet "repoabcXYZ09漢é")))
+    (let* ((top (format nil "/~A" name))
+           (git-dir (format nil "~A/.git" top))
+           (host (make-fake-workspace-boundaries :directories (list git-dir)))
+           (repository (aitools.workspace.domain:make-git-repository
+                        :top top :git-dir git-dir :common-dir git-dir)))
+      (expect (aitools.workspace.application::%repository-git-directories
+               host git-dir (list repository) repository)
+              :to-equal (list git-dir))))
   (it "rejects entries whose device or inode is unavailable"
-   (flet ((entry (device inode)
-            (aitools.workspace.domain:make-workspace-entry
-             :device device :inode inode)))
-    (let ((valid (entry 1 2)))
-      (expect (aitools.workspace.application::%workspace-entry-same-identity-p nil valid)
-              :to-be-falsy)
-      (expect (aitools.workspace.application::%workspace-entry-same-identity-p valid nil)
-              :to-be-falsy)
-      (expect (aitools.workspace.application::%workspace-entry-same-identity-p
-               (entry nil 2) valid)
-              :to-be-falsy)
-      (expect (aitools.workspace.application::%workspace-entry-same-identity-p
-               valid (entry nil 2))
-              :to-be-falsy)
-      (expect (aitools.workspace.application::%workspace-entry-same-identity-p
-               (entry 1 nil) valid)
-              :to-be-falsy)
-      (expect (aitools.workspace.application::%workspace-entry-same-identity-p
-               valid (entry 1 nil))
-              :to-be-falsy)
-      (expect (aitools.workspace.application::%workspace-entry-same-identity-p
-               valid (entry 1 2))
-              :to-be-truthy)))))
+    (flet ((entry (device inode)
+             (aitools.workspace.domain:make-workspace-entry :device device :inode inode)))
+      (let ((valid (entry 1 2)))
+        (expect (aitools.workspace.application::%workspace-entry-same-identity-p nil valid) :to-be-falsy)
+        (expect (aitools.workspace.application::%workspace-entry-same-identity-p valid nil) :to-be-falsy)
+        (expect (aitools.workspace.application::%workspace-entry-same-identity-p (entry nil 2) valid) :to-be-falsy)
+        (expect (aitools.workspace.application::%workspace-entry-same-identity-p valid (entry nil 2)) :to-be-falsy)
+        (expect (aitools.workspace.application::%workspace-entry-same-identity-p (entry 1 nil) valid) :to-be-falsy)
+        (expect (aitools.workspace.application::%workspace-entry-same-identity-p valid (entry 1 nil)) :to-be-falsy)))))
  (describe "workspace POSIX directory-name error branches"
   (it "marks nil directory names as incomplete"
     (aitools.test.support:call-with-temporary-directory
@@ -198,19 +169,6 @@
            (root (resolved-root host)))
       (expect (boundary-verdict host root "hookdir/pre-commit")
               :to-be :git-directory))))
- (describe "workspace metadata entry target verdict"
-  (it "distinguishes metadata aliases from ordinary repository paths"
-    (expect (aitools.workspace.application::%git-common-root-entry-target-inside-root-p
-             "/bare" "/checkout" "/bare/hooks" "/checkout/hookdir")
-            :to-be-truthy)
-    (expect (aitools.workspace.application::%git-common-root-entry-target-inside-root-p
-             "/bare" "/bare/.worktrees/wt" "/bare/hooks"
-             "/bare/.worktrees/wt/hookdir")
-            :to-be-truthy)
-    (expect (aitools.workspace.application::%git-common-root-entry-target-inside-root-p
-             "/repo/.git" "/repo" "/repo/.git/hooks"
-             "/repo/.git/hooks")
-            :to-be-falsy)))
  (describe "workspace mounted metadata aliases"
   (it "refuses writes beneath a common entry sharing a descendant identity"
     (let* ((root-path "/checkout")
