@@ -74,8 +74,8 @@
    (let* ((visible (format nil "~A.txt" stem))
           (host (make-fake-workspace-boundaries
                  :files (list (cons "/r/.git/HEAD" "x")
-                              (cons "/r/.git/config" (format nil "[include]~%path = ../extra.config"))
-                              (cons "/r/extra.config" (format nil "[core]~%excludesFile = ~~/my-ignore"))
+                              (cons "/r/.git/config" (format nil "[include]~%~Cpath = ../extra.config" #\Tab))
+                              (cons "/r/extra.config" (format nil "[core]~%~CexcludesFile = ~~/my-ignore" #\Tab))
                               (cons "/home/user/my-ignore" "*.secret")
                               (cons "/home/user/.config/git/ignore" "*.txt")
                               (cons (format nil "/r/~A.secret" stem) "")
@@ -89,7 +89,7 @@
    (let* ((visible (format nil "~A.txt" stem))
           (host (make-fake-workspace-boundaries
                  :files (list (cons "/r/.git/HEAD" "x")
-                              (cons "/r/.git/config" (format nil "[core]~%ignorecase = true"))
+                              (cons "/r/.git/config" (format nil "[core]~%~Cignorecase = true" #\Tab))
                               (cons "/r/.gitignore" "*.LOG")
                               (cons (format nil "/r/~A.log" stem) "")
                               (cons (join-path "/r" visible) ""))

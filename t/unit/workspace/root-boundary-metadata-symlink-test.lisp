@@ -216,7 +216,11 @@
                   :symlinks (list (cons "/a/link" "/b/sub"))
                   :cwd (format nil "~A/src" workspace)))
            (root (resolved-root host)))
-      (expect (workspace-root-path root) :to-equal workspace)))
+      (progn
+        (expect (workspace-root-path root) :to-equal workspace)
+        (expect (git-repository-git-dir (workspace-root-repository root)) :to-equal "/a/r.git")
+        (expect (git-repository-common-dir (workspace-root-repository root)) :to-equal "/a/r.git")
+        (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory))))
   (it-property "resolves generated worktree roots when the back-pointer reaches another checkout"
     ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
     (let* ((workspace (format nil "/bare/.worktrees/~A" name))
@@ -235,4 +239,8 @@
                                      (format nil "~A/src" workspace) "/other/sub")
                   :symlinks (list (cons "/bare/decoy" "/other/sub")) :cwd workspace))
            (root (resolved-root host)))
-      (expect (workspace-root-path root) :to-equal workspace))))
+      (progn
+        (expect (workspace-root-path root) :to-equal workspace)
+        (expect (git-repository-git-dir (workspace-root-repository root)) :to-equal git-dir)
+        (expect (git-repository-common-dir (workspace-root-repository root)) :to-equal "/bare")
+        (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory)))))

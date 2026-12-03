@@ -38,15 +38,20 @@
           (setf *parity-fixture* repository)))
       (funcall next))
     (cl-weave:it-property "keeps generated tracked files under nested ignore rules" ((name (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789-"))) (unless (program-path "git") (skip "git is not on PATH; parity with git ls-files not checked")) (expect-generated-tracked-parity *parity-scratch* *parity-fixture* (format nil "vendor/~A.c" name)))
-    (it "preserves an existing tracked file and index across repeated checks"
+    (it "preserves an existing tracked file and index across repeated scans"
       (unless (program-path "git")
         (skip "git is not on PATH; parity with git ls-files not checked"))
       (let* ((index (format nil "~A/.git/index" *parity-fixture*))
              (file (format nil "~A/vendor/tracked.c" *parity-fixture*))
              (index-before (read-file index))
              (file-before (read-file file)))
+        (expect (member "vendor/tracked.c" (git-listing *parity-scratch* *parity-fixture*)
+                        :test #'string=)
+                :to-be-truthy)
         (dotimes (i 2)
-          (expect-generated-tracked-parity *parity-scratch* *parity-fixture* "vendor/tracked.c")
+          (expect (member "vendor/tracked.c" (scan-listing *parity-scratch* *parity-fixture*)
+                          :test #'string=)
+                  :to-be-truthy)
           (expect (equalp (read-file index) index-before) :to-be t)
           (expect (equalp (read-file file) file-before) :to-be t))))
     (cl-weave:it-property "matches git for generated names with nested ignore rules"
@@ -74,7 +79,11 @@
     (cl-weave:it-property "matches git for generated names with a separate gitdir"
       ((name (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
       (unless (program-path "git") (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-parity *parity-fixture* name "txt" "log" :minimum 4)))
+      (expect-generated-parity *parity-fixture* name "txt" "log" :minimum 4))
+    (it "matches the complete separate gitdir fixture with git"
+      (unless (program-path "git")
+        (skip "git is not on PATH; parity with git ls-files not checked"))
+      (expect-parity *parity-scratch* *parity-fixture* :minimum 4)))
 
   (describe "configured excludes file"
     (cl-weave:around-each (next)
@@ -142,4 +151,8 @@
     (cl-weave:it-property "matches git for generated names in a linked worktree"
       ((name (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
       (unless (program-path "git") (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-parity *parity-fixture* name "txt" "log"))))
+      (expect-generated-parity *parity-fixture* name "txt" "log"))
+    (it "matches the complete linked worktree fixture with git"
+      (unless (program-path "git")
+        (skip "git is not on PATH; parity with git ls-files not checked"))
+      (expect-parity *parity-scratch* *parity-fixture*))))

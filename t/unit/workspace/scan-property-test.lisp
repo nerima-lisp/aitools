@@ -89,8 +89,8 @@
                  :home-directory (lambda () (host-home-directory base))
                  :call-with-ordered-mapper
                  (lambda (thunk)
-                   (funcall thunk (lambda #'items
-                                    (reverse (mapcar function (reverse items))))))))
+                   (funcall thunk (lambda (mapper items)
+                                    (reverse (mapcar mapper (reverse items))))))))
           (results nil))
      (call-with-workspace-scan/k host (resolved-root host)
                                 :work (lambda (entry) (string-upcase (scan-entry-path entry)))
