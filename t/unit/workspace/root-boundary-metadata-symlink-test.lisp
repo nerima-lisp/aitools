@@ -16,7 +16,7 @@
    :cwd "/a/r.git/.worktrees/jw/src"))
 
 (defun %spoof-worktree-host (back-pointer &key (dot-git "gitdir: ../../worktrees/wt")
-                                            (commondir "../.."))
+                                               (commondir "../.."))
   (make-fake-workspace-boundaries
    :files (list (cons "/bare/HEAD" "ref: refs/heads/main")
                 (cons "/bare/worktrees/wt/HEAD" "0123")
@@ -220,6 +220,8 @@
     (let* ((host (%metadata-pointer-host :commondir "../.."))
            (root (resolved-root host :root "/bare/.worktrees/wt")))
       (expect (boundary-verdict host root "src/new.txt") :to-be :inside)
+      ;; The verdict is the one for the folded path, which is also where the
+      ;; write lands, and that path is refused.
       (loop for (target folded) in '(("/x/dangle/../bare/HEAD" "/bare/HEAD")
                                      ("/x/dangle/../bare/refs/x" "/bare/refs/x")
                                      ("/x/plain/../../bare/config" "/bare/config")

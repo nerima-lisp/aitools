@@ -1,15 +1,16 @@
 (in-package #:aitools.workspace.test)
 
-(describe "aitools.workspace.application scan: order, filters, and exits" (it
-   "applies scan filter reasons at generated size and mtime boundaries"
-   (let ((size 8) (mtime 100))
-   (let* ((entry (make-workspace-entry :name "a.lisp" :kind :file :size size :mtime mtime))
-          (directory (make-workspace-entry :name "a.lisp" :kind :directory :size size :mtime mtime))
-          (filter (make-glob-filter (list "*.lisp"))))
-     (expect (scan-filter-reason entry "a.lisp" nil filter (constantly t) size (1- mtime)) :to-be nil)
-     (expect (scan-filter-reason entry "a.lisp" nil filter (constantly t) size mtime) :to-be :too-old)
-     (expect (scan-filter-reason entry "a.lisp" nil filter nil (1- size) nil) :to-be :too-large)
-     (expect (scan-filter-reason directory "a.lisp" nil filter nil (1- size) nil) :to-be nil))))
+(describe "aitools.workspace.application scan: order, filters, and exits"
+  (it "applies scan filter reasons at size and mtime boundaries"
+    (let* ((size 8)
+           (mtime 100)
+           (entry (make-workspace-entry :name "a.lisp" :kind :file :size size :mtime mtime))
+           (directory (make-workspace-entry :name "a.lisp" :kind :directory :size size :mtime mtime))
+           (filter (make-glob-filter (list "*.lisp"))))
+      (expect (scan-filter-reason entry "a.lisp" nil filter (constantly t) size (1- mtime)) :to-be nil)
+      (expect (scan-filter-reason entry "a.lisp" nil filter (constantly t) size mtime) :to-be :too-old)
+      (expect (scan-filter-reason entry "a.lisp" nil filter nil (1- size) nil) :to-be :too-large)
+      (expect (scan-filter-reason directory "a.lisp" nil filter nil (1- size) nil) :to-be nil)))
 
   (it-each (("a") ("漢") ("a b"))
     "emits representative names in full-path order, with a directory sorting as NAME/: ~A" (name)
@@ -34,19 +35,25 @@
        (expect (scan-paths host root :newer 1000) :to-equal nil)
        (expect (length (scan-paths host root :newer 999)) :to-be 4)))
 
-  (it
-   "reports files above generated size limits and emits files at the limit"
-   (let ((limit 8))
-   (let* ((host (repo-host (list (cons "small" (make-string limit :initial-element #\a))
-                                 (cons "big" (make-string (1+ limit) :initial-element #\b)))))
-          (skipped nil))
-     (expect (scan-paths host (resolved-root host) :skip-larger-than limit
-                         :on-skip (lambda (entry reason)
-                                    (expect (list (scan-entry-name entry) (scan-entry-mtime entry))
-                                            :to-equal (list "big" 1000))
-                                    (push (list (scan-entry-path entry) reason) skipped)))
-             :to-equal (list "small"))
-     (expect skipped :to-equal (list (list "big" :too-large))))))
+  (it "reports files above the size limit and emits files at the limit"
+    (let* ((limit 8)
+           (host
+            (repo-host
+             (list (cons "small" (make-string limit :initial-element #\a))
+                   (cons "big" (make-string (1+ limit) :initial-element #\b)))))
+           (skipped nil))
+      (expect
+       (scan-paths host
+                   (resolved-root host)
+                   :skip-larger-than
+                   limit
+                   :on-skip
+                   (lambda (entry reason)
+                     (expect (list (scan-entry-name entry) (scan-entry-mtime entry)) :to-equal (list "big" 1000))
+                     (push (list (scan-entry-path entry) reason) skipped)))
+       :to-equal
+       (list "small"))
+      (expect skipped :to-equal (list (list "big" :too-large)))))
 
   (it-each (("a") ("漢") ("a b"))
     "stops at representative directory without listing its child: ~A" (stem)
@@ -69,34 +76,63 @@
        (expect (reverse seen) :to-equal (list "a" directory))
        (expect (gethash (format nil "/r/~A" directory) counts) :to-be-falsy)))
 
-  (it
-   "delivers generated WORK results in path order when the mapper runs them backwards"
-   (let ((count 150)) (let* ((files (loop for i below count collect (cons (format nil "f~3,'0D" i) "")))
-          (base (repo-host files))
-          (host (make-workspace-boundaries
-                 :list-directory (lambda (path) (host-list-directory base path))
-                 :stat (lambda (path) (host-stat base path))
-                 :read-link (lambda (path) (host-read-link base path))
-                 :read-octets (lambda (path) (host-read-octets base path))
-                 :environment (cl-boundary-kit:boundary-context-require base :environment)
-                 :working-directory (cl-boundary-kit:boundary-context-require base :working-directory)
-                 :home-directory (lambda () (host-home-directory base))
-                 :call-with-ordered-mapper
-                 (lambda (thunk)
-                   (funcall thunk (lambda (mapper items)
-                                    (reverse (mapcar mapper (reverse items))))))))
-          (results nil))
-     (call-with-workspace-scan/k host (resolved-root host)
-                                :work (lambda (entry) (string-upcase (scan-entry-path entry)))
-                                :emit (lambda (entry result)
-                                        (push (list (scan-entry-path entry) result) results) nil)
-                                :on-complete (constantly nil) :on-error (constantly nil))
-     (setf results (nreverse results))
+  (it "delivers WORK results in path order when the mapper runs them backwards"
+    (let* ((count 150)
+           (files
+            (loop for i below
+                  count
+                  collect (cons (format nil "f~3,'0D" i) "")))
+           (base (repo-host files))
+           (host
+            (make-workspace-boundaries :list-directory
+                                       (lambda (path)
+                                         (host-list-directory base path))
+                                       :stat
+                                       (lambda (path)
+                                         (host-stat base path))
+                                       :read-link
+                                       (lambda (path)
+                                         (host-read-link base path))
+                                       :read-octets
+                                       (lambda (path)
+                                         (host-read-octets base path))
+                                       :environment
+                                       (cl-boundary-kit:boundary-context-require base :environment)
+                                       :working-directory
+                                       (cl-boundary-kit:boundary-context-require base :working-directory)
+                                       :home-directory
+                                       (lambda ()
+                                         (host-home-directory base))
+                                       :call-with-ordered-mapper
+                                       (lambda (thunk)
+                                         (funcall thunk
+                                                  (lambda (mapper items)
+                                                    (reverse (mapcar mapper (reverse items))))))))
+           (results nil))
+      (call-with-workspace-scan/k host
+                                  (resolved-root host)
+                                  :work
+                                  (lambda (entry)
+                                    (string-upcase (scan-entry-path entry)))
+                                  :emit
+                                  (lambda (entry result)
+                                    (push (list (scan-entry-path entry) result) results)
+                                    nil)
+                                  :on-complete
+                                  (constantly nil)
+                                  :on-error
+                                  (constantly nil))
+      (setf results (nreverse results))
       (expect (length results) :to-be 150)
       (expect (first results) :to-equal '("f000" "F000"))
       (expect (car (last results)) :to-equal '("f149" "F149"))
       (expect (mapcar #'first results) :to-equal (sort (mapcar #'first results) #'string<))
-      (expect results :to-equal (mapcar (lambda (file) (list (car file) (string-upcase (car file)))) files)))))
+      (expect results
+              :to-equal
+              (mapcar
+               (lambda (file)
+                 (list (car file) (string-upcase (car file))))
+               files))))
 
   (it-each (("a") ("漢") ("a b"))
     "scans explicit starting points, including representative ignored files: ~A" (stem)

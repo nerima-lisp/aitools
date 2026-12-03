@@ -48,7 +48,7 @@
 
 (describe "workspace strict metadata path resolution"
   (it "resolves metadata regular files"
-    (let* ((path "/x/plainabc")
+    (let* ((path "/x/plain")
            (host
             (make-fake-workspace-boundaries :files
                                             (list (cons path "not a directory")))))
@@ -62,7 +62,7 @@
       (expect (aitools.workspace.application::resolve-existing-path host "/x/slashlink")
               :to-equal "/bare/.jj/repo")))
   (it "resolves directory names with trailing slashes"
-    (let* ((path "/bareabc")
+    (let* ((path "/bare")
            (host (make-fake-workspace-boundaries :directories (list path))))
       (expect
        (aitools.workspace.application::resolve-existing-path host
@@ -70,7 +70,7 @@
        :to-equal
        path)))
   (it "resolves metadata paths containing dot and parent components"
-    (let* ((root "/bareabc")
+    (let* ((root "/bare")
            (path (format nil "~A/HEAD" root))
            (host
             (make-fake-workspace-boundaries :files
@@ -86,14 +86,14 @@
        :to-equal
        path)))
   (it "resolves metadata paths above the filesystem root"
-    (let* ((path "/bareabc/HEAD")
+    (let* ((path "/bare/HEAD")
            (host
             (make-fake-workspace-boundaries :files
                                             (list
                                              (cons path "ref: refs/heads/main")))))
       (expect
        (aitools.workspace.application::resolve-existing-path host
-                                                             "/../bareabc/HEAD")
+                                                             "/../bare/HEAD")
        :to-equal
        path))))
 
@@ -105,9 +105,9 @@
                                            (list (cons "/x/dangle" "/missing")))))
       (expect
        (aitools.workspace.application::resolve-real-path host
-                                                         "/x/dangle/../bareabc")
+                                                         "/x/dangle/../bare")
        :to-equal
-       "/bareabc"))))
+       "/bare"))))
 
 (describe "aitools.workspace.application invalid jj repository pointers"
   (it "refuses missing jj repository pointers under a workspace"

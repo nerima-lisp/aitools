@@ -115,7 +115,7 @@
     (expect (path-parent "/a") :to-equal "/")
     (expect (path-parent "a") :to-equal "")
     (expect (path-basename "/a/b") :to-equal "b")
-    (expect (path-basename "/a/b.c") :to-equal "b.c"))
+    (expect (path-basename "a/b.c") :to-equal "b.c"))
   (it "has no parent above the root"
     (expect (path-parent "/") :to-be-falsy)))
 

@@ -9,7 +9,9 @@
       (let ((pattern (format nil "*~A*~A*~A*" first second third))
             (text (concatenate 'string prefix first gap1 second gap2 third suffix)))
         (expect (wildmatch pattern text) :to-be-truthy)
-        (expect (wildmatch pattern text :pathname t) :to-be-truthy))))
+        (expect (wildmatch pattern text :pathname t) :to-be-truthy)
+        (expect (wildmatch (concatenate 'string pattern "!") text) :to-be-falsy)
+        (expect (wildmatch (concatenate 'string pattern "!") text :pathname t) :to-be-falsy))))
   (it-property "matches generated fragments when the final star pattern has a literal suffix"
     ((parts (cl-weave:gen-list
              (gen-string :min-length 0 :max-length 8 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
@@ -19,6 +21,8 @@
             (text (concatenate 'string prefix first middle last)))
         (expect (wildmatch pattern text) :to-be-truthy)
         (expect (wildmatch pattern text :pathname t) :to-be-truthy)
+        (expect (wildmatch (concatenate 'string pattern "!") text) :to-be-falsy)
+        (expect (wildmatch (concatenate 'string pattern "!") text :pathname t) :to-be-falsy)
         (unless (zerop (length last))
           (expect (wildmatch pattern (concatenate 'string text "!")) :to-be-falsy)
           (expect (wildmatch pattern (concatenate 'string text "!") :pathname t) :to-be-falsy)))))

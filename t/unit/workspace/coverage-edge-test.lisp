@@ -45,7 +45,7 @@
           (funcall
            (aitools.workspace.application::workspace-overlay-read-octets overlay)
            "file")
-        (progn
+        progn
           (expect override-p :to-be-truthy)
           (let ((default-overlay
                   (aitools.workspace.application:make-workspace-overlay)))
@@ -54,7 +54,7 @@
              :to-be nil)
             (expect
              (aitools.workspace.application::workspace-overlay-read-octets default-overlay)
-             :to-be nil)))
+             :to-be nil))
         (expect actual :to-equalp bytes)))
     (signals type-error (make-workspace-entry :kind (read-from-string ":unknown")))
     (signals type-error (make-workspace-entry :size (read-from-string "-1")))
@@ -204,7 +204,7 @@
            (root (aitools.workspace.domain:make-workspace-root
                   :repository repository))
            (context
-             (aitools.workspace.application::make-ignore-context)))
+             (apply #'aitools.workspace.application::make-ignore-context nil)))
       (expect (aitools.workspace.domain:workspace-root-repository root)
               :to-be repository)
       (expect (aitools.workspace.application:ignore-context-source context)
@@ -214,7 +214,7 @@
        :to-be nil))
     (dolist (source '(:option :git :jj :cwd))
       (let ((root
-              (aitools.workspace.domain:make-workspace-root :source source)))
+              (apply #'aitools.workspace.domain:make-workspace-root (list :source source))))
         (expect (aitools.workspace.domain::workspace-root-source root)
                 :to-be source)))
     (expect (aitools.workspace.domain::parse-gitdir-file "gitdir:")

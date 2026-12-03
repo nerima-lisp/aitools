@@ -92,13 +92,15 @@
    (dolist (middle '("" "a" "漢" "a b"))
       (expect (aitools-temporary-name-p (format nil ".aitools-~A.tmp" middle)) :to-be-truthy)
       (expect (aitools-temporary-name-p (format nil ".aitools-~A" middle)) :to-be-falsy)
-      (expect (aitools-temporary-name-p (format nil "aitools-~A.tmp" middle)) :to-be-falsy)))
+      (expect (aitools-temporary-name-p (format nil "aitools-~A.tmp" middle)) :to-be-falsy))
+    (expect (aitools-temporary-name-p ".aitools-op-123-0.tmp") :to-be-truthy)
+    (expect (aitools-temporary-name-p "aitools-op.tmp") :to-be-falsy))
 
   (it "recognizes every ASCII case permutation of .git"
     (dolist (name (list ".git" ".giT" ".gIt" ".gIT" ".Git" ".GiT" ".GIt" ".GIT"))
       (expect (git-metadata-name-p name) :to-be-truthy)))
   (it "does not classify names extending dot-git as metadata"
-    (expect (git-metadata-name-p ".gitsample") :to-be-falsy))
+    (expect (git-metadata-name-p ".gitignore") :to-be-falsy))
 
   (it "loads the builtin exclude list from data"
     (let ((list (builtin-ignore-list)))

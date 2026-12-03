@@ -44,9 +44,9 @@
              (expect (wildmatch "]" (string char) :pathname t) :to-be closing)))
   (it-property "matches a star, class member and trailing character"
     ((prefix (gen-string :min-length 0 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyz"))
-     (member (gen-string :min-length 1 :max-length 1 :alphabet "al")))
+     (class-char (gen-string :min-length 1 :max-length 1 :alphabet "al")))
     (let* ((tail "z")
-           (valid (format nil "~A~A~A" prefix member tail))
+           (valid (format nil "~A~A~A" prefix class-char tail))
            (invalid (format nil "~Abb" prefix)))
       (expect (wildmatch "*[al]?" valid) :to-be-truthy)
       (expect (wildmatch "*[al]?" valid :pathname t) :to-be-truthy)

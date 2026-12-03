@@ -115,7 +115,7 @@ the extra flag word."
     ((name (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789"))
      (leaf (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
     (let* ((path (format nil "~A/~A" name leaf))
-           (other (format nil "z~A" leaf))
+           (other (format nil "!~A" leaf))
            (paths (parse-git-index-paths (index-octets (list path other)))))
       (expect (sorted-paths-contains-p paths path) :to-be-truthy)
       (expect (sorted-paths-contains-p paths other) :to-be-truthy)

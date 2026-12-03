@@ -4,7 +4,7 @@
 (defvar *generated-host-boundaries* nil)
 (defvar *generated-host-root* nil)
 
-(describe "aitools workspace generated real-tree scan"
+(describe "aitools workspace real-tree scan"
   (cl-weave:around-each (next)
     (call-with-scratch-directory
      (lambda (scratch)
@@ -14,26 +14,26 @@
               (*generated-host-boundaries* (host-for scratch))
               (*generated-host-root* (root-for *generated-host-boundaries* scratch)))
          (funcall next)))))
-  (it "scans generated filenames in path order and reports sizes"
+  (it "scans filenames in path order and reports sizes"
     (let ((name "x"))
-    (let* ((filename (format nil "p~A.txt" name))
-           (path (format nil "~A/~A" *generated-host-scratch* filename))
-           (seen nil))
-      (unwind-protect
-           (progn
-             (write-file path filename)
-             (aitools.workspace.application:call-with-workspace-scan/k
-              *generated-host-boundaries* *generated-host-root*
-              :work (lambda (entry) (aitools.workspace.application:scan-entry-size entry))
-              :emit (lambda (entry size) (push (list (aitools.workspace.application:scan-entry-path entry) size) seen) nil)
-              :on-complete (lambda (source stopped) (declare (ignore source stopped)))
-              :on-error (lambda (reason value) (fail (format nil "~A ~A" reason value))))
-             (expect (mapcar #'first (reverse seen))
-                     :to-equal (list "a*b.txt" "a.txt" "a" "a/c.txt" "b.txt" filename))
-             (expect (second (assoc filename seen :test #'string=)) :to-be (length filename)))
-        (when (probe-file path) (delete-file path)))))))
+      (let* ((filename (format nil "p~A.txt" name))
+             (path (format nil "~A/~A" *generated-host-scratch* filename))
+             (seen nil))
+        (unwind-protect
+             (progn
+               (write-file path filename)
+               (aitools.workspace.application:call-with-workspace-scan/k
+                *generated-host-boundaries* *generated-host-root*
+                :work (lambda (entry) (aitools.workspace.application:scan-entry-size entry))
+                :emit (lambda (entry size) (push (list (aitools.workspace.application:scan-entry-path entry) size) seen) nil)
+                :on-complete (lambda (source stopped) (declare (ignore source stopped)))
+                :on-error (lambda (reason value) (fail (format nil "~A ~A" reason value))))
+               (expect (mapcar #'first (reverse seen))
+                       :to-equal (list "a*b.txt" "a.txt" "a" "a/c.txt" "b.txt" filename))
+               (expect (second (assoc filename seen :test #'string=)) :to-be (length filename)))
+          (when (probe-file path) (delete-file path)))))))
 
-(describe "aitools workspace generated symlink boundary"
+(describe "aitools workspace symlink boundary"
   (cl-weave:around-each (next)
     (call-with-scratch-directory
      (lambda (scratch)
@@ -47,7 +47,7 @@
                 (*generated-host-boundaries* (host-for scratch))
                 (*generated-host-root* (root-for *generated-host-boundaries* root-path)))
            (funcall next))))))
-  (it "classifies representative paths through inside and escaping links"
+  (it "classifies paths through inside and escaping links"
     (let ((name "a"))
       (flet ((verdict (target)
                (aitools.workspace.application:call-with-workspace-boundary/k *generated-host-boundaries*
@@ -67,12 +67,12 @@
                   :to-equal
                   (list :symlink-escape (format nil "~A/ws/escape/~A.lisp" *generated-host-scratch* name))))))))
 
-(describe "aitools workspace generated working directory"
+(describe "aitools workspace working directory"
   (cl-weave:around-each (next)
     (call-with-scratch-directory
      (lambda (scratch)
        (let ((*generated-host-scratch* scratch)) (funcall next)))))
-  (it "preserves backslashes in representative pathname directories"
+  (it "preserves backslashes in pathname directories"
     (let ((name "a"))
       (let* ((directory (format nil "~A/back\\~A" *generated-host-scratch* name))
              (host

@@ -1,7 +1,6 @@
 ;;;;
-;;;; The production workspace boundary context against a real filesystem: odd file
-;;;; names, symlinks, FIFOs, the workspace boundary with real symlinks, the
-;;;; CPU-sized ordered mapper, and direct cl-boundary-kit objects.
+;;;; Production workspace boundaries: filesystem reads, FIFOs, working directories,
+;;;; symlink roots, and capability validation.
 (in-package #:aitools.workspace.integration-test)
 
 (defun host-for (directory)
@@ -114,8 +113,7 @@
                                   :direction :output :element-type '(unsigned-byte 8))
                (write-byte byte out))
              (expect (aitools.workspace.application:host-read-octets host path)
-                     :to-equalp (vector byte))))))))
-)
+                     :to-equalp (vector byte)))))))))
 
 (describe "aitools workspace scan under a root reached through a symlink"
   (it "maps a start given by its real path into the root named through the link"
