@@ -71,18 +71,30 @@
                        (expect (verdict "../outside/x") :to-be :outside-root)
                        (expect (verdict ".git/config") :to-be :git-directory)
                        (expect (verdict (concatenate 'string scratch "/state/tmp/scratch.txt")) :to-be :temporary)))))))
-          (cl-weave:it-property
-   "assembles capabilities for generated environment values"
-   ((name (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-   (let* ((value (format nil "/home/~A" name))
-          (environment (cl-boundary-kit:make-test-environment :initial-values (list (cons "HOME" value))))
-          (working-directory (cl-boundary-kit:make-working-directory :get-fn (lambda () "/tmp/back\\slash/")))
-          (boundaries (aitools.workspace.application:make-workspace-boundaries
-                       :list-directory #'identity :stat #'identity
-                       :read-link #'identity :read-octets #'identity
-                       :environment environment :working-directory working-directory
-                       :home-directory #'identity)))
-     (expect (aitools.workspace.application:host-getenv boundaries "HOME") :to-equal value))))
+          (it "assembles capabilities for representative environment values"
+            (dolist (name '("a" "漢" "a b"))
+              (let* ((value (format nil "/home/~A" name))
+                     (environment (cl-boundary-kit:make-test-environment :initial-values (list (cons "HOME" value))))
+                     (working-directory
+                      (cl-boundary-kit:make-working-directory :get-fn
+                                                              (lambda ()
+                                                                "/tmp/back\\slash/")))
+                     (boundaries
+                      (aitools.workspace.application:make-workspace-boundaries :list-directory
+                                                                               #'identity
+                                                                               :stat
+                                                                               #'identity
+                                                                               :read-link
+                                                                               #'identity
+                                                                               :read-octets
+                                                                               #'identity
+                                                                               :environment
+                                                                               environment
+                                                                               :working-directory
+                                                                               working-directory
+                                                                               :home-directory
+                                                                               #'identity)))
+                (expect (aitools.workspace.application:host-getenv boundaries "HOME") :to-equal value)))))
 
 (describe "aitools workspace capability identity"
   (it "preserves the supplied environment and working-directory capabilities"

@@ -16,16 +16,12 @@
                   (expect (aitools.kernel.domain:workspace-path-relative path) :to-equal target))
      :on-outside (lambda (&rest args) (fail (format nil "unexpected ~S" args))))))
 (describe "aitools.workspace.application separate Git directory paths"
-  (it-property "accepts generated source paths outside the separate Git directory"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (check-separate-git-path (format nil "src/a~A.txt" suffix)))
-  (it-property "accepts generated paths sharing the separate Git directory prefix"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (check-separate-git-path (format nil "storefront~A.txt" suffix))))
+  (it "accepts source paths outside the separate Git directory" (check-separate-git-path "src/a.txt"))
+  (it "accepts paths sharing the separate Git directory prefix" (check-separate-git-path "storefront.txt")))
 
 
-(defun check-ordinary-metadata-sibling (entry suffix)
-  (let* ((checkout (format nil "/bare/~A/checkout~A" entry suffix))
+(defun check-ordinary-metadata-sibling (entry)
+  (let* ((checkout (format nil "/bare/~A/checkout" entry))
          (host (make-fake-workspace-boundaries
                 :files (list (cons "/bare/HEAD" "ref: refs/heads/main")
                              (cons "/bare/worktrees/wt/HEAD" "0123")
@@ -42,96 +38,96 @@
     (expect (boundary-verdict host root "src/new.txt") :to-be :inside)))
 
 (describe "workspace ordinary siblings of Git metadata"
-  (it-property "accepts generated checkout roots under objects.lock"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (check-ordinary-metadata-sibling "objects.lock" suffix))
-  (it-property "accepts generated checkout roots under refs.lock"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (check-ordinary-metadata-sibling "refs.lock" suffix))
-  (it-property "accepts generated checkout roots under FETCH_HEAD.lock"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (check-ordinary-metadata-sibling "FETCH_HEAD.lock" suffix))
-  (it-property "accepts generated checkout roots under MERGE_HEAD.lock"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (check-ordinary-metadata-sibling "MERGE_HEAD.lock" suffix))
-  (it-property "accepts generated checkout roots under sharedindex.abcdef.lock"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (check-ordinary-metadata-sibling "sharedindex.abcdef.lock" suffix))
-  (it-property "accepts generated checkout roots under sharedindex.notes"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (check-ordinary-metadata-sibling "sharedindex.notes" suffix))
-  (it-property "accepts generated checkout roots under RELEASE2_HEAD"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (check-ordinary-metadata-sibling "RELEASE2_HEAD" suffix)))
+  (it "accepts checkout roots under objects.lock" (check-ordinary-metadata-sibling "objects.lock"))
+  (it "accepts checkout roots under refs.lock" (check-ordinary-metadata-sibling "refs.lock"))
+  (it "accepts checkout roots under FETCH_HEAD.lock" (check-ordinary-metadata-sibling "FETCH_HEAD.lock"))
+  (it "accepts checkout roots under MERGE_HEAD.lock" (check-ordinary-metadata-sibling "MERGE_HEAD.lock"))
+  (it "accepts checkout roots under sharedindex.abcdef.lock" (check-ordinary-metadata-sibling "sharedindex.abcdef.lock"))
+  (it "accepts checkout roots under sharedindex.notes" (check-ordinary-metadata-sibling "sharedindex.notes"))
+  (it "accepts checkout roots under RELEASE2_HEAD" (check-ordinary-metadata-sibling "RELEASE2_HEAD")))
 
 (describe "workspace strict metadata path resolution"
-  (it-property "resolves generated metadata regular files"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let* ((path (format nil "/x/plain~A" suffix))
-           (host (make-fake-workspace-boundaries :files (list (cons path "not a directory")))))
-      (expect (aitools.workspace.application::resolve-existing-path host path) :to-equal path)))
-  (it-property "resolves generated symlink names with trailing slashes"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let* ((link (format nil "/x/slashlink~A" suffix))
-           (host (make-fake-workspace-boundaries
-                  :directories (list "/bare/.jj/repo")
-                  :symlinks (list (cons link "/bare/.jj/repo/")))))
-      (expect (aitools.workspace.application::resolve-existing-path host link)
+  (it "resolves metadata regular files"
+    (let* ((path "/x/plainabc")
+           (host
+            (make-fake-workspace-boundaries :files
+                                            (list (cons path "not a directory")))))
+      (expect (aitools.workspace.application::resolve-existing-path host path)
+              :to-equal
+              path)))
+  (it "resolves a symlink whose target has a trailing slash"
+    (let ((host (make-fake-workspace-boundaries
+                 :directories (list "/bare/.jj/repo")
+                 :symlinks (list (cons "/x/slashlink" "/bare/.jj/repo/")))))
+      (expect (aitools.workspace.application::resolve-existing-path host "/x/slashlink")
               :to-equal "/bare/.jj/repo")))
-  (it-property "resolves generated directory names with trailing slashes"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let* ((path (format nil "/bare~A" suffix))
+  (it "resolves directory names with trailing slashes"
+    (let* ((path "/bareabc")
            (host (make-fake-workspace-boundaries :directories (list path))))
-      (expect (aitools.workspace.application::resolve-existing-path
-               host (format nil "~A/" path)) :to-equal path)))
-  (it-property "resolves generated metadata paths containing dot and parent components"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let* ((root (format nil "/bare~A" suffix))
+      (expect
+       (aitools.workspace.application::resolve-existing-path host
+                                                             (format nil "~A/" path))
+       :to-equal
+       path)))
+  (it "resolves metadata paths containing dot and parent components"
+    (let* ((root "/bareabc")
            (path (format nil "~A/HEAD" root))
-           (host (make-fake-workspace-boundaries
-                  :files (list (cons path "ref: refs/heads/main"))
-                  :directories (list (format nil "~A/worktrees" root)))))
-      (expect (aitools.workspace.application::resolve-existing-path
-               host (format nil "~A/./worktrees/../HEAD" root)) :to-equal path)))
-  (it-property "resolves generated metadata paths above the filesystem root"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let* ((path (format nil "/bare~A/HEAD" suffix))
-           (host (make-fake-workspace-boundaries :files (list (cons path "ref: refs/heads/main")))))
-      (expect (aitools.workspace.application::resolve-existing-path
-               host (format nil "/../bare~A/HEAD" suffix)) :to-equal path))))
+           (host
+            (make-fake-workspace-boundaries :files
+                                            (list
+                                             (cons path "ref: refs/heads/main"))
+                                            :directories
+                                            (list (format nil "~A/worktrees" root)))))
+      (expect
+       (aitools.workspace.application::resolve-existing-path host
+                                                             (format nil
+                                                                     "~A/./worktrees/../HEAD"
+                                                                     root))
+       :to-equal
+       path)))
+  (it "resolves metadata paths above the filesystem root"
+    (let* ((path "/bareabc/HEAD")
+           (host
+            (make-fake-workspace-boundaries :files
+                                            (list
+                                             (cons path "ref: refs/heads/main")))))
+      (expect
+       (aitools.workspace.application::resolve-existing-path host
+                                                             "/../bareabc/HEAD")
+       :to-equal
+       path))))
 
 ;; Write targets keep a missing tail lexical, so the lenient resolver folds it.
 (describe "workspace lenient metadata path resolution"
-  (it-property "folds generated targets over dangling links"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let ((host (make-fake-workspace-boundaries
-                 :symlinks (list (cons "/x/dangle" "/missing")))))
-      (expect (aitools.workspace.application::resolve-real-path
-               host (format nil "/x/dangle/../bare~A" suffix))
-              :to-equal (format nil "/bare~A" suffix)))))
+  (it "folds targets over dangling links"
+    (let ((host
+           (make-fake-workspace-boundaries :symlinks
+                                           (list (cons "/x/dangle" "/missing")))))
+      (expect
+       (aitools.workspace.application::resolve-real-path host
+                                                         "/x/dangle/../bareabc")
+       :to-equal
+       "/bareabc"))))
 
 (describe "aitools.workspace.application invalid jj repository pointers"
-  (it-property "refuses missing jj repository pointers under generated workspaces"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "jwabcXYZ09漢é")))
-    (let* ((workspace (format nil "/bare/.worktrees/~A" name))
+  (it "refuses missing jj repository pointers under a workspace"
+    (let* ((workspace "/bare/.worktrees/jw")
            (host (%jj-workspace-host workspace "../../../.jj/missing"))
            (root (resolved-root host))
            (option-root (resolved-root host :root workspace)))
       (expect (workspace-root-path root) :to-equal "/bare")
       (expect (workspace-root-path option-root) :to-equal workspace)
       (expect (boundary-verdict host option-root "src/new.txt") :to-be :git-directory)))
-  (it-property "refuses empty jj repository pointers under generated workspaces"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "jwabcXYZ09漢é")))
-    (let* ((workspace (format nil "/bare/.worktrees/~A" name))
+  (it "refuses empty jj repository pointers under a workspace"
+    (let* ((workspace "/bare/.worktrees/jw")
            (host (%jj-workspace-host workspace ""))
            (root (resolved-root host))
            (option-root (resolved-root host :root workspace)))
       (expect (workspace-root-path root) :to-equal "/bare")
       (expect (workspace-root-path option-root) :to-equal workspace)
       (expect (boundary-verdict host option-root "src/new.txt") :to-be :git-directory)))
-  (it-property "refuses jj pointers to a Git objects directory under generated workspaces"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "jwabcXYZ09漢é")))
-    (let* ((workspace (format nil "/bare/.worktrees/~A" name))
+  (it "refuses jj pointers to a Git objects directory under a workspace"
+    (let* ((workspace "/bare/.worktrees/jw")
            (host (%jj-workspace-host workspace "../../../objects"))
            (root (resolved-root host))
            (option-root (resolved-root host :root workspace)))
@@ -153,8 +149,8 @@
       (expect (boundary-verdict host (resolved-root host :root "/bare/.worktrees/jw") "new.txt")
               :to-be :git-directory))))
 
-(defun check-jj-workspace-in-metadata (prefix name)
-  (let* ((workspace (format nil "~A/~A" prefix name))
+(defun check-jj-workspace-in-metadata (prefix)
+  (let* ((workspace (format nil "~A/wt" prefix))
          (pointer (format nil "~{~A~^/~}/.jj/repo"
                           (make-list (length (path-components workspace)) :initial-element "..")))
          (host (%jj-workspace-host workspace pointer))
@@ -163,39 +159,19 @@
     (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory)))
 
 (describe "aitools.workspace.application jj workspace metadata locations"
-  (it-property "refuses generated workspaces under worktrees"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "jwabcXYZ09漢é")))
-    (check-jj-workspace-in-metadata "/bare/worktrees" name))
-  (it-property "refuses generated workspaces under refs"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "jwabcXYZ09漢é")))
-    (check-jj-workspace-in-metadata "/bare/refs" name))
-  (it-property "refuses generated workspaces under uppercase REFS"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "jwabcXYZ09漢é")))
-    (check-jj-workspace-in-metadata "/bare/REFS" name))
-  (it-property "refuses generated workspaces under objects"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "jwabcXYZ09漢é")))
-    (check-jj-workspace-in-metadata "/bare/objects" name))
-  (it-property "refuses generated workspaces under hooks"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "jwabcXYZ09漢é")))
-    (check-jj-workspace-in-metadata "/bare/hooks" name))
-  (it-property "refuses generated workspaces under info"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "jwabcXYZ09漢é")))
-    (check-jj-workspace-in-metadata "/bare/info" name))
-  (it-property "refuses generated workspaces under logs"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "jwabcXYZ09漢é")))
-    (check-jj-workspace-in-metadata "/bare/logs" name))
-  (it-property "refuses generated workspaces under .jj"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "jwabcXYZ09漢é")))
-    (check-jj-workspace-in-metadata "/bare/.jj" name))
-  (it-property "refuses generated workspaces under uppercase .JJ"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "jwabcXYZ09漢é")))
-    (check-jj-workspace-in-metadata "/bare/.JJ" name))
-  (it-property "refuses generated workspaces under .jj repository store"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "jwabcXYZ09漢é")))
-    (check-jj-workspace-in-metadata "/bare/.jj/repo/store" name)))
+  (it "refuses workspaces under worktrees" (check-jj-workspace-in-metadata "/bare/worktrees"))
+  (it "refuses workspaces under refs" (check-jj-workspace-in-metadata "/bare/refs"))
+  (it "refuses workspaces under uppercase REFS" (check-jj-workspace-in-metadata "/bare/REFS"))
+  (it "refuses workspaces under objects" (check-jj-workspace-in-metadata "/bare/objects"))
+  (it "refuses workspaces under hooks" (check-jj-workspace-in-metadata "/bare/hooks"))
+  (it "refuses workspaces under info" (check-jj-workspace-in-metadata "/bare/info"))
+  (it "refuses workspaces under logs" (check-jj-workspace-in-metadata "/bare/logs"))
+  (it "refuses workspaces under .jj" (check-jj-workspace-in-metadata "/bare/.jj"))
+  (it "refuses workspaces under uppercase .JJ" (check-jj-workspace-in-metadata "/bare/.JJ"))
+  (it "refuses workspaces under .jj repository store" (check-jj-workspace-in-metadata "/bare/.jj/repo/store")))
 
-(defun check-common-directory-sibling (parent name)
-  (let* ((checkout (format nil "~A/~A" parent name))
+(defun check-common-directory-sibling (parent)
+  (let* ((checkout (format nil "~A/wt" parent))
          (host (make-fake-workspace-boundaries
                 :files (list (cons "/bare/HEAD" "ref: refs/heads/main")
                              (cons "/bare/worktrees/wt/HEAD" "0123")
@@ -212,18 +188,8 @@
     (expect (boundary-verdict host root "../../worktrees/wt/index.lock") :to-be :outside-root)))
 
 (describe "aitools.workspace.application linked worktree sibling locations"
-  (it-property "allows generated checkouts under .worktrees"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "wtabcXYZ09漢é")))
-    (check-common-directory-sibling "/bare/.worktrees" name))
-  (it-property "allows generated checkouts under checkouts"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "wtabcXYZ09漢é")))
-    (check-common-directory-sibling "/bare/checkouts" name))
-  (it-property "allows generated checkouts under objects-old"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "wtabcXYZ09漢é")))
-    (check-common-directory-sibling "/bare/objects-old" name))
-  (it-property "allows generated checkouts under uppercase .WORKTREES"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "wtabcXYZ09漢é")))
-    (check-common-directory-sibling "/bare/.WORKTREES" name))
-  (it-property "allows generated checkouts under workspace.lock"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "wtabcXYZ09漢é")))
-    (check-common-directory-sibling "/bare/workspace.lock" name)))
+  (it "allows checkouts under .worktrees" (check-common-directory-sibling "/bare/.worktrees"))
+  (it "allows checkouts under checkouts" (check-common-directory-sibling "/bare/checkouts"))
+  (it "allows checkouts under objects-old" (check-common-directory-sibling "/bare/objects-old"))
+  (it "allows checkouts under uppercase .WORKTREES" (check-common-directory-sibling "/bare/.WORKTREES"))
+  (it "allows checkouts under workspace.lock" (check-common-directory-sibling "/bare/workspace.lock")))

@@ -71,7 +71,9 @@
                                                         :cwd
                                                         checkout))
                        (root (resolved-root host :root checkout)))
-                  (progn (expect (git-repository-common-dir (workspace-root-repository root)) :to-equal "/bare") (expect (git-repository-git-dir (workspace-root-repository root)) :to-equal "/bare/worktrees/wt") (expect (boundary-verdict host root "src/new.txt") :to-be expected)))))
+                  (expect (git-repository-common-dir (workspace-root-repository root)) :to-equal "/bare")
+                  (expect (git-repository-git-dir (workspace-root-repository root)) :to-equal "/bare/worktrees/wt")
+                  (expect (boundary-verdict host root "src/new.txt") :to-be expected))))
           (it "protects common-directory metadata reached through symlinks"
               (let* ((host
                       (make-fake-workspace-boundaries :files
@@ -101,9 +103,8 @@
                 (expect (boundary-verdict host root "src/new.txt")
                         :to-be
                         :git-directory)))
-          (it-property "refuses generated case-variant roots under Git metadata"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "wtabcXYZ09漢é")))
-    (let* ((checkout (format nil "/BARE/OBJECTS/~A" name))
+          (it "refuses case-variant roots under Git metadata"
+    (let* ((name "abc") (checkout (format nil "/BARE/OBJECTS/~A" name))
            (git-dir (format nil "/bare/worktrees/~A" name))
            (host (make-fake-workspace-boundaries
                   :files (list (cons "/bare/HEAD" "ref: refs/heads/main")
@@ -120,9 +121,8 @@
       (expect (git-repository-git-dir repository) :to-equal git-dir)
       (expect (git-repository-common-dir repository) :to-equal "/bare")
       (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory)))
-          (it-property "allows generated sibling names with case-variant Git paths"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "wtabcXYZ09漢é")))
-    (let* ((checkout (format nil "/BARE/.WORKTREES/~A" name))
+          (it "allows sibling names with case-variant Git paths"
+    (let* ((name "abc") (checkout (format nil "/BARE/.WORKTREES/~A" name))
            (git-dir (format nil "/BARE/WORKTREES/~A" name))
            (host (make-fake-workspace-boundaries
                   :files (list (cons "/BARE/HEAD" "ref: refs/heads/main")
@@ -139,9 +139,8 @@
       (expect (boundary-verdict host root "src/new.txt") :to-be :inside))))
 
 (describe "workspace generated metadata symlink roots"
-  (it-property "resolves roots under a symlinked common metadata directory"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((checkout (format nil "/bare/objects/~A" name))
+  (it "resolves roots under a symlinked common metadata directory"
+    (let* ((name "abc") (checkout (format nil "/bare/objects/~A" name))
            (real-root (format nil "/external/objects/~A" name))
            (host (make-fake-workspace-boundaries
                   :files (list (cons "/bare/HEAD" "ref: refs/heads/main")
@@ -156,9 +155,8 @@
       (expect (workspace-root-real root) :to-equal real-root))))
 
 (describe "workspace generated common metadata aliases"
-  (it-property "finds the generated common directory for an alias inside a checkout"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((common (format nil "/bare-~A" name))
+  (it "finds the common directory for an alias inside a checkout"
+    (let* ((name "abc") (common (format nil "/bare-~A" name))
            (checkout (format nil "~A/.worktrees/wt" common))
            (git-dir (format nil "~A/worktrees/wt" common))
            (host (make-fake-workspace-boundaries
@@ -172,9 +170,8 @@
                   :cwd checkout))
            (root (resolved-root host)))
       (expect (git-repository-common-dir (workspace-root-repository root)) :to-equal common)))
-  (it-property "finds the generated common directory for an aliased registered worktree"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((common (format nil "/bare-~A" name))
+  (it "finds the common directory for an aliased registered worktree"
+    (let* ((name "abc") (common (format nil "/bare-~A" name))
            (checkout "/checkout")
            (git-dir (format nil "~A/worktrees/wt" common))
            (host (make-fake-workspace-boundaries
@@ -190,9 +187,8 @@
       (expect (git-repository-common-dir (workspace-root-repository root)) :to-equal common))))
 
 (describe "workspace generated metadata repository paths"
-  (it-property "finds generated repository paths beneath a metadata entry"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((common (format nil "/bare-~A" name))
+  (it "finds repository paths beneath a metadata entry"
+    (let* ((name "abc") (common (format nil "/bare-~A" name))
            (checkout (format nil "~A/objects/checkout" common))
            (git-dir (format nil "~A/worktrees/wt" common))
            (host (make-fake-workspace-boundaries

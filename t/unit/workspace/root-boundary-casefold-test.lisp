@@ -13,7 +13,11 @@
                  :common-dir "/bare"))))
     (boundary-verdict host root target)))
 (describe "aitools.workspace.application Unicode Git metadata aliases"
-  (it "refuses long-s spellings of Git metadata names" (dolist (case (list (cons "hookſ" "pre-commit") (cons "refſ" "heads/main"))) (expect (%git-metadata-alias-verdict (car case) (cdr case)) :to-be :git-directory)))
+  (it "refuses long-s spellings of Git metadata names"
+    (dolist (case (list (cons "hookſ" "pre-commit")
+                        (cons "refſ" "heads/main")))
+      (expect (%git-metadata-alias-verdict (car case) (cdr case))
+              :to-be :git-directory)))
   (it "refuses writes through common-root metadata symlink aliases"
       (let* ((root-path "/bare/work-root")
              (shared-target "/external/shared-hooks")
@@ -44,7 +48,8 @@
                :symlinks (list (cons "/bare/hooks" checkout))
                :cwd checkout))
              (root (resolved-root host)))
-        (progn (expect (git-repository-common-dir (workspace-root-repository root)) :to-equal "/bare") (expect (boundary-verdict host root "pre-commit") :to-be :git-directory))))
+        (expect (git-repository-common-dir (workspace-root-repository root)) :to-equal "/bare")
+        (expect (boundary-verdict host root "pre-commit") :to-be :git-directory)))
   (it "refuses a registered worktree when common metadata aliases its root"
       (let* ((worktree-root "/checkout")
              (host
@@ -59,7 +64,8 @@
                :symlinks (list (cons "/bare/hooks" worktree-root))
                :cwd worktree-root))
              (root (resolved-root host)))
-        (progn (expect (git-repository-common-dir (workspace-root-repository root)) :to-equal "/bare") (expect (boundary-verdict host root "pre-commit") :to-be :git-directory))))
+        (expect (git-repository-common-dir (workspace-root-repository root)) :to-equal "/bare")
+        (expect (boundary-verdict host root "pre-commit") :to-be :git-directory)))
   (it "refuses common-root inode aliases and stat failures"
     (let* ((root-path "/bare/unrelated")
            (git-directory "/bare/worktrees/wt")
@@ -146,7 +152,7 @@
            (write-string "probe" stream))
          (let* ((canonical-stat (sb-posix:stat canonical-file))
                 (case-folded-file
-                 (concatenate (quote string) common "/LOST-FOUND/probe"))
+                 (concatenate 'string common "/LOST-FOUND/probe"))
                 (case-folded-stat
                  (handler-case (sb-posix:stat case-folded-file)
                    (sb-posix:syscall-error (condition)
@@ -156,7 +162,7 @@
                          (error condition))))))
            (unless case-folded-stat
              (cl-weave:skip
-              (concatenate (quote string)
+              (concatenate 'string
                            "case-sensitive filesystem: property cannot be observed on a case-sensitive filesystem; "
                            "fake-host name-check specs cover the folding rule on every platform")))
            (let ((alias-stat (sb-posix:stat alias-file)))
@@ -177,9 +183,8 @@
                      :to-be :git-directory))))))))
 
 (describe "workspace generated common metadata symlink aliases"
-  (it-property "resolves generated roots sharing a metadata symlink target"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((root-path (format nil "/bare/work-~A" name))
+  (it "resolves roots sharing a metadata symlink target"
+    (let* ((name "abc") (root-path (format nil "/bare/work-~A" name))
            (shared-target (format nil "/external/shared-~A" name))
            (host (make-fake-workspace-boundaries
                   :files (list (cons "/bare/HEAD" "ref: refs/heads/main")

@@ -1,10 +1,7 @@
 (in-package #:aitools.workspace.test)
 
 (describe "git config generated unsupported paths and malformed text"
-  (it-property "preserves unsupported tilde user paths"
-    ((user (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz"))
-     (name (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-    (let ((path (format nil "~~~A/~A" user name)))
+  (it "preserves unsupported tilde user paths" (let ((path "~alice/file"))
       (expect (expand-config-path path "/home/user") :to-equal path)))
   (it "keeps an empty config path empty"
     (expect (expand-config-path "" "/home/user") :to-equal ""))

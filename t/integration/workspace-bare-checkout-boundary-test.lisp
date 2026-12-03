@@ -64,9 +64,8 @@ by default the relative path `jj workspace add` writes."
          (option-root (%bare-checkout-root host worktree)))
     (expect (aitools.workspace.application:workspace-root-path root) :to-equal worktree)
     (dolist (value (list root option-root))
-      (progn
-        (expect (%bare-checkout-verdict host value "new.txt") :to-be :inside)
-        (expect (%bare-checkout-verdict host value (format nil "new-~A.txt" name)) :to-be :inside))
+      (expect (%bare-checkout-verdict host value "new.txt") :to-be :inside)
+      (expect (%bare-checkout-verdict host value (format nil "new-~A.txt" name)) :to-be :inside)
       (expect (%bare-checkout-verdict host value ".git") :to-be :git-directory)
       (expect (%bare-checkout-verdict
                host value (format nil "../../worktrees/~A/index.lock" name))

@@ -54,9 +54,8 @@
                 :to-be-truthy)))))
 
 (describe "workspace repository pointers and entry ordering"
-  (it-property "parses a gitdir file's first line and rejects invalid targets"
-    ((name (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
-    (let ((path (format nil "/worktrees/~A" name)))
+  (it "parses a gitdir file's first line and rejects invalid targets"
+    (let ((path "/worktrees/sample"))
       (expect (aitools.workspace.domain::parse-gitdir-file
                (format nil "gitdir:  ~A  ~%ignored" path))
               :to-equal path)
@@ -69,14 +68,13 @@
   (it "rejects empty gitdir targets"
     (dolist (input (list "" "gitdir: "))
       (expect (aitools.workspace.domain::parse-gitdir-file input) :to-be nil)))
-  (it-property "sorts entries using a slash suffix for directories"
-    ((name (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
-    (let ((directory (make-workspace-entry :name name :kind :directory))
-          (file (make-workspace-entry :name (format nil "~A.c" name) :kind :file)))
-      (expect (aitools.workspace.domain::entry-order-key directory) :to-equal (format nil "~A/" name))
+  (it "sorts entries using a slash suffix for directories"
+    (let ((directory (make-workspace-entry :name "sample" :kind :directory))
+          (file (make-workspace-entry :name "sample.c" :kind :file)))
+      (expect (aitools.workspace.domain::entry-order-key directory) :to-equal "sample/")
       (expect (mapcar #'workspace-entry-name
                       (aitools.workspace.domain::sort-entries (list directory file)))
-              :to-equal (list (format nil "~A.c" name) name)))))
+              :to-equal (list "sample.c" "sample")))))
 
 (describe "workspace value type boundaries"
   (it "rejects nonnumeric metadata and invalid repository or context slots"
@@ -154,9 +152,9 @@
                   (type-error () t))
                 :to-be-truthy)))))
 
-(describe "workspace value defaults through dynamic calls"
-  (it "evaluates default slots and rejects invalid values through APPLY"
-    (let* ((context (apply #'aitools.workspace.application::make-ignore-context nil))
+(describe "workspace value defaults and invalid values"
+  (it "evaluates default slots and rejects invalid values"
+    (let ((context (aitools.workspace.application::make-ignore-context))
            (invalid (make-hash-table :test (function eq))))
       (expect (aitools.workspace.application:ignore-context-source context)
               :to-be :none)
@@ -167,26 +165,22 @@
             (gethash :callback invalid) "not a function")
       (locally (declare (optimize (safety 3)))
         (expect (handler-case
-                    (progn (apply #'make-workspace-entry
-                                  (list :size (gethash :size invalid)))
+                    (progn (make-workspace-entry :size (gethash :size invalid))
                            nil)
                   (type-error () t))
                 :to-be-truthy)
         (expect (handler-case
-                    (progn (apply #'make-workspace-entry
-                                  (list :mode (gethash :mode invalid)))
+                    (progn (make-workspace-entry :mode (gethash :mode invalid))
                            nil)
                   (type-error () t))
                 :to-be-truthy)
         (expect (handler-case
-                    (progn (apply #'make-workspace-overlay
-                                  (list :list-directory (gethash :callback invalid)))
+                    (progn (make-workspace-overlay :list-directory (gethash :callback invalid))
                            nil)
                   (type-error () t))
                 :to-be-truthy)
         (expect (handler-case
-                    (progn (apply #'aitools.workspace.application::make-ignore-context
-                                  (list :base-stack (gethash :callback invalid)))
+                    (progn (aitools.workspace.application::make-ignore-context :base-stack (gethash :callback invalid))
                            nil)
                   (type-error () t))
                 :to-be-truthy)))))

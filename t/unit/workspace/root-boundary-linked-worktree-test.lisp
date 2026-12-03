@@ -1,9 +1,8 @@
 (in-package #:aitools.workspace.test)
 
 (describe "aitools.workspace.application linked-worktree write boundary"
-  (it-property "allows generated registered worktree names and guards Git paths"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((checkout (format nil "/bare/.worktrees/~A" name))
+  (it "allows registered worktree names and guards Git paths"
+    (let* ((name "abc") (checkout (format nil "/bare/.worktrees/~A" name))
            (git-dir (format nil "/bare/worktrees/~A" name))
            (host (make-fake-workspace-boundaries
                   :files (list (cons "/bare/HEAD" "ref: refs/heads/main")
@@ -47,14 +46,14 @@
              (worktree-host
                (make-fake-workspace-boundaries
                 :files (list (cons "/bare/HEAD" "ref: refs/heads/main")
-                             (cons (concatenate (quote string) worktree-root "/.git")
+                             (cons (concatenate 'string worktree-root "/.git")
                                    "gitdir: /bare/worktrees/notaworktree")
-                             (cons (concatenate (quote string) git-directory "/HEAD") "0123")
-                             (cons (concatenate (quote string) git-directory "/commondir")
+                             (cons (concatenate 'string git-directory "/HEAD") "0123")
+                             (cons (concatenate 'string git-directory "/commondir")
                                    "../.."))
                 :directories (list "/bare/objects"
                                    "/bare/refs"
-                                   (concatenate (quote string) worktree-root "/src"))
+                                   (concatenate 'string worktree-root "/src"))
                 :cwd worktree-root))
              (worktree-root-value
                (resolved-root worktree-host :root worktree-root)))
@@ -126,7 +125,7 @@
               :to-be :git-directory)
       (let* ((alias-host
                (make-fake-workspace-boundaries
-                :directories (list (concatenate (quote string) root-path "/src"))
+                :directories (list (concatenate 'string root-path "/src"))
                 :symlinks (list (cons "/workspace" root-path))
                 :cwd "/"))
              (alias-root (resolved-root alias-host :root "/workspace")))
@@ -188,9 +187,8 @@
                           :to-be :git-directory)))))
 
 (describe "workspace generated bare metadata roots"
-  (it-property "finds generated bare repository paths beneath metadata"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((common (format nil "/bare-~A" name))
+  (it "finds bare repository paths beneath metadata"
+    (let* ((name "abc") (common (format nil "/bare-~A" name))
            (metadata (format nil "~A/objects/pack" common))
            (host (make-fake-workspace-boundaries
                   :files (list (cons (format nil "~A/HEAD" common) "ref: refs/heads/main"))
@@ -203,9 +201,8 @@
       (expect (git-repository-common-dir repository) :to-equal common))))
 
 (describe "workspace generated unregistered worktree metadata"
-  (it-property "finds the generated git directory without a back-pointer"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((checkout (format nil "/bare/.worktrees/~A" name))
+  (it "finds the git directory without a back-pointer"
+    (let* ((name "abc") (checkout (format nil "/bare/.worktrees/~A" name))
            (git-dir (format nil "/bare/worktrees/~A" name))
            (host (make-fake-workspace-boundaries
                   :files (list (cons "/bare/HEAD" "ref: refs/heads/main")

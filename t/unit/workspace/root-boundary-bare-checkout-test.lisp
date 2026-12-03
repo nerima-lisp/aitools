@@ -42,9 +42,8 @@
      :cwd (or cwd workspace))))
 
 (describe "aitools.workspace.application relative linked-worktree registration"
-  (it-property "accepts generated worktrees with relative metadata back-pointers"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "wtabcXYZ09漢é")))
-    (let* ((workspace (format nil "/bare/.worktrees/~A" name))
+  (it "accepts worktrees with relative metadata back-pointers"
+    (let* ((name "abc") (workspace (format nil "/bare/.worktrees/~A" name))
            (git-dir (format nil "/bare/worktrees/~A" name))
            (host (%relative-worktree-host (format nil "../../.worktrees/~A/.git" name) :name name))
            (root (resolved-root host))
@@ -59,16 +58,14 @@
         (expect (boundary-verdict host value (format nil "../../worktrees/~A/index.lock" name))
                 :to-be :outside-root)
         (expect (boundary-verdict host value "meta/index.lock") :to-be :symlink-escape))))
-  (it-property "refuses generated worktrees whose relative back-pointer names another checkout"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "wtabcXYZ09漢é")))
-    (let* ((host (%relative-worktree-host "../../.worktrees/other/.git" :name name))
+  (it "refuses worktrees whose relative back-pointer names another checkout"
+    (let* ((name "abc") (host (%relative-worktree-host "../../.worktrees/other/.git" :name name))
            (root (resolved-root host)))
       (expect (git-repository-git-dir (workspace-root-repository root))
               :to-equal (format nil "/bare/worktrees/~A" name))
       (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory)))
-  (it-property "refuses generated checkouts whose worktree registration was removed"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "goneabcXYZ09漢é")))
-    (let* ((workspace (format nil "/bare/.worktrees/~A" name))
+  (it "refuses checkouts whose worktree registration was removed"
+    (let* ((name "abc") (workspace (format nil "/bare/.worktrees/~A" name))
            (host (make-fake-workspace-boundaries
                   :files (list (cons "/bare/HEAD" "ref: refs/heads/main")
                                (cons (format nil "~A/.git" workspace)

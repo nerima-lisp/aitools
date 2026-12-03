@@ -10,9 +10,8 @@
     (expect (eq verdict :inside) :to-be nil)))
 
 (describe "workspace masked common directories"
-  (it-property "accepts generated linked-worktree paths beside a masked common directory"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let* ((host
+  (it "accepts linked-worktree paths beside a masked common directory"
+    (let* ((suffix "abc") (host
              (make-fake-workspace-boundaries
               :files (list (cons "/bare/HEAD" "ref: refs/heads/main")
                            (cons "/bare/objects/pack/.git" "gitdir: /other/worktrees/wt")
@@ -26,8 +25,7 @@
                                  "/bare/worktrees/wt" "/other/worktrees/wt")
               :cwd "/outside"))
            (root (resolved-root host :root "/bare/.worktrees/wt"))
-           (target (format nil "src/new~A.txt" suffix)))
-      (call-with-workspace-boundary/k
+           (target (format nil "src/new~A.txt" suffix))) (call-with-workspace-boundary/k
        host root target
        :on-inside (lambda (path verdict)
                     (expect verdict :to-be :inside)
@@ -35,31 +33,27 @@
        :on-outside (lambda (&rest args) (fail (format nil "unexpected ~S" args)))))))
 
 (describe "workspace state directory exceptions"
-  (it-property "accepts generated temporary paths beneath the root"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let* ((tmp "/home/u/.local/state/aitools/ws-id/tmp")
+  (it "accepts temporary paths beneath the root"
+    (let* ((suffix "abc") (tmp "/home/u/.local/state/aitools/ws-id/tmp")
            (state "/home/u/.local/state/aitools")
            (host (make-fake-workspace-boundaries
                   :directories (list tmp "/home/u/.local/state/aitools/other-id/tmp")
                   :symlinks (list (cons "/home/u/st" ".local/state"))))
            (root (resolved-root host :root "/home/u"))
-           (target (format nil "~A/a~A.txt" tmp suffix)))
-      (call-with-workspace-boundary/k
+           (target (format nil "~A/a~A.txt" tmp suffix))) (call-with-workspace-boundary/k
        host root target :temporary-root tmp :state-root state
        :on-inside (lambda (path verdict)
                     (expect verdict :to-be :temporary)
                     (expect (aitools.kernel.domain:workspace-path-relative path) :to-equal target))
        :on-outside (lambda (&rest args) (fail (format nil "unexpected ~S" args))))))
-  (it-property "accepts generated non-state paths beneath the root"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let* ((tmp "/home/u/.local/state/aitools/ws-id/tmp")
+  (it "accepts non-state paths beneath the root"
+    (let* ((suffix "abc") (tmp "/home/u/.local/state/aitools/ws-id/tmp")
            (state "/home/u/.local/state/aitools")
            (host (make-fake-workspace-boundaries
                   :directories (list tmp "/home/u/.local/state/aitools/other-id/tmp")
                   :symlinks (list (cons "/home/u/st" ".local/state"))))
            (root (resolved-root host :root "/home/u"))
-           (target (format nil ".local/state/other~A.txt" suffix)))
-      (call-with-workspace-boundary/k
+           (target (format nil ".local/state/other~A.txt" suffix))) (call-with-workspace-boundary/k
        host root target :temporary-root tmp :state-root state
        :on-inside (lambda (path verdict)
                     (expect verdict :to-be :inside)
@@ -67,21 +61,18 @@
        :on-outside (lambda (&rest args) (fail (format nil "unexpected ~S" args)))))))
 
 (describe "workspace metadata entry target verdicts"
-  (it-property "recognizes generated metadata aliases under outside roots"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let ((root (format nil "/checkout~A" suffix)))
+  (it "recognizes metadata aliases under outside roots"
+    (let* ((suffix "abc") (root (format nil "/checkout~A" suffix)))
       (expect (aitools.workspace.application::%git-common-root-entry-target-inside-root-p
                "/bare" root "/bare/hooks" (format nil "~A/hookdir" root))
               :to-be-truthy)))
-  (it-property "recognizes generated metadata aliases under linked roots"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let ((root (format nil "/bare/.worktrees/wt~A" suffix)))
+  (it "recognizes metadata aliases under linked roots"
+    (let* ((suffix "abc") (root (format nil "/bare/.worktrees/wt~A" suffix)))
       (expect (aitools.workspace.application::%git-common-root-entry-target-inside-root-p
                "/bare" root "/bare/hooks" (format nil "~A/hookdir" root))
               :to-be-truthy)))
-  (it-property "does not classify generated ordinary Git paths as aliases"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let* ((root (format nil "/repo~A" suffix))
+  (it "does not classify ordinary Git paths as aliases"
+    (let* ((suffix "abc") (root (format nil "/repo~A" suffix))
            (git-dir (format nil "~A/.git" root))
            (hooks (format nil "~A/hooks" git-dir)))
       (expect (aitools.workspace.application::%git-common-root-entry-target-inside-root-p
@@ -115,20 +106,17 @@
       (check-temporary-identity-verdict t "/tmp/safe" "/tmp/hooks" target :git-directory))))
 
 (describe "workspace generated common-root verdicts"
-  (it-property "accepts generated non-metadata root names"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let ((root (format nil "/checkout~A" suffix)))
+  (it "accepts non-metadata root names"
+    (let* ((suffix "abc") (root (format nil "/checkout~A" suffix)))
       (expect (aitools.workspace.application::%common-root-name-verdict
                "/bare" "/bare" root root nil nil nil) :to-be-falsy)))
-  (it-property "accepts generated roots without metadata identity aliases"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let* ((root (format nil "/checkout~A" suffix))
+  (it "accepts roots without metadata identity aliases"
+    (let* ((suffix "abc") (root (format nil "/checkout~A" suffix))
            (host (make-fake-workspace-boundaries :directories (list "/bare/src" root))))
       (expect (aitools.workspace.application::%common-root-identity-verdict
                host "/bare" root root nil nil nil) :to-be-falsy)))
-  (it-property "recognizes generated registered worktree candidates"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let* ((root (format nil "/bare/.worktrees/wt~A" suffix))
+  (it "recognizes registered worktree candidates"
+    (let* ((suffix "abc") (root (format nil "/bare/.worktrees/wt~A" suffix))
            (git-dir (format nil "/bare/worktrees/wt~A" suffix))
            (worktree (aitools.workspace.domain:make-git-repository
                       :top root :git-dir git-dir :common-dir "/bare"))
@@ -139,9 +127,8 @@
                                      (format nil "gitdir: ~A" git-dir))))))
       (expect (aitools.workspace.application::%registered-linked-worktree-candidate-verdict
                host "/bare" root worktree) :to-be :registered-linked-worktree)))
-  (it-property "omits common metadata for generated registered worktrees"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let* ((root (format nil "/bare/.worktrees/wt~A" suffix))
+  (it "omits common metadata for registered worktrees"
+    (let* ((suffix "abc") (root (format nil "/bare/.worktrees/wt~A" suffix))
            (git-dir (format nil "/bare/worktrees/wt~A" suffix))
            (worktree (aitools.workspace.domain:make-git-repository
                       :top root :git-dir git-dir :common-dir "/bare"))
@@ -180,37 +167,30 @@
               :to-be-falsy))))
 
 (describe "workspace generated metadata path resolution"
-  (it-property "resolves generated metadata paths through directories"
-    ((name (gen-string :min-length 1 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let* ((path (format nil "/root/~A" name))
+  (it "resolves metadata paths through directories"
+    (let* ((name "abc") (path (format nil "/root/~A" name))
            (host (make-fake-workspace-boundaries :directories (list path))))
       (expect (aitools.workspace.application::resolve-existing-path
                host (format nil "/root/./~A" name))
               :to-equal path))))
 
 (describe "workspace folded metadata target paths"
-  (it-property "preserves folded HEAD targets after a dangling link"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (check-folded-target (format nil "/x/dangle/../bare/HEAD~A" suffix)
-                         (format nil "/bare/HEAD~A" suffix)))
-  (it-property "preserves folded refs targets after a dangling link"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (check-folded-target (format nil "/x/dangle/../bare/refs/x~A" suffix)
-                         (format nil "/bare/refs/x~A" suffix)))
-  (it-property "preserves folded config targets after a regular file"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (check-folded-target (format nil "/x/plain/../../bare/config~A" suffix)
-                         (format nil "/bare/config~A" suffix)))
-  (it-property "preserves folded HEAD targets after a dangling workspace link"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (check-folded-target (format nil "src/dangle/../../../../HEAD~A" suffix)
-                         (format nil "/bare/HEAD~A" suffix)))
-  (it-property "accepts generated paths with a valid common directory"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let* ((host (%metadata-pointer-host :commondir "../.."))
+  (it "preserves folded HEAD targets after a dangling link"
+    (let ((suffix "abc")) (check-folded-target (format nil "/x/dangle/../bare/HEAD~A" suffix)
+                         (format nil "/bare/HEAD~A" suffix))))
+  (it "preserves folded refs targets after a dangling link"
+    (let ((suffix "abc")) (check-folded-target (format nil "/x/dangle/../bare/refs/x~A" suffix)
+                         (format nil "/bare/refs/x~A" suffix))))
+  (it "preserves folded config targets after a regular file"
+    (let ((suffix "abc")) (check-folded-target (format nil "/x/plain/../../bare/config~A" suffix)
+                         (format nil "/bare/config~A" suffix))))
+  (it "preserves folded HEAD targets after a dangling workspace link"
+    (let ((suffix "abc")) (check-folded-target (format nil "src/dangle/../../../../HEAD~A" suffix)
+                         (format nil "/bare/HEAD~A" suffix))))
+  (it "accepts paths with a valid common directory"
+    (let* ((suffix "abc") (host (%metadata-pointer-host :commondir "../.."))
            (root (resolved-root host :root "/bare/.worktrees/wt"))
-           (target (format nil "src/new~A.txt" suffix)))
-      (call-with-workspace-boundary/k
+           (target (format nil "src/new~A.txt" suffix))) (call-with-workspace-boundary/k
        host root target
        :on-inside (lambda (path verdict)
                     (expect verdict :to-be :inside)

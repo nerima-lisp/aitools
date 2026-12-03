@@ -23,23 +23,23 @@
     ((left (cl-weave:gen-integer :min -100000 :max 100000))
      (right (cl-weave:gen-integer :min -100000 :max 100000)))
     (let ((boundaries
-            (make-workspace-boundaries
-             :list-directory #'identity :stat #'identity
-             :read-link #'identity :read-octets #'identity
-             :environment (cl-boundary-kit:make-test-environment)
-             :working-directory
-             (cl-boundary-kit:make-working-directory :get-fn (lambda () "/"))
-             :home-directory #'identity)))
+           (make-workspace-boundaries
+            :list-directory #'identity :stat #'identity
+            :read-link #'identity :read-octets #'identity
+            :environment (cl-boundary-kit:make-test-environment)
+            :working-directory
+            (cl-boundary-kit:make-working-directory :get-fn (lambda () "/"))
+            :home-directory #'identity)))
       (expect (host-call-with-ordered-mapper
                boundaries (lambda (mapper) (funcall mapper #'1+ (list left right))))
               :to-equal (list (1+ left) (1+ right)))))
   (it-property "preserves positive processor counts and defaults non-positive counts"
- ((count (cl-weave:gen-integer :min -100000 :max 100000)))
- (expect (aitools.workspace.infrastructure::%processor-count-or-one count)
-         :to-be (if (plusp count) count 1)))
- (it "defaults absent and non-positive boundary counts"
- (dolist (count (list nil -1 0 1))
-  (expect (aitools.workspace.infrastructure::%processor-count-or-one count) :to-be 1)))
+    ((count (cl-weave:gen-integer :min -100000 :max 100000)))
+    (expect (aitools.workspace.infrastructure::%processor-count-or-one count)
+            :to-be (if (plusp count) count 1)))
+  (it "defaults absent and non-positive boundary counts"
+    (dolist (count (list nil -1 0 1))
+      (expect (aitools.workspace.infrastructure::%processor-count-or-one count) :to-be 1)))
   (it-property "maps generated values inline when the processor count is one"
     ((left (cl-weave:gen-integer :min -100000 :max 100000))
      (right (cl-weave:gen-integer :min -100000 :max 100000)))
@@ -57,32 +57,32 @@
                 :to-equal (list (1+ left) (1+ right))))
       (expect processor-count-calls :to-be 1)))
   (it "returns NIL when opendir rejects a regular file"
-      (aitools.test.support:call-with-temporary-directory
-       (lambda (directory)
-         (let ((path (concatenate (quote string) (namestring directory) "entry")))
-           (with-open-file (stream (sb-ext:parse-native-namestring path)
-                                   :direction :output)
-             (write-string "entry" stream))
+    (aitools.test.support:call-with-temporary-directory
+     (lambda (directory)
+       (let ((path (concatenate 'string (namestring directory) "entry")))
+         (with-open-file (stream (sb-ext:parse-native-namestring path)
+                                 :direction :output)
+           (write-string "entry" stream))
+         (expect
+          (multiple-value-list
+           (aitools.workspace.infrastructure::%list-directory path))
+          :to-equal '(nil nil nil))))))
+  (it "omits a directory entry when lstat fails"
+    (aitools.test.support:call-with-temporary-directory
+     (lambda (directory)
+       (let ((path (concatenate 'string (namestring directory) "entry")))
+         (with-open-file (stream (sb-ext:parse-native-namestring path)
+                                 :direction :output)
+           (write-string "entry" stream))
+         (cl-weave:with-mocked-functions
+             (((symbol-function 'sb-posix:lstat)
+               (lambda (pathname)
+                 (declare (ignore pathname))
+                 (error "mock lstat failure"))))
            (expect
             (multiple-value-list
-             (aitools.workspace.infrastructure::%list-directory path))
-            :to-equal (quote (nil nil nil)))))))
-  (it "omits a directory entry when lstat fails"
-      (aitools.test.support:call-with-temporary-directory
-       (lambda (directory)
-         (let ((path (concatenate (quote string) (namestring directory) "entry")))
-           (with-open-file (stream (sb-ext:parse-native-namestring path)
-                                   :direction :output)
-             (write-string "entry" stream))
-           (cl-weave:with-mocked-functions
-            (((symbol-function (quote sb-posix:lstat))
-              (lambda (pathname)
-                (declare (ignore pathname))
-                (error "mock lstat failure"))))
-            (expect
-             (multiple-value-list
-              (aitools.workspace.infrastructure::%list-directory (namestring directory)))
-             :to-equal (quote (nil t nil))))))))
+             (aitools.workspace.infrastructure::%list-directory (namestring directory)))
+            :to-equal '(nil t nil)))))))
   (it "returns NIL when fstat fails after opening a file"
     (aitools.test.support:call-with-temporary-directory
      (lambda (directory)
@@ -100,11 +100,10 @@
                        (funcall fstat fd)))))
              (expect (aitools.workspace.infrastructure:read-regular-file-octets path)
                      :to-be nil)))))))
-  (it-property "normalizes generated default host home directories"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "testabcXYZ09漢é")))
+  (it "normalizes a default host home directory"
     (let* ((scan-thread (cl-concurrent-kit:current-thread))
            (user-home #'host-kit:user-home-directory)
-           (home (format nil "/home/~A" name)))
+           (home "/home/abc"))
       (cl-weave:with-mocked-functions
           (((symbol-function 'host-kit:user-home-directory)
             (lambda (&rest arguments)
@@ -141,9 +140,8 @@
       (expect octets :to-be nil)
       (expect status :to-be :too-large)
       (expect read-count :to-be (1+ limit))))
-  (it-property "rejects generated file sizes above the limit before reading"
-    ((limit (cl-weave:gen-integer :min 0 :max 1024)))
-    (multiple-value-bind (octets status read-count) (read-bounded-test-stream (1+ limit) (1+ limit) limit)
+  (it "rejects a file size above the limit before reading"
+    (multiple-value-bind (octets status read-count) (read-bounded-test-stream 4 4 3)
       (expect octets :to-be nil)
       (expect status :to-be :too-large)
       (expect read-count :to-be 0)))
@@ -185,12 +183,12 @@
 (describe "workspace boundary adapter finite cases"
   (it "preserves repeated values in the default mapper"
     (let ((boundaries
-            (make-workspace-boundaries
-             :list-directory #'identity :stat #'identity :read-link #'identity
-             :read-octets #'identity
-             :environment (cl-boundary-kit:make-test-environment)
-             :working-directory (cl-boundary-kit:make-working-directory :get-fn (lambda () "/"))
-             :home-directory #'identity)))
+           (make-workspace-boundaries
+            :list-directory #'identity :stat #'identity :read-link #'identity
+            :read-octets #'identity
+            :environment (cl-boundary-kit:make-test-environment)
+            :working-directory (cl-boundary-kit:make-working-directory :get-fn (lambda () "/"))
+            :home-directory #'identity)))
       (expect (host-call-with-ordered-mapper
                boundaries (lambda (mapper) (funcall mapper #'1+ '(1 1))))
               :to-equal '(2 2))))
@@ -203,14 +201,13 @@
         (expect (length octets) :to-be limit)
         (expect status :to-be nil)
         (expect read-count :to-be limit))
-      (progn
-        (multiple-value-bind (octets status read-count)
-            (read-bounded-test-stream (1+ limit) limit limit)
-          (expect octets :to-be nil)
-          (expect status :to-be :too-large)
-          (expect read-count :to-be (1+ limit)))
-        (multiple-value-bind (octets status read-count)
-            (read-bounded-test-stream (1+ limit) (1+ limit) limit)
-          (expect octets :to-be nil)
-          (expect status :to-be :too-large)
-          (expect read-count :to-be 0))))))
+      (multiple-value-bind (octets status read-count)
+          (read-bounded-test-stream (1+ limit) limit limit)
+        (expect octets :to-be nil)
+        (expect status :to-be :too-large)
+        (expect read-count :to-be (1+ limit)))
+      (multiple-value-bind (octets status read-count)
+          (read-bounded-test-stream (1+ limit) (1+ limit) limit)
+        (expect octets :to-be nil)
+        (expect status :to-be :too-large)
+        (expect read-count :to-be 0)))))

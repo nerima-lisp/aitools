@@ -67,7 +67,10 @@
             do (expect (wildmatch (format nil "[~C-\\z]" ch) "y" :pathname t) :to-be-truthy))
       (loop for code from (char-code #\a) to (char-code #\z) for ch = (code-char code) do (expect (wildmatch (format nil "[~C" ch) (string ch)) :to-be-falsy))
       (loop for code from (char-code #\a) to (char-code #\z) for ch = (code-char code) do (expect (wildmatch (format nil "[~C\\" ch) (string ch)) :to-be-falsy))
-      (loop for code from (char-code #\a) to (char-code #\z) for ch = (code-char code) do (expect (wildmatch (format nil "[~C-\\" ch) (string ch)) :to-be-falsy)))))
+      (loop for code from (char-code #\a) to (char-code #\z)
+            for ch = (code-char code)
+            do (expect (wildmatch (format nil "[~C-\\" ch) (string ch))
+                       :to-be-falsy)))))
 
 (describe "wildmatch star and malformed class transitions"
   (it-property "collapses star runs and searches to the next literal"

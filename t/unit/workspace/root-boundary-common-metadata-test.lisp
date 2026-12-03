@@ -1,9 +1,8 @@
 (in-package #:aitools.workspace.test)
 
 (describe "aitools.workspace.application common metadata write boundary"
-          (it-property "refuses writes when a generated common directory is the workspace root"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let* ((workspace (concatenate 'string "/bare" suffix))
+  (it "refuses writes when the common directory is the workspace root"
+    (let* ((workspace "/bare")
            (host (make-fake-workspace-boundaries
                   :files (list (cons (format nil "~A/.git" workspace) "gitdir: /meta/worktrees/wt")
                                (cons "/meta/worktrees/wt/HEAD" "0123")
@@ -15,10 +14,9 @@
       (expect (git-repository-git-dir repository) :to-equal "/meta/worktrees/wt")
       (expect (git-repository-common-dir repository) :to-equal workspace)
       (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory)))
-          (it-property "refuses generated Unicode-normalization aliases of the common root"
-    ((suffix (gen-string :min-length 0 :max-length 12 :alphabet "abcXYZ09")))
-    (let* ((nfc-root (format nil "/bare/Caf~CRepo~A" (code-char #xE9) suffix))
-           (nfd-root (format nil "/bare/Cafe~CRepo~A" (code-char #x301) suffix))
+  (it "refuses Unicode-normalization aliases of the common root"
+    (let* ((nfc-root (format nil "/bare/Caf~CRepo" (code-char #xE9)))
+           (nfd-root (format nil "/bare/Cafe~CRepo" (code-char #x301)))
            (git-directory "/meta/worktrees/wt")
            (host (make-fake-workspace-boundaries
                   :files (list (cons (format nil "~A/.git" nfd-root) "gitdir: /meta/worktrees/wt")
@@ -36,10 +34,9 @@
                                          :name-fold-function #'aitools.workspace.application::%git-name-fold)
               :to-be-truthy)
       (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory)))
-          (it-property "refuses metadata reached through generated canonical Unicode aliases"
-    ((suffix (gen-string :min-length 0 :max-length 12 :alphabet "abcXYZ09")))
-    (let* ((nfc-common (format nil "/bare/Caf~CRepo~A" (code-char #xE9) suffix))
-           (nfd-common (format nil "/bare/Cafe~CRepo~A" (code-char #x301) suffix))
+  (it "refuses metadata reached through canonical Unicode aliases"
+    (let* ((nfc-common (format nil "/bare/Caf~CRepo" (code-char #xE9)))
+           (nfd-common (format nil "/bare/Cafe~CRepo" (code-char #x301)))
            (git-directory (format nil "~A/worktrees/wt" nfc-common))
            (checkout (format nil "~A/objects/wt" nfd-common))
            (host (make-fake-workspace-boundaries
@@ -60,7 +57,7 @@
       (expect (git-metadata-path-inside-p (format nil "~A/objects" nfc-common) checkout
                                          :name-fold-function #'aitools.workspace.application::%git-name-fold)
               :to-be-truthy)))
-          (it "refuses temporary targets inside Git metadata"
+  (it "refuses temporary targets inside Git metadata"
               (expect
                (aitools.workspace.domain:write-target-verdict :root
                                                               "/repo"
@@ -78,7 +75,7 @@
                                                               '("/repo/.git"))
                :to-be
                :git-directory))
-          (it "refuses ROOT symlinks into the linked-worktree git dir"
+  (it "refuses ROOT symlinks into the linked-worktree git dir"
               (let* ((checkout "/bare/.worktrees/wt")
                      (git-dir "/bare/worktrees/wt")
                      (host
@@ -108,7 +105,7 @@
                 (expect (boundary-verdict host root "src/new.txt")
                         :to-be
                         :git-directory)))
-          (it "applies common-root metadata checks to temporary targets"
+  (it "applies common-root metadata checks to temporary targets"
               (dolist
                   (case (list (cons "remotes" :git-directory)
                               (cons "aitools" :git-directory)

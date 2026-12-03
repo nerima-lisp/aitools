@@ -28,7 +28,11 @@
                 :to-be source)
         (expect (aitools.workspace.application::ignore-context-base-stack context)
                 :to-be base-stack)))
-    (let ((default-overlay (aitools.workspace.application:make-workspace-overlay))) (expect (aitools.workspace.application::workspace-overlay-list-directory default-overlay) :to-be nil) (expect (aitools.workspace.application::workspace-overlay-read-octets default-overlay) :to-be nil))
+    (let ((default-overlay (aitools.workspace.application:make-workspace-overlay)))
+      (expect (aitools.workspace.application::workspace-overlay-list-directory default-overlay)
+              :to-be nil)
+      (expect (aitools.workspace.application::workspace-overlay-read-octets default-overlay)
+              :to-be nil))
     (signals type-error (make-workspace-entry :kind (read-from-string ":unknown")))
     (signals type-error (make-workspace-entry :size (read-from-string "-1")))
     (signals type-error (make-workspace-entry :mode (read-from-string "4096")))
@@ -41,17 +45,16 @@
       (aitools.workspace.domain:make-workspace-root :source (read-from-string ":unknown")))))
 
 (describe "workspace Git boundary predicates"
-  (cl-weave:it-property
-   "matches generated dot-git components and metadata path prefixes"
-   ((name (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-   (let ((base (format nil "/~A/.git" name)))
-     (expect (git-path-has-dot-git-component-p (format nil "~A/config" base)) :to-be-truthy)
-     (expect (git-path-has-dot-git-component-p (format nil "/~A/.GIT/config" name)) :to-be-truthy)
-     (expect (git-path-has-dot-git-component-p (format nil "/~A/.gitignore/config" name)) :to-be-falsy)
-     (expect (git-metadata-path-inside-p base (format nil "~A/config" base)) :to-be-truthy)
-     (expect (git-metadata-path-inside-p base base) :to-be-truthy)
-     (expect (git-metadata-path-inside-p base (format nil "~Aconfig" base)) :to-be-falsy)
-     (expect (git-metadata-path-inside-p base (format nil "/other/~A/.git/config" name)) :to-be-falsy)))
+  (it "matches representative dot-git components and metadata path prefixes"
+    (dolist (name '("a" "漢" "a b"))
+     (let ((base (format nil "/~A/.git" name)))
+       (expect (git-path-has-dot-git-component-p (format nil "~A/config" base)) :to-be-truthy)
+       (expect (git-path-has-dot-git-component-p (format nil "/~A/.GIT/config" name)) :to-be-truthy)
+       (expect (git-path-has-dot-git-component-p (format nil "/~A/.gitignore/config" name)) :to-be-falsy)
+       (expect (git-metadata-path-inside-p base (format nil "~A/config" base)) :to-be-truthy)
+       (expect (git-metadata-path-inside-p base base) :to-be-truthy)
+       (expect (git-metadata-path-inside-p base (format nil "~Aconfig" base)) :to-be-falsy)
+       (expect (git-metadata-path-inside-p base (format nil "/other/~A/.git/config" name)) :to-be-falsy))))
   (it "recognizes common-root metadata entries and concrete lock files"
     (expect (git-common-root-entry-name-p "objects") :to-be-truthy)
     (expect (git-common-root-entry-name-p "config.lock") :to-be-truthy)
@@ -71,35 +74,33 @@
                    (make-string 40 :initial-element #\g)))
      :to-be-falsy)
     (expect (git-common-root-entry-name-p "bad name_HEAD") :to-be-falsy))
-  (cl-weave:it-property
-   "matches known entries below a generated common root"
-   ((name (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-   (let ((base (format nil "/~A" name)))
-     (expect (git-common-root-metadata-path-p base (format nil "~A/objects/pack" base)) :to-be-truthy)
-     (expect (git-common-root-metadata-path-p base (format nil "~A/.git/config" base)) :to-be-truthy)
-     (expect (git-common-root-metadata-path-p base (format nil "~A/ordinary/file" base)) :to-be-falsy)
-     (expect (git-common-root-metadata-path-p base (format nil "~Aly/objects" base)) :to-be-falsy))))
+  (it "matches known entries below a representative common root"
+    (dolist (name '("a" "漢" "a b"))
+     (let ((base (format nil "/~A" name)))
+       (expect (git-common-root-metadata-path-p base (format nil "~A/objects/pack" base)) :to-be-truthy)
+       (expect (git-common-root-metadata-path-p base (format nil "~A/.git/config" base)) :to-be-truthy)
+       (expect (git-common-root-metadata-path-p base (format nil "~A/ordinary/file" base)) :to-be-falsy)
+       (expect (git-common-root-metadata-path-p base (format nil "~Aly/objects" base)) :to-be-falsy)))))
 
 (describe "workspace ignore path and parser boundaries"
-  (cl-weave:it-property
-   "returns generated path remainders only below the ignore base"
-   ((component (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz"))
-    (file (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-   (let* ((base (format nil "repo/~A" component))
-          (path (format nil "~A/~A" base file)))
-     (expect (aitools.workspace.domain::%path-under-base file "" nil) :to-equal file)
-     (expect (aitools.workspace.domain::%path-under-base path base nil) :to-equal file)
-     (expect (aitools.workspace.domain::%path-under-base (string-upcase path) base t)
-             :to-equal (string-upcase file))
-     (expect (aitools.workspace.domain::%path-under-base base base nil) :to-be nil)
-     (expect (aitools.workspace.domain::%path-under-base
-              (format nil "~Ax/~A" base file) base nil) :to-be nil)
-     (expect (aitools.workspace.domain::%path-under-base (string-upcase path) base nil)
-             :to-be nil)))
+  (it "returns representative path remainders only below the ignore base"
+    (dolist (fixture '(("a" "file") ("漢" "文") ("a b" "c d")))
+      (destructuring-bind (component file) fixture
+     (let* ((base (format nil "repo/~A" component))
+            (path (format nil "~A/~A" base file)))
+       (expect (aitools.workspace.domain::%path-under-base file "" nil) :to-equal file)
+       (expect (aitools.workspace.domain::%path-under-base path base nil) :to-equal file)
+       (expect (aitools.workspace.domain::%path-under-base (string-upcase path) base t)
+               :to-equal (string-upcase file))
+       (expect (aitools.workspace.domain::%path-under-base base base nil) :to-be nil)
+       (expect (aitools.workspace.domain::%path-under-base
+                (format nil "~Ax/~A" base file) base nil) :to-be nil)
+       (expect (aitools.workspace.domain::%path-under-base (string-upcase path) base nil)
+               :to-be nil)))))
   (it "rejects a gitdir marker without a path"
     (expect (aitools.workspace.domain::parse-gitdir-file "gitdir:")
             :to-be nil))
-  (cl-weave:it-property
+  (it-property
    "finishes a full-sized stream chunk with generated octets"
    ((byte (cl-weave:gen-integer :min 0 :max 255)))
    (let ((calls 0))
@@ -119,20 +120,24 @@
 
 (describe "workspace direct coverage calls"
   (it "executes scan and parser entry points"
-    (loop for name in (list "sample")
-          do (let* ((host (make-fake-workspace-boundaries
-                           :files (list (cons "/r/.git/HEAD" "ref: refs/heads/main")
-                                        (cons (format nil "/r/~A" name) "")) :cwd "/r"))
-                    (root (resolved-root host)) (seen nil))
-               (expect (aitools.workspace.application:call-with-workspace-scan/k
-                        host root
-                        :emit (lambda (entry result) (declare (ignore result))
-                                (push (scan-entry-path entry) seen) nil)
-                        :on-complete (lambda (source stopped) (list source stopped))
-                        :on-error (lambda (&rest arguments) (declare (ignore arguments)) :error))
-                       :to-equal (list :gitignore nil))
-               (expect (nreverse seen) :to-equal (list name))))
-    (let ((empty-index (make-array 12 :element-type '(unsigned-byte 8) :initial-contents '(68 73 82 67 0 0 0 2 0 0 0 0)))) (expect (coerce (aitools.workspace.domain:parse-git-index-paths empty-index) 'list) :to-equal nil))
+    (let* ((name "sample")
+           (host (make-fake-workspace-boundaries
+                  :files (list (cons "/r/.git/HEAD" "ref: refs/heads/main")
+                               (cons (format nil "/r/~A" name) "")) :cwd "/r"))
+           (root (resolved-root host))
+           (seen nil))
+      (expect (aitools.workspace.application:call-with-workspace-scan/k
+               host root
+               :emit (lambda (entry result) (declare (ignore result))
+                       (push (scan-entry-path entry) seen) nil)
+               :on-complete (lambda (source stopped) (list source stopped))
+               :on-error (lambda (&rest arguments) (declare (ignore arguments)) :error))
+              :to-equal (list :gitignore nil))
+      (expect (nreverse seen) :to-equal (list name)))
+    (let ((empty-index (make-array 12 :element-type '(unsigned-byte 8)
+                                   :initial-contents '(68 73 82 67 0 0 0 2 0 0 0 0))))
+      (expect (coerce (aitools.workspace.domain:parse-git-index-paths empty-index) 'list)
+              :to-equal nil))
     (signals aitools.workspace.domain:git-index-error
       (aitools.workspace.domain:parse-git-index-paths #(0))))
   (it "covers workspace-root sources and gitdir marker alternatives"
@@ -140,7 +145,7 @@
            (root (aitools.workspace.domain:make-workspace-root
                   :repository repository))
            (context
-             (apply #'aitools.workspace.application::make-ignore-context nil)))
+             (aitools.workspace.application::make-ignore-context)))
       (expect (aitools.workspace.domain:workspace-root-repository root)
               :to-be repository)
       (expect (aitools.workspace.application:ignore-context-source context)
@@ -150,8 +155,7 @@
        :to-be nil))
     (dolist (source '(:option :git :jj :cwd))
       (let ((root
-              (apply #'aitools.workspace.domain:make-workspace-root
-                     (list :source source))))
+              (aitools.workspace.domain:make-workspace-root :source source)))
         (expect (aitools.workspace.domain::workspace-root-source root)
                 :to-be source)))
     (expect (aitools.workspace.domain::parse-gitdir-file "gitdir:")

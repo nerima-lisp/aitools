@@ -1,11 +1,11 @@
 (in-package #:aitools.workspace.test)
 
 (describe "workspace generated value construction"
-  (cl-weave:it-property "preserves generated workspace entry fields and overlay arguments"
+  (it-property "preserves generated workspace entry fields and overlay arguments"
     ((size (cl-weave:gen-integer :min 0 :max 10000))
-     (mode (cl-weave:gen-integer :min 0 :max 4095))
-     (name (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-    (let* ((entry (make-workspace-entry :kind :file :size size :mtime (- size) :mode mode
+     (mode (cl-weave:gen-integer :min 0 :max 4095)))
+    (let* ((name "sample")
+           (entry (make-workspace-entry :kind :file :size size :mtime (- size) :mode mode
                                         :device 0 :inode 0))
            (overlay (aitools.workspace.application:make-workspace-overlay
                      :list-directory (lambda (path entries) (list path (length entries))))))

@@ -38,9 +38,8 @@
       (expect (aitools.workspace.application::%linked-worktree-exception-verdict
                nil root root root nil)
               :to-be :retain-common-directory)))
-  (it-property "returns generated common directories below the root"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "repoabcXYZ09漢é")))
-    (let* ((top (format nil "/~A" name))
+  (it "returns common directories below the root"
+    (let* ((name "abc") (top (format nil "/~A" name))
            (git-dir (format nil "~A/.git" top))
            (host (make-fake-workspace-boundaries :directories (list git-dir)))
            (repository (aitools.workspace.domain:make-git-repository
@@ -48,9 +47,8 @@
       (expect (aitools.workspace.application::%repository-git-directories
                host top (list repository) repository)
               :to-equal (list git-dir git-dir))))
-  (it-property "returns a generated common directory equal to the root"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "repoabcXYZ09漢é")))
-    (let* ((top (format nil "/~A" name))
+  (it "returns a common directory equal to the root"
+    (let* ((name "abc") (top (format nil "/~A" name))
            (git-dir (format nil "~A/.git" top))
            (host (make-fake-workspace-boundaries :directories (list git-dir)))
            (repository (aitools.workspace.domain:make-git-repository

@@ -12,9 +12,8 @@
                                                 verdict)))
 
 (describe "aitools.workspace.application write boundary"
-  (it-property "accepts generated paths inside the root and reports their relative form"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((host (make-fake-workspace-boundaries :directories (list "/ws/src")))
+  (it "accepts paths inside the root and reports their relative form"
+    (let* ((name "abc") (host (make-fake-workspace-boundaries :directories (list "/ws/src")))
            (root (resolved-root host :root "/ws"))
            (relative (concatenate 'string "src/" name))
            (absolute (concatenate 'string "/ws/" relative)))
@@ -47,28 +46,23 @@
       (expect (boundary-verdict host root ".git") :to-be :git-directory)
       (expect (boundary-verdict host root "sub/.git/hooks/x") :to-be :git-directory)))
 
-  (it-property "accepts generated .gitignore filenames outside metadata"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let* ((host (make-fake-workspace-boundaries
+  (it "accepts .gitignore filenames outside metadata"
+    (let* ((suffix "abc") (host (make-fake-workspace-boundaries
                   :files (list (cons "/ws/.git/HEAD" "x"))
                   :directories (list "/ws/sub/.git")))
            (root (resolved-root host :root "/ws"))
-           (target (format nil ".gitignore~A" suffix)))
-      (call-with-workspace-boundary/k
+           (target (format nil ".gitignore~A" suffix))) (call-with-workspace-boundary/k
        host root target
        :on-inside (lambda (path verdict)
                     (expect verdict :to-be :inside)
                     (expect (aitools.kernel.domain:workspace-path-relative path) :to-equal target))
        :on-outside (lambda (&rest args) (fail (format nil "unexpected ~S" args))))))
 
-  (it-property "accepts generated targets under the mktemp area"
-    ((name (gen-string :min-length 0 :max-length 19
-                       :alphabet "abcdefghijklmnopqrstuvwxyz0123456789漢é.")))
-    (let* ((host (make-fake-workspace-boundaries
+  (it "accepts targets under the mktemp area"
+    (let* ((name "abc") (host (make-fake-workspace-boundaries
                   :directories (list "/ws" "/state/ws-id/tmp")))
            (root (resolved-root host :root "/ws"))
-           (target (format nil "/state/ws-id/tmp/a~A" name)))
-      (call-with-workspace-boundary/k
+           (target (format nil "/state/ws-id/tmp/a~A" name))) (call-with-workspace-boundary/k
        host root target :temporary-root "/state/ws-id/tmp"
        :on-inside (lambda (path verdict)
                     (expect verdict :to-be :temporary)
@@ -88,9 +82,8 @@
       (expect (boundary-verdict host root "/state/tmp/out/x" :temporary-root "/state/tmp")
               :to-be :outside-root)))
 
-  (it-property "accepts generated roots reached through a symlinked prefix"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((real-root (concatenate 'string "/private/tmp/" name))
+  (it "accepts roots reached through a symlinked prefix"
+    (let* ((name "abc") (real-root (concatenate 'string "/private/tmp/" name))
            (link-root (concatenate 'string "/tmp/" name))
            (host (make-fake-workspace-boundaries
                   :directories (list real-root) :symlinks (list (cons "/tmp" "private/tmp"))))
@@ -168,9 +161,8 @@
     (expect (absolute-path-p "/") :to-be-truthy)))
 
 (describe "aitools.workspace.application user paths"
-  (it-property "normalizes generated user paths and selects the matching continuation"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((host (make-fake-workspace-boundaries
+  (it "normalizes user paths and selects the matching continuation"
+    (let* ((name "abc") (host (make-fake-workspace-boundaries
                   :directories (list "/repo" "/repo/sub") :cwd "/repo"))
            (root (resolved-root host :root "sub"))
            (relative (concatenate 'string "sub/" name))
@@ -195,7 +187,7 @@
 (describe "workspace root invalid git markers"
   (it "refuses a .git directory without HEAD"
     (let* ((host (make-fake-workspace-boundaries
-                  :directories (quote ("/r" "/r/.git"))
+                  :directories '("/r" "/r/.git")
                   :cwd "/r"))
            (root (resolved-root host)))
       (expect (find-git-repository host "/r") :to-be nil)

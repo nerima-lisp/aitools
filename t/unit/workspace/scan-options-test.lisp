@@ -20,7 +20,7 @@
       (expect (getf options :glob) :to-be nil)
       (expect (getf options :no-ignore) :to-be nil)))
 
-  (cl-weave:it-property
+  (it-property
    "normalizes generated sizes and durations before calling ON-OPTIONS"
    ((size (cl-weave:gen-integer :min 0 :max 100))
     (hours (cl-weave:gen-integer :min 1 :max 24)))

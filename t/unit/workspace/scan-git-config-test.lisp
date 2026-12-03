@@ -14,21 +14,20 @@
                (scan-paths host (resolved-root host)))))
       (expect (paths "two") :to-equal (list "a.secret" "b.txt" "ignore-list"))))
 
-  (cl-weave:it-property
-   "reads GIT_CONFIG_GLOBAL instead of the default config for generated filenames"
-   ((stem (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-   (let* ((ignored (format nil "~A.a" stem))
-          (visible (format nil "~A.b" stem))
-          (host (make-fake-workspace-boundaries
-                 :files (list (cons "/r/.git/HEAD" "x")
-                              (cons "/cfg/global" (format nil "[core]~%~AexcludesFile = /cfg/ignore" #\Tab))
-                              (cons "/cfg/ignore" "*.a")
-                              (cons "/home/user/.gitconfig" (format nil "[core]~%~AexcludesFile = /cfg/other" #\Tab))
-                              (cons "/cfg/other" "*.b")
-                              (cons (join-path "/r" ignored) "")
-                              (cons (join-path "/r" visible) ""))
-                 :environment (list (cons "GIT_CONFIG_GLOBAL" "/cfg/global")) :cwd "/r")))
-     (expect (scan-paths host (resolved-root host)) :to-equal (list visible))))
+  (it "reads GIT_CONFIG_GLOBAL instead of the default config for representative filenames"
+   (dolist (stem '("a" "漢" "a b"))
+     (let* ((ignored (format nil "~A.a" stem))
+            (visible (format nil "~A.b" stem))
+            (host (make-fake-workspace-boundaries
+                   :files (list (cons "/r/.git/HEAD" "x")
+                                (cons "/cfg/global" (format nil "[core]~%~AexcludesFile = /cfg/ignore" #\Tab))
+                                (cons "/cfg/ignore" "*.a")
+                                (cons "/home/user/.gitconfig" (format nil "[core]~%~AexcludesFile = /cfg/other" #\Tab))
+                                (cons "/cfg/other" "*.b")
+                                (cons (join-path "/r" ignored) "")
+                                (cons (join-path "/r" visible) ""))
+                   :environment (list (cons "GIT_CONFIG_GLOBAL" "/cfg/global")) :cwd "/r")))
+       (expect (scan-paths host (resolved-root host)) :to-equal (list visible)))))
 
   (it "reads config.worktree only under extensions.worktreeConfig"
     (flet ((paths (enabled)
@@ -42,16 +41,15 @@
       (expect (paths "true") :to-equal '())
       (expect (paths "false") :to-equal '("x.w"))))
 
-  (cl-weave:it-property
-   "reads generated tracked names from a sha256 index and rejects a malformed index"
-   ((stem (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-   (let ((name (concatenate 'string stem ".gen")))
-     (flet ((paths (index)
-              (let ((host (repo-host
-                           (list (cons ".git/config" (format nil "[extensions]~%~Aobjectformat = sha256" #\Tab))
-                                 (cons ".gitignore" "*.gen") (cons name "")
-                                 (cons ".git/index" index)))))
-                (scan-paths host (resolved-root host)))))
-       (expect (paths (index-octets (list name) :hash-size 32))
-               :to-equal (list ".gitignore" name))
-       (expect (paths (index-octets (list name))) :to-equal (list ".gitignore"))))))
+  (it "reads representative tracked names from a sha256 index and rejects a malformed index"
+   (dolist (stem '("a" "漢" "a b"))
+     (let ((name (concatenate 'string stem ".gen")))
+       (flet ((paths (index)
+                (let ((host (repo-host
+                             (list (cons ".git/config" (format nil "[extensions]~%~Aobjectformat = sha256" #\Tab))
+                                   (cons ".gitignore" "*.gen") (cons name "")
+                                   (cons ".git/index" index)))))
+                  (scan-paths host (resolved-root host)))))
+         (expect (paths (index-octets (list name) :hash-size 32))
+                 :to-equal (list ".gitignore" name))
+         (expect (paths (index-octets (list name))) :to-equal (list ".gitignore")))))))

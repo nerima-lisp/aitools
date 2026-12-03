@@ -1,7 +1,7 @@
 (in-package #:aitools.workspace.test)
 
 (describe "aitools.workspace.application scan: generated git config count"
-  (cl-weave:it-property "uses an excludes pair only when the generated count includes it"
+  (it-property "uses an excludes pair only when the generated count includes it"
     ((count (cl-weave:gen-integer :min 0 :max 1000)))
     (let ((host (make-fake-workspace-boundaries
                  :files (list (cons "/r/.git/HEAD" "x") (cons "/r/ignore-list" "*.secret")

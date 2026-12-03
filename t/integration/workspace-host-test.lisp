@@ -90,12 +90,20 @@
             (sb-posix:chdir backslash-directory)
             (expect (aitools.workspace.application:host-current-directory host)
                     :to-equal backslash-directory)
-            (progn
-              (expect (aitools.workspace.application:host-current-directory pathname-host)
-                      :to-equal backslash-directory)))
+            (expect (aitools.workspace.application:host-current-directory pathname-host)
+                    :to-equal backslash-directory))
         (sb-posix:chdir previous))))))
 
-  (it "refuses a non-function workspace capability" (expect (handler-case (aitools.workspace.application:make-workspace-boundaries :list-directory (function identity) :stat 42 :read-link (function identity) :read-octets (function identity) :environment (cl-boundary-kit:make-test-environment) :working-directory (cl-boundary-kit:make-working-directory :get-fn (lambda () "/")) :home-directory (function identity)) (error (condition) (princ-to-string condition))) :to-equal "make-workspace-boundaries: STAT must be a function, got 42")))
+  (it "refuses a non-function workspace capability"
+    (expect
+     (handler-case
+         (aitools.workspace.application:make-workspace-boundaries
+          :list-directory #'identity :stat 42 :read-link #'identity :read-octets #'identity
+          :environment (cl-boundary-kit:make-test-environment)
+          :working-directory (cl-boundary-kit:make-working-directory :get-fn (lambda () "/"))
+          :home-directory #'identity)
+       (error (condition) (princ-to-string condition)))
+     :to-equal "make-workspace-boundaries: STAT must be a function, got 42")))
 
 (describe "aitools workspace scan under a root reached through a symlink"
   (it "maps a start given by its real path into the root named through the link"

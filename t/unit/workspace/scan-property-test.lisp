@@ -1,7 +1,7 @@
 (in-package #:aitools.workspace.test)
 
 (describe "aitools.workspace.application scan: order, filters, and exits"
-  (cl-weave:it-property
+  (it-property
    "applies scan filter reasons at generated size and mtime boundaries"
    ((size (cl-weave:gen-integer :min 1 :max 10000))
     (mtime (cl-weave:gen-integer :min 1 :max 10000)))
@@ -13,32 +13,30 @@
      (expect (scan-filter-reason entry "a.lisp" nil filter nil (1- size) nil) :to-be :too-large)
      (expect (scan-filter-reason directory "a.lisp" nil filter nil (1- size) nil) :to-be nil)))
 
-  (cl-weave:it-property
-   "emits generated names in full-path order, with a directory sorting as NAME/"
-   ((name (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-   (let* ((file (format nil "~A.txt" name))
-          (directory name)
-          (child (format nil "~A/b" name))
-          (later (format nil "~A0" name))
-          (host (repo-host (list (cons file "") (cons child "") (cons later "")))))
-     (expect (scan-paths host (resolved-root host)) :to-equal (list file directory child later))))
+  (it "emits representative names in full-path order, with a directory sorting as NAME/"
+   (dolist (name '("a" "漢" "a b"))
+     (let* ((file (format nil "~A.txt" name))
+            (directory name)
+            (child (format nil "~A/b" name))
+            (later (format nil "~A0" name))
+            (host (repo-host (list (cons file "") (cons child "") (cons later "")))))
+       (expect (scan-paths host (resolved-root host)) :to-equal (list file directory child later)))))
 
-  (cl-weave:it-property
-   "filters generated filenames by glob, language predicate, and mtime"
-   ((stem (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-   (let* ((lisp (format nil "~A.lisp" stem))
-          (python (format nil "~A.py" stem))
-          (nested (format nil "d/~A.lisp" stem))
-          (host (repo-host (list (cons lisp "") (cons python "") (cons nested ""))))
-          (root (resolved-root host)))
-     (expect (scan-paths host root :glob (list "*.lisp"))
-             :to-equal (sort (list lisp nested) #'string<))
-     (expect (scan-paths host root :lang (lambda (path) (search ".py" path)))
-             :to-equal (list python))
-     (expect (scan-paths host root :newer 1000) :to-equal nil)
-     (expect (length (scan-paths host root :newer 999)) :to-be 4)))
+  (it "filters representative filenames by glob, language predicate, and mtime"
+   (dolist (stem '("a" "漢" "a b"))
+     (let* ((lisp (format nil "~A.lisp" stem))
+            (python (format nil "~A.py" stem))
+            (nested (format nil "d/~A.lisp" stem))
+            (host (repo-host (list (cons lisp "") (cons python "") (cons nested ""))))
+            (root (resolved-root host)))
+       (expect (scan-paths host root :glob (list "*.lisp"))
+               :to-equal (sort (list lisp nested) #'string<))
+       (expect (scan-paths host root :lang (lambda (path) (search ".py" path)))
+               :to-equal (list python))
+       (expect (scan-paths host root :newer 1000) :to-equal nil)
+       (expect (length (scan-paths host root :newer 999)) :to-be 4))))
 
-  (cl-weave:it-property
+  (it-property
    "reports files above generated size limits and emits files at the limit"
    ((limit (cl-weave:gen-integer :min 1 :max 100)))
    (let* ((host (repo-host (list (cons "small" (make-string limit :initial-element #\a))
@@ -52,29 +50,28 @@
              :to-equal (list "small"))
      (expect skipped :to-equal (list (list "big" :too-large)))))
 
-  (cl-weave:it-property
-   "stops at a generated directory without listing its child"
-   ((stem (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-   (let* ((directory (format nil "m~A" stem))
-          (counts (make-hash-table :test 'equal))
-          (host (counting-host (repo-host (list (cons "a" "")
-                                               (cons (format nil "~A/child" directory) "")
-                                               (cons "z" ""))) counts))
-          (seen nil))
-     (expect (multiple-value-list
-              (call-with-workspace-scan/k
-               host (resolved-root host)
-               :emit (lambda (entry result)
-                       (declare (ignore result))
-                       (push (scan-entry-path entry) seen)
-                       (when (string= (scan-entry-path entry) directory) :stop))
-               :on-complete (lambda (source stopped) (values source stopped :stopped))
-               :on-error (lambda (&rest args) args)))
-             :to-equal (list :gitignore t :stopped))
-     (expect (reverse seen) :to-equal (list "a" directory))
-     (expect (gethash (format nil "/r/~A" directory) counts) :to-be-falsy)))
+  (it "stops at representative directory without listing its child"
+   (dolist (stem '("a" "漢" "a b"))
+     (let* ((directory (format nil "m~A" stem))
+            (counts (make-hash-table :test 'equal))
+            (host (counting-host (repo-host (list (cons "a" "")
+                                                 (cons (format nil "~A/child" directory) "")
+                                                 (cons "z" ""))) counts))
+            (seen nil))
+       (expect (multiple-value-list
+                (call-with-workspace-scan/k
+                 host (resolved-root host)
+                 :emit (lambda (entry result)
+                         (declare (ignore result))
+                         (push (scan-entry-path entry) seen)
+                         (when (string= (scan-entry-path entry) directory) :stop))
+                 :on-complete (lambda (source stopped) (values source stopped :stopped))
+                 :on-error (lambda (&rest args) args)))
+               :to-equal (list :gitignore t :stopped))
+       (expect (reverse seen) :to-equal (list "a" directory))
+       (expect (gethash (format nil "/r/~A" directory) counts) :to-be-falsy))))
 
-  (cl-weave:it-property
+  (it-property
    "delivers generated WORK results in path order when the mapper runs them backwards"
    ((count (cl-weave:gen-integer :min 2 :max 200)))
    (let* ((files (loop for i below count collect (cons (format nil "f~3,'0D" i) "")))
@@ -99,17 +96,16 @@
                                 :on-complete (constantly nil) :on-error (constantly nil))
      (expect (nreverse results)
              :to-equal (mapcar (lambda (file) (list (car file) (string-upcase (car file)))) files))))
-  (cl-weave:it-property
-   "scans explicit starting points, including generated ignored files"
-   ((stem (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-   (let* ((ignored (format nil "x/~A.log" stem))
-          (visible (format nil "x/~A.txt" stem))
-          (other (format nil "y/~A.txt" stem))
-          (host (repo-host (list (cons ".gitignore" "*.log") (cons ignored "")
-                                 (cons visible "") (cons other ""))))
-          (root (resolved-root host)))
-     (expect (scan-paths host root :paths (list "y" ignored)) :to-equal (list ignored other))
-     (expect (scan-paths host root :paths (list "x" visible)) :to-equal (list visible))))
+  (it "scans explicit starting points, including representative ignored files"
+   (dolist (stem '("a" "漢" "a b"))
+     (let* ((ignored (format nil "x/~A.log" stem))
+            (visible (format nil "x/~A.txt" stem))
+            (other (format nil "y/~A.txt" stem))
+            (host (repo-host (list (cons ".gitignore" "*.log") (cons ignored "")
+                                   (cons visible "") (cons other ""))))
+            (root (resolved-root host)))
+       (expect (scan-paths host root :paths (list "y" ignored)) :to-equal (list ignored other))
+       (expect (scan-paths host root :paths (list "x" visible)) :to-equal (list visible)))))
 
   (it "refuses starting points outside the root and reports missing ones"
     (let* ((host (repo-host '(("a" . ""))))

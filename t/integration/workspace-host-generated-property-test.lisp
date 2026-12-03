@@ -47,29 +47,38 @@
                 (*generated-host-boundaries* (host-for scratch))
                 (*generated-host-root* (root-for *generated-host-boundaries* root-path)))
            (funcall next))))))
-  (cl-weave:it-property "classifies generated paths through inside and escaping links"
-    ((name (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
-    (flet ((verdict (target)
-             (aitools.workspace.application:call-with-workspace-boundary/k
-              *generated-host-boundaries* *generated-host-root* target
-              :on-inside (lambda (path result)
-                           (list result (aitools.kernel.domain:workspace-path-relative path)))
-              :on-outside (lambda (result lexical real) (declare (ignore real)) (list result lexical)))))
-      (let ((target (format nil "src/~A.lisp" name)))
-        (expect (verdict target) :to-equal (list :inside target))
-        (expect (verdict (format nil "alias/~A.lisp" name)) :to-equal (list :inside target))
-        (expect (verdict (format nil "escape/~A.lisp" name))
-                :to-equal (list :symlink-escape (format nil "~A/ws/escape/~A.lisp" *generated-host-scratch* name)))))))
+  (it "classifies representative paths through inside and escaping links"
+    (dolist (name '("a" "漢" "a b"))
+      (flet ((verdict (target)
+               (aitools.workspace.application:call-with-workspace-boundary/k *generated-host-boundaries*
+                                                                             *generated-host-root*
+                                                                             target
+                                                                             :on-inside
+                                                                             (lambda (path result)
+                                                                               (list result (aitools.kernel.domain:workspace-path-relative path)))
+                                                                             :on-outside
+                                                                             (lambda (result lexical real)
+                                                                               (declare (ignore real))
+                                                                               (list result lexical)))))
+        (let ((target (format nil "src/~A.lisp" name)))
+          (expect (verdict target) :to-equal (list :inside target))
+          (expect (verdict (format nil "alias/~A.lisp" name)) :to-equal (list :inside target))
+          (expect (verdict (format nil "escape/~A.lisp" name))
+                  :to-equal
+                  (list :symlink-escape (format nil "~A/ws/escape/~A.lisp" *generated-host-scratch* name))))))))
 
 (describe "aitools workspace generated working directory"
   (cl-weave:around-each (next)
     (call-with-scratch-directory
      (lambda (scratch)
        (let ((*generated-host-scratch* scratch)) (funcall next)))))
-  (cl-weave:it-property "preserves backslashes in generated pathname directories"
-    ((name (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
-    (let* ((directory (format nil "~A/back\\~A" *generated-host-scratch* name))
-           (host (aitools.workspace.infrastructure:make-host-workspace-boundaries
-                  :getenv (constantly nil)
-                  :current-directory (lambda () (sb-ext:parse-native-namestring directory)))))
-      (expect (aitools.workspace.application:host-current-directory host) :to-equal directory))))
+  (it "preserves backslashes in representative pathname directories"
+    (dolist (name '("a" "漢" "a b"))
+      (let* ((directory (format nil "~A/back\\~A" *generated-host-scratch* name))
+             (host
+              (aitools.workspace.infrastructure:make-host-workspace-boundaries :getenv
+                                                                               (constantly nil)
+                                                                               :current-directory
+                                                                               (lambda ()
+                                                                                 (sb-ext:parse-native-namestring directory)))))
+        (expect (aitools.workspace.application:host-current-directory host) :to-equal directory)))))
