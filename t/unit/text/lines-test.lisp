@@ -73,7 +73,7 @@
         (decode-text-lines (string-bytes (format nil "~A~C~%~A~C~%" first #\Return second #\Return))
                            :keep-cr t)
       (expect (and (vectorp lines) (coerce lines 'list)) :to-equal (list (concatenate 'string first (string #\Return))
-                                       (concatenate 'string second (string #\Return))))
+                                                                         (concatenate 'string second (string #\Return))))
       (expect (text-layout-line-ending layout) :to-be :crlf)
       (expect (text-layout-final-newline-p layout) :to-be t)
       (expect errors :to-be 0)))

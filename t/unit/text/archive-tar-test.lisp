@@ -154,14 +154,17 @@
       (expect (map 'string #'code-char (subseq archive 257 262)) :to-equal "ustar")
       (expect (archive-entry-data archive entry) :to-equalp data)))
 
-  (it-property "splits generated long ASCII names into the ustar prefix"
-    ((first-part (gen-map (lambda (codes) (map 'string #'code-char codes))
-                          (gen-vector (gen-integer :min 97 :max 122) :min-length 120 :max-length 120)))
-     (last-part (gen-map (lambda (codes) (map 'string #'code-char codes))
-                         (gen-vector (gen-integer :min 97 :max 122) :min-length 90 :max-length 90))))
-    (let* ((name (format nil "~A/~A" first-part last-part))
+  (it-each (("120/90" 120 90 #\0)
+            ("155/100" 155 100 #\0)
+            ("156/100" 156 100 #\x)
+            ("120/101" 120 101 #\x))
+      "writes a name with components ~A"
+      (description prefix-size name-size header-type)
+    (declare (ignore description))
+    (let* ((name (format nil "~A/~A" (make-string prefix-size :initial-element #\a)
+                         (make-string name-size :initial-element #\b)))
            (archive (write-tar (list (make-archive-member :name name :data (string-bytes "x"))))))
-      (expect (code-char (aref archive 156)) :to-be #\0)
+      (expect (code-char (aref archive 156)) :to-be header-type)
       (expect (archive-entry-name (first (read-tar-entries archive))) :to-equal name)))
 
   (it-property "reads generated base-256 sizes and data"

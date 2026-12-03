@@ -13,11 +13,16 @@
       (expect (mapcar #'archive-entry-name (read-tar-entries archive))
               :to-equal (list name name)))))
 (describe "tar PAX writer"
-  (it-property "preserves generated long symlink targets"
-    ((target (gen-map (lambda (codes) (map 'string #'code-char codes))
-                      (gen-vector (gen-integer :min 97 :max 122) :min-length 150 :max-length 150))))
-    (let* ((archive (write-tar (list (make-archive-member :name "l" :kind :symlink :link-target target))))
+  (it-each (("100 bytes" 100 #\2)
+            ("101 bytes" 101 #\x)
+            ("150 bytes" 150 #\x))
+      "preserves a symlink target of ~A"
+      (description size header-type)
+    (declare (ignore description))
+    (let* ((target (make-string size :initial-element #\t))
+           (archive (write-tar (list (make-archive-member :name "l" :kind :symlink :link-target target))))
            (entry (first (read-tar-entries archive))))
+      (expect (code-char (aref archive 156)) :to-be header-type)
       (expect (list (archive-entry-kind entry) (archive-entry-size entry) (archive-entry-link-target entry))
               :to-equal (list :symlink 0 target))))
   (it-property "preserves generated non-ASCII symlink targets"
@@ -65,12 +70,11 @@
            (entry (first (read-tar-entries archive))))
       (expect (archive-entry-link-target entry) :to-equal target))))
 (describe "tar GNU long name"
-  (it-property "uses the generated name from a GNU long-name header"
-    ((name (gen-map (lambda (codes) (map 'string #'code-char codes))
-                    (gen-vector (gen-integer :min 97 :max 122) :min-length 150 :max-length 150))))
-    (let ((archive (tar-of (tar-block "././@LongLink" #\L
+  (it "uses a long name from a GNU long-name header"
+    (let* ((name (make-string 150 :initial-element #\n))
+           (archive (tar-of (tar-block "././@LongLink" #\L
                                        :data (join-octets (string-bytes name) (octets 0)))
-                           (tar-block "short" #\0 :data (string-bytes "data")))))
+                            (tar-block "short" #\0 :data (string-bytes "data")))))
       (expect (archive-entry-name (first (read-tar-entries archive))) :to-equal name))))
 (describe "fractional tar PAX mtime"
   (it "parses a fractional PAX mtime as integer seconds"

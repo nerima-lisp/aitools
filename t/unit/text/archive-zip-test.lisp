@@ -116,8 +116,8 @@
            (entry (first (read-zip-entries archive)))
            (offset (aitools.text.domain::archive-entry-data-offset entry)))
       (expect (archive-entry-data archive entry) :to-equalp data)
-      (setf (aref archive offset) (logxor 1 (aref archive offset)))
       (expect (aitools.text.domain::archive-entry-method entry) :to-be 0)
+      (setf (aref archive offset) (logxor 1 (aref archive offset)))
       (expect (archive-reason (lambda () (archive-entry-data archive entry)))
               :to-equal '(archive-error "zip CRC-32 mismatch"))))
   (it "detects corruption in the middle of a deflated entry"
