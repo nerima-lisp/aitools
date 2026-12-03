@@ -72,11 +72,6 @@ literal/length symbols, or (:RAW VALUE . COUNT) bit fields."
 
 (describe "aitools.text.domain inflate on crafted streams"
   (it "decodes the crafted blocks the malformed cases below are variations of"
-    (expect (multiple-value-list
-             (inflate (dynamic-block :literals '((97 . 1) (256 . 1))
-                                    :distances '((0 . 1))
-                                    :body '(97 97 256))))
-            :to-equalp (list (string-bytes "aa") 139))
     (expect (inflate (dynamic-block :literals '((256 . 1)) :distances '((0 . 1)) :body '(256))) :to-equalp (octets))
     (expect (inflate (dynamic-block :literals '((97 . 1) (256 . 1)) :distances '((0 . 1)) :body '(97 256)))
             :to-equalp (string-bytes "a"))
@@ -139,3 +134,11 @@ literal/length symbols, or (:RAW VALUE . COUNT) bit fields."
                                      arguments)))
                             (:hex (hex-octets arguments))))
           :to-equal reason)))
+(describe "crafted dynamic DEFLATE literals"
+  (it-property "decodes a generated repeated literal and reports the consumed length"
+    ((literal (gen-integer :min 0 :max 255)))
+    (let ((stream (dynamic-block :literals (list (cons literal 1) (cons 256 1))
+                                 :distances (list (cons 0 1))
+                                 :body (list literal literal 256))))
+      (expect (multiple-value-list (inflate stream))
+              :to-equalp (list (octets literal literal) 139)))))

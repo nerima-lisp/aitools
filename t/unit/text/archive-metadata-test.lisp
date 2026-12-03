@@ -101,11 +101,7 @@
                 (signals archive-limit-exceeded
                          (aitools.text.domain::%archive-path-metadata-total
                           limit
-                          1))
-                (expect
-                 (aitools.text.domain::%archive-utf8-byte-length "aé日本")
-                 :to-be
-                 (length (string-bytes "aé日本")))))
+                          1))))
           (it
            "rejects ZIP metadata overflow before inflating the crossing target"
            (let ((archive (archive-metadata-test-zip-overrun)))
@@ -116,16 +112,27 @@
              (signals archive-limit-exceeded (read-tar-entries archive)))))
 (describe "aitools.text.domain archive member constructor"
   (it "checks valid and invalid public member slot values"
-    (let ((make-member (symbol-function (find-symbol "MAKE-ARCHIVE-MEMBER"
-                                                    "AITOOLS.TEXT.TEST")))
+    (let ((make-member (symbol-function (find-symbol "MAKE-ARCHIVE-MEMBER" "AITOOLS.TEXT.TEST")))
           (invalid-kind (find-symbol "HARDLINK" "KEYWORD"))
           (invalid-mode (parse-integer "4096"))
           (invalid-mtime (parse-integer "-1")))
       (let ((member (funcall make-member :kind :symlink :mode #o7777 :mtime 0)))
-        (expect (list (archive-member-kind member)
-                      (archive-member-mode member)
+        (expect (list (archive-member-kind member) (archive-member-mode member)
                       (archive-member-mtime member))
                 :to-equal (list :symlink #o7777 0)))
       (signals type-error (funcall make-member :kind invalid-kind))
       (signals type-error (funcall make-member :mode invalid-mode))
-      (signals type-error (funcall make-member :mtime invalid-mtime)))))
+      (signals type-error (funcall make-member :mtime invalid-mtime))))
+  (it-property "preserves generated member mode and mtime"
+    ((mode (gen-integer :min 0 :max 4095))
+     (mtime (gen-integer :min 0 :max 4294967295)))
+    (let ((member (make-archive-member :mode mode :mtime mtime)))
+      (expect (archive-member-mode member) :to-be mode)
+      (expect (archive-member-mtime member) :to-be mtime))))
+(describe "archive UTF-8 path length"
+  (it-property "counts encoded bytes in generated mixed ASCII and non-ASCII names"
+    ((prefix (gen-map (lambda (codes) (map (quote string) (function code-char) codes))
+                      (gen-vector (gen-integer :min 32 :max 126) :min-length 1 :max-length 64))))
+    (let ((name (concatenate (quote string) prefix "é日本")))
+      (expect (aitools.text.domain::%archive-utf8-byte-length name)
+              :to-be (length (string-bytes name))))))

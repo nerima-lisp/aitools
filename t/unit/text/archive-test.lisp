@@ -120,12 +120,35 @@ is recomputed."
                   (archive-entry-mtime entry) (archive-entry-link-target entry)))
           (read-tar-entries archive)))
 (describe "aitools.text.domain archive entry path validation"
-  (it-each (("an empty name" "" :empty)
-            ("a name made only of slash separators" "///" :empty)
-            ("a directory name with a trailing separator" "dir/" nil)
-            ("a name with repeated separators" "a//b" nil))
-      "classifies archive member name ~A"
-      (description name expected)
-    (declare (ignore description))
-    (expect (archive-entry-path-problem name) :to-be expected)))
+  (it "rejects empty and separator-only names"
+    (dolist (name (list "" "/" "///"))
+      (expect (archive-entry-path-problem name) :to-be :empty)))
+  (it-property "classifies generated ASCII paths"
+    ((name (gen-map (lambda (codes) (map (quote string) (function code-char) codes))
+                    (gen-vector (gen-integer :min 0 :max 127) :min-length 0 :max-length 64))))
+    (let ((expected
+            (cond ((every (lambda (c) (char= c #\/)) name) :empty)
+                  ((find (code-char 0) name) :nul)
+                  ((or (char= (char name 0) #\/)
+                       (and (> (length name) 1)
+                            (alpha-char-p (char name 0))
+                            (char= (char name 1) #\:))) :absolute)
+                  ((find #\\ name) :backslash)
+                  ((member ".." (uiop:split-string name :separator "/") :test (function string=))
+                   :parent-traversal)
+                  (t nil))))
+      (expect (archive-entry-path-problem name) :to-be expected))))
 
+(defun gen-archive-octets ()
+  (gen-map (lambda (bytes)
+             (map (quote (simple-array (unsigned-byte 8) (*))) (function identity) bytes))
+           (gen-vector (gen-integer :min 0 :max 255) :min-length 0 :max-length 5000)))
+
+(defun sample-members-with-data (payloads)
+  (loop for member in (sample-members)
+        collect (if (eq (archive-member-kind member) :file)
+                    (make-archive-member :name (archive-member-name member)
+                                         :data (pop payloads)
+                                         :mode (archive-member-mode member)
+                                         :mtime (archive-member-mtime member))
+                    member)))

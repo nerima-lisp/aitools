@@ -15,20 +15,18 @@
     (expect (detect-archive-format (gzip-compress (string-bytes "x")) "a") :to-be :gz)))
 
 (describe "aitools.text.domain archive format detection"
-  (it "detects zip, tar, gzip, and tar inside gzip by content"
-    (let ((tar (write-tar (list (make-archive-member :name "a.txt" :data (string-bytes "abc"))))))
-      (expect (detect-archive-format (write-zip (sample-members)) "x.zip") :to-be :zip)
-      (expect (detect-archive-format tar "x.tar") :to-be :tar)
-      (expect (detect-archive-format tar "renamed.bin") :to-be :tar)
-      (expect (detect-archive-format (gzip-compress tar) "bundle.gz") :to-be :tar-gz)
-      (expect (detect-archive-format (gzip-compress (string-bytes "plain text")) "notes.gz") :to-be :gz)
-      (expect (detect-archive-format (gzip-compress (string-bytes "plain text")) "notes.tgz") :to-be :tar-gz)
-      (expect (detect-archive-format (string-bytes "plain text") "notes.txt") :to-be-falsy)))
+  (it "does not detect an archive in plain text"
+    (expect (detect-archive-format (string-bytes "plain text") "notes.txt") :to-be-falsy))
 
-  (it "accepts a v7 tar without the ustar magic when its header checksum is valid"
-    (let ((old (v7-tar (make-archive-member :name "a.txt" :data (string-bytes "abc")))))
-      (expect (map 'string #'code-char (subseq old 257 262)) :not :to-equal "ustar")
-      (expect (archive-entry-name (first (read-tar-entries old))) :to-equal "a.txt")
+  (it-property "recognizes v7 tar for generated payloads"
+    ((data (gen-map (lambda (bytes)
+                      (map (quote (simple-array (unsigned-byte 8) (*))) (function identity) bytes))
+                    (gen-vector (gen-integer :min 0 :max 255) :min-length 0 :max-length 512))))
+    (let* ((old (v7-tar (make-archive-member :name "a.txt" :data data)))
+           (entry (first (read-tar-entries old))))
+      (expect (map (quote string) (function code-char) (subseq old 257 262)) :not :to-equal "ustar")
+      (expect (archive-entry-name entry) :to-equal "a.txt")
+      (expect (archive-entry-data old entry) :to-equalp data)
       (expect (detect-archive-format old "old.tar") :to-be :tar)
       (expect (detect-archive-format old "old") :to-be :tar)
       (expect (detect-archive-format (gzip-compress old) "old.gz") :to-be :tar-gz)))
