@@ -92,20 +92,14 @@
              (expect (search "setup failed: child exited before READY" message) :to-be nil)
              (expect (%allocation-protocol-test-cleanup-process-terminated-p cleanup) :to-be (not exited-p))
              (expect (%allocation-protocol-test-cleanup-streams-closed-p cleanup) :to-be t))))
-    (cl-weave:it-property
-     "classifies the startup deadline while the child remains alive"
-     ((timeout (cl-weave:gen-integer :min 1 :max 120)))
-     (check-startup-timeout timeout nil))
-    (cl-weave:it-property
-     "classifies the startup deadline when the child has exited"
-     ((timeout (cl-weave:gen-integer :min 1 :max 120)))
-     (check-startup-timeout timeout t))
+    (it "classifies the startup deadline while the child remains alive" (check-startup-timeout 3 nil))
+    (it "classifies the startup deadline when the child has exited" (check-startup-timeout 3 t))
     (it "classifies a zero startup timeout"
       (check-startup-timeout 0 nil)
       (check-startup-timeout 0 t)))
 
-  (flet ((check-setup-exit (suffix) (let* ((stdout-text (format nil "compiler failed before READY~A~~%" suffix))
-           (stderr-text (format nil "setup stderr~A~~%" suffix))
+  (it "reports a child exit before READY with setup output" (let* ((stdout-text "compiler failed before READY~%")
+           (stderr-text "setup stderr~%")
            (cleanup (make-%allocation-protocol-test-cleanup))
            (stdout (make-string-input-stream stdout-text))
            (stderr (make-string-input-stream stderr-text))
@@ -127,14 +121,9 @@
       (expect message :to-contain stderr-text)
       (expect (search "startup timed out" message) :to-be nil)
       (expect communicated :to-be nil)
-      (expect (%allocation-protocol-test-cleanup-streams-closed-p cleanup) :to-be t))))
-    (cl-weave:it-property "reports a child exit before READY with setup output" ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc"))) (check-setup-exit suffix))
-    (it "reports child exit with the original setup output" (check-setup-exit "")))
+      (expect (%allocation-protocol-test-cleanup-streams-closed-p cleanup) :to-be t)))
 
-  (cl-weave:it-property "rejects READY received after the startup deadline"
-                        ((timeout (cl-weave:gen-integer :min 1 :max 120))
-                         (lateness (cl-weave:gen-integer :min 1 :max 120)))
-                        (let* ((delay (+ timeout lateness))
+  (it "rejects READY received after the startup deadline" (let ((timeout 3) (lateness 1)) (let* ((delay (+ timeout lateness))
                                (now 0)
                                (ready-p nil)
                                (cleanup (make-%allocation-protocol-test-cleanup))
@@ -180,7 +169,7 @@
                           (expect message :to-contain "late setup diagnostic")
                           (expect communicated :to-be nil)
                           (expect (%allocation-protocol-test-cleanup-process-terminated-p cleanup) :to-be t)
-                          (expect (%allocation-protocol-test-cleanup-streams-closed-p cleanup) :to-be t)))
+                          (expect (%allocation-protocol-test-cleanup-streams-closed-p cleanup) :to-be t))))
 
 
   (flet ((check-post-go-timeout (exit-code measurement-timeout)

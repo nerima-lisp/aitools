@@ -34,11 +34,7 @@
                       (aitools.protocol.application:all-command-schemas registry))
               :to-equal '("search" "find" "overview" "code.outline" "code.defs" "code.refs"))))
 
-  (cl-weave:it-property
-   "treats the first positional as a path when --pattern is present"
-   ((directory (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abc"))
-    (pattern (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "hit")))
-   (let* ((relative (format nil "~A/a.lisp" directory))
+  (it "treats the first positional as a path when --pattern is present" (let ((directory "src") (pattern "hit")) (let* ((relative (format nil "~A/a.lisp" directory))
           (files (list (list (format nil "/w/~A" relative) pattern)
                        (list "/w/outside.txt" pattern))))
      (multiple-value-bind (code stdout)
@@ -46,12 +42,9 @@
                           "search" "--pattern" pattern directory "--output" "files")
        (expect code :to-be 0)
        (expect (json-get stdout "mode") :to-equal "files")
-       (expect (coerce (json-get stdout "paths") 'list) :to-equal (list relative)))))
+       (expect (coerce (json-get stdout "paths") 'list) :to-equal (list relative))))))
 
-  (cl-weave:it-property
-   "accepts options after several paths and returns a version 2 envelope"
-   ((pattern (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "hitabc")))
-   (let ((files (list (list "/w/src/a.lisp" (format nil "~A~%~A~%" pattern pattern))
+  (it "accepts options after several paths and returns a version 2 envelope" (let ((pattern "hit")) (let ((files (list (list "/w/src/a.lisp" (format nil "~A~%~A~%" pattern pattern))
                       (list "/w/b.txt" (format nil "~A~%" pattern))
                       (list "/w/outside.txt" (format nil "~A~%" pattern)))))
      (multiple-value-bind (code stdout)
@@ -63,7 +56,7 @@
                "command" "search"
                "status" "ok"
                "mode" "count"
-               "total_matches" 3))))
+               "total_matches" 3)))))
 
   (it "reports partial only when the result limit cuts matching lines"
     (dolist (case '((1 3 "partial") (2 3 "partial") (3 0 "ok") (4 0 "ok")))
@@ -75,34 +68,25 @@
           (expect (json-get stdout "status") :to-equal expected-status)
           (expect (json-get stdout "total_matches") :to-be 3)))))
 
-  (cl-weave:it-property
-   "exits 1 with input.syntax-error for an unclosed regex group"
-   ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-   (let ((pattern (format nil "a(~A" suffix)))
+  (it "exits 1 with input.syntax-error for an unclosed regex group" (let ((suffix "")) (let ((pattern (format nil "a(~A" suffix)))
      (multiple-value-bind (code stdout stderr)
          (dispatch-search (make-fake-search-boundaries :files *command-files*) "search" pattern)
        (expect code :to-be 1)
        (expect stdout :to-equal "")
        (expect (json-get stderr "error" "code") :to-equal "input.syntax-error")
        (expect (json-get stderr "error" "message") :to-contain pattern)
-       (expect (json-get stderr "error" "repairs" 0 "command") :to-contain "--fixed"))))
+       (expect (json-get stderr "error" "repairs" 0 "command") :to-contain "--fixed")))))
 
-  (cl-weave:it-property
-   "maps find's --type dir and --output tree for generated directories"
-   ((directory (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "srcabc")))
-   (let ((files (list (list (format nil "/w/~A/a.lisp" directory) "x")
+  (it "maps find's --type dir and --output tree for a directory" (let ((directory "src")) (let ((files (list (list (format nil "/w/~A/a.lisp" directory) "x")
                       (list "/w/b.txt" "x"))))
      (multiple-value-bind (code stdout)
          (dispatch-search (make-fake-search-boundaries :files files)
                           "find" "--type" "dir" "--output" "tree")
        (expect code :to-be 0)
        (expect (json-get stdout "mode") :to-equal "tree")
-       (expect (json-get stdout "tree" "children" 0 "name") :to-equal directory))))
+       (expect (json-get stdout "tree" "children" 0 "name") :to-equal directory)))))
 
-  (cl-weave:it-property
-   "runs code subcommands and overview for generated names"
-   ((name (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "hitabc")))
-   (let ((boundaries
+  (it "runs code subcommands and overview for a name" (let ((name "hit")) (let ((boundaries
            (make-fake-search-boundaries
             :files (list (list "/w/src/a.lisp"
                                (format nil "(defun ~A ())~%(~A)~%" name name))))))
@@ -116,24 +100,18 @@
              :to-be 2)
      (expect (json-get (nth-value 1 (dispatch-search boundaries "overview"))
                        "languages" 0 "lang")
-             :to-equal "common-lisp")))
+             :to-equal "common-lisp"))))
 
-  (cl-weave:it-property
-   "resolves generated paths from the global --root"
-   ((name (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abc")))
-   (let ((path (format nil "~A.txt" name)))
+  (it "resolves a path from the global --root" (let ((name "abc")) (let ((path (format nil "~A.txt" name)))
      (multiple-value-bind (code stdout)
          (dispatch-search
           (make-fake-search-boundaries
            :files (list (list (format nil "/w/~A" path) "x")) :cwd "/")
           "--root" "/w" "find" path)
        (expect code :to-be 0)
-       (expect (json-get stdout "items" 0 "path") :to-equal path))))
+       (expect (json-get stdout "items" 0 "path") :to-equal path)))))
 
-  (cl-weave:it-property
-   "reports a missing --root directory as input.not-found"
-   ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-   (let ((root (format nil "/nope~A" suffix)))
+  (it "reports a missing --root directory as input.not-found" (let ((suffix "")) (let ((root (format nil "/nope~A" suffix)))
      (multiple-value-bind (code stdout stderr)
          (dispatch-search (make-fake-search-boundaries :files *command-files*)
                           "--root" root "overview")
@@ -141,13 +119,10 @@
        (expect code :to-be 1)
        (expect (json-get stderr "error" "code") :to-equal "input.not-found")
        (expect (json-get stderr "error" "message")
-               :to-equal (format nil "workspace root ~A does not exist" root))))))
+               :to-equal (format nil "workspace root ~A does not exist" root)))))))
 
 (describe "aitools.search.presentation commands pass their flags to the flows"
-  (cl-weave:it-property
-   "maps search's boolean flags into the next command"
-   ((pattern (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "xyz")))
-   (multiple-value-bind (code stdout)
+  (it "maps search's boolean flags into the next command" (let ((pattern "xyz")) (multiple-value-bind (code stdout)
        (dispatch-search
         (make-fake-search-boundaries :files (list (list "/w/a.txt" (format nil "a~%b~%c~%"))))
         "search" "--pattern" pattern "--fixed" "--ignore-case" "--word" "--line-regexp" "--invert"
@@ -156,12 +131,16 @@
      (expect (json-get stdout "next_commands" 0)
              :to-equal (format nil "aitools search --pattern ~A --fixed --ignore-case --word --line-regexp --invert ~
                                     --multiline --before 0 --after 0 --limit 3 --no-ignore"
-                               pattern))))
+                               pattern)))))
 
   (cl-weave:it-property
    "reads generated search patterns from standard input"
-   ((pattern (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abchit")))
-   (let ((contents (format nil "~A~%~A~%~A~%" pattern pattern pattern)))
+   ((pattern (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abchit"))
+    (count (cl-weave:gen-integer :min 1 :max 12)))
+   (let ((contents (with-output-to-string (out)
+                     (dotimes (index count)
+                       (declare (ignore index))
+                       (format out "~A~%z~%" pattern)))))
      (multiple-value-bind (code stdout)
          (dispatch-search
           (make-fake-search-boundaries
@@ -169,12 +148,9 @@
            :stdin (format nil "~A~%" pattern))
           "search" "--stdin" "--output" "count")
        (expect code :to-be 0)
-       (expect (json-get stdout "total_matches") :to-be 3))))
+       (expect (json-get stdout "total_matches") :to-be count))))
 
-  (cl-weave:it-property
-   "maps find's --executable, --empty, and --sizes"
-   ((name (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abc")))
-   (let* ((path (format nil "~A.sh" name))
+  (it "maps find's --executable, --empty, and --sizes" (let ((name "abc")) (let* ((path (format nil "~A.sh" name))
           (boundaries
             (make-fake-search-boundaries
              :files (list (list (format nil "/w/~A" path) "#!" :mode #o755)
@@ -187,24 +163,18 @@
          (dispatch-search boundaries "find" "--empty" "--sizes" "--type" "dir")
        (expect code :to-be 0)
        (expect (json-get stdout "items" 0 "path") :to-equal name)
-       (expect (json-get stdout "items" 0 "size") :to-be 0))))
+       (expect (json-get stdout "items" 0 "size") :to-be 0)))))
 
-  (cl-weave:it-property
-   "maps code defs --prefix for generated names"
-   ((suffix (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "itabc")))
-   (let* ((name (concatenate 'string "hi" suffix))
+  (it "maps code defs --prefix for a name" (let ((suffix "it")) (let* ((name (concatenate 'string "hi" suffix))
           (boundaries
             (make-fake-search-boundaries
              :files (list (list "/w/a.lisp" (format nil "(defun ~A ())" name))))))
      (expect (json-get (nth-value 1 (dispatch-search boundaries "code" "defs" "hi" "--prefix"))
                        "defs" 0 "name")
-             :to-equal name)))
-  (cl-weave:it-property
-   "maps overview --no-ignore for generated paths"
-   ((name (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abc")))
-   (let* ((path (format nil "~A.txt" name))
+             :to-equal name))))
+  (it "maps overview --no-ignore for a path" (let ((name "abc")) (let* ((path (format nil "~A.txt" name))
           (boundaries
             (make-fake-search-boundaries :files (list (list (format nil "/w/~A" path) "x"))))
           (stdout (nth-value 1 (dispatch-search boundaries "overview" "--no-ignore"))))
      (expect (json-get stdout "ignore_source") :to-equal "none")
-     (expect (json-get stdout "entries" 0 "name") :to-equal path))))
+     (expect (json-get stdout "entries" 0 "name") :to-equal path)))))

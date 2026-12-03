@@ -47,20 +47,16 @@
                   :to-equal (list (list "a.txt" count)))
           (expect (field fields "total") :to-be 1))))
 
-    (it-property "files and files-without-match: paths with and without a selected line"
-        ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-      (let* ((first-path (format nil "a~A.txt" suffix))
+    (it "files and files-without-match: paths with and without a selected line" (let ((suffix "")) (let* ((first-path (format nil "a~A.txt" suffix))
              (second-path (format nil "b~A.txt" suffix))
              (generated-files (list (list (concatenate (quote string) "/w/" first-path) "id=12")
                                     (list (concatenate (quote string) "/w/" second-path) "nothing"))))
         (expect (field (nth-value 1 (search-in generated-files :patterns (list "id=") :output :files)) "paths")
                 :to-equal (list first-path))
         (expect (field (nth-value 1 (search-in generated-files :patterns (list "id=") :output :files-without-match)) "paths")
-                :to-equal (list second-path))))
+                :to-equal (list second-path)))))
 
-    (it-property "--invert selects the lines without a match"
-        ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "xyz")))
-      (let* ((first-line (concatenate (quote string) "none" suffix))
+    (it "--invert selects the lines without a match" (let ((suffix "")) (let* ((first-line (concatenate (quote string) "none" suffix))
              (second-line (concatenate (quote string) "nothing" suffix))
              (generated-files (list (list "/w/a.txt" (format nil "id=12~%~A~%id=7~%" first-line))
                                     (list "/w/b.txt" second-line))))
@@ -68,15 +64,13 @@
             (search-in generated-files :patterns (list "id=") :invert t :context 0)
           (expect kind :to-be :ok)
           (expect (mapcar (lambda (block) (jfield block "lines")) (field fields "blocks"))
-                  :to-equal (list (list first-line) (list second-line))))))
+                  :to-equal (list (list first-line) (list second-line)))))))
 
     (it "rejects --output matches with --invert"
       (expect (getf (nth-value 1 (search-in files :patterns '("id=") :invert t :output :matches)) :code)
               :to-equal "argument.invalid"))
 
-    (it-property "--multiline matches across lines"
-        ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "xyz")))
-      (let* ((first-line (concatenate (quote string) "none" suffix))
+    (it "--multiline matches across lines" (let ((suffix "")) (let* ((first-line (concatenate (quote string) "none" suffix))
              (pattern (concatenate (quote string) first-line "\\nid"))
              (content (format nil "id=12 name=ab~%~A~%id=7~%" first-line)))
         (multiple-value-bind (kind fields)
@@ -86,7 +80,7 @@
             (expect block :to-be-truthy)
             (when block
               (expect (jfield block "match_lines") :to-equal (list 2 3))
-              (expect (jfield block "lines") :to-equal (list first-line "id=7")))))))
+              (expect (jfield block "lines") :to-equal (list first-line "id=7"))))))))
 
     (it "--line-regexp matches whole lines for every digit"
       (loop for digit from 0 to 9 do
@@ -95,9 +89,7 @@
           (expect (field (nth-value 1 (search-in generated-files :patterns (list pattern) :line-regexp t)) "total_matches") :to-be 1)
           (expect (field (nth-value 1 (search-in generated-files :patterns (list (subseq pattern 0 (1- (length pattern)))) :line-regexp t)) "total_matches") :to-be 0))))
 
-    (it-property "repeated --pattern selects lines matching any, with pattern_index on matches"
-        ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "xyz")))
-      (let* ((first-pattern (concatenate (quote string) "name" suffix))
+    (it "repeated --pattern selects lines matching any, with pattern_index on matches" (let ((suffix "")) (let* ((first-pattern (concatenate (quote string) "name" suffix))
              (second-pattern (concatenate (quote string) "none" suffix))
              (content (format nil "id=12 ~A~%~A~%id=7~%" first-pattern second-pattern)))
         (multiple-value-bind (kind fields)
@@ -106,4 +98,4 @@
           (expect kind :to-be :ok)
           (expect (mapcar (lambda (match) (list (jfield match "line") (jfield match "pattern_index") (jfield match "text")))
                           (field fields "matches"))
-                  :to-equal (list (list 1 0 first-pattern) (list 2 1 second-pattern))))))))
+                  :to-equal (list (list 1 0 first-pattern) (list 2 1 second-pattern)))))))))

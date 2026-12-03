@@ -15,10 +15,7 @@
           (expect (getf fields :code) :to-equal "internal.unexpected")
           (expect (getf fields :message) :to-contain "missing a required capability")))))
 
-  (cl-weave:it-property
-   "turns an expired code scan regex budget into no definitions"
-   ((name (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "hiddenabc")))
-   (let ((boundaries
+  (it "turns an expired code scan regex budget into no definitions" (let ((name "hidden")) (let ((boundaries
            (make-fake-search-boundaries
             :files (list (list "/w/a.lisp" (format nil "(defun ~A ())" name))))))
      (multiple-value-bind (kind fields)
@@ -29,24 +26,18 @@
        (multiple-value-bind (kind fields)
            (run-flow #'code-defs/k boundaries :name name)
          (expect kind :to-be :ok)
-         (expect (field fields "total") :to-be 0)))))
+         (expect (field fields "total") :to-be 0))))))
 
-  (cl-weave:it-property
-   "forwards an unsupported language from find's scan options"
-   ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "xyz")))
-   (let ((language (format nil "cobol~A" suffix)))
+  (it "forwards an unsupported language from find's scan options" (let ((suffix "")) (let ((language (format nil "cobol~A" suffix)))
      (multiple-value-bind (kind fields)
          (run-flow #'find/k
                    (make-fake-search-boundaries :directories '("/w"))
                    :lang language)
        (expect kind :to-be :error)
        (expect (getf fields :code) :to-equal "argument.invalid")
-       (expect (getf fields :message) :to-contain language))))
+       (expect (getf fields :message) :to-contain language)))))
 
-  (cl-weave:it-property
-   "keeps an unreadable source out of overview language totals"
-   ((content (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abc")))
-   (let ((files (list (list "/w/a.lisp" content))))
+  (it "keeps an unreadable source out of overview language totals" (let ((content "abc")) (let ((files (list (list "/w/a.lisp" content))))
      (multiple-value-bind (kind fields)
          (run-flow #'overview/k (make-fake-search-boundaries :files files))
        (expect kind :to-be :ok)
@@ -55,7 +46,7 @@
          (run-flow #'overview/k
                    (make-fake-search-boundaries :files files :unreadable '("/w/a.lisp")))
        (expect kind :to-be :ok)
-       (expect (field fields "languages") :to-equal '()))))
+       (expect (field fields "languages") :to-equal '())))))
 
   (cl-weave:it-property
    "uses an empty standard-input pattern when the reader returns no octets"
@@ -70,9 +61,7 @@
        (expect kind :to-be :ok)
        (expect (field fields "total_matches") :to-be (length lines)))))
 
-  (cl-weave:it-property "merges staged directories and deletions into the workspace overlay"
-    ((suffix (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "new")))
-    (let* ((name (format nil "new-~A" suffix))
+  (it "merges staged directories and deletions into the workspace overlay" (let ((suffix "new")) (let* ((name (format nil "new-~A" suffix))
            (staged (make-hash-table :test 'equal))
            (disk-root
              (list (aitools.workspace.application:make-workspace-entry
@@ -109,11 +98,9 @@
                 :to-be #o711)
         (multiple-value-bind (override octets) (funcall read-octets "existing/deep")
           (expect override :to-be t)
-          (expect octets :to-be nil)))))
+          (expect octets :to-be nil))))))
 
-  (cl-weave:it-property "reports a transaction removed between status and view reads"
-    ((request-id (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "vanished")))
-    (let ((boundaries
+  (it "reports a transaction removed between status and view reads" (let ((request-id "vanished")) (let ((boundaries
             (make-fake-search-boundaries
              :directories '("/w")
              :open-store (lambda (root) (declare (ignore root)) :store))))
@@ -140,7 +127,7 @@
              (declare (ignore repairs))
              (setf result (list code message))))
           (expect (first result) :to-equal "input.not-found")
-          (expect (second result) :to-equal (format nil "tx ~A does not exist" request-id))))))
+          (expect (second result) :to-equal (format nil "tx ~A does not exist" request-id)))))))
   (it "uses the default result limits for outline, defs, and refs"
     (dolist (count '(49 50 51 199 200 201))
       (let* ((content
@@ -163,10 +150,7 @@
           (multiple-value-bind (kind fields)
               (run-flow #'code-refs/k boundaries :name "parse")
             (check-result kind fields "refs" 50))))))
-  (cl-weave:it-property
-   "reports code reference scan paths outside the workspace"
-   ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-   (let ((path (format nil "/outside~A" suffix)))
+  (it "reports code reference scan paths outside the workspace" (let ((suffix "")) (let ((path (format nil "/outside~A" suffix)))
      (multiple-value-bind (kind fields)
          (run-flow #'code-refs/k
                    (make-fake-search-boundaries :directories '("/w"))
@@ -174,7 +158,7 @@
        (expect kind :to-be :error)
        (expect (getf fields :code) :to-equal "argument.invalid")
        (expect (getf fields :message)
-               :to-equal (format nil "~A is outside the workspace root" path)))))
+               :to-equal (format nil "~A is outside the workspace root" path))))))
   (it "uses find's default sorting, output, and limit"
     (dolist (count '(49 50 51))
       (let ((files

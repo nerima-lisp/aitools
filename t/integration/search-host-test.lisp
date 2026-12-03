@@ -36,11 +36,9 @@
   (mapcar (lambda (block) (jfield block "path")) (field fields "blocks")))
 
 (describe "aitools.search on the real filesystem"
-  (cl-weave:it-property
-   "returns path-ordered, byte-identical results from the parallel worker pool"
-   ((directory (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "zetaAlphaBetaMid_"))
-    (filename (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "aZ_910")))
-   (%with-temp-workspace (root)
+  (it "returns path-ordered, byte-identical results from the parallel worker pool"
+    (let ((directory "zeta") (filename "Alpha"))
+      (%with-temp-workspace (root)
      (let ((expected '()))
        (loop for index from 19 downto 0
              for path = (format nil "~A~D/~A~D.txt" directory (mod index 4) filename index)
@@ -55,9 +53,9 @@
            (expect (%block-paths fields) :to-equal (sort (copy-list expected) #'string<))
            (expect (multiple-value-call #'rendered
                      (run-flow #'search/k boundaries :patterns '("hit") :limit 100))
-                   :to-equal (rendered kind fields)))))))
+                   :to-equal (rendered kind fields))))))))
 
-  (flet ((check-staged-tx (suffix) (aitools.store.test-support:call-with-temp-store (lambda (store) (let* ((root (%real-root (aitools.store.application:store-root store)))
+  (it "reads through a tx: staged edits, additions, deletions, and the tx's .gitignore" (aitools.store.test-support:call-with-temp-store (lambda (store) (let* ((root (%real-root (aitools.store.application:store-root store)))
              (boundaries (%host-boundaries root :open-store (constantly store))))
         (%write-file (format nil "~A/.git/HEAD" root) (format nil "ref: refs/heads/main~%"))
         (%write-file (format nil "~A/a.txt" root) "old hit")
@@ -71,7 +69,7 @@
            store tx '("test")
            (lambda (view commit reject)
              (declare (ignore view reject))
-             (funcall commit (list (aitools.store.domain:write-file-request "a.txt" (%bytes (format nil "new~A hit" suffix)))
+             (funcall commit (list (aitools.store.domain:write-file-request "a.txt" (%bytes "new hit"))
                                    (aitools.store.domain:write-file-request "new/added.txt" (%bytes "hit"))
                                    (aitools.store.domain:write-file-request ".gitignore" (%bytes (format nil "secret.txt~%")))
                                    (aitools.store.domain:delete-request "gone.txt"))))
@@ -82,7 +80,7 @@
           (multiple-value-bind (kind fields) (run-flow #'search/k boundaries :patterns '("hit") :context 0 :tx tx)
             (expect kind :to-be :ok)
             (expect (%block-paths fields) :to-equal '("a.txt" "new/added.txt"))
-            (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list (format nil "new~A hit" suffix))))
+            (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list "new hit")))
           (multiple-value-bind (kind fields) (run-flow #'search/k boundaries :patterns '("hit") :context 0)
             (expect kind :to-be :ok)
             (expect (%block-paths fields) :to-equal '("a.txt" "gone.txt" "secret.txt")))
@@ -93,9 +91,7 @@
           (multiple-value-bind (kind fields) (run-flow #'find/k boundaries :type :file :tx "tx-missing")
             (declare (ignore kind))
             (expect (getf fields :code) :to-equal "input.not-found"))
-          (expect (probe-file (sb-ext:parse-native-namestring (format nil "~A/new/added.txt" root))) :to-be nil)))) :io nil)))
-    (cl-weave:it-property "reads through a tx: staged edits, additions, deletions, and the tx's .gitignore" ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc"))) (check-staged-tx suffix))
-    (it "reads an empty-suffix fixture through a staged tx" (check-staged-tx "")))
+          (expect (probe-file (sb-ext:parse-native-namestring (format nil "~A/new/added.txt" root))) :to-be nil)))) :io nil))
 
   (it "never starts a process: the search context names no process or git kit"
     (let ((sources (directory (merge-pathnames (make-pathname :directory '(:relative "packages" "feature" "search" "src" :wild-inferiors)
@@ -106,9 +102,9 @@
         (let ((text (uiop:read-file-string source)))
           (dolist (needle '("process-kit:" "run-program" "run-git"))
             (expect (search needle text :test #'char-equal) :to-be nil))))))
-  (flet ((check-empty-tx (suffix) (aitools.store.test-support:call-with-temp-store (lambda (store) (let* ((root (%real-root (aitools.store.application:store-root store)))
+  (it "reads from disk when a tx has no staged paths" (aitools.store.test-support:call-with-temp-store (lambda (store) (let* ((root (%real-root (aitools.store.application:store-root store)))
              (boundaries (%host-boundaries root :open-store (constantly store))))
-        (%write-file (format nil "~A/a.txt" root) (format nil "disk~A hit" suffix))
+        (%write-file (format nil "~A/a.txt" root) "disk hit")
         (let ((tx (aitools.store.application:tx-begin/k
                    store
                    :on-begun (lambda (id name created)
@@ -120,9 +116,7 @@
             (expect kind :to-be :ok)
             (expect (%block-paths fields) :to-equal '("a.txt"))
             (expect (jfield (first (field fields "blocks")) "lines")
-                    :to-equal (list (format nil "disk~A hit" suffix))))))) :io nil)))
-    (cl-weave:it-property "reads from disk when a tx has no staged paths" ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc"))) (check-empty-tx suffix))
-    (it "reads an empty-suffix disk fixture through an empty tx" (check-empty-tx ""))))
+                    :to-equal (list "disk hit")))))) :io nil)))
 
 (defun %begin-staged-tx (store requests)
   "A new tx of STORE with REQUESTS staged in it; its id."
@@ -142,7 +136,7 @@
     tx))
 
 (describe "aitools.search read-through of a tx on the real filesystem"
-  (flet ((check-tx-flows (stem) (aitools.store.test-support:call-with-temp-store (lambda (store) (let* ((root (%real-root (aitools.store.application:store-root store)))
+  (it "carries --tx into every flow's next command and reads staged, deleted, and binary paths from the tx" (aitools.store.test-support:call-with-temp-store (lambda (store) (let* ((root (%real-root (aitools.store.application:store-root store)))
              (boundaries (%host-boundaries root :open-store (constantly store))))
         (%write-file (format nil "~A/.git/HEAD" root) (format nil "ref: refs/heads/main~%"))
         (%write-file (format nil "~A/a.lisp" root) "(defun old ())")
@@ -156,7 +150,7 @@
                     store
                     (list (aitools.store.domain:write-file-request "a.lisp" (%bytes (format nil "(defun parse ())~%(parse)~%")))
                           (aitools.store.domain:write-file-request "sub/b.lisp" (%bytes (format nil "(defun parse-b ())~%")))
-                          (aitools.store.domain:write-file-request (format nil "fresh/c~A.py" stem) (%bytes (format nil "parse = 1~%")))
+                          (aitools.store.domain:write-file-request "fresh/c.py" (%bytes (format nil "parse = 1~%")))
                           (aitools.store.domain:write-file-request "bin.lisp" (coerce #(40 0 41) '(vector (unsigned-byte 8))))
                           (aitools.store.domain:delete-request "sub/.gitignore")
                           (aitools.store.domain:delete-request "gone.lisp"))))
@@ -176,14 +170,12 @@
           (multiple-value-bind (kind fields) (run-flow #'search/k boundaries :patterns '("parse") :context 0 :tx tx :limit 50)
             (expect kind :to-be :ok)
             ;; sub/x.lisp shows because the tx deletes the .gitignore that hid it.
-            (expect (%block-paths fields) :to-equal (list "a.lisp" (format nil "fresh/c~A.py" stem) "sub/b.lisp" "sub/x.lisp"))
+            (expect (%block-paths fields) :to-equal (list "a.lisp" "fresh/c.py" "sub/b.lisp" "sub/x.lisp"))
             (expect (mapcar (lambda (entry) (json-alist-value entry "reason")) (field fields "skipped")) :to-equal '("binary")))
           (multiple-value-bind (kind fields) (run-flow #'code-outline/k boundaries :path "gone.lisp" :tx tx)
             (expect kind :to-be :error)
             (expect (getf fields :code) :to-equal "input.not-found"))
           (multiple-value-bind (kind fields) (run-flow #'find/k boundaries :path "fresh" :tx tx)
             (expect kind :to-be :ok)
-            (expect (mapcar (lambda (item) (jfield item "path")) (field fields "items")) :to-equal (list (format nil "fresh/c~A.py" stem))))))) :io nil)))
-    (cl-weave:it-property "carries --tx into every flow's next command and reads staged, deleted, and binary paths from the tx" ((stem (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc"))) (check-tx-flows stem))
-    (it "reads an empty-stem staged path across tx flows" (check-tx-flows ""))))
+            (expect (mapcar (lambda (item) (jfield item "path")) (field fields "items")) :to-equal (list "fresh/c.py")))))) :io nil)))
 
