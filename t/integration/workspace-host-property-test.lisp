@@ -65,8 +65,7 @@
                                                                                             (lambda (verdict lexical real)
                                                                                               (declare (ignore lexical real))
                                                                                               verdict))))
-                       (progn
-                         (expect (verdict "src/new.lisp") :to-be :inside))
+                       (expect (verdict "src/new.lisp") :to-be :inside)
                        (expect (verdict "alias/new.lisp") :to-be :inside)
                        (expect (verdict "escape/new.lisp") :to-be :symlink-escape)
                        (expect (verdict "../outside/x") :to-be :outside-root)

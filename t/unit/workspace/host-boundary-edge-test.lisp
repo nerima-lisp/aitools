@@ -164,3 +164,53 @@
                        (expect status :to-be nil))
                 (progn (expect octets :to-be nil)
                        (expect status :to-be :too-large)))))))))
+
+(describe "workspace bounded growing streams"
+  (it-property "stops far larger streams after one byte past the limit"
+    ((limit (cl-weave:gen-integer :min 0 :max 1024)))
+    (multiple-value-bind (octets status read-count)
+        (read-bounded-test-stream (+ limit 8192) limit limit)
+      (expect octets :to-be nil)
+      (expect status :to-be :too-large)
+      (expect read-count :to-be (1+ limit)))))
+
+(describe "workspace bounded stream limit boundary"
+  (it "stops a much larger stream at four bytes when the limit is three"
+    (multiple-value-bind (octets status read-count)
+        (read-bounded-test-stream 8195 3 3)
+      (expect octets :to-be nil)
+      (expect status :to-be :too-large)
+      (expect read-count :to-be 4))))
+
+(describe "workspace boundary adapter finite cases"
+  (it "preserves repeated values in the default mapper"
+    (let ((boundaries
+            (make-workspace-boundaries
+             :list-directory #'identity :stat #'identity :read-link #'identity
+             :read-octets #'identity
+             :environment (cl-boundary-kit:make-test-environment)
+             :working-directory (cl-boundary-kit:make-working-directory :get-fn (lambda () "/"))
+             :home-directory #'identity)))
+      (expect (host-call-with-ordered-mapper
+               boundaries (lambda (mapper) (funcall mapper #'1+ '(1 1))))
+              :to-equal '(2 2))))
+  (it "preserves the first processor count above one"
+    (expect (aitools.workspace.infrastructure::%processor-count-or-one 2) :to-be 2))
+  (it "checks stream endpoints and oversized stat before reading"
+    (dolist (limit '(0 1 1024))
+      (multiple-value-bind (octets status read-count)
+          (read-bounded-test-stream limit limit limit)
+        (expect (length octets) :to-be limit)
+        (expect status :to-be nil)
+        (expect read-count :to-be limit))
+      (progn
+        (multiple-value-bind (octets status read-count)
+            (read-bounded-test-stream (1+ limit) limit limit)
+          (expect octets :to-be nil)
+          (expect status :to-be :too-large)
+          (expect read-count :to-be (1+ limit)))
+        (multiple-value-bind (octets status read-count)
+            (read-bounded-test-stream (1+ limit) (1+ limit) limit)
+          (expect octets :to-be nil)
+          (expect status :to-be :too-large)
+          (expect read-count :to-be 0))))))

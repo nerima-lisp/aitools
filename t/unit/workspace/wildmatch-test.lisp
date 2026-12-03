@@ -14,6 +14,8 @@
     (let ((lower (string-downcase name)))
       (expect (wildmatch name lower :pathname t) :to-be-falsy)
       (expect (wildmatch name lower :pathname t :casefold t) :to-be-truthy)
+      (expect (wildmatch lower name :pathname t) :to-be-falsy)
+      (expect (wildmatch lower name :pathname t :casefold t) :to-be-truthy)
       (expect (wildmatch "[A-Z]" (subseq lower 0 1) :casefold t) :to-be-truthy)
       (expect (wildmatch "[[:upper:]]" (subseq lower 0 1) :casefold t) :to-be-truthy)))
   (it-property "does not let a trailing star cross a path separator"

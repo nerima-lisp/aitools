@@ -66,11 +66,11 @@
                           "/a/loop/../r.git"))
       (let* ((host (%spoof-jj-host target))
              (root (resolved-root host)))
-        (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory))))
+        (progn (expect (workspace-root-path root) :to-equal "/a/r.git/.worktrees/jw") (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory)))))
   (it "refuses a worktree whose gitdir back-pointer reaches another checkout through link/.."
     (let* ((host (%spoof-worktree-host "../../decoy/../.worktrees/wt/.git"))
            (root (resolved-root host)))
-      (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory)))
+      (progn (expect (workspace-root-path root) :to-equal "/bare/.worktrees/wt") (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory))))
   (it-property "accepts generated local worktree paths with a valid back-pointer"
     ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
     (let* ((host (%spoof-worktree-host "../../.worktrees/wt/.git"))

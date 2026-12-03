@@ -220,3 +220,17 @@
                     (expect verdict :to-be :inside)
                     (expect (aitools.kernel.domain:workspace-path-relative path) :to-equal target))
        :on-outside (lambda (&rest args) (fail (format nil "unexpected ~S" args)))))))
+
+(describe "workspace zero-valued entry identities"
+  (it "compares zero and one device and inode values"
+    (flet ((entry (device inode)
+             (aitools.workspace.domain:make-workspace-entry :device device :inode inode)))
+      (dolist (device '(0 1))
+        (dolist (inode '(0 1))
+          (let ((left (entry device inode)))
+            (expect (aitools.workspace.application::%workspace-entry-same-identity-p
+                     left (entry device inode)) :to-be-truthy)
+            (expect (aitools.workspace.application::%workspace-entry-same-identity-p
+                     left (entry (logxor device 1) inode)) :to-be-falsy)
+            (expect (aitools.workspace.application::%workspace-entry-same-identity-p
+                     left (entry device (logxor inode 1))) :to-be-falsy)))))))

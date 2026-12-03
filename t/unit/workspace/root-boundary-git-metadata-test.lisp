@@ -71,9 +71,7 @@
                                                         :cwd
                                                         checkout))
                        (root (resolved-root host :root checkout)))
-                  (expect (boundary-verdict host root "src/new.txt")
-                          :to-be
-                          expected))))
+                  (progn (expect (git-repository-common-dir (workspace-root-repository root)) :to-equal "/bare") (expect (git-repository-git-dir (workspace-root-repository root)) :to-equal "/bare/worktrees/wt") (expect (boundary-verdict host root "src/new.txt") :to-be expected)))))
           (it "protects common-directory metadata reached through symlinks"
               (let* ((host
                       (make-fake-workspace-boundaries :files

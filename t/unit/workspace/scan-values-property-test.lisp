@@ -14,4 +14,15 @@
       (expect (workspace-entry-mode entry) :to-be mode)
       (expect (funcall (aitools.workspace.application::workspace-overlay-list-directory overlay)
                        name (list entry)) :to-equal (list name 1))))
-  (cl-weave:it-property "preserves generated overlay octets" ((name (cl-weave:gen-string :min-length 0 :max-length 16 :alphabet "ABCDEFGHIJKLMNOPQRSTUVWXYZ"))) (let* ((bytes (string-bytes name)) (overlay (aitools.workspace.application:make-workspace-overlay :read-octets (lambda (path) (declare (ignore path)) (values t bytes))))) (multiple-value-bind (override-p actual) (funcall (aitools.workspace.application::workspace-overlay-read-octets overlay) "file") (expect override-p :to-be-truthy) (expect actual :to-equalp bytes)))))
+  (cl-weave:it-property "preserves generated overlay octets"
+    ((name (cl-weave:gen-string :min-length 0 :max-length 16
+                                :alphabet "ABCDEFGHIJKLMNOPQRSTUVWXYZ")))
+    (let* ((bytes (string-bytes name))
+           (overlay (aitools.workspace.application:make-workspace-overlay
+                     :read-octets (lambda (path)
+                                    (declare (ignore path))
+                                    (values t bytes)))))
+      (multiple-value-bind (override-p actual)
+          (funcall (aitools.workspace.application::workspace-overlay-read-octets overlay) "file")
+        (expect override-p :to-be-truthy)
+        (expect actual :to-equalp bytes)))))

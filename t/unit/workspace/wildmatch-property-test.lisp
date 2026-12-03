@@ -31,4 +31,12 @@
       (expect (wildmatch (format nil "*~A" part) name) :to-be suffix)
       (expect (wildmatch (format nil "*~A" part) name :pathname t) :to-be suffix)
       (expect (wildmatch (format nil "*~A*" part) name) :to-be contains)
-      (expect (wildmatch (format nil "*~A*" part) name :pathname t) :to-be contains))))
+      (expect (wildmatch (format nil "*~A*" part) name :pathname t) :to-be contains)))
+  (it "matches and rejects prefix, suffix, and substring boundary cases"
+    (dolist (case '(("f*" "foobar" t) ("*bar" "foobar" t)
+                    ("*ob*" "foobar" t) ("*f" "foobar" nil)
+                    ("z*" "foobar" nil) ("*zz*" "foobar" nil)
+                    ("*" "" t)))
+      (destructuring-bind (pattern text expected) case
+        (expect (wildmatch pattern text) :to-be expected)
+        (expect (wildmatch pattern text :pathname t) :to-be expected)))))

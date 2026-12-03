@@ -129,7 +129,21 @@
                 :emit (constantly nil)
                 :on-complete (constantly :done)
                 :on-error (constantly :error))
-              :to-be :done))))
+              :to-be :done)))
+  (it "deduplicates and prunes overlapping starting paths"
+    (let* ((host (repo-host '(("x/a" . "") ("x/b" . "") ("xy/c" . ""))))
+           (root (resolved-root host)))
+      (expect (scan-paths host root :paths '("x/a" "x/a")) :to-equal '("x/a"))
+      (expect (scan-paths host root :paths '("x/a" "x")) :to-equal '("x/a" "x/b"))
+      (expect (scan-paths host root :paths '("x" "x/a")) :to-equal '("x/a" "x/b"))
+      (expect (scan-paths host root :paths '("x" "xy")) :to-equal '("x/a" "x/b" "xy/c"))
+      (expect (scan-paths host root :paths '("x/a" "" "x"))
+              :to-equal '("x" "x/a" "x/b" "xy" "xy/c"))))
+  (it "accepts files at zero and one byte limits and skips the next byte"
+    (let* ((host (repo-host '(("empty" . "") ("one" . "a") ("two" . "ab"))))
+           (root (resolved-root host)))
+      (expect (scan-paths host root :skip-larger-than 0) :to-equal '("empty"))
+      (expect (scan-paths host root :skip-larger-than 1) :to-equal '("empty" "one")))))
 
 (describe "workspace fixed scan filter classifications"
   (it "classifies language, glob, and explicit-start filters"

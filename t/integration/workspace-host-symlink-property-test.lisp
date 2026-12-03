@@ -11,6 +11,7 @@
          (funcall next)))))
   (cl-weave:it-property "maps generated starts through a symlinked root"
     ((name (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
+    ;; Reuse the filesystem fixture across trials of this property.
     (unless *symlink-host-fixture*
       (let ((real-root (format nil "~A/real/ws" *symlink-host-scratch*))
             (linked-root (format nil "~A/link/ws" *symlink-host-scratch*)))
@@ -31,3 +32,24 @@
                                  (sort found (function string<)))
                   :on-error (lambda (reason path) (list reason path))))))
         (let* ((filename (format nil "~A.txt" name)) (real (format nil "~A/~A" real-root filename)) (linked (format nil "~A/~A" linked-root filename)) (existed (probe-file real))) (unwind-protect (progn (unless existed (write-file real filename)) (expect (scan (list real)) :to-equal (list filename)) (expect (scan (list linked)) :to-equal (list filename)) (expect (scan (list real (format nil "~A/sub" real-root))) :to-equal (sort (list filename "sub/b.txt") (function string<)))) (unless existed (when (probe-file real) (delete-file real)))))))))
+
+(describe "aitools workspace symlink root boundaries"
+  (it "rejects outside scan starts and ignores Git metadata by real path"
+    (call-with-scratch-directory
+     (lambda (scratch)
+       (let* ((real-root (format nil "~A/real/ws" scratch))
+              (linked-root (format nil "~A/link/ws" scratch))
+              (outside (format nil "~A/elsewhere/c.txt" scratch)))
+         (write-file (format nil "~A/a.txt" real-root) "a")
+         (write-file outside "c")
+         (make-symlink "real" (format nil "~A/link" scratch))
+         (let* ((host (host-for scratch))
+                (root (root-for host linked-root)))
+           (expect (aitools.workspace.application:call-with-workspace-scan/k
+                    host root :paths (list outside) :emit (lambda (&rest args) (declare (ignore args)) nil)
+                    :on-complete (lambda (&rest args) (declare (ignore args)) :completed)
+                    :on-error (lambda (reason path) (list reason path)))
+                   :to-equal (list :outside-root outside))
+           (expect (aitools.workspace.application:workspace-path-ignored-p
+                    host root (format nil "~A/.git/config" real-root))
+                   :to-be-truthy)))))))

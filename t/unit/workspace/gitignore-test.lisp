@@ -109,6 +109,7 @@
   (it-property "recognizes temporary files by the .aitools-*.tmp glob"
     ((middle (gen-string :min-length 0 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789-")))
     (expect (aitools-temporary-name-p (format nil ".aitools-~A.tmp" middle)) :to-be-truthy)
+    (expect (aitools-temporary-name-p (format nil ".aitools-~A" middle)) :to-be-falsy)
     (expect (aitools-temporary-name-p (format nil "aitools-~A.tmp" middle)) :to-be-falsy))
 
   (it "recognizes every ASCII case permutation of .git"

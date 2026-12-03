@@ -3,7 +3,24 @@
 (defvar *parity-scratch* nil)
 (defvar *parity-fixture* nil)
 
-(defun expect-generated-parity (directory name visible-extension ignored-extension &key (minimum 10)) (declare (ignore minimum)) (let* ((visible (format nil "probe-~A.~A" name visible-extension)) (ignored (format nil "probe-~A.~A" name ignored-extension)) (visible-path (format nil "~A/~A" directory visible)) (ignored-path (format nil "~A/~A" directory ignored))) (unwind-protect (progn (write-file visible-path visible) (write-file ignored-path ignored) (let ((git (git-listing *parity-scratch* directory)) (scan (scan-listing *parity-scratch* directory))) (expect (not (null (member visible git :test (function string=)))) :to-be t) (expect (member ignored git :test (function string=)) :to-be nil) (expect (not (null (member visible scan :test (function string=)))) :to-be t) (expect (member ignored scan :test (function string=)) :to-be nil))) (when (probe-file visible-path) (delete-file visible-path)) (when (probe-file ignored-path) (delete-file ignored-path)))))
+(defun expect-generated-parity (directory name visible-extension ignored-extension &key (minimum 10))
+  (declare (ignore minimum))
+  (let* ((visible (format nil "probe-~A.~A" name visible-extension))
+         (ignored (format nil "probe-~A.~A" name ignored-extension))
+         (visible-path (format nil "~A/~A" directory visible))
+         (ignored-path (format nil "~A/~A" directory ignored)))
+    (unwind-protect
+         (progn
+           (write-file visible-path visible)
+           (write-file ignored-path ignored)
+           (let ((git (git-listing *parity-scratch* directory))
+                 (scan (scan-listing *parity-scratch* directory)))
+             (expect (not (null (member visible git :test (function string=)))) :to-be t)
+             (expect (member ignored git :test (function string=)) :to-be nil)
+             (expect (not (null (member visible scan :test (function string=)))) :to-be t)
+             (expect (member ignored scan :test (function string=)) :to-be nil)))
+      (when (probe-file visible-path) (delete-file visible-path))
+      (when (probe-file ignored-path) (delete-file ignored-path)))))
 
 (describe "aitools workspace gitignore parity with git ls-files"
   (cl-weave:around-each (next)
@@ -21,10 +38,22 @@
           (setf *parity-fixture* repository)))
       (funcall next))
     (cl-weave:it-property "keeps generated tracked files under nested ignore rules" ((name (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789-"))) (unless (program-path "git") (skip "git is not on PATH; parity with git ls-files not checked")) (expect-generated-tracked-parity *parity-scratch* *parity-fixture* (format nil "vendor/~A.c" name)))
+    (it "preserves an existing tracked file and index across repeated checks"
+      (unless (program-path "git")
+        (skip "git is not on PATH; parity with git ls-files not checked"))
+      (let* ((index (format nil "~A/.git/index" *parity-fixture*))
+             (file (format nil "~A/vendor/tracked.c" *parity-fixture*))
+             (index-before (read-file index))
+             (file-before (read-file file)))
+        (dotimes (i 2)
+          (expect-generated-tracked-parity *parity-scratch* *parity-fixture* "vendor/tracked.c")
+          (expect (equalp (read-file index) index-before) :to-be t)
+          (expect (equalp (read-file file) file-before) :to-be t))))
     (cl-weave:it-property "matches git for generated names with nested ignore rules"
       ((name (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
       (unless (program-path "git") (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-parity *parity-fixture* name "txt" "log")))
+      (expect-generated-parity *parity-fixture* name "txt" "log"))
+    (it "matches the complete nested ignore and index fixture with git" (unless (program-path "git") (skip "git is not on PATH; parity with git ls-files not checked")) (expect-parity *parity-scratch* *parity-fixture*)))
   (describe "separate gitdir"
     (cl-weave:around-each (next)
       (when (program-path "git")
@@ -65,7 +94,8 @@
     (cl-weave:it-property "matches git for generated names with configured excludes"
       ((name (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
       (unless (program-path "git") (skip "git is not on PATH; parity with git ls-files not checked"))
-      (expect-generated-parity *parity-fixture* name "xdg" "custom" :minimum 9)))
+      (expect-generated-parity *parity-fixture* name "xdg" "custom" :minimum 9))
+    (it "matches the complete configured excludes fixture with git" (unless (program-path "git") (skip "git is not on PATH; parity with git ls-files not checked")) (expect-parity *parity-scratch* *parity-fixture* :minimum 9)))
 
   (describe "linked worktree"
     (cl-weave:around-each (next)

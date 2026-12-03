@@ -105,15 +105,23 @@ the extra flag word."
       (expect (parse-git-config (format nil "[remote \"~A]~%url = ignored~%" remote)) :to-equal nil)))
   (it "ignores empty and unterminated section headers"
     (expect (parse-git-config "[core]") :to-equal nil)
-    (expect (parse-git-config "[core") :to-equal nil)))
+    (expect (parse-git-config "[core") :to-equal nil))
+  (it "returns repeated config values when they coincide or differ"
+    (dolist (pair '(("same" "same") ("first" "last")))
+      (let* ((text (format nil "[core]~%key = ~A~%key = ~A~%" (first pair) (second pair)))
+             (entries (parse-git-config text)))
+        (expect (git-config-values entries "core.key") :to-equal pair)
+        (expect (git-config-value entries "core.key") :to-equal (second pair))))))
 
 (describe "aitools.workspace.domain git index"
   (it-property "answers membership and prefix queries"
     ((name (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789"))
      (leaf (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
     (let* ((path (format nil "~A/~A" name leaf))
-           (paths (parse-git-index-paths (index-octets (list path)))))
+           (other (format nil "z~A" leaf))
+           (paths (parse-git-index-paths (index-octets (list path other)))))
       (expect (sorted-paths-contains-p paths path) :to-be-truthy)
+      (expect (sorted-paths-contains-p paths other) :to-be-truthy)
       (expect (sorted-paths-contains-p paths name) :to-be-falsy)
       (expect (sorted-paths-have-prefix-p paths (format nil "~A/" name)) :to-be-truthy)
       (expect (sorted-paths-have-prefix-p paths (format nil "~A/~Ax" name leaf)) :to-be-falsy)))
@@ -143,12 +151,16 @@ fields, up to where the first entry's name begins."
     (git-index-error (condition) (princ-to-string condition))))
 
 (describe "aitools.workspace.domain git index edge cases"
-  (it "encodes every one- and two-byte offset varint and reads boundary strips"
-    (loop for value from 0 to 127
-          do (expect (coerce (index-varint value) (quote list)) :to-equal (list value)))
-    (loop for value from 128 to 16511
-          do (expect (coerce (index-varint value) (quote list))
-                     :to-equal (list (+ 128 (1- (ash value -7))) (logand value 127))))
+  (it "encodes varint boundaries and reads boundary strips"
+    (dolist (case '((0 (0)) (127 (127)) (128 (128 0))
+                    (300 (129 44)) (16511 (255 127))))
+      (expect (coerce (index-varint (first case)) 'list) :to-equal (second case)))
+    (loop for value from 0 to 16511
+          for encoded = (index-varint value)
+          do (multiple-value-bind (decoded next)
+                 (aitools.workspace.domain::%index-varint encoded 0)
+               (expect decoded :to-be value)
+               (expect next :to-be (length encoded))))
     (dolist (length (list 127 128 129))
       (let ((long (make-string length :initial-element #\a)))
         (expect (coerce (parse-git-index-paths (index-octets (list long "b") :version 4)) (quote list))

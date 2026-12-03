@@ -8,8 +8,8 @@
     (aitools.workspace.infrastructure:call-with-ordered-mapper
      (lambda (mapper)
        (let ((*host-property-mapper* mapper)) (funcall next)))))
-  (it "maps the empty and single-item boundaries in input order"
-    (dolist (items (list nil (list 7)))
+  (it "maps empty, single-item, and 500-item inputs in order"
+    (dolist (items (list nil (list 7) (loop for value below 500 collect value)))
       (expect (funcall *host-property-mapper* (lambda (x) (* x x)) items)
               :to-equal (mapcar (lambda (x) (* x x)) items))))
   (cl-weave:it-property "maps generated input lengths in input order"

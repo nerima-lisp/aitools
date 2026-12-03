@@ -55,8 +55,7 @@
   (it "recognizes common-root metadata entries and concrete lock files"
     (expect (git-common-root-entry-name-p "objects") :to-be-truthy)
     (expect (git-common-root-entry-name-p "config.lock") :to-be-truthy)
-    (progn
-      (expect (git-common-root-entry-name-p "CUSTOM_HEAD") :to-be-truthy))
+    (expect (git-common-root-entry-name-p "CUSTOM_HEAD") :to-be-truthy)
     (expect (git-common-root-entry-name-p "CUSTOM_HEAD.lock") :to-be-truthy)
     (expect (git-common-root-entry-name-p "FETCH_HEAD.lock") :to-be-falsy)
     (expect (git-common-root-entry-name-p "unknown.lock") :to-be-falsy)
