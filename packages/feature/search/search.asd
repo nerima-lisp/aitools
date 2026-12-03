@@ -47,6 +47,7 @@
      (:file "unit/search/search-flow-options-test")
      (:file "unit/search/search-scan-flow-test")
      (:file "unit/search/find-flow-test")
+     (:file "unit/search/find-order-property-test")
      (:file "unit/search/code-flow-test")
      (:file "unit/search/code-scan-flow-test")
      (:file "unit/search/code-fence-flow-test")
@@ -66,6 +67,7 @@
                    (:file "search-allocation-test")))
      (:module "integration" :pathname "integration/" :serial t
       :components ((:file "search-host-test")
+                   (:file "search-stdin-boundary-test")
                    (:file "search-boundary-contract-test")))
      (:module "e2e" :pathname "e2e/" :serial t
       :components ((:file "search-find-cases")))))))

@@ -48,6 +48,10 @@
     (expect (not (null (and message (search "does not compile" message)))) :to-be t)
     (expect (not (null (and message (search pattern message)))) :to-be t))))
 
+  (it "preserves boundary and interior starts when an S-expression opener is absent"
+    (let ((octets (%bytes "text")))
+      (dolist (start (quote (0 2 4)))
+        (expect (aitools.search.domain::%sexp-end octets start nil) :to-be start))))
   (cl-weave:it-property
    "returns the requested start when an S-expression opener is absent"
    ((text (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "text "))
@@ -85,6 +89,25 @@
   (let* ((hashes (make-string count :initial-element #\#))
          (octets (%bytes (format nil "r~A\"~A" hashes body))))
     (expect (aitools.search.domain::%rust-raw-string-end octets 0) :to-be (1- (length octets))))))
+  (it "checks small raw-string hash counts and shorter closing delimiters"
+    (loop for count from 0 to 3
+          for hashes = (make-string count :initial-element #\#)
+          do (dolist (prefix (quote ("r" "br")))
+               (let* ((literal (format nil "~A~A\"x\"~A" prefix hashes hashes))
+                      (octets (%bytes (concatenate (quote string) literal " tail"))))
+                 (expect (aitools.search.domain::%rust-raw-string-end octets 0)
+                         :to-be (1- (length literal)))))
+             (when (plusp count)
+               (let* ((shorter (make-string (1- count) :initial-element #\#))
+                      (literal (format nil "r~A\"x\"~A" hashes shorter))
+                      (octets (%bytes literal)))
+                 (expect (aitools.search.domain::%rust-raw-string-end octets 0)
+                         :to-be (1- (length octets))))
+               (let* ((shorter (make-string (1- count) :initial-element #\#))
+                      (literal (format nil "r~A\"x\"~A y \"z\"~A" hashes shorter hashes))
+                      (octets (%bytes (concatenate (quote string) literal " tail"))))
+                 (expect (aitools.search.domain::%rust-raw-string-end octets 0)
+                         :to-be (1- (length literal)))))))
   (describe "incomplete Rust raw string prefixes"
  (it "rejects incomplete byte-string prefixes"
    (dolist (literal (quote ("b" "bx")))
@@ -115,6 +138,11 @@
                             "  } inside"))
          :to-equal (list (list 1 3 "function" name))))
 
+  (it "requires three markers and a closing fence at least as long as its opener"
+    (let* ((text (format nil "```~%# inside~%``~%# still inside~%```~%# visible~%"))
+           (fences (aitools.search.domain::%fence-lines (%bytes text))))
+      (loop for line from 1 to 5 do (expect (gethash line fences) :to-be t))
+      (expect (gethash 6 fences) :to-be nil)))
   (cl-weave:it-property
  "marks blank lines and both markers inside a Markdown fence"
  ((hidden (cl-weave:gen-integer :min 0 :max 20)))

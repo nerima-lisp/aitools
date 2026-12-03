@@ -40,6 +40,11 @@
                            cases)))))
              (summary (cl-weave:assert-mutation-score results 0.9)))
         (expect (getf summary :total) :to-be (length mutants)))))
+  (it "counts root and start paths at their depth boundaries"
+    (dolist (case (quote (("" "" 0) ("" "a" 1) ("" "a/b" 2)
+                          ("src" "src" 0) ("src" "src/a" 1))))
+      (destructuring-bind (start path expected) case
+        (expect (entry-depth start path) :to-be expected))))
   (cl-weave:it-property
  "counts generated descendants relative to their start path"
  ((start (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "src"))

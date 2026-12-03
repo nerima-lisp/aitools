@@ -21,6 +21,16 @@
      (expect (aitools.search.domain::count-newlines octets 0 end) :to-be 2)
      (expect (aitools.search.domain::count-newlines octets second-start third-start) :to-be 1)))
 
+  (it "counts character columns at each UTF-8 byte width"
+    (let* ((text "aé猫🚀")
+           (octets (%bytes text))
+           (positions (quote (0 1 3 6 10))))
+      (loop for position in positions
+            for column from 1
+            do (expect (aitools.search.domain::utf8-column octets 0 position) :to-be column))
+      (loop for (position next) on positions
+            while next
+            do (expect (aitools.search.domain::next-char-boundary octets position) :to-be next))))
   (cl-weave:it-property
    "counts UTF-8 columns and advances over generated complete characters"
    ((text (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "aé猫x🚀")))

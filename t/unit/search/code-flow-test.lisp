@@ -114,8 +114,11 @@
           (expect (defs name :prefix t)
                   :to-equal (list (list "src/core.lisp" 1 name)
                                   (list "src/core.lisp" 3 (concatenate (quote string) name "-inner"))))))
-      (it "excludes functions when asked for macros"
-        (expect (defs "parse" :kind "macro") :to-equal nil))))
+      (it-property "excludes functions when asked for macros"
+          ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
+        (let ((name (concatenate (quote string) "parse" suffix)))
+          (expect (defs name :kind "function") :to-equal (list (list "src/core.lisp" 1 name)))
+          (expect (defs name :kind "macro") :to-equal nil)))))
 
   (it-property "returns whole-identifier references only, marking the defining line def"
       ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))

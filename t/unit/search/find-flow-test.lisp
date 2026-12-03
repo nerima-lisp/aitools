@@ -42,12 +42,6 @@
     (expect (item-paths (nth-value 1 (find-in :path "src" :depth 1)))
             :to-equal (list "src/deep" "src/main.lisp" "src/util.lisp")))
 
-  (it "sorts every file by path, mtime, and size"
-    (dolist (case (list (list :path (list "README.md" "bin/run.sh" "docs/guide.md" "src/deep/more.lisp" "src/main.lisp" "src/util.lisp"))
-                        (list :mtime (list "README.md" "src/main.lisp" "src/util.lisp" "src/deep/more.lisp" "bin/run.sh" "docs/guide.md"))
-                        (list :size (list "src/util.lisp" "src/main.lisp" "bin/run.sh" "README.md" "docs/guide.md" "src/deep/more.lisp"))))
-      (expect (item-paths (nth-value 1 (find-in :type :file :sort (first case)))) :to-equal (second case))))
-
   (describe "find filters"
     (it-property "selects entries newer than a reference file"
         ((reference-time (gen-integer :min 1 :max 5000)))

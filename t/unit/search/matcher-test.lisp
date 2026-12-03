@@ -215,8 +215,11 @@ walk that never ends fails the spec instead of hanging the suite."
 (describe "aitools.search.domain octets-find"
   (describe "octet search positions"
     (it "handles the empty-needle boundary and an out-of-range start"
+      (expect (octets-find (%bytes "") (%bytes "abc") 1) :to-be 1)
       (expect (octets-find (%bytes "") (%bytes "abc") 3) :to-be 3)
-      (expect (octets-find (%bytes "") (%bytes "abc") 4) :to-be nil))
+      (expect (octets-find (%bytes "") (%bytes "abc") 4) :to-be nil)
+      (expect (octets-find (%bytes "c") (%bytes "abc") 0) :to-be 2)
+      (expect (octets-find (%bytes "bc") (%bytes "abc") 2) :to-be nil))
     (cl-weave:it-property
      "agrees with sequence search for generated ASCII needles and starts"
      ((needle (cl-weave:gen-string :min-length 0 :max-length 8 :alphabet "abc"))
