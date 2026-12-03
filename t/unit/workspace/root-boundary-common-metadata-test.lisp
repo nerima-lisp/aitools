@@ -3,7 +3,7 @@
 (describe "aitools.workspace.application common metadata write boundary"
           (it-property "refuses writes when a generated common directory is the workspace root"
     ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let* ((workspace (concatenate (quote string) "/bare" suffix))
+    (let* ((workspace (concatenate 'string "/bare" suffix))
            (host (make-fake-workspace-boundaries
                   :files (list (cons (format nil "~A/.git" workspace) "gitdir: /meta/worktrees/wt")
                                (cons "/meta/worktrees/wt/HEAD" "0123")
@@ -30,10 +30,10 @@
       (expect (workspace-root-real root) :to-equal nfd-root)
       (expect (git-repository-common-dir repository) :to-equal nfc-root)
       (expect (git-metadata-path-inside-p nfc-root nfd-root
-                                         :name-fold-function (function aitools.workspace.application::%git-name-fold))
+                                         :name-fold-function #'aitools.workspace.application::%git-name-fold)
               :to-be-truthy)
       (expect (git-metadata-path-inside-p nfd-root nfc-root
-                                         :name-fold-function (function aitools.workspace.application::%git-name-fold))
+                                         :name-fold-function #'aitools.workspace.application::%git-name-fold)
               :to-be-truthy)
       (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory)))
           (it-property "refuses metadata reached through generated canonical Unicode aliases"
@@ -55,10 +55,10 @@
       (expect (git-repository-common-dir repository) :to-equal nfc-common)
       (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory)
       (expect (git-metadata-path-inside-p nfc-common checkout
-                                         :name-fold-function (function aitools.workspace.application::%git-name-fold))
+                                         :name-fold-function #'aitools.workspace.application::%git-name-fold)
               :to-be-truthy)
       (expect (git-metadata-path-inside-p (format nil "~A/objects" nfc-common) checkout
-                                         :name-fold-function (function aitools.workspace.application::%git-name-fold))
+                                         :name-fold-function #'aitools.workspace.application::%git-name-fold)
               :to-be-truthy)))
           (it "refuses temporary targets inside Git metadata"
               (expect

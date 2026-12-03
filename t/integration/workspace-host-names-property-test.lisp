@@ -16,6 +16,6 @@
            (progn
              (write-file path name)
              (expect (entry-kinds host *host-property-scratch*) :to-equal (list (list name :file)))
-             (expect (map (quote string) (function code-char)
+             (expect (map 'string #'code-char
                           (aitools.workspace.application:host-read-octets host path)) :to-equal name))
         (let ((native (sb-ext:parse-native-namestring path))) (when (probe-file native) (delete-file native)))))))

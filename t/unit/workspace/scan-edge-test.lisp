@@ -42,7 +42,7 @@
           (host (repo-host (list (cons first "") (cons second ""))))
           (completed nil) (seen nil))
      (call-with-workspace-scan/k
-      host (resolved-root host) :work (function scan-entry-path)
+      host (resolved-root host) :work #'scan-entry-path
       :emit (lambda (entry result) (push (list (scan-entry-path entry) result) seen) :stop)
       :on-complete (lambda (source stopped) (setf completed (list source stopped)))
       :on-error (constantly nil))

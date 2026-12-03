@@ -24,14 +24,14 @@
      (right (cl-weave:gen-integer :min -100000 :max 100000)))
     (let ((boundaries
             (make-workspace-boundaries
-             :list-directory (function identity) :stat (function identity)
-             :read-link (function identity) :read-octets (function identity)
+             :list-directory #'identity :stat #'identity
+             :read-link #'identity :read-octets #'identity
              :environment (cl-boundary-kit:make-test-environment)
              :working-directory
              (cl-boundary-kit:make-working-directory :get-fn (lambda () "/"))
-             :home-directory (function identity))))
+             :home-directory #'identity)))
       (expect (host-call-with-ordered-mapper
-               boundaries (lambda (mapper) (funcall mapper (function 1+) (list left right))))
+               boundaries (lambda (mapper) (funcall mapper #'1+ (list left right))))
               :to-equal (list (1+ left) (1+ right)))))
   (it-property "preserves positive processor counts and defaults non-positive counts"
  ((count (cl-weave:gen-integer :min -100000 :max 100000)))
@@ -45,15 +45,15 @@
      (right (cl-weave:gen-integer :min -100000 :max 100000)))
     (let* ((scan-thread (cl-concurrent-kit:current-thread))
            (processor-count-calls 0)
-           (processor-count (function aitools.workspace.infrastructure:processor-count)))
+           (processor-count #'aitools.workspace.infrastructure:processor-count))
       (cl-weave:with-mocked-functions
-          (((symbol-function (quote aitools.workspace.infrastructure:processor-count))
+          (((symbol-function 'aitools.workspace.infrastructure:processor-count)
             (lambda ()
               (if (eq (cl-concurrent-kit:current-thread) scan-thread)
                   (progn (incf processor-count-calls) 1)
                   (funcall processor-count)))))
         (expect (aitools.workspace.infrastructure:call-with-ordered-mapper
-                 (lambda (mapper) (funcall mapper (function 1+) (list left right))))
+                 (lambda (mapper) (funcall mapper #'1+ (list left right))))
                 :to-equal (list (1+ left) (1+ right))))
       (expect processor-count-calls :to-be 1)))
   (it "returns NIL when opendir rejects a regular file"
@@ -103,13 +103,13 @@
   (it-property "normalizes generated default host home directories"
     ((name (gen-string :min-length 1 :max-length 20 :alphabet "testabcXYZ09漢é")))
     (let* ((scan-thread (cl-concurrent-kit:current-thread))
-           (user-home (function host-kit:user-home-directory))
+           (user-home #'host-kit:user-home-directory)
            (home (format nil "/home/~A" name)))
       (cl-weave:with-mocked-functions
-          (((symbol-function (quote host-kit:user-home-directory))
+          (((symbol-function 'host-kit:user-home-directory)
             (lambda (&rest arguments)
               (if (eq (cl-concurrent-kit:current-thread) scan-thread)
-                  (sb-ext:parse-native-namestring (concatenate (quote string) home "/"))
+                  (sb-ext:parse-native-namestring (concatenate 'string home "/"))
                   (apply user-home arguments)))))
         (expect (aitools.workspace.infrastructure::%home-directory) :to-equal home)))))
 (defun read-bounded-test-stream (size stat-size limit)

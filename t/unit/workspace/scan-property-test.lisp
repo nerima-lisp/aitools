@@ -32,7 +32,7 @@
           (host (repo-host (list (cons lisp "") (cons python "") (cons nested ""))))
           (root (resolved-root host)))
      (expect (scan-paths host root :glob (list "*.lisp"))
-             :to-equal (sort (list lisp nested) (function string<)))
+             :to-equal (sort (list lisp nested) #'string<))
      (expect (scan-paths host root :lang (lambda (path) (search ".py" path)))
              :to-equal (list python))
      (expect (scan-paths host root :newer 1000) :to-equal nil)
@@ -56,7 +56,7 @@
    "stops at a generated directory without listing its child"
    ((stem (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz")))
    (let* ((directory (format nil "m~A" stem))
-          (counts (make-hash-table :test (quote equal)))
+          (counts (make-hash-table :test 'equal))
           (host (counting-host (repo-host (list (cons "a" "")
                                                (cons (format nil "~A/child" directory) "")
                                                (cons "z" ""))) counts))
@@ -89,7 +89,7 @@
                  :home-directory (lambda () (host-home-directory base))
                  :call-with-ordered-mapper
                  (lambda (thunk)
-                   (funcall thunk (lambda (function items)
+                   (funcall thunk (lambda #'items
                                     (reverse (mapcar function (reverse items))))))))
           (results nil))
      (call-with-workspace-scan/k host (resolved-root host)

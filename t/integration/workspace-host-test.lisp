@@ -58,8 +58,8 @@
          (loop for byte from 0 to 255 do
            (let ((big (format nil "~A/big-~D.bin" scratch byte)))
              (with-open-file (out (sb-ext:parse-native-namestring big) :direction :output
-                                  :element-type (quote (unsigned-byte 8)))
-               (write-sequence (make-array 70000 :element-type (quote (unsigned-byte 8))
+                                  :element-type '(unsigned-byte 8))
+               (write-sequence (make-array 70000 :element-type '(unsigned-byte 8)
                                            :initial-element byte) out))
              (let ((octets (aitools.workspace.application:host-read-octets host big)))
                (expect (length octets) :to-be 70000)

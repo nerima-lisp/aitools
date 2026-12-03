@@ -14,7 +14,7 @@
                  :to-equal (list (list "[x]?" :file) (list "a*b" :file)
                                  (list "back\\slash" :file) (list "link" :symlink) (list "sub" :directory)))
          (expect (aitools.workspace.application:host-read-link host (format nil "~A/link" scratch)) :to-equal "sub")
-         (expect (map (quote string) (function code-char)
+         (expect (map 'string #'code-char
                       (aitools.workspace.application:host-read-octets host (format nil "~A/a*b" scratch)))
                  :to-equal "1")
          (expect (aitools.workspace.application:host-stat host (format nil "~A/missing" scratch)) :to-be-falsy)))))
@@ -37,9 +37,9 @@
           :emit (lambda (entry size) (push (list (aitools.workspace.application:scan-entry-path entry) size) paths) nil)
           :on-complete (lambda (source stopped) (declare (ignore stopped)) (expect source :to-be :builtin))
           :on-error (lambda (reason path) (fail (format nil "~A ~A" reason path))))
-         (expect (mapcar (function first) (reverse paths))
+         (expect (mapcar #'first (reverse paths))
                  :to-equal (list "a*b.txt" "a.txt" "a" "a/c.txt" "b.txt"))
-         (expect (second (assoc "a/c.txt" paths :test (function string=))) :to-be 7)))))
+         (expect (second (assoc "a/c.txt" paths :test #'string=)) :to-be 7)))))
           (it "enforces the workspace boundary with real symlinks and a real .git directory"
               (call-with-scratch-directory
                (lambda (scratch)
@@ -78,10 +78,10 @@
           (environment (cl-boundary-kit:make-test-environment :initial-values (list (cons "HOME" value))))
           (working-directory (cl-boundary-kit:make-working-directory :get-fn (lambda () "/tmp/back\\slash/")))
           (boundaries (aitools.workspace.application:make-workspace-boundaries
-                       :list-directory (function identity) :stat (function identity)
-                       :read-link (function identity) :read-octets (function identity)
+                       :list-directory #'identity :stat #'identity
+                       :read-link #'identity :read-octets #'identity
                        :environment environment :working-directory working-directory
-                       :home-directory (function identity))))
+                       :home-directory #'identity)))
      (expect (aitools.workspace.application:host-getenv boundaries "HOME") :to-equal value))))
 
 (describe "aitools workspace capability identity"
@@ -89,10 +89,10 @@
     (let* ((environment (cl-boundary-kit:make-test-environment))
            (working-directory (cl-boundary-kit:make-working-directory :get-fn (lambda () "/tmp/back\\slash/")))
            (boundaries (aitools.workspace.application:make-workspace-boundaries
-                        :list-directory (function identity) :stat (function identity)
-                        :read-link (function identity) :read-octets (function identity)
+                        :list-directory #'identity :stat #'identity
+                        :read-link #'identity :read-octets #'identity
                         :environment environment :working-directory working-directory
-                        :home-directory (function identity))))
+                        :home-directory #'identity)))
       (expect (cl-boundary-kit:boundary-context-require boundaries :environment) :to-be environment)
       (expect (cl-boundary-kit:boundary-context-require boundaries :working-directory) :to-be working-directory)
       (expect (aitools.workspace.application:host-current-directory boundaries) :to-equal "/tmp/back\\slash"))))

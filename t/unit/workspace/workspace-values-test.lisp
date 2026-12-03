@@ -74,7 +74,7 @@
     (let ((directory (make-workspace-entry :name name :kind :directory))
           (file (make-workspace-entry :name (format nil "~A.c" name) :kind :file)))
       (expect (aitools.workspace.domain::entry-order-key directory) :to-equal (format nil "~A/" name))
-      (expect (mapcar (function workspace-entry-name)
+      (expect (mapcar #'workspace-entry-name
                       (aitools.workspace.domain::sort-entries (list directory file)))
               :to-equal (list (format nil "~A.c" name) name)))))
 

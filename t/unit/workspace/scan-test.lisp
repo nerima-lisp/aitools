@@ -42,7 +42,7 @@
   (cl-weave:it-property
    "never lists a generated ignored directory"
    ((name (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz_")))
-   (let* ((counts (make-hash-table :test (quote equal)))
+   (let* ((counts (make-hash-table :test 'equal))
           (host (counting-host
                  (repo-host (list (cons ".gitignore" (format nil "~A/" name))
                                   (cons (format nil "~A/x/y.js" name) "")
@@ -81,7 +81,7 @@
                               (cons (format nil "/r/~A.secret" stem) "")
                               (cons (join-path "/r" visible) "")) :cwd "/r")))
      (expect (scan-paths host (resolved-root host))
-             :to-equal (sort (list visible "extra.config") (function string<)))))
+             :to-equal (sort (list visible "extra.config") #'string<))))
 
   (cl-weave:it-property
    "folds generated filenames under core.ignoreCase"
@@ -106,7 +106,7 @@
                                  (cons tracked "") (cons untracked "") (cons generated "")
                                  (cons ".git/index" (index-octets (list tracked generated)))))))
      (expect (scan-paths host (resolved-root host))
-             :to-equal (sort (list ".gitignore" tracked generated) (function string<)))))
+             :to-equal (sort (list ".gitignore" tracked generated) #'string<))))
 
   (cl-weave:it-property
    "uses the builtin list outside git for generated filenames"
@@ -142,8 +142,8 @@
                     :list-directory (lambda (directory entries)
                                       (if (string= directory "")
                                           (cons (make-workspace-entry :name new :size 3)
-                                                (remove old entries :key (function workspace-entry-name)
-                                                        :test (function string=)))
+                                                (remove old entries :key #'workspace-entry-name
+                                                        :test #'string=))
                                           entries))
                     :read-octets (lambda (path)
                                    (if (string= path ".gitignore")

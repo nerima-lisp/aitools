@@ -15,10 +15,10 @@
            (write-file ignored-path ignored)
            (let ((git (git-listing *parity-scratch* directory))
                  (scan (scan-listing *parity-scratch* directory)))
-             (expect (not (null (member visible git :test (function string=)))) :to-be t)
-             (expect (member ignored git :test (function string=)) :to-be nil)
-             (expect (not (null (member visible scan :test (function string=)))) :to-be t)
-             (expect (member ignored scan :test (function string=)) :to-be nil)))
+             (expect (not (null (member visible git :test #'string=))) :to-be t)
+             (expect (member ignored git :test #'string=) :to-be nil)
+             (expect (not (null (member visible scan :test #'string=))) :to-be t)
+             (expect (member ignored scan :test #'string=) :to-be nil)))
       (when (probe-file visible-path) (delete-file visible-path))
       (when (probe-file ignored-path) (delete-file ignored-path)))))
 
@@ -117,7 +117,7 @@
       (let* ((worktree *parity-fixture*)
              (boundaries (host-for worktree))
              (root (aitools.workspace.application:call-with-resolved-root/k
-                    boundaries :root worktree :on-resolved (function identity)
+                    boundaries :root worktree :on-resolved #'identity
                     :on-error (lambda (reason path) (error "root ~A ~A" reason path))))
              (repository (aitools.workspace.application:workspace-root-repository root))
              (marker-relative (format nil ".git/~A" name))

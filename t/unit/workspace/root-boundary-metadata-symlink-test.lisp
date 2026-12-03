@@ -83,8 +83,8 @@
        :on-outside (lambda (&rest args) (fail (format nil "unexpected ~S" args))))))
   (it-property "follows generated gitdir and commondir paths through symlink parents"
     ((suffix (gen-string :min-length 0 :max-length 12 :alphabet "abcXYZ09漢é")))
-    (let* ((meta-name (concatenate (quote string) "meta" suffix))
-           (common-name (concatenate (quote string) "common" suffix))
+    (let* ((meta-name (concatenate 'string "meta" suffix))
+           (common-name (concatenate 'string "common" suffix))
            (meta (format nil "/other/~A" meta-name))
            (common (format nil "/other/~A" common-name))
            (host (make-fake-workspace-boundaries
@@ -192,7 +192,7 @@
                 :to-be nil))))
   (it-property "keeps generated unresolvable commondir components unfolded"
     ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let* ((missing (concatenate (quote string) "missing" suffix))
+    (let* ((missing (concatenate 'string "missing" suffix))
            (text (format nil "~A/../.." missing))
            (host (%metadata-pointer-host :commondir text))
            (root (resolved-root host :root "/bare/.worktrees/wt")))

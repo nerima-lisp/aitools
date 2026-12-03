@@ -7,56 +7,56 @@
                  :directories (list "/r/target")
                  :symlinks (list (cons "/r/relative" "target")))))
       (expect (aitools.workspace.application::resolve-real-path
-               host (concatenate (quote string) "/r/relative/" tail))
-              :to-equal (concatenate (quote string) "/r/target/" tail))))
+               host (concatenate 'string "/r/relative/" tail))
+              :to-equal (concatenate 'string "/r/target/" tail))))
  (it-property "resolves absolute symlinks with generated tails"
     ((tail (gen-string :min-length 1 :max-length 24 :alphabet "abcXYZ09漢é")))
     (let ((host (make-fake-workspace-boundaries
                  :directories (list "/r" "/absolute")
                  :symlinks (list (cons "/r/absolute" "/absolute")))))
       (expect (aitools.workspace.application::resolve-real-path
-               host (concatenate (quote string) "/r/absolute/" tail))
-              :to-equal (concatenate (quote string) "/absolute/" tail))))
+               host (concatenate 'string "/r/absolute/" tail))
+              :to-equal (concatenate 'string "/absolute/" tail))))
  (it-property "resolves dot components before generated tails"
     ((tail (gen-string :min-length 1 :max-length 24 :alphabet "abcXYZ09漢é")))
     (let ((host (make-fake-workspace-boundaries :directories (list "/r"))))
       (expect (aitools.workspace.application::resolve-real-path
-               host (concatenate (quote string) "/r/./missing/../" tail))
-              :to-equal (concatenate (quote string) "/r/" tail))))
+               host (concatenate 'string "/r/./missing/../" tail))
+              :to-equal (concatenate 'string "/r/" tail))))
  (it-property "resolves repeated links and parent components before generated tails"
     ((tail (gen-string :min-length 1 :max-length 24 :alphabet "abcXYZ09漢é")))
     (let ((host (make-fake-workspace-boundaries
                  :directories (list "/r/target")
                  :symlinks (list (cons "/r/relative" "target")))))
       (expect (aitools.workspace.application::resolve-real-path
-               host (concatenate (quote string) "/r/relative/../relative/../" tail))
-              :to-equal (concatenate (quote string) "/r/" tail))))
+               host (concatenate 'string "/r/relative/../relative/../" tail))
+              :to-equal (concatenate 'string "/r/" tail))))
   (it-property "reuses cached prefixes and generated paths"
     ((tail (gen-string :min-length 1 :max-length 24 :alphabet "abcXYZ09漢é")))
     (let* ((host (make-fake-workspace-boundaries :directories (list "/r")))
-           (path (concatenate (quote string) "/r/" tail)))
+           (path (concatenate 'string "/r/" tail)))
       (let ((aitools.workspace.application::*realpath-cache*
-              (make-hash-table :test (function equal))))
+              (make-hash-table :test #'equal)))
         (expect (aitools.workspace.application::resolve-real-path host path) :to-equal path)
         (expect (gethash "/r" aitools.workspace.application::*realpath-cache*) :to-equal "/r")
         (expect (aitools.workspace.application::resolve-real-path host path) :to-equal path))
       (let ((aitools.workspace.application::*realpath-cache*
-              (make-hash-table :test (function equal))))
+              (make-hash-table :test #'equal)))
         (setf (gethash "/r" aitools.workspace.application::*realpath-cache*) "/alias/r")
         (expect (aitools.workspace.application::resolve-real-path host path)
-                :to-equal (concatenate (quote string) "/alias/r/" tail)))
+                :to-equal (concatenate 'string "/alias/r/" tail)))
       (let ((aitools.workspace.application::*realpath-cache*
-              (make-hash-table :test (function equal))))
+              (make-hash-table :test #'equal)))
         (setf (gethash "/r" aitools.workspace.application::*realpath-cache*) nil)
         (expect (aitools.workspace.application::resolve-real-path host path) :to-be nil)
         (expect (nth-value 1 (gethash path aitools.workspace.application::*realpath-cache*))
                 :to-be-truthy))))
   (it-property "caches generated unreadable link paths"
     ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((path (concatenate (quote string) "/r/" name))
+    (let* ((path (concatenate 'string "/r/" name))
            (host (make-fake-workspace-boundaries
                   :directories (list "/r") :symlinks (list (cons path nil))))
-           (aitools.workspace.application::*realpath-cache* (make-hash-table :test (function equal))))
+           (aitools.workspace.application::*realpath-cache* (make-hash-table :test #'equal)))
       (expect (aitools.workspace.application::resolve-real-path host path) :to-be nil)
       (expect (nth-value 1 (gethash path aitools.workspace.application::*realpath-cache*))
               :to-be-truthy)

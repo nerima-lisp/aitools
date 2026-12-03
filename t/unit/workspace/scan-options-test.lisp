@@ -39,7 +39,7 @@
              :glob (list "*.lisp") :lang "common-lisp" :no-ignore t
              :skip-larger-than (format nil "~DKiB" size)
              :newer (format nil "~Dh" hours) :overlay overlay
-             :on-options (function identity)
+             :on-options #'identity
              :on-error (lambda (&rest arguments)
                          (declare (ignore arguments))
                          (fail "unexpected scan option error")))))
@@ -58,7 +58,7 @@
              host :path-absolute (lambda (path) (join-path "/w" path))
              :current-time (lambda () (fail "an existing path is not a duration"))
              :language-predicate (lambda (language) (declare (ignore language)) nil)
-             :language-names (list "common-lisp") :newer name :on-options (function identity)
+             :language-names (list "common-lisp") :newer name :on-options #'identity
              :on-error (lambda (&rest arguments) (declare (ignore arguments))
                          (fail "unexpected scan option error")))))
      (expect (getf options :newer) :to-be 1000)))

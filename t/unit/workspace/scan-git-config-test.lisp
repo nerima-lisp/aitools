@@ -45,7 +45,7 @@
   (cl-weave:it-property
    "reads generated tracked names from a sha256 index and rejects a malformed index"
    ((stem (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-   (let ((name (concatenate (quote string) stem ".gen")))
+   (let ((name (concatenate 'string stem ".gen")))
      (flet ((paths (index)
               (let ((host (repo-host
                            (list (cons ".git/config" (format nil "[extensions]~%~Aobjectformat = sha256" #\Tab))

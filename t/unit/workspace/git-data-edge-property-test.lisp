@@ -13,7 +13,7 @@
           do (loop for byte from 128 to 255
                    for decoded = (decode-git-text (vector prefix byte))
                    do (expect decoded :to-equal
-                              (coerce (vector (code-char prefix) (code-char 65533)) (quote string)))))))
+                              (coerce (vector (code-char prefix) (code-char 65533)) 'string))))))
 (defun index-paths-roundtrip (left middle right version hash-size)
   (let* ((paths (list (concatenate 'string "a/" left)
                       (format nil "a/~A/~A" left right)

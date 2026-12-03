@@ -29,9 +29,9 @@
                   :emit (lambda (entry result) (declare (ignore result))
                           (push (aitools.workspace.application:scan-entry-path entry) found) nil)
                   :on-complete (lambda (source stopped) (declare (ignore source stopped))
-                                 (sort found (function string<)))
+                                 (sort found #'string<))
                   :on-error (lambda (reason path) (list reason path))))))
-        (let* ((filename (format nil "~A.txt" name)) (real (format nil "~A/~A" real-root filename)) (linked (format nil "~A/~A" linked-root filename)) (existed (probe-file real))) (unwind-protect (progn (unless existed (write-file real filename)) (expect (scan (list real)) :to-equal (list filename)) (expect (scan (list linked)) :to-equal (list filename)) (expect (scan (list real (format nil "~A/sub" real-root))) :to-equal (sort (list filename "sub/b.txt") (function string<)))) (unless existed (when (probe-file real) (delete-file real)))))))))
+        (let* ((filename (format nil "~A.txt" name)) (real (format nil "~A/~A" real-root filename)) (linked (format nil "~A/~A" linked-root filename)) (existed (probe-file real))) (unwind-protect (progn (unless existed (write-file real filename)) (expect (scan (list real)) :to-equal (list filename)) (expect (scan (list linked)) :to-equal (list filename)) (expect (scan (list real (format nil "~A/sub" real-root))) :to-equal (sort (list filename "sub/b.txt") #'string<))) (unless existed (when (probe-file real) (delete-file real)))))))))
 
 (describe "aitools workspace symlink root boundaries"
   (it "rejects outside scan starts and ignores Git metadata by real path"

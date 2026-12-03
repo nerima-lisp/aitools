@@ -28,9 +28,9 @@
               :emit (lambda (entry size) (push (list (aitools.workspace.application:scan-entry-path entry) size) seen) nil)
               :on-complete (lambda (source stopped) (declare (ignore source stopped)))
               :on-error (lambda (reason value) (fail (format nil "~A ~A" reason value))))
-             (expect (mapcar (function first) (reverse seen))
+             (expect (mapcar #'first (reverse seen))
                      :to-equal (list "a*b.txt" "a.txt" "a" "a/c.txt" "b.txt" filename))
-             (expect (second (assoc filename seen :test (function string=))) :to-be (length filename)))
+             (expect (second (assoc filename seen :test #'string=)) :to-be (length filename)))
         (when (probe-file path) (delete-file path))))))
 
 (describe "aitools workspace generated symlink boundary"

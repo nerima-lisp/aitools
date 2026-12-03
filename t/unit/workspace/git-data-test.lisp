@@ -132,7 +132,7 @@ the extra flag word."
     (let* ((valid (index-octets (list name)))
            (end (+ 74 (mod cut (1+ (length name))))))
       (signals git-index-error (parse-git-index-paths (subseq valid 0 end)))
-      (expect (coerce (parse-git-index-paths valid) (quote list)) :to-equal (list name))))
+      (expect (coerce (parse-git-index-paths valid) 'list) :to-equal (list name))))
   (it "rejects first-name truncation at both endpoints"
     (let ((valid (index-octets (list "abc"))))
       (signals git-index-error (parse-git-index-paths (subseq valid 0 74)))
@@ -163,12 +163,12 @@ fields, up to where the first entry's name begins."
                (expect next :to-be (length encoded))))
     (dolist (length (list 127 128 129))
       (let ((long (make-string length :initial-element #\a)))
-        (expect (coerce (parse-git-index-paths (index-octets (list long "b") :version 4)) (quote list))
+        (expect (coerce (parse-git-index-paths (index-octets (list long "b") :version 4)) 'list)
                 :to-equal (list long "b")))))
   (it-property "reads version 4 names with multi-byte prefix strips"
     ((length (cl-weave:gen-integer :min 128 :max 1024)))
     (let ((long (make-string length :initial-element #\a)))
-      (expect (coerce (parse-git-index-paths (index-octets (list long "b") :version 4)) (quote list))
+      (expect (coerce (parse-git-index-paths (index-octets (list long "b") :version 4)) 'list)
               :to-equal (list long "b"))))
 
   (it "rejects a truncated header scalar and a bad index signature"

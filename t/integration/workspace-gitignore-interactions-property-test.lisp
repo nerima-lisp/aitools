@@ -8,8 +8,8 @@
          (progn
            (unless existed (write-file absolute path))
            (git scratch repo "add" "-f" "--" path)
-           (expect (not (null (member path (git-listing scratch repo) :test (function string=)))) :to-be t)
-           (expect (not (null (member path (scan-listing scratch repo) :test (function string=)))) :to-be t))
+           (expect (not (null (member path (git-listing scratch repo) :test #'string=))) :to-be t)
+           (expect (not (null (member path (scan-listing scratch repo) :test #'string=))) :to-be t))
       (if original-index
           (write-file index original-index)
           (when (probe-file index) (delete-file index)))
@@ -26,7 +26,7 @@
                  (push absolute created))))
            (let ((git (git-listing scratch repo)) (scan (scan-listing scratch repo)))
              (dolist (case paths)
-               (expect (not (null (member (first case) git :test (function string=)))) :to-be (second case))
-               (expect (not (null (member (first case) scan :test (function string=)))) :to-be (second case)))))
+               (expect (not (null (member (first case) git :test #'string=))) :to-be (second case))
+               (expect (not (null (member (first case) scan :test #'string=))) :to-be (second case)))))
       (dolist (absolute created)
         (when (probe-file absolute) (delete-file absolute))))))

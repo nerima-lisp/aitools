@@ -67,8 +67,8 @@
 
 (defun expect-parity (scratch directory &key (minimum 10))
   (let ((git (git-listing scratch directory)) (scan (scan-listing scratch directory)))
-    (expect (list :only-git (set-difference git scan :test (function string=))
-                  :only-scan (set-difference scan git :test (function string=)))
+    (expect (list :only-git (set-difference git scan :test #'string=)
+                  :only-scan (set-difference scan git :test #'string=))
             :to-equal (list :only-git nil :only-scan nil))
     (expect (length git) :to-be-greater-than (1- minimum))))
 

@@ -132,7 +132,7 @@
                         :on-error (lambda (&rest arguments) (declare (ignore arguments)) :error))
                        :to-equal (list :gitignore nil))
                (expect (nreverse seen) :to-equal (list name))))
-    (let ((empty-index (make-array 12 :element-type (quote (unsigned-byte 8)) :initial-contents (quote (68 73 82 67 0 0 0 2 0 0 0 0))))) (expect (coerce (aitools.workspace.domain:parse-git-index-paths empty-index) (quote list)) :to-equal nil))
+    (let ((empty-index (make-array 12 :element-type '(unsigned-byte 8) :initial-contents '(68 73 82 67 0 0 0 2 0 0 0 0)))) (expect (coerce (aitools.workspace.domain:parse-git-index-paths empty-index) 'list) :to-equal nil))
     (signals aitools.workspace.domain:git-index-error
       (aitools.workspace.domain:parse-git-index-paths #(0))))
   (it "covers workspace-root sources and gitdir marker alternatives"

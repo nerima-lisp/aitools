@@ -3,9 +3,9 @@
 (describe "aitools.workspace.application jj workspace roots"
   (it-property "discovers generated jj workspaces through a relative repository pointer"
     ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((workspace (concatenate (quote string) "/bare/.worktrees/" name))
+    (let* ((workspace (concatenate 'string "/bare/.worktrees/" name))
            (host (%jj-workspace-host workspace "../../../.jj/repo"
-                                     :cwd (concatenate (quote string) workspace "/src")))
+                                     :cwd (concatenate 'string workspace "/src")))
            (root (resolved-root host))
            (option-root (resolved-root host :root workspace)))
       (expect (workspace-root-path root) :to-equal workspace)
@@ -16,9 +16,9 @@
         (expect (boundary-verdict host value "new.txt") :to-be :inside))))
   (it-property "discovers generated jj workspaces through an absolute repository pointer"
     ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((workspace (concatenate (quote string) "/bare/.worktrees/" name))
+    (let* ((workspace (concatenate 'string "/bare/.worktrees/" name))
            (host (%jj-workspace-host workspace "/bare/.jj/repo"
-                                     :cwd (concatenate (quote string) workspace "/src")))
+                                     :cwd (concatenate 'string workspace "/src")))
            (root (resolved-root host))
            (option-root (resolved-root host :root workspace)))
       (expect (workspace-root-path root) :to-equal workspace)
@@ -55,7 +55,7 @@
       (expect (boundary-verdict host root "head-link") :to-be :symlink-escape)))
   (it-property "accepts generated jj workspace names by their metadata"
     ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((workspace (concatenate (quote string) "/bare/checkouts/" name))
+    (let* ((workspace (concatenate 'string "/bare/checkouts/" name))
            (host (%jj-workspace-host workspace "../../../.jj/repo"))
            (root (resolved-root host)))
       (expect (workspace-root-path root) :to-equal workspace)

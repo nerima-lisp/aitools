@@ -12,8 +12,8 @@
     (let* ((hash (format nil "#~A" name))
            (bang (format nil "!~A" name))
            (list (parse-ignore-lines (list "" (format nil "# ~A" name)
-                                          (concatenate (quote string) "\\" hash)
-                                          (concatenate (quote string) "\\" bang)))))
+                                          (concatenate 'string "\\" hash)
+                                          (concatenate 'string "\\" bang)))))
       (expect (length (ignore-list-patterns list)) :to-be 2)
       (expect (ignore-list-verdict list hash nil) :to-be :ignored)
       (expect (ignore-list-verdict list bang nil) :to-be :ignored)))
@@ -29,7 +29,7 @@
     (let* ((first (format nil "a~A.log" name))
            (second (format nil "b~A.log" name))
            (list (parse-ignore-octets
-                  (concatenate (quote (vector (unsigned-byte 8)))
+                  (concatenate '(vector (unsigned-byte 8))
                                #(#xEF #xBB #xBF)
                                (string-bytes (format nil "~A~C~%~A" first #\Return second))))))
       (expect (ignore-list-verdict list first nil) :to-be :ignored)
@@ -38,16 +38,16 @@
 (describe "aitools.workspace.domain gitignore matching"
   (it-property "lets the last matching pattern win, so negation re-includes"
     ((name (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
-    (let* ((path (concatenate (quote string) name ".log"))
-           (negation (concatenate (quote string) "!" path)))
+    (let* ((path (concatenate 'string name ".log"))
+           (negation (concatenate 'string "!" path)))
       (expect (verdict (list "*.log" negation) path) :to-be :included)
       (expect (verdict (list "*.log" negation) (format nil "~A-other.log" name)) :to-be :ignored)
       (expect (verdict (list negation "*.log") path) :to-be :ignored)))
 
   (it-property "applies a trailing-slash pattern to directories only"
     ((name (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
-    (let ((pattern (concatenate (quote string) name "/"))
-          (nested (concatenate (quote string) "src/" name)))
+    (let ((pattern (concatenate 'string name "/"))
+          (nested (concatenate 'string "src/" name)))
       (expect (verdict (list pattern) name :directory t) :to-be :ignored)
       (expect (verdict (list pattern) name) :to-be-falsy)
       (expect (verdict (list pattern) nested :directory t) :to-be :ignored)))
@@ -154,7 +154,7 @@
 (describe "aitools.workspace.domain coverage edge cases"
   (it-property "preserves a terminal escape and defaults ignore file bases"
     ((name (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
-    (let* ((pattern (concatenate (quote string) name "\\"))
+    (let* ((pattern (concatenate 'string name "\\"))
            (list (parse-ignore-lines (list pattern))))
       (expect (ignore-list-base list) :to-equal "")
       (expect (ignore-pattern-text (aref (ignore-list-patterns list) 0))
@@ -195,8 +195,8 @@
   (it-property "initializes parser base defaults through APPLY"
     ((name (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
     (let* ((path (format nil "~A.log" name))
-           (lines (apply (function parse-ignore-lines) (list (list path))))
-           (octets (apply (function parse-ignore-octets) (list (string-bytes path)))))
+           (lines (apply #'parse-ignore-lines (list (list path))))
+           (octets (apply #'parse-ignore-octets (list (string-bytes path)))))
       (expect (ignore-list-base lines) :to-equal "")
       (expect (ignore-list-base octets) :to-equal "")
       (expect (ignore-list-verdict lines path nil) :to-be :ignored)

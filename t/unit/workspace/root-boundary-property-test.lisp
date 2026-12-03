@@ -12,7 +12,7 @@
 (describe "aitools.workspace.application root resolution"
   (it-property "resolves generated roots relative to the working directory"
     ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((path (concatenate (quote string) "/w/" name))
+    (let* ((path (concatenate 'string "/w/" name))
            (host (make-fake-workspace-boundaries :directories (list path) :cwd "/w"))
            (root (resolved-root host :root name)))
       (expect (workspace-root-path root) :to-equal path)
@@ -20,13 +20,13 @@
 
   (it-property "reports generated missing and non-directory roots with their paths"
     ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((missing (concatenate (quote string) name "-missing"))
-           (path (concatenate (quote string) "/w/" name))
+    (let* ((missing (concatenate 'string name "-missing"))
+           (path (concatenate 'string "/w/" name))
            (host (make-fake-workspace-boundaries :files (list (cons path "x")) :cwd "/w")))
       (expect (call-with-resolved-root/k host :root missing
                                         :on-resolved (lambda (root) root)
                                         :on-error (lambda (reason value) (list reason value)))
-              :to-equal (list :not-found (concatenate (quote string) "/w/" missing)))
+              :to-equal (list :not-found (concatenate 'string "/w/" missing)))
       (expect (call-with-resolved-root/k host :root name
                                         :on-resolved (lambda (root) root)
                                         :on-error (lambda (reason value) (list reason value)))
@@ -34,11 +34,11 @@
 
   (it-property "finds the generated Git top level above the working directory"
     ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((top (concatenate (quote string) "/" name))
-           (git-dir (concatenate (quote string) top "/.git"))
-           (cwd (concatenate (quote string) top "/a/b"))
+    (let* ((top (concatenate 'string "/" name))
+           (git-dir (concatenate 'string top "/.git"))
+           (cwd (concatenate 'string top "/a/b"))
            (host (make-fake-workspace-boundaries
-                  :files (list (cons (concatenate (quote string) git-dir "/HEAD")
+                  :files (list (cons (concatenate 'string git-dir "/HEAD")
                                      "ref: refs/heads/main"))
                   :directories (list cwd) :cwd cwd))
            (root (resolved-root host)))
@@ -48,14 +48,14 @@
 
   (it-property "follows a generated linked worktree gitdir file and commondir"
     ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((checkout (concatenate (quote string) "/wt-" name))
-           (git-dir (concatenate (quote string) "/main/.git/worktrees/" name))
+    (let* ((checkout (concatenate 'string "/wt-" name))
+           (git-dir (concatenate 'string "/main/.git/worktrees/" name))
            (host (make-fake-workspace-boundaries
                   :files (list (cons "/main/.git/HEAD" "ref: refs/heads/main")
-                               (cons (concatenate (quote string) git-dir "/HEAD") "0123")
-                               (cons (concatenate (quote string) git-dir "/commondir") "../..")
-                               (cons (concatenate (quote string) checkout "/.git")
-                                     (concatenate (quote string) "gitdir: " git-dir)))
+                               (cons (concatenate 'string git-dir "/HEAD") "0123")
+                               (cons (concatenate 'string git-dir "/commondir") "../..")
+                               (cons (concatenate 'string checkout "/.git")
+                                     (concatenate 'string "gitdir: " git-dir)))
                   :cwd checkout))
            (repository (workspace-root-repository (resolved-root host))))
       (expect (git-repository-top repository) :to-equal checkout)
@@ -64,7 +64,7 @@
 
   (it-property "falls back to the generated working directory outside Git"
     ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((cwd (concatenate (quote string) "/" name))
+    (let* ((cwd (concatenate 'string "/" name))
            (host (make-fake-workspace-boundaries :directories (list cwd) :cwd cwd))
            (root (resolved-root host)))
       (expect (workspace-root-path root) :to-equal cwd)
@@ -73,7 +73,7 @@
 
   (it-property "ignores a .git directory without HEAD above the generated working directory"
     ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((cwd (concatenate (quote string) "/x/" name))
+    (let* ((cwd (concatenate 'string "/x/" name))
            (host (make-fake-workspace-boundaries :directories (list "/x/.git" cwd) :cwd cwd))
            (root (resolved-root host)))
       (expect (workspace-root-path root) :to-equal cwd)
@@ -98,7 +98,7 @@
     (let* ((parent (format nil "/~A" a))
            (path (format nil "~A/~A" parent b)))
       (expect (join-path parent b) :to-equal path)
-      (expect (join-path (concatenate (quote string) parent "/") b) :to-equal path)
+      (expect (join-path (concatenate 'string parent "/") b) :to-equal path)
       (expect (join-path "" b) :to-equal b)
       (expect (join-path parent (format nil "/~A" b)) :to-equal (format nil "/~A" b))
       (expect (path-parent path) :to-equal parent)
@@ -106,8 +106,8 @@
       (expect (path-parent a) :to-equal "")
       (progn
         (expect (path-basename path) :to-equal b)
-        (expect (path-basename (concatenate (quote string) path ".c"))
-                :to-equal (concatenate (quote string) b ".c")))))
+        (expect (path-basename (concatenate 'string path ".c"))
+                :to-equal (concatenate 'string b ".c")))))
   (it "has no parent above the root"
     (expect (path-parent "/") :to-be-falsy)))
 

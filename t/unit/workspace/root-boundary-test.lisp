@@ -16,8 +16,8 @@
     ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
     (let* ((host (make-fake-workspace-boundaries :directories (list "/ws/src")))
            (root (resolved-root host :root "/ws"))
-           (relative (concatenate (quote string) "src/" name))
-           (absolute (concatenate (quote string) "/ws/" relative)))
+           (relative (concatenate 'string "src/" name))
+           (absolute (concatenate 'string "/ws/" relative)))
       (expect (boundary-verdict host root relative) :to-be :inside)
       (call-with-workspace-boundary/k
        host root absolute
@@ -90,15 +90,15 @@
 
   (it-property "accepts generated roots reached through a symlinked prefix"
     ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((real-root (concatenate (quote string) "/private/tmp/" name))
-           (link-root (concatenate (quote string) "/tmp/" name))
+    (let* ((real-root (concatenate 'string "/private/tmp/" name))
+           (link-root (concatenate 'string "/tmp/" name))
            (host (make-fake-workspace-boundaries
                   :directories (list real-root) :symlinks (list (cons "/tmp" "private/tmp"))))
            (root (resolved-root host :root link-root)))
       (expect (workspace-root-real root) :to-equal real-root)
-      (expect (boundary-verdict host root (concatenate (quote string) real-root "/a"))
+      (expect (boundary-verdict host root (concatenate 'string real-root "/a"))
               :to-be :inside)
-      (expect (boundary-verdict host root (concatenate (quote string) link-root "/a"))
+      (expect (boundary-verdict host root (concatenate 'string link-root "/a"))
               :to-be :inside)))
 
   ;; Root $HOME with the default state home inside it: a forged intent
@@ -173,13 +173,13 @@
     (let* ((host (make-fake-workspace-boundaries
                   :directories (list "/repo" "/repo/sub") :cwd "/repo"))
            (root (resolved-root host :root "sub"))
-           (relative (concatenate (quote string) "sub/" name))
-           (absolute (concatenate (quote string) "/repo/" relative))
-           (outside-path (concatenate (quote string) "/" name))
+           (relative (concatenate 'string "sub/" name))
+           (absolute (concatenate 'string "/repo/" relative))
+           (outside-path (concatenate 'string "/" name))
            (inside nil)
            (outside nil))
       (expect (aitools.workspace.application::user-path-absolute
-               host (concatenate (quote string) "./" relative)) :to-equal absolute)
+               host (concatenate 'string "./" relative)) :to-equal absolute)
       (aitools.workspace.application::resolve-user-path/k
        host root relative
        :on-inside (lambda (path suffix) (setf inside (list path suffix)))
@@ -187,7 +187,7 @@
       (expect inside :to-equal (list absolute name))
       (expect outside :to-be nil)
       (aitools.workspace.application::resolve-user-path/k
-       host root (concatenate (quote string) "../" name)
+       host root (concatenate 'string "../" name)
        :on-inside (lambda (&rest values) (setf inside values))
        :on-outside (lambda (path) (setf outside path)))
       (expect outside :to-equal outside-path))))
