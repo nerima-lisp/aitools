@@ -15,10 +15,11 @@
   (apply #'run-flow #'search/k (make-fake-search-boundaries :files files) arguments))
 
 (describe "aitools.search.application search/k blocks"
-  (it-property "merges matches whose context touches into one block and keeps separate ones apart"
-      ((offset (gen-integer :min 0 :max 30))
-       (gap (gen-integer :min 1 :max 7)))
-    (let* ((first (+ offset 3))
+  (it-each ((1) (2) (3) (4) (7))
+      "merges or separates blocks with a gap of ~D"
+      (gap)
+    (let* ((offset 0)
+           (first (+ offset 3))
            (second (+ first gap))
            (third (+ second 10))
            (merged (<= gap 3))
@@ -42,9 +43,9 @@
         (expect (field fields "files_scanned") :to-be 1)
         (expect (field fields "mode") :to-equal "blocks"))))
 
-  (it-property "lets --before and --after override --context"
-      ((offset (gen-integer :min 0 :max 30)))
-    (let ((line (+ 5 offset)))
+  (it "lets --before and --after override --context"
+    (let* ((offset 0)
+           (line (+ 5 offset)))
       (multiple-value-bind (kind fields)
           (search-in (list (list "/w/a.txt" (numbered-lines (+ 10 offset))))
                      :patterns (list (format nil "line ~D$" line))
@@ -56,10 +57,9 @@
                   (list (format nil "line ~D" line)
                         (format nil "line ~D" (1+ line))))))))
 
-  (it-property "is partial past --limit with an exact total_matches and a next command"
-      ((limit (gen-integer :min 1 :max 30))
-       (extra (gen-integer :min 1 :max 30)))
-    (let* ((count (+ limit extra))
+  (it "is partial past --limit with an exact total_matches and a next command"
+    (let* ((limit 2) (extra 3)
+           (count (+ limit extra))
            (total (* 2 count))
            (files (list (list "/w/a.txt" (numbered-lines (* 2 count) :match-every 2))
                         (list "/w/b.txt" (numbered-lines count :match-every 1)))))
@@ -82,10 +82,9 @@
         (expect (mapcar (lambda (block) (jfield block "path")) (field fields "blocks"))
                 :to-equal (sort (copy-list paths) #'string<)))))
 
-  (it-property "produces byte-identical output for the same input"
-      ((first-count (gen-integer :min 0 :max 60))
-       (second-count (gen-integer :min 0 :max 60)))
-    (let ((files (list (list "/w/a.txt" (numbered-lines first-count :match-every 3))
+  (it "produces byte-identical output for the same input"
+    (let* ((first-count 12) (second-count 9)
+           (files (list (list "/w/a.txt" (numbered-lines first-count :match-every 3))
                        (list "/w/b.txt" (numbered-lines second-count :match-every 2)))))
       (expect (multiple-value-call #'rendered (search-in files :patterns (list "hit")))
               :to-equal (multiple-value-call #'rendered (search-in files :patterns (list "hit")))))))

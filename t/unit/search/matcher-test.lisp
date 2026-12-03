@@ -129,18 +129,13 @@ walk that never ends fails the spec instead of hanging the suite."
               :to-equal '((0 1 0 0) (0 1 1 4)))))
 
   (describe "selection for patterns matching the empty string"
-    (cl-weave:it-property "selects every existing line for an empty pattern"
+    (cl-weave:it-property "selects every existing line for empty and optional patterns"
         ((text (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet (format nil "ab~%"))))
       (let ((lines (if (zerop (length text)) 0
                        (+ (count #\Newline text) (if (char= (char text (1- (length text))) #\Newline) 0 1)))))
-        (expect (%within-seconds 5 (lambda () (selected-lines (list "") text)))
-                :to-equal (loop for n from 1 to lines collect n))))
-    (cl-weave:it-property "selects every existing line for an optional character"
-        ((text (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet (format nil "ab~%"))))
-      (let ((lines (if (zerop (length text)) 0
-                       (+ (count #\Newline text) (if (char= (char text (1- (length text))) #\Newline) 0 1)))))
-        (expect (%within-seconds 5 (lambda () (selected-lines (list "b?") text)))
-                :to-equal (loop for n from 1 to lines collect n)))))
+        (dolist (pattern '("" "b?"))
+          (expect (%within-seconds 5 (lambda () (selected-lines (list pattern) text)))
+                  :to-equal (loop for n from 1 to lines collect n))))))
 
   (it "never reports the CR of CR LF as a match without a required literal"
     (expect (match-spans '("\\r|\\t") (format nil "aa~C~%b~Cc" #\Return #\Tab))

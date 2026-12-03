@@ -101,5 +101,4 @@
   (it "tracks brackets across a Rust array return type"
     (expect (outline-of "/w/a.rs" (lines "fn f() -> [u8;"
                                          "  4]" "{" "}" "fn later() {}"))
-            :to-equal '((1 4 "function" "f") (5 5 "function" "later"))))
-  )
+            :to-equal '((1 4 "function" "f") (5 5 "function" "later")))))

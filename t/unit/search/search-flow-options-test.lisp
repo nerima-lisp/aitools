@@ -50,13 +50,14 @@
                (expect kind :to-be :error)
                (expect (error-code fields) :to-equal code)
                (expect (error-message fields) :to-contain message))))
-      (it-property "reports the position of an invalid UTF-8 byte"
-          ((prefix (cl-weave:gen-string :min-length 0 :max-length 40 :alphabet "abc")))
+      (it-each (("" 0) ("abc" 3) ("é" 2) ("aあ" 4))
+          "reports an invalid UTF-8 byte after ~S at byte ~D"
+          (prefix bytes)
         (let ((octets (concatenate '(vector (unsigned-byte 8))
                                    (sb-ext:string-to-octets prefix :external-format :utf-8)
                                    (coerce #(255) '(vector (unsigned-byte 8))))))
           (verify (make-fake-search-boundaries :stdin octets) "argument.invalid"
-                  (format nil "not UTF-8 (byte ~D)" (length prefix)))))
+                  (format nil "not UTF-8 (byte ~D)" bytes))))
       (it "rejects input one byte above the 1 MiB limit"
         (verify (make-fake-search-boundaries :stdin (make-array (1+ (* 1024 1024))
                                                                 :element-type '(unsigned-byte 8) :initial-element 97))

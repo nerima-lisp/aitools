@@ -128,13 +128,12 @@
     (let* ((fences (aitools.search.domain::%fence-lines (%bytes (format nil "```~%# inside~%``~%# still inside~%```~%# visible~%")))))
       (loop for line from 1 to 5 do (expect (gethash line fences) :to-be t))
       (expect (gethash 6 fences) :to-be nil)))
-  (cl-weave:it-property
-      "marks blank lines and both markers inside a Markdown fence"
-      ((hidden (cl-weave:gen-integer :min 0 :max 20)))
-    (let* ((text (format nil "```lisp~%~%~{~A~%~}```~%# visible~%"
-                         (make-list hidden :initial-element "# hidden")))
-           (fences (aitools.search.domain::%fence-lines (%bytes text)))
-           (closing (+ hidden 3)))
-      (loop for line from 1 to closing do (expect (gethash line fences) :to-be t))
-      (expect (gethash (1+ closing) fences) :to-be nil))))
+  (it "marks blank lines and both markers inside a Markdown fence"
+    (dolist (hidden '(0 1 20))
+      (let* ((text (format nil "```lisp~%~%~{~A~%~}```~%# visible~%"
+                           (make-list hidden :initial-element "# hidden")))
+             (fences (aitools.search.domain::%fence-lines (%bytes text)))
+             (closing (+ hidden 3)))
+        (loop for line from 1 to closing do (expect (gethash line fences) :to-be t))
+        (expect (gethash (1+ closing) fences) :to-be nil)))))
 

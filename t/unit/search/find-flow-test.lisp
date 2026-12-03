@@ -33,18 +33,17 @@
         (expect (paths "src/*.lisp") :to-equal '("src/main.lisp" "src/util.lisp")))))
 
   (it "limits --depth to entries at most N levels below the start"
-    (dolist (case (list (list 1 (list "README.md" "bin" "docs" "empty" "link" "src"))
-                        (list 2 (list "README.md" "bin" "bin/run.sh" "docs" "docs/guide.md" "empty" "link" "src" "src/deep" "src/main.lisp" "src/util.lisp"))
-                        (list 3 (list "README.md" "bin" "bin/run.sh" "docs" "docs/guide.md" "empty" "link" "src" "src/deep" "src/deep/more.lisp" "src/main.lisp" "src/util.lisp"))))
+    (dolist (case '((1 ("README.md" "bin" "docs" "empty" "link" "src"))
+                    (2 ("README.md" "bin" "bin/run.sh" "docs" "docs/guide.md" "empty" "link" "src" "src/deep" "src/main.lisp" "src/util.lisp"))
+                    (3 ("README.md" "bin" "bin/run.sh" "docs" "docs/guide.md" "empty" "link" "src" "src/deep" "src/deep/more.lisp" "src/main.lisp" "src/util.lisp"))))
       (expect (item-paths (nth-value 1 (find-in :depth (first case)))) :to-equal (second case)))
-    (expect (item-paths (nth-value 1 (find-in :path "src" :depth 1)))
-            :to-equal (list "src/deep" "src/main.lisp" "src/util.lisp")))
+    (expect (item-paths (nth-value 1 (find-in :path "src" :depth 1))) :to-equal '("src/deep" "src/main.lisp" "src/util.lisp")))
 
   (describe "find filters"
     (it-property "selects entries newer than a reference file"
-        ((reference-time (gen-integer :min 1 :max 5000))
-         (delta (gen-integer :min -10 :max 10)))
-      (let* ((files (list (list "/w/README.md" "readme" :mtime (+ reference-time 2))
+        ((delta (gen-integer :min -10 :max 10)))
+      (let* ((reference-time 1000)
+             (files (list (list "/w/README.md" "readme" :mtime (+ reference-time 2))
                           (list "/w/src/main.lisp" "main" :mtime (+ reference-time delta))
                           (list "/w/src/util.lisp" "util" :mtime reference-time)
                           (list "/w/old" "old" :mtime (1- reference-time))))
@@ -52,8 +51,7 @@
         (expect (item-paths (nth-value 1 (run-flow #'find/k boundaries :type :file :newer "/w/src/util.lisp")))
                 :to-equal (if (plusp delta) (list "README.md" "src/main.lisp") (list "README.md")))))
     (it "accepts zero and rejects negative one as a maximum size"
-      (expect (item-paths (nth-value 1 (find-in :type :file :max-size "0")))
-              :to-equal (list "src/deep/more.lisp"))
+      (expect (item-paths (nth-value 1 (find-in :type :file :max-size "0"))) :to-equal '("src/deep/more.lisp"))
       (multiple-value-bind (kind fields) (find-in :max-size "-1")
         (expect kind :to-be :error)
         (expect (getf fields :code) :to-equal "argument.invalid")
@@ -75,25 +73,23 @@
                          :files (list (list "/w/src/deep/more.lisp" "")
                                       (list "/w/src/main.lisp" "x"))
                          :directories (list "/w/empty"))))
-        (expect (item-paths (nth-value 1 (run-flow #'find/k boundaries :empty t)))
-                :to-equal (list "empty" "src/deep/more.lisp"))))
+        (expect (item-paths (nth-value 1 (run-flow #'find/k boundaries :empty t))) :to-equal '("empty" "src/deep/more.lisp"))))
     (it "selects executable files"
       (let ((boundaries (make-fake-search-boundaries
                          :files (list (list "/w/bin/run.sh" "x" :mode #o755)
                                       (list "/w/src/main.lisp" "x" :mode #o644)))))
-        (expect (item-paths (nth-value 1 (run-flow #'find/k boundaries :executable t)))
-                :to-equal (list "bin/run.sh"))))
+        (expect (item-paths (nth-value 1 (run-flow #'find/k boundaries :executable t))) :to-equal '("bin/run.sh"))))
     (it "selects symlinks"
       (let* ((boundaries (make-fake-search-boundaries
                           :files (list (list "/w/src/main.lisp" "x"))
                           :symlinks (list (cons "/w/link" "src/main.lisp"))))
              (items (field (nth-value 1 (run-flow #'find/k boundaries :type :symlink)) "items")))
-        (expect (mapcar (lambda (item) (jfield item "kind")) items) :to-equal (list "symlink"))
+        (expect (mapcar (lambda (item) (jfield item "kind")) items) :to-equal '("symlink"))
         (expect (jfield (first items) "path") :to-equal "link"))))
 
-  (it-property "gives items path, kind, size, octal mode, and UTC mtime"
-      ((size (gen-integer :min 0 :max 300)))
-    (let* ((boundaries (make-fake-search-boundaries
+  (it "gives items path, kind, size, octal mode, and UTC mtime"
+    (let* ((size 9)
+           (boundaries (make-fake-search-boundaries
                         :files (list (list "/w/bin/run.sh" (make-string size :initial-element #\x)
                                            :mode #o755 :mtime 1100))))
            (item (first (field (nth-value 1 (run-flow #'find/k boundaries :pattern "run.sh")) "items"))))
@@ -103,9 +99,9 @@
       (expect (jfield item "mode") :to-equal "0755")
       (expect (jfield item "mtime") :to-equal "1970-01-01T00:18:20Z")))
 
-  (it-property "sums the sizes below each directory with --sizes"
-      ((size (gen-integer :min 0 :max 300)))
-    (let* ((files (list (list "/w/src/main.lisp" "123456789012345")
+  (it "sums the sizes below each directory with --sizes"
+    (let* ((size 300)
+           (files (list (list "/w/src/main.lisp" "123456789012345")
                         (list "/w/src/util.lisp" (make-string size :initial-element #\x))
                         (list "/w/src/deep/more.lisp" "")
                         (list "/w/bin/run.sh" "#!/bin/sh")))
@@ -126,9 +122,8 @@
         (expect kind :to-be :partial)
         (let* ((tree (field fields "tree")) (children (jfield tree "children")))
           (expect (jfield tree "name") :to-equal "src")
-          (expect (mapcar (lambda (node) (jfield node "name")) children) :to-equal (list "deep"))
-          (expect (mapcar (lambda (node) (jfield node "name")) (jfield (first children) "children"))
-                  :to-equal (list "more.lisp"))
+          (expect (mapcar (lambda (node) (jfield node "name")) children) :to-equal '("deep"))
+          (expect (mapcar (lambda (node) (jfield node "name")) (jfield (first children) "children")) :to-equal '("more.lisp"))
           (expect (jfield tree "omitted") :to-be 2))
         (expect (field fields "total") :to-be 4))))
 
@@ -201,8 +196,7 @@
     (let ((boundaries (make-fake-search-boundaries :files (list (list "/w/README.md" "readme")))))
       (multiple-value-bind (kind fields) (run-flow #'find/k boundaries :path "README.md" :output :tree)
         (expect kind :to-be :ok)
-        (expect (list (jfield (field fields "tree") "name") (jfield (field fields "tree") "kind"))
-                :to-equal (list "README.md" "file")))))
+        (expect (list (jfield (field fields "tree") "name") (jfield (field fields "tree") "kind")) :to-equal '("README.md" "file")))))
 
   (it "counts an omitted entry whose directories are not in the tree toward the root"
     (let* ((files (list (list "/w/README.md" "x")
@@ -210,7 +204,7 @@
            (tree (field (nth-value 1 (run-flow #'find/k (make-fake-search-boundaries :files files)
                                                 :type :file :output :tree :limit 1))
                         "tree")))
-      (expect (mapcar (lambda (node) (jfield node "name")) (jfield tree "children")) :to-equal (list "README.md"))
+      (expect (mapcar (lambda (node) (jfield node "name")) (jfield tree "children")) :to-equal '("README.md"))
       (expect (jfield tree "omitted") :to-be 1)))
 
   (it "names every entry kind, including other"

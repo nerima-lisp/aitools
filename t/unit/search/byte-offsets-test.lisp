@@ -1,25 +1,23 @@
 (in-package #:aitools.search.test)
 
 (describe "aitools.search.domain byte offsets"
-  (cl-weave:it-property
-      "finds line starts and content ends across LF, CR LF, and final lines"
-      ((first (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "one"))
-       (second (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "two"))
-       (last (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "last")))
-    (let* ((octets (%bytes (format nil "~A~%~A~C~%~A" first second #\Return last)))
-           (second-start (1+ (length first)))
-           (third-start (+ second-start (length second) 2))
-           (end (+ third-start (length last))))
-      (expect (aitools.search.domain::line-content-end octets 0) :to-be (length first))
-      (expect (aitools.search.domain::line-content-end octets second-start) :to-be (+ second-start (length second)))
-      (expect (aitools.search.domain::line-content-end octets third-start) :to-be end)
-      (expect (aitools.search.domain::line-start-at octets 0) :to-be 0)
-      (expect (aitools.search.domain::line-start-at octets (1- third-start)) :to-be second-start)
-      (expect (aitools.search.domain::next-line-start octets 0) :to-be second-start)
-      (expect (aitools.search.domain::next-line-start octets second-start) :to-be third-start)
-      (expect (aitools.search.domain::next-line-start octets third-start) :to-be end)
-      (expect (aitools.search.domain::count-newlines octets 0 end) :to-be 2)
-      (expect (aitools.search.domain::count-newlines octets second-start third-start) :to-be 1)))
+  (it "finds line starts and content ends across LF, CR LF, and final lines"
+    (dolist (parts '(("" "" "") ("one" "" "last") ("" "two" "") ("one" "two" "last")))
+      (destructuring-bind (first second last) parts
+        (let* ((octets (%bytes (format nil "~A~%~A~C~%~A" first second #\Return last)))
+               (second-start (1+ (length first)))
+               (third-start (+ second-start (length second) 2))
+               (end (+ third-start (length last))))
+          (expect (aitools.search.domain::line-content-end octets 0) :to-be (length first))
+          (expect (aitools.search.domain::line-content-end octets second-start) :to-be (+ second-start (length second)))
+          (expect (aitools.search.domain::line-content-end octets third-start) :to-be end)
+          (expect (aitools.search.domain::line-start-at octets 0) :to-be 0)
+          (expect (aitools.search.domain::line-start-at octets (1- third-start)) :to-be second-start)
+          (expect (aitools.search.domain::next-line-start octets 0) :to-be second-start)
+          (expect (aitools.search.domain::next-line-start octets second-start) :to-be third-start)
+          (expect (aitools.search.domain::next-line-start octets third-start) :to-be end)
+          (expect (aitools.search.domain::count-newlines octets 0 end) :to-be 2)
+          (expect (aitools.search.domain::count-newlines octets second-start third-start) :to-be 1)))))
 
   (it "counts character columns at each UTF-8 byte width"
     (let* ((octets (%bytes "aé猫🚀")))

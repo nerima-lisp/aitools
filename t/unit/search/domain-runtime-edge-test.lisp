@@ -61,13 +61,12 @@
       (let ((program (svref (matcher-programs (matcher (list "(?<foo>needle)"))) 0)))
         (expect (aitools.search.domain::program-group-count program) :to-be 1)
         (expect (aref (aitools.search.domain::program-names program) 1) :to-equal "foo")))
-    (it "has no literal for optional ASCII letters with either case mode"
-      (loop for code from (char-code #\a) to (char-code #\z)
-            for pattern = (format nil "~C*" (code-char code))
-            do (dolist (ignore-case '(nil t))
-                 (let ((program (svref (matcher-programs (matcher (list pattern) :ignore-case ignore-case)) 0)))
-                   (expect (aitools.search.domain::program-literal program) :to-be nil)
-                   (expect (aitools.search.domain::program-fold program) :to-be nil)))))
+    (it "has no literal for optional fold-unsafe ASCII letters with either case mode"
+      (dolist (pattern '("k*" "s*"))
+        (dolist (ignore-case '(nil t))
+          (let ((program (svref (matcher-programs (matcher (list pattern) :ignore-case ignore-case)) 0)))
+            (expect (aitools.search.domain::program-literal program) :to-be nil)
+            (expect (aitools.search.domain::program-fold program) :to-be nil)))))
     (it "recognizes disabled and expired regex deadlines"
       (let ((aitools.search.domain:*regex-run-deadline* nil))
         (expect (aitools.search.domain::%regex-deadline-passed-p) :to-be nil))

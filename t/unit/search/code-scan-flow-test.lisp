@@ -33,7 +33,7 @@
           (expect names :to-equal '(("src/core.lisp" "parse")))
           (expect (field fields "total") :to-be 2)
           (expect (field fields "next_commands")
-                  :to-equal (list "aitools code defs parse src --prefix --kind function --limit 2")))))
+                  :to-equal '("aitools code defs parse src --prefix --kind function --limit 2")))))
 
     (it "reports a --path that does not exist as input.not-found"
       (multiple-value-bind (kind fields)
@@ -62,7 +62,7 @@
         (expect (length (field fields "refs")) :to-be 1)
         (expect (field fields "total") :to-be 3)
         (expect (jfield (first (field fields "refs")) "text") :to-equal "(defun parse (x)")
-        (expect (field fields "next_commands") :to-equal (list "aitools code refs parse src --limit 3")))))
+        (expect (field fields "next_commands") :to-equal '("aitools code refs parse src --limit 3")))))
 
   (it "bounds a reference at the file start and end, and by a non-ASCII identifier character"
     (let ((content (format nil "parse~%(éparse 1)~%(x parse")))
@@ -70,4 +70,4 @@
           (run-flow #'code-refs/k (make-fake-search-boundaries :files (list (list "/w/a.lisp" content))) :name "parse")
         (expect kind :to-be :ok)
         (expect (mapcar (lambda (ref) (list (jfield ref "line") (jfield ref "text"))) (field fields "refs"))
-                :to-equal (list (list 1 "parse") (list 3 "(x parse")))))))
+                :to-equal '((1 "parse") (3 "(x parse")))))))

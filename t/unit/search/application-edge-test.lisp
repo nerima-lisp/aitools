@@ -16,7 +16,7 @@
           (expect (getf fields :message) :to-contain "missing a required capability")))))
 
   (it "turns an expired code scan regex budget into no definitions"
-    (let ((boundaries (make-fake-search-boundaries :files (list (list "/w/a.lisp" "(defun hidden ())")))))
+    (let ((boundaries (make-fake-search-boundaries :files '(("/w/a.lisp" "(defun hidden ())")))))
       (multiple-value-bind (kind fields) (run-flow #'code-defs/k boundaries :name "hidden")
         (expect kind :to-be :ok)
         (expect (jfield (first (field fields "defs")) "name") :to-equal "hidden"))
@@ -33,7 +33,7 @@
       (expect (getf fields :message) :to-contain "cobol")))
 
   (it "keeps an unreadable source out of overview language totals"
-    (let ((files (list (list "/w/a.lisp" "abc"))))
+    (let ((files '(("/w/a.lisp" "abc"))))
       (multiple-value-bind (kind fields) (run-flow #'overview/k (make-fake-search-boundaries :files files))
         (expect kind :to-be :ok)
         (expect (jfield (first (field fields "languages")) "bytes") :to-be (length "abc")))
@@ -42,12 +42,12 @@
         (expect (field fields "languages") :to-equal '()))))
 
   (it "uses an empty standard-input pattern when the reader returns no octets"
-  (multiple-value-bind (kind fields)
-      (run-flow #'search/k
-                (make-fake-search-boundaries :files (list (list "/w/a.txt" (format nil "a~%b~%c~%"))) :stdin "")
-                :stdin t :output :count)
-    (expect kind :to-be :ok)
-    (expect (field fields "total_matches") :to-be 3)))
+    (multiple-value-bind (kind fields)
+        (run-flow #'search/k
+                  (make-fake-search-boundaries :files (list (list "/w/a.txt" (format nil "a~%b~%c~%"))) :stdin "")
+                  :stdin t :output :count)
+      (expect kind :to-be :ok)
+      (expect (field fields "total_matches") :to-be 3)))
 
   (it "merges staged directories and deletions into the workspace overlay"
     (let* ((staged (make-hash-table :test 'equal))
@@ -57,7 +57,7 @@
            (disk-existing
             (list (aitools.workspace.application:make-workspace-entry :name "mode" :kind :directory :size 0 :mtime 20 :mode #o711))))
       (setf (gethash "gone" staged) (aitools.store.domain::absent-state)
-            (gethash "new-new/deep" staged) (aitools.store.domain::directory-state)
+            (gethash "new/deep" staged) (aitools.store.domain::directory-state)
             (gethash "existing/deep" staged) (aitools.store.domain::directory-state)
             (gethash "existing/mode" staged) (aitools.store.domain::directory-state))
       (let* ((overlay (aitools.search.application::%make-overlay nil staged 100))
@@ -68,7 +68,7 @@
         (expect (find "gone" root-entries :key #'aitools.workspace.application:workspace-entry-name :test #'string=) :to-be nil)
         (expect
          (aitools.workspace.application:workspace-entry-kind
-          (find "new-new" root-entries :key #'aitools.workspace.application:workspace-entry-name :test #'string=))
+          (find "new" root-entries :key #'aitools.workspace.application:workspace-entry-name :test #'string=))
          :to-be
          :directory)
         (expect
@@ -98,18 +98,14 @@
               (declare (ignore store tx-id on-view))
               (funcall on-not-found))))
         (let ((result nil))
-          (aitools.search.application::call-with-session/k boundaries
-                                                           "search"
-                                                           :tx
-                                                           "vanished"
-                                                           :on-session
-                                                           (lambda (session)
-                                                             (declare (ignore session))
-                                                             (setf result :session))
-                                                           :on-error
-                                                           (lambda (code message &key repairs)
-                                                             (declare (ignore repairs))
-                                                             (setf result (list code message))))
+          (aitools.search.application::call-with-session/k
+           boundaries "search" :tx "vanished"
+           :on-session (lambda (session)
+                         (declare (ignore session))
+                         (setf result :session))
+           :on-error (lambda (code message &key repairs)
+                       (declare (ignore repairs))
+                       (setf result (list code message))))
           (expect (first result) :to-equal "input.not-found")
           (expect (second result) :to-equal "tx vanished does not exist")))))
   (it "uses the default result limits for outline, defs, and refs"
@@ -136,10 +132,10 @@
             (check-result kind fields "refs" 50))))))
   (it "reports code reference scan paths outside the workspace"
     (multiple-value-bind (kind fields)
-          (run-flow #'code-refs/k (make-fake-search-boundaries :directories '("/w")) :name "parse" :path "/outside")
-        (expect kind :to-be :error)
-        (expect (getf fields :code) :to-equal "argument.invalid")
-        (expect (getf fields :message) :to-equal "/outside is outside the workspace root")))
+        (run-flow #'code-refs/k (make-fake-search-boundaries :directories '("/w")) :name "parse" :path "/outside")
+      (expect kind :to-be :error)
+      (expect (getf fields :code) :to-equal "argument.invalid")
+      (expect (getf fields :message) :to-equal "/outside is outside the workspace root")))
   (it "uses find's default sorting, output, and limit"
     (dolist (count '(49 50 51))
       (let ((files

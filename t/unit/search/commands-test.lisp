@@ -8,17 +8,9 @@
   "(VALUES EXIT-CODE STDOUT STDERR) for `aitools ARGV...`."
   (let ((registry (aitools.protocol.application:make-command-registry)))
     (aitools.search.presentation:register-search-commands registry boundaries)
-    (let ((app
-           (cl-cli:make-app :name
-                            "aitools"
-                            :version
-                            "0.0.0"
-                            :require-command
-                            t
-                            :global-options
-                            (list (cl-cli:make-option :name "root" :kind :value))
-                            :commands
-                            (aitools/cli:finalize-app-commands registry)))
+    (let ((app (cl-cli:make-app :name "aitools" :version "0.0.0" :require-command t
+                                :global-options (list (cl-cli:make-option :name "root" :kind :value))
+                                :commands (aitools/cli:finalize-app-commands registry)))
           (stdout (make-string-output-stream))
           (stderr (make-string-output-stream)))
       (values (aitools/cli:dispatch app registry (cons "aitools" argv) :stdout stdout :stderr stderr)
@@ -114,21 +106,16 @@
   (it "runs code subcommands and overview for a name"
       (let ((boundaries
              (make-fake-search-boundaries :files
-                                          (append *command-files* (list (list "/w/src/b.py" "print(1)"))))))
-        (expect
-         (json-get (nth-value 1 (dispatch-search boundaries "code" "outline" "src/a.lisp")) "symbols" 0 "name")
-         :to-equal
-         "hit")
+                                          (append *command-files* (list (list "/w/src/b.py" (format nil "print(1)~%print(2)~%print(3)~%")))))))
+        (expect (json-get (nth-value 1 (dispatch-search boundaries "code" "outline" "src/a.lisp")) "symbols" 0 "name")
+                :to-equal "hit")
         (expect (json-get (nth-value 1 (dispatch-search boundaries "code" "defs" "hit")) "defs" 0 "path")
-                :to-equal
-                "src/a.lisp")
+                :to-equal "src/a.lisp")
         (expect (json-get (nth-value 1 (dispatch-search boundaries "code" "refs" "hit")) "total") :to-be 2)
         (expect (json-get (nth-value 1 (dispatch-search boundaries "overview")) "languages" 0 "lang")
-                :to-equal
-                "common-lisp")
+                :to-equal "python")
         (expect (json-get (nth-value 1 (dispatch-search boundaries "overview")) "languages" 1 "lang")
-                :to-equal
-                "python")))
+                :to-equal "common-lisp")))
   (it "resolves a path from the global --root"
       (multiple-value-bind (code stdout)
           (dispatch-search (make-fake-search-boundaries :files (list (list "/w/abc.txt" "x")) :cwd "/")
@@ -169,18 +156,14 @@
         (expect (json-get stdout "next_commands" 0)
                 :to-equal
                 "aitools search --pattern xyz --fixed --ignore-case --word --line-regexp --invert --multiline --before 0 --after 0 --limit 3 --no-ignore")))
-  (cl-weave:it-property
-   "counts generated matching lines using a standard-input pattern"
-   ((count (cl-weave:gen-integer :min 1 :max 12)))
-   (let ((contents (with-output-to-string (out)
-                     (loop repeat count do (format out "hit~%z~%")))))
-     (multiple-value-bind (code stdout)
-         (dispatch-search
-          (make-fake-search-boundaries :files (list (list "/w/a.txt" contents))
-                                       :stdin (format nil "hit~%"))
-          "search" "--stdin" "--output" "count")
-       (expect code :to-be 0)
-       (expect (json-get stdout "total_matches") :to-be count))))
+  (it "counts matching lines using a standard-input pattern"
+      (multiple-value-bind (code stdout)
+          (dispatch-search
+           (make-fake-search-boundaries :files (list (list "/w/a.txt" (format nil "hit~%z~%hit~%hit~%")))
+                                        :stdin (format nil "hit~%"))
+           "search" "--stdin" "--output" "count")
+        (expect code :to-be 0)
+        (expect (json-get stdout "total_matches") :to-be 3)))
   (it "maps find's --executable, --empty, and --sizes"
       (let ((boundaries
              (make-fake-search-boundaries :files

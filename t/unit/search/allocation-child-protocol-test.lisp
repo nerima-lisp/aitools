@@ -59,7 +59,6 @@
         (expect (%allocation-protocol-test-cleanup-streams-closed-p cleanup) :to-be t)
         (expect (%allocation-protocol-test-cleanup-process-terminated-p cleanup) :to-be nil))))
 
-
   (flet ((check-startup-timeout (startup-timeout exited-p)
            (let* ((now 0)
                   (cleanup (make-%allocation-protocol-test-cleanup))
@@ -174,7 +173,6 @@
       (expect communicated :to-be nil)
       (expect (%allocation-protocol-test-cleanup-process-terminated-p cleanup) :to-be t)
       (expect (%allocation-protocol-test-cleanup-streams-closed-p cleanup) :to-be t)))
-
 
   (flet ((check-post-go-timeout (exit-code measurement-timeout)
            (let* ((cleanup (make-%allocation-protocol-test-cleanup))

@@ -84,8 +84,6 @@
         (expect (field fields "total") :to-be 2)
         (expect (length (field fields "symbols")) :to-be limit)))))
 
-
-
 (describe "aitools.search.application code-defs/k and code-refs/k"
   (describe "definition name filters"
     (flet ((defs (&rest arguments)

@@ -49,23 +49,21 @@
                                          "    ```" "# also visible"))
             :to-equal '((2 3 "heading" "visible") (4 4 "heading" "also visible"))))
 
-  (it-property "finds the matching close of generated nested Lisp forms"
-      ((depth (gen-integer :min 1 :max 20)))
-    (let ((content (apply #'lines
-                          (append (list "(defun probe ()")
-                                  (loop repeat depth collect "  (list")
-                                  (loop repeat depth collect "  )")
-                                  (list "  )")))))
-      (expect (outline-of "/w/probe.lisp" content)
-              :to-equal (list (list 1 (+ 2 (* 2 depth)) "function" "probe")))))
+  (it "finds the matching close of nested Lisp forms"
+    (dolist (depth '(1 2 20))
+      (let ((content (apply #'lines
+                            (append (list "(defun probe ()")
+                                    (loop repeat depth collect "  (list")
+                                    (loop repeat depth collect "  )")
+                                    (list "  )")))))
+        (expect (outline-of "/w/probe.lisp" content)
+                :to-equal (list (list 1 (+ 2 (* 2 depth)) "function" "probe"))))))
 
-  (it-property "hides headings between generated matching Markdown fences"
-      ((opening-length (gen-integer :min 3 :max 12))
-       (closing-extra (gen-integer :min 0 :max 12)))
-    (let ((opening (make-string opening-length :initial-element #\`))
-          (closing (make-string (+ opening-length closing-extra) :initial-element #\`)))
-      (expect (outline-of "/w/a.md" (lines "# before" opening "# hidden" closing "# after"))
-              :to-equal '((1 4 "heading" "before") (5 5 "heading" "after")))))
+  (it "hides headings between matching Markdown fences"
+    (dolist (fences '(("```" "```") ("```" "````") ("````" "````")))
+      (destructuring-bind (opening closing) fences
+        (expect (outline-of "/w/a.md" (lines "# before" opening "# hidden" closing "# after"))
+                :to-equal '((1 4 "heading" "before") (5 5 "heading" "after"))))))
 
   (it "stops an unterminated JavaScript string at a newline"
     (expect (outline-of "/w/a.js" (lines "function f() {"

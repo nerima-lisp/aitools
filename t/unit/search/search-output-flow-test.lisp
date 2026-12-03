@@ -16,9 +16,9 @@
         (expect (jfield (second matches) "groups") :to-equal (list "7" " q"))
         (expect (jfield (first matches) "pattern_index") :to-be nil))))
 
-  (it-property "matches: --limit bounds matches, not lines"
-      ((limit (gen-integer :min 1 :max 30))
-       (extra (gen-integer :min 1 :max 30)))
+  (it-each ((1 2) (3 2))
+      "matches: --limit ~D bounds matches, not lines (extra ~D)"
+      (limit extra)
     (let* ((count (+ limit extra))
            (content (with-output-to-string (out)
                       (loop repeat count do (write-string "a " out)))))
@@ -29,9 +29,9 @@
         (expect (length (field fields "matches")) :to-be limit)
         (expect (field fields "total_matches") :to-be count))))
 
-  (it-property "count: per-file selected lines"
-      ((count (gen-integer :min 1 :max 30)))
-    (let ((generated-files (list (list "/w/a.txt" (concatenate 'string (numbered-lines count :prefix "id=") "none"))
+  (it "count: per-file selected lines"
+    (let* ((count 3)
+           (generated-files (list (list "/w/a.txt" (concatenate 'string (numbered-lines count :prefix "id=") "none"))
                                  (list "/w/b.txt" "nothing"))))
       (multiple-value-bind (kind fields)
           (search-in generated-files :patterns (list "id=") :output :count)

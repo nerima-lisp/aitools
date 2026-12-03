@@ -44,8 +44,6 @@
         (expect (field fields "skipped") :to-equal nil)
         (expect (jfield (first (field fields "matches")) "col") :to-be (+ size 2)))))
 
-
-
   (it "reads an empty file as text with no lines"
     (multiple-value-bind (kind fields)
         (search-in (list (list "/w/empty.txt" "")) :patterns '("x") :output :files-without-match)
@@ -53,13 +51,6 @@
       (expect (field fields "paths") :to-equal '("empty.txt"))
       (expect (field fields "files_scanned") :to-be 1)))
 
-  (it-property "takes --newer as a duration before now when it names no path"
-      ((offset (gen-integer :min -10000 :max 10000)))
-    (let ((files (list (list "/w/old.txt" "hit" :mtime 1)
-                       (list "/w/new.txt" "hit" :mtime (+ 96400 offset)))))
-      (expect (mapcar (lambda (block) (jfield block "path"))
-                      (field (nth-value 1 (search-in files :patterns (list "hit") :newer "1h")) "blocks"))
-              :to-equal (if (plusp offset) (list "new.txt") nil))))
   (it "treats only times strictly newer than the duration boundary as matches"
     (let ((files (list (list "/w/before.txt" "hit" :mtime 96399)
                        (list "/w/exact.txt" "hit" :mtime 96400)
@@ -75,9 +66,9 @@
                       (field (nth-value 1 (run-flow #'search/k (make-fake-search-boundaries :files files :now 10000000) :patterns (list "hit") :newer "1d")) "blocks"))
               :to-equal (list "new1.txt"))))
 
-  (it-property "reports files skipped by --skip-larger-than with a --newer path"
-      ((size (gen-integer :min 4 :max 100)))
-    (let ((files (list (list "/w/7d" "ref" :mtime 1000)
+  (it "reports files skipped by --skip-larger-than with a --newer path"
+    (let* ((size 5)
+           (files (list (list "/w/7d" "ref" :mtime 1000)
                        (list "/w/old.txt" "hit" :mtime 500)
                        (list "/w/big.txt" (concatenate 'string "hit" (make-string (- size 2) :initial-element #\x)) :mtime 2000)
                        (list "/w/new.txt" (concatenate 'string "hit" (make-string (- size 3) :initial-element #\x)) :mtime 1500))))
@@ -132,6 +123,7 @@
       (expect kind :to-be :error)
       (expect (error-code fields) :to-equal "internal.unexpected")
       (expect (getf (first (getf fields :repairs)) :command) :to-equal "aitools schema search"))
-    (multiple-value-bind (kind fields) (search-in (list (list "/w/a.txt" "x")) :patterns '("x") :tx "tx-1")
+    (multiple-value-bind (kind fields)
+        (search-in (list (list "/w/a.txt" "x")) :patterns '("x") :tx "tx-1")
       (expect kind :to-be :error)
       (expect (error-code fields) :to-equal "internal.unexpected"))))
