@@ -54,26 +54,29 @@
                 :to-be-truthy)))))
 
 (describe "workspace repository pointers and entry ordering"
-  (it "parses a gitdir file's first line and rejects empty or invalid targets"
-    (expect (aitools.workspace.domain::parse-gitdir-file
-             (format nil "gitdir:  /worktrees/wt  ~%ignored"))
-            :to-equal "/worktrees/wt")
-    (expect (aitools.workspace.domain::parse-gitdir-file "gitdir: /without-newline")
-            :to-equal "/without-newline")
-    (expect (aitools.workspace.domain::parse-gitdir-file "gitdir: ")
-            :to-be nil)
-    (expect (aitools.workspace.domain::parse-gitdir-file "other: /path")
-            :to-be nil)
-    (expect (aitools.workspace.domain::parse-gitdir-file "")
-            :to-be nil))
-  (it "sorts entries using a slash suffix for directories"
-    (let ((directory (make-workspace-entry :name "tree" :kind :directory))
-          (file (make-workspace-entry :name "tree.c" :kind :file)))
-      (expect (aitools.workspace.domain::entry-order-key directory)
-              :to-equal "tree/")
-      (expect (mapcar #'workspace-entry-name
+  (it-property "parses a gitdir file's first line and rejects invalid targets"
+    ((name (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
+    (let ((path (format nil "/worktrees/~A" name)))
+      (expect (aitools.workspace.domain::parse-gitdir-file
+               (format nil "gitdir:  ~A  ~%ignored" path))
+              :to-equal path)
+      (expect (aitools.workspace.domain::parse-gitdir-file
+               (format nil "gitdir: ~A" path))
+              :to-equal path)
+      (expect (aitools.workspace.domain::parse-gitdir-file
+               (format nil "other: ~A" path))
+              :to-be nil)))
+  (it "rejects empty gitdir targets"
+    (dolist (input (list "" "gitdir: "))
+      (expect (aitools.workspace.domain::parse-gitdir-file input) :to-be nil)))
+  (it-property "sorts entries using a slash suffix for directories"
+    ((name (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
+    (let ((directory (make-workspace-entry :name name :kind :directory))
+          (file (make-workspace-entry :name (format nil "~A.c" name) :kind :file)))
+      (expect (aitools.workspace.domain::entry-order-key directory) :to-equal (format nil "~A/" name))
+      (expect (mapcar (function workspace-entry-name)
                       (aitools.workspace.domain::sort-entries (list directory file)))
-              :to-equal (list "tree.c" "tree")))))
+              :to-equal (list (format nil "~A.c" name) name)))))
 
 (describe "workspace value type boundaries"
   (it "rejects nonnumeric metadata and invalid repository or context slots"
