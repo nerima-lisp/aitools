@@ -119,6 +119,17 @@
            (offset (aitools.text.domain::archive-entry-data-offset entry)))
       (expect (archive-entry-data archive entry) :to-equalp data)
       (setf (aref archive offset) (logxor 1 (aref archive offset)))
+      (expect (aitools.text.domain::archive-entry-method entry) :to-be 0)
+      (expect (archive-reason (lambda () (archive-entry-data archive entry)))
+              :to-equal (quote (archive-error "zip CRC-32 mismatch")))))
+  (it "detects corruption in the middle of a deflated entry"
+    (let* ((archive (write-zip (sample-members)))
+           (entry (third (read-zip-entries archive)))
+           (offset (aitools.text.domain::archive-entry-data-offset entry))
+           (size (aitools.text.domain::archive-entry-compressed-size entry))
+           (position (+ offset (floor size 2))))
+      (expect (aitools.text.domain::archive-entry-method entry) :to-be 8)
+      (setf (aref archive position) (logxor 1 (aref archive position)))
       (signals archive-error (archive-entry-data archive entry))))
   (it "accepts central-directory signatures and rejects invalid boundaries"
     (let* ((data (make-array 1024 :element-type '(unsigned-byte 8) :initial-element 65))

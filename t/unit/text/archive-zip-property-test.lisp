@@ -75,7 +75,7 @@
       (setf (fourth members) (make-archive-member :name "dir/noise.bin" :data data :mtime 1700000004))
       (let* ((archive (write-zip members))
              (entry (fourth (read-zip-entries archive)))
-             (expected-method (if (< (length (deflate data)) (length data)) 8 0)))
+             (expected-method 0))
         (expect (archive-entry-data archive entry) :to-equalp data)
         (expect (aitools.text.domain::archive-entry-method entry) :to-be expected-method)))))
 (describe "zip central-directory digital signature"

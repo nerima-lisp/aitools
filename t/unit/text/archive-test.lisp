@@ -123,6 +123,9 @@ is recomputed."
   (it "rejects empty and separator-only names"
     (dolist (name (list "" "/" "///"))
       (expect (archive-entry-path-problem name) :to-be :empty)))
+  (it "accepts repeated separators and non-parent dot segments"
+    (dolist (name (list "a//b" "dir/" "a/./b" "a/..b/c"))
+      (expect (archive-entry-path-problem name) :to-be nil)))
   (it-property "classifies generated ASCII paths"
     ((name (gen-map (lambda (codes) (map (quote string) (function code-char) codes))
                     (gen-vector (gen-integer :min 0 :max 127) :min-length 0 :max-length 64))))
@@ -148,7 +151,9 @@ is recomputed."
   (loop for member in (sample-members)
         collect (if (eq (archive-member-kind member) :file)
                     (make-archive-member :name (archive-member-name member)
-                                         :data (pop payloads)
+                                         :data (let ((data (pop payloads)))
+                                                 (if (string= (archive-member-name member) "dir/empty")
+                                                     (octets) data))
                                          :mode (archive-member-mode member)
                                          :mtime (archive-member-mtime member))
                     member)))

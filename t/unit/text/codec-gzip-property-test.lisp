@@ -1,6 +1,11 @@
 (in-package #:aitools.text.test)
 
 (describe "gzip member composition"
+  (it "round-trips the minimum and maximum gzip mtimes"
+    (dolist (mtime (list 0 #xFFFFFFFF))
+      (let ((gzip (gzip-compress (string-bytes "x") :name "a.txt" :mtime mtime)))
+        (expect (gzip-decompress gzip) :to-equalp (string-bytes "x"))
+        (expect (nth-value 1 (gzip-member-header gzip)) :to-be mtime))))
   (it-property "decompresses concatenated generated members with trailing zeros"
     ((first (gen-map (lambda (bytes)
                        (map (quote (simple-array (unsigned-byte 8) (*))) (function identity) bytes))

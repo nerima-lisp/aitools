@@ -19,7 +19,9 @@
                             path count (lambda (chunk) (push (text chunk) chunks) nil))
                    :to-be-truthy)
            (expect (apply #'concatenate 'string (reverse chunks)) :to-equal input)
-           (expect (every (lambda (chunk) (<= 1 (length chunk) count)) chunks) :to-be t))))))
+           (expect (mapcar #'length (reverse chunks))
+                   :to-equal (loop for offset from 0 below (length input) by count
+                                   collect (min count (- (length input) offset)))))))))
   (it "reads each size around the host buffer boundary"
     (call-with-scratch-directory
      (lambda (scratch)
@@ -86,6 +88,10 @@
      (lambda (scratch)
        (let ((path (concatenate 'string scratch "/binary"))
              (size (length bytes)))
+         ;; Prevent MIME signatures at offsets zero and four while varying the other bytes.
+         (setf (aref bytes 0) 1)
+         (when (> size 1) (setf (aref bytes 1) 1))
+         (when (> size 4) (setf (aref bytes 4) 1))
          (setf (aref bytes (mod position size)) 0)
          (write-file path bytes)
          (expect (aitools.text.application:call-with-text-file/k
@@ -93,7 +99,7 @@
                   :on-text (lambda (octets layout) (declare (ignore octets layout)) :text)
                   :on-binary (lambda (prefix length) (list :binary (guess-mime prefix) length))
                   :on-missing (lambda (missing) (declare (ignore missing)) :missing))
-                 :to-equal (list :binary (guess-mime bytes) size))))))
+                 :to-equal (list :binary "application/octet-stream" size))))))
   (it "classifies a missing host source path"
     (call-with-scratch-directory
      (lambda (scratch)
@@ -103,18 +109,23 @@
                 :on-binary (lambda (prefix size) (declare (ignore prefix size)) :binary)
                 :on-missing (lambda (path) (declare (ignore path)) :missing))
                :to-be :missing))))
-  (it "classifies small binary inputs and their MIME types"
+  (it "classifies small binary inputs and known MIME signatures"
     (call-with-scratch-directory
      (lambda (scratch)
        (let ((path (concatenate 'string scratch "/binary")))
-         (dolist (bytes (list #(0) #(1 0 2)))
-           (write-file path bytes)
-           (expect (aitools.text.application:call-with-text-file/k
-                    (source) path
-                    :on-text (lambda (octets layout) (declare (ignore octets layout)) :text)
-                    :on-binary (lambda (prefix size) (list :binary (guess-mime prefix) size))
-                    :on-missing (lambda (missing) (declare (ignore missing)) :missing))
-                   :to-equal (list :binary "application/octet-stream" (length bytes))))))))
+         (dolist (case (list (list #(0) "application/octet-stream")
+                             (list #(1 0 2) "application/octet-stream")
+                             (list #(31 139 0) "application/gzip")
+                             (list #(0 0 0 12 102 116 121 112) "video/mp4")
+                             (list #(0 97 115 109) "application/wasm")))
+           (destructuring-bind (bytes mime) case
+             (write-file path bytes)
+             (expect (aitools.text.application:call-with-text-file/k
+                      (source) path
+                      :on-text (lambda (octets layout) (declare (ignore octets layout)) :text)
+                      :on-binary (lambda (prefix size) (list :binary (guess-mime prefix) size))
+                      :on-missing (lambda (missing) (declare (ignore missing)) :missing))
+                     :to-equal (list :binary mime (length bytes)))))))))
   (cl-weave:it-property "reads generated files despite stale fstat sizes"
     ((size (cl-weave:gen-integer :min 0 :max 200000))
      (factor (cl-weave:gen-integer :min 1 :max 255))

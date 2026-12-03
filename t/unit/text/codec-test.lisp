@@ -98,7 +98,12 @@
     (expect (equalp (inflate (deflate input)) input) :to-be t))
 
   (it "compresses repetitive input"
-    (expect (< (length (deflate (dynamic-vector-input))) 600) :to-be-truthy))
+    (let* ((input (dynamic-vector-input)) (compressed (deflate input)))
+      (expect (< (length compressed) 600) :to-be-truthy)
+      (expect (inflate compressed) :to-equalp input)))
+  (it "round-trips a fixed repeated phrase through raw DEFLATE"
+    (let ((input (string-bytes "abcabcabcabcabcabc")))
+      (expect (inflate (deflate input)) :to-equalp input)))
   (it-each (("empty input" 0)
             ("one byte" 1)
             ("32 KiB minus one" 32767)
