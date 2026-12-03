@@ -131,7 +131,7 @@
       (expect (archive-member-mtime member) :to-be 123456))))
 (describe "archive UTF-8 path length"
   (it "counts encoded bytes in a mixed ASCII and non-ASCII name"
-    (let ((name (concatenate 'string "hello" "é日本")))
+    (let ((name "helloé日本"))
       (expect (aitools.text.domain::%archive-utf8-byte-length name)
               :to-be (length (string-bytes name)))
       (expect (aitools.text.domain::%archive-utf8-byte-length name) :to-be 13))))
