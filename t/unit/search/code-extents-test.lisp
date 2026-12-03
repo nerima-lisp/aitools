@@ -4,17 +4,17 @@
   (it "skips character literals, strings, and comments when closing a Lisp form"
     (expect (outline-of "/w/a.lisp" (lines "(defun f ()"
                                            "  #\\( \"a\\\"(\" ; )" "  #| ) |# 1)" "(defun g ())"))
-            :to-equal (list (list 1 3 "function" "f") (list 4 4 "function" "g"))))
+            :to-equal '((1 3 "function" "f") (4 4 "function" "g"))))
 
   (it "ends an unclosed Lisp form on the last line of the file"
     (expect (outline-of "/w/a.lisp"
                         (lines "(defun g ())" "(defun f (" "  x"))
-            :to-equal (list (list 1 1 "function" "g") (list 2 3 "function" "f"))))
+            :to-equal '((1 1 "function" "g") (2 3 "function" "f"))))
 
   (it "skips strings, escapes, and comments when closing a brace definition"
     (expect (outline-of "/w/a.rs" (lines "fn f() {" "  let s = \"}\\\"\";"
                                          "  // }" "  /* } */" "}" "fn b() {" "  let s = \"abc" "}"))
-            :to-equal (list (list 1 5 "function" "f") (list 6 8 "function" "b"))))
+            :to-equal '((1 5 "function" "f") (6 8 "function" "b"))))
 
   (it "follows a brace after every number of blank lines up to ten"
     (loop for blanks from 0 to 10
@@ -29,19 +29,19 @@
   (it "ends a definition in an unclosed comment at the end of the file"
     (expect (outline-of "/w/a.rs" "fn f() {
 /* never closed")
-            :to-equal (list (list 1 2 "function" "f"))))
+            :to-equal '((1 2 "function" "f"))))
 
   (it "closes the outermost brace and stops at an unclosed string"
     (expect (outline-of "/w/a.rs" "fn f() { { } }
 fn g() { \"abc")
-            :to-equal (list (list 1 1 "function" "f") (list 2 2 "function" "g")))
+            :to-equal '((1 1 "function" "f") (2 2 "function" "g")))
     (expect (outline-of "/w/a.rs" "fn f() {
   { }
 }
 ")
-            :to-equal (list (list 1 3 "function" "f")))
+            :to-equal '((1 3 "function" "f")))
     (expect (outline-of "/w/a.lisp" "(defun f () \"abc")
-            :to-equal (list (list 1 1 "function" "f"))))
+            :to-equal '((1 1 "function" "f"))))
 
   (it "ends a brace definition followed by up to twenty blank lines at its own line"
     (loop for blank-lines from 1 to 20
@@ -52,7 +52,7 @@ fn g() { \"abc")
   (it "leaves headings visible outside invalid Markdown fences"
     (expect (outline-of "/w/a.md" (lines "``" "# visible"
                                          "    ```" "# also visible"))
-            :to-equal (list (list 2 3 "heading" "visible") (list 4 4 "heading" "also visible"))))
+            :to-equal '((2 3 "heading" "visible") (4 4 "heading" "also visible"))))
 
   (it-property "finds the matching close of generated nested Lisp forms"
       ((depth (gen-integer :min 1 :max 20)))
@@ -75,17 +75,16 @@ fn g() { \"abc")
   (it "stops an unterminated JavaScript string at a newline"
     (expect (outline-of "/w/a.js" (lines "function f() {"
                                          "  const close = '}';" "  return close;" "}" "function b() {}"))
-            :to-equal (list (list 1 4 "function" "f") (list 5 5 "function" "b")))
+            :to-equal '((1 4 "function" "f") (5 5 "function" "b")))
     (expect (outline-of "/w/a.js" (lines "function f() {"
                                          "  const close = 'unterminated" "  }" "function later() {}"))
-            :to-equal (list (list 1 3 "function" "f") (list 4 4 "function" "later"))))
+            :to-equal '((1 3 "function" "f") (4 4 "function" "later"))))
 
   (it "skips JavaScript template literals"
     (expect (outline-of "/w/a.js" (lines "function f() {"
                                          "  const close = `}`;" "  return close;" "}" "function b() {}"))
-            :to-equal (list (list 1 4 "function" "f") (list 5 5 "function" "b")))
+            :to-equal '((1 4 "function" "f") (5 5 "function" "b")))
     (expect (outline-of "/w/a.js" (lines "function f() {"
                                          "  const value = `$}`;" "}" "function b() {}"))
-            :to-equal (list (list 1 3 "function" "f") (list 4 4 "function" "b")))))
+            :to-equal '((1 3 "function" "f") (4 4 "function" "b")))))
 
-  
