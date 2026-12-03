@@ -30,31 +30,32 @@
         (expect (field fields "total_matches") :to-be count))))
 
   (it "count: per-file selected lines"
-    (let* ((count 3)
-           (generated-files (list (list "/w/a.txt" (concatenate 'string (numbered-lines count :prefix "id=") "none"))
-                                 (list "/w/b.txt" "nothing"))))
+    (let ((files (list (list "/w/a.txt" (concatenate 'string (numbered-lines 3 :prefix "id=") "none"))
+                       (list "/w/b.txt" "nothing"))))
       (multiple-value-bind (kind fields)
-          (search-in generated-files :patterns (list "id=") :output :count)
+          (search-in files :patterns (list "id=") :output :count)
         (expect kind :to-be :ok)
         (expect (mapcar (lambda (entry) (list (jfield entry "path") (jfield entry "count")))
                         (field fields "counts"))
-                :to-equal (list (list "a.txt" count)))
+                :to-equal '(("a.txt" 3)))
         (expect (field fields "total") :to-be 1))))
 
   (it "files and files-without-match: paths with and without a selected line"
-    (let ((generated-files (list (list "/w/a.txt" "id=12")
-                                  (list "/w/b.txt" "nothing")))) (expect (field (nth-value 1 (search-in generated-files :patterns (list "id=") :output :files)) "paths")
-              :to-equal (list "a.txt"))
-      (expect (field (nth-value 1 (search-in generated-files :patterns (list "id=") :output :files-without-match)) "paths")
-              :to-equal (list "b.txt"))))
+    (let ((files (list (list "/w/a.txt" "id=12")
+                       (list "/w/b.txt" "nothing"))))
+      (expect (field (nth-value 1 (search-in files :patterns (list "id=") :output :files)) "paths")
+              :to-equal '("a.txt"))
+      (expect (field (nth-value 1 (search-in files :patterns (list "id=") :output :files-without-match)) "paths")
+              :to-equal '("b.txt"))))
 
   (it "--invert selects the lines without a match"
-    (let ((generated-files (list (list "/w/a.txt" (format nil "id=12~%none~%id=7~%"))
-                                  (list "/w/b.txt" "nothing")))) (multiple-value-bind (kind fields)
-          (search-in generated-files :patterns (list "id=") :invert t :context 0)
+    (let ((files (list (list "/w/a.txt" (format nil "id=12~%none~%id=7~%"))
+                       (list "/w/b.txt" "nothing"))))
+      (multiple-value-bind (kind fields)
+          (search-in files :patterns (list "id=") :invert t :context 0)
         (expect kind :to-be :ok)
         (expect (mapcar (lambda (block) (jfield block "lines")) (field fields "blocks"))
-                :to-equal (list (list "none") (list "nothing"))))))
+                :to-equal '(("none") ("nothing"))))))
 
   (it "rejects --output matches with --invert"
     (expect (getf (nth-value 1

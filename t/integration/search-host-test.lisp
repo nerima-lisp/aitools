@@ -191,4 +191,3 @@
             (expect kind :to-be :ok)
             (expect (mapcar (lambda (item) (jfield item "path")) (field fields "items")) :to-equal '("fresh/c.py"))))))
      :io nil)))
-

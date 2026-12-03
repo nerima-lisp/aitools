@@ -42,6 +42,15 @@
          (expect (%production-stdin size) :to-equalp (list :octets bytes)))
        (aitools.test.support:with-stdin-from (path)
          (expect (%production-stdin (1- size)) :to-equal '(:too-large))))))
+  (it "preserves cycling bytes across read boundaries"
+    (%with-temp-workspace (root)
+      (let ((path (format nil "~A/in" root))
+            (bytes (make-array 10000 :element-type '(unsigned-byte 8))))
+        (dotimes (index (length bytes))
+          (setf (aref bytes index) (mod index 256)))
+        (%write-file path bytes)
+        (aitools.test.support:with-stdin-from (path)
+          (expect (%production-stdin 10000) :to-equalp (list :octets bytes))))))
   (it "reports a standard input that cannot be read as a failure"
     (%with-temp-workspace (root)
       (aitools.test.support:with-stdin-from (root) (expect (%production-stdin 10) :to-equal '(:failure t)))))

@@ -40,16 +40,16 @@
     (expect (item-paths (nth-value 1 (find-in :path "src" :depth 1))) :to-equal '("src/deep" "src/main.lisp" "src/util.lisp")))
 
   (describe "find filters"
-    (it-property "selects entries newer than a reference file"
-        ((delta (gen-integer :min -10 :max 10)))
-      (let* ((reference-time 1000)
-             (files (list (list "/w/README.md" "readme" :mtime (+ reference-time 2))
-                          (list "/w/src/main.lisp" "main" :mtime (+ reference-time delta))
-                          (list "/w/src/util.lisp" "util" :mtime reference-time)
-                          (list "/w/old" "old" :mtime (1- reference-time))))
+    (it-each ((-1 ("README.md")) (0 ("README.md")) (1 ("README.md" "src/main.lisp")))
+        "selects entries newer than a reference file with delta ~D"
+        (delta expected)
+      (let* ((files (list (list "/w/README.md" "readme" :mtime 1002)
+                          (list "/w/src/main.lisp" "main" :mtime (+ 1000 delta))
+                          (list "/w/src/util.lisp" "util" :mtime 1000)
+                          (list "/w/old" "old" :mtime 999)))
              (boundaries (make-fake-search-boundaries :files files)))
         (expect (item-paths (nth-value 1 (run-flow #'find/k boundaries :type :file :newer "/w/src/util.lisp")))
-                :to-equal (if (plusp delta) (list "README.md" "src/main.lisp") (list "README.md")))))
+                :to-equal expected)))
     (it "accepts zero and rejects negative one as a maximum size"
       (expect (item-paths (nth-value 1 (find-in :type :file :max-size "0"))) :to-equal '("src/deep/more.lisp"))
       (multiple-value-bind (kind fields) (find-in :max-size "-1")
@@ -156,7 +156,7 @@
         (expect (field fields "total") :to-be 1)
         (when (zerop limit)
           (expect (field fields "next_commands")
-                  :to-equal (list "aitools find --type dir --empty --output tree --sizes --limit 1"))))))
+                  :to-equal '("aitools find --type dir --empty --output tree --sizes --limit 1"))))))
 
   (it "reproduces --executable and --type symlink at each limit"
     (loop for limit from 0 to 2 do
@@ -166,13 +166,13 @@
         (expect kind :to-be (if (< limit 2) :partial :ok))
         (expect (length (field fields "items")) :to-be limit)
         (when (< limit 2)
-          (expect (field fields "next_commands") :to-equal (list "aitools find --executable --limit 2")))))
+          (expect (field fields "next_commands") :to-equal '("aitools find --executable --limit 2")))))
     (loop for limit from 0 to 1 do
       (multiple-value-bind (kind fields) (find-in :type :symlink :limit limit)
         (expect kind :to-be (if (zerop limit) :partial :ok))
         (expect (length (field fields "items")) :to-be limit)
         (when (zerop limit)
-          (expect (field fields "next_commands") :to-equal (list "aitools find --type symlink --limit 1"))))))
+          (expect (field fields "next_commands") :to-equal '("aitools find --type symlink --limit 1"))))))
 
   (describe "invalid size options"
     (it "rejects invalid --min-size"

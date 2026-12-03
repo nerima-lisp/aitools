@@ -131,9 +131,9 @@
         (expect (mapcar (lambda (row) (list (jfield row "lang") (jfield row "files") (jfield row "lines")))
                         (field fields "languages"))
                 :to-equal '(("common-lisp" 2 4) ("nix" 1 2) ("python" 1 1)))
-        (expect (field fields "build_files") :to-equal (list "demo.asd" "flake.nix"))
+        (expect (field fields "build_files") :to-equal '("demo.asd" "flake.nix"))
         (expect (mapcar (lambda (entry) (jfield entry "name")) (field fields "entries"))
-                :to-equal (list "demo.asd" "flake.nix" "logo.png" "src")))))
+                :to-equal '("demo.asd" "flake.nix" "logo.png" "src")))))
 
   (it "cuts the language list below its total and accepts the boundary"
     (loop for limit from 0 to 2 do
@@ -168,4 +168,3 @@
                   :path "/other/a.lisp")
       (expect kind :to-be :ok)
       (expect (field fields "path") :to-equal "/other/a.lisp"))))
-

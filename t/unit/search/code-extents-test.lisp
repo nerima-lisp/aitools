@@ -16,6 +16,7 @@
                                          "  // }" "  /* } */" "}" "fn b() {" "  let s = \"abc" "}"))
             :to-equal '((1 5 "function" "f") (6 8 "function" "b"))))
 
+  ;; These finite ranges sample repeated blank lines; the scanner has no blank-line limit.
   (it "follows a brace after every number of blank lines up to ten"
     (loop for blanks from 0 to 10
           for content = (apply #'lines
@@ -80,4 +81,3 @@
     (expect (outline-of "/w/a.js" (lines "function f() {"
                                          "  const value = `$}`;" "}" "function b() {}"))
             :to-equal '((1 3 "function" "f") (4 4 "function" "b")))))
-

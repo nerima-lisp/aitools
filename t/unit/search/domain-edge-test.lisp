@@ -136,4 +136,3 @@
              (closing (+ hidden 3)))
         (loop for line from 1 to closing do (expect (gethash line fences) :to-be t))
         (expect (gethash (1+ closing) fences) :to-be nil)))))
-

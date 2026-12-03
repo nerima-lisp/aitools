@@ -198,4 +198,3 @@
               (expect (jfield block "lines")
                       :to-equal '("one" "two" "hit" "four" "five"))
               (expect (jfield block "match_lines") :to-equal '(4)))))))))
-

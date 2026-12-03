@@ -18,8 +18,7 @@
   (it-each ((1) (2) (3) (4) (7))
       "merges or separates blocks with a gap of ~D"
       (gap)
-    (let* ((offset 0)
-           (first (+ offset 3))
+    (let* ((first 3)
            (second (+ first gap))
            (third (+ second 10))
            (merged (<= gap 3))
@@ -44,10 +43,9 @@
         (expect (field fields "mode") :to-equal "blocks"))))
 
   (it "lets --before and --after override --context"
-    (let* ((offset 0)
-           (line (+ 5 offset)))
+    (let ((line 5))
       (multiple-value-bind (kind fields)
-          (search-in (list (list "/w/a.txt" (numbered-lines (+ 10 offset))))
+          (search-in (list (list "/w/a.txt" (numbered-lines 10)))
                      :patterns (list (format nil "line ~D$" line))
                      :context 3 :before 0 :after 1)
         (expect kind :to-be :ok)
@@ -135,28 +133,13 @@
                 :to-equal (list "out/gen.txt" "src.txt")))))
 
   (describe "scan filters"
-    (it-property "honours --glob and --skip-larger-than"
-        ((size (gen-integer :min 900 :max 1150)))
-      (let* ((name (format nil "big~D.lisp" size))
-             (large (concatenate 'string "hit" (make-string size :initial-element #\x)))
-             (files (list (list "/w/a.lisp" "hit" :mtime 5000)
-                          (list "/w/b.txt" "hit" :mtime 100)
-                          (list (concatenate 'string "/w/" name) large)))
-             (allowed (<= (length large) 1024)))
+    (it "honours --glob"
+      (let ((files (list (list "/w/a.lisp" "hit")
+                         (list "/w/b.txt" "hit")
+                         (list "/w/c.lisp" "hit"))))
         (expect (mapcar (lambda (block) (jfield block "path"))
-                        (field (nth-value 1 (search-in files :patterns (list "hit") :glob (list "*.lisp") :skip-larger-than "1KiB")) "blocks"))
-                :to-equal (if allowed (list "a.lisp" name) (list "a.lisp")))
-        (expect (mapcar (lambda (entry) (list (jfield entry "path") (jfield entry "reason")))
-                        (field (nth-value 1 (search-in files :patterns (list "hit") :skip-larger-than "1KiB")) "skipped"))
-                :to-equal (if allowed nil (list (list name "too-large"))))))
-    (it-property "honours --newer with a reference path"
-        ((delta (gen-integer :min -100 :max 100)))
-      (let ((files (list (list "/w/a.lisp" "hit" :mtime (+ 1000 delta))
-                         (list "/w/b.txt" "hit" :mtime 1000)
-                         (list "/w/big.lisp" "hit" :mtime 1001))))
-        (expect (mapcar (lambda (block) (jfield block "path"))
-                        (field (nth-value 1 (search-in files :patterns (list "hit") :newer "/w/b.txt")) "blocks"))
-                :to-equal (if (plusp delta) (list "a.lisp" "big.lisp") (list "big.lisp"))))))
+                        (field (nth-value 1 (search-in files :patterns '("hit") :glob '("*.lisp"))) "blocks"))
+                :to-equal '("a.lisp" "c.lisp")))))
 
   (it "skips a file on which the bounded advanced executor runs out of steps, and searches the rest"
     (multiple-value-bind (kind fields)

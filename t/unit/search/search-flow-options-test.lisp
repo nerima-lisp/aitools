@@ -24,7 +24,7 @@
       (it "drops one trailing CR LF"
         (let* ((content (format nil "ab~%ab~C~%" #\Space))
                (result (matches content (format nil "ab~C~%" (code-char 13)))))
-          (expect (mapcar (lambda (match) (jfield match "text")) result) :to-equal (list "ab" "ab"))))
+          (expect (mapcar (lambda (match) (jfield match "text")) result) :to-equal '("ab" "ab"))))
       (it "preserves a space before the trailing CR LF"
         (let* ((content (format nil "ab~%ab~C~%" #\Space))
                (result (matches content (format nil "ab~C~C~%" #\Space (code-char 13)))))
@@ -32,7 +32,7 @@
       (it "does not remove a lone trailing CR"
         (let ((content (format nil "ab~%ab~C~%" #\Space)))
           (expect (mapcar (lambda (match) (jfield match "text")) (matches content "ab"))
-                  :to-equal (list "ab" "ab"))
+                  :to-equal '("ab" "ab"))
           (expect (matches content (format nil "ab~C" (code-char 13))) :to-equal nil)))
       (it "turns a lone newline into an empty pattern selecting every line"
         (let* ((content (format nil "x~%y~%"))
@@ -104,7 +104,7 @@
   (it "reproduces every flag of a cut-short run with the full --limit"
     (multiple-value-bind (kind fields)
         (search-in (list (list "/w/a.lisp" (format nil "(hit it's)~%(HIT it's)~%")))
-                   :patterns (list "it's") :ignore-case t :word t :glob (list "*.lisp") :lang "common-lisp" :no-ignore t
+                   :patterns '("it's") :ignore-case t :word t :glob '("*.lisp") :lang "common-lisp" :no-ignore t
                    :skip-larger-than "1MiB" :newer "1000h" :limit 1 :context 0 :paths (list "a.lisp"))
       (expect kind :to-be :partial)
       (expect (field fields "total_matches") :to-be 2)
@@ -146,4 +146,3 @@
         (expect (field fields "total") :to-be 3)
         (expect (field fields "total_matches") :to-be 4)
         (expect (field fields "next_commands") :to-equal (list "aitools search --pattern hit --output files --limit 3"))))))
-

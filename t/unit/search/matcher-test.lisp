@@ -161,4 +161,3 @@ walk that never ends fails the spec instead of hanging the suite."
   (it "folds ASCII case when the needle starts with a non-letter"
     (expect (octets-find (%bytes "_x") (%bytes "AA_X") 0 :fold t) :to-be 2)
     (expect (octets-find (%bytes "_x") (%bytes "AA_Y") 0 :fold t) :to-be nil)))
-

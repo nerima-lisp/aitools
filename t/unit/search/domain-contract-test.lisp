@@ -45,4 +45,3 @@
                     ("src" "src" 0) ("src" "src/a" 1)))
       (destructuring-bind (start path expected) case
         (expect (entry-depth start path) :to-be expected)))))
-

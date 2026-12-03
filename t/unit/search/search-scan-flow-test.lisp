@@ -5,7 +5,7 @@
     (dolist (size (list 1023 1024 1025))
       (let* ((content (concatenate 'string "hit" (make-string (- size 3) :initial-element #\x)))
              (fields (nth-value 1 (search-in (list (list "/w/a.txt" content))
-                                             :patterns (list "hit") :skip-larger-than "1KiB"))))
+                                             :patterns '("hit") :skip-larger-than "1KiB"))))
         (expect (mapcar (lambda (block) (jfield block "path")) (field fields "blocks"))
                 :to-equal (if (<= size 1024) (list "a.txt") nil))
         (expect (mapcar (lambda (entry) (list (jfield entry "path") (jfield entry "reason")))
@@ -22,7 +22,7 @@
                     (make-fake-search-boundaries :files files :unreadable (list "/w/gone.txt")
                                                  :failing (list "/w/bad.txt")
                                                  :unlistable (list "/w/locked"))
-                    :patterns (list "hit"))
+                    :patterns '("hit"))
         (expect kind :to-be :ok)
         ;; An unlistable directory is reported during the walk, before the
         ;; files the pool reads, so compare the entries without their order.
@@ -39,7 +39,7 @@
       (multiple-value-bind (kind fields)
           (run-flow #'search/k
                     (make-fake-search-boundaries :files (list (list "/w/big.txt" text)) :split-chunks t)
-                    :patterns (list "hit") :output :matches)
+                    :patterns '("hit") :output :matches)
         (expect kind :to-be :ok)
         (expect (field fields "skipped") :to-equal nil)
         (expect (jfield (first (field fields "matches")) "col") :to-be (+ size 2)))))
@@ -56,38 +56,39 @@
                        (list "/w/exact.txt" "hit" :mtime 96400)
                        (list "/w/after.txt" "hit" :mtime 96401))))
       (expect (mapcar (lambda (block) (jfield block "path"))
-                      (field (nth-value 1 (search-in files :patterns (list "hit") :newer "1h")) "blocks"))
-              :to-equal (list "after.txt"))))
+                      (field (nth-value 1 (search-in files :patterns '("hit") :newer "1h")) "blocks"))
+              :to-equal '("after.txt"))))
 
   (it "treats an existing duration-shaped --newer path as a path"
     (let ((files (list (list "/w/1d" "ref" :mtime 1000)
                         (list "/w/new1.txt" "hit" :mtime 1500))))
       (expect (mapcar (lambda (block) (jfield block "path"))
-                      (field (nth-value 1 (run-flow #'search/k (make-fake-search-boundaries :files files :now 10000000) :patterns (list "hit") :newer "1d")) "blocks"))
-              :to-equal (list "new1.txt"))))
+                      (field (nth-value 1 (run-flow #'search/k (make-fake-search-boundaries :files files :now 10000000) :patterns '("hit") :newer "1d")) "blocks"))
+              :to-equal '("new1.txt"))))
 
   (it "reports files skipped by --skip-larger-than with a --newer path"
-    (let* ((size 5)
-           (files (list (list "/w/7d" "ref" :mtime 1000)
+    (let ((files (list (list "/w/7d" "ref" :mtime 1000)
                        (list "/w/old.txt" "hit" :mtime 500)
-                       (list "/w/big.txt" (concatenate 'string "hit" (make-string (- size 2) :initial-element #\x)) :mtime 2000)
-                       (list "/w/new.txt" (concatenate 'string "hit" (make-string (- size 3) :initial-element #\x)) :mtime 1500))))
+                       (list "/w/big.txt" "hitxxx" :mtime 2000)
+                       (list "/w/new.txt" "hitxx" :mtime 1500))))
       (multiple-value-bind (kind fields)
-          (search-in files :patterns (list "hit") :newer "7d" :skip-larger-than (princ-to-string size))
+          (search-in files :patterns '("hit") :newer "7d" :skip-larger-than "5")
         (expect kind :to-be :ok)
         (expect (mapcar (lambda (entry) (list (jfield entry "path") (jfield entry "reason"))) (field fields "skipped"))
-                :to-equal (list (list "big.txt" "too-large")))
+                :to-equal '(("big.txt" "too-large")))
+        (expect (mapcar (lambda (block) (jfield block "path")) (field fields "blocks"))
+                :to-equal '("new.txt"))
         (expect (mapcar (lambda (block) (jfield block "lines")) (field fields "blocks"))
-                :to-equal (list (list (concatenate 'string "hit" (make-string (- size 3) :initial-element #\x))))))))
+                :to-equal '(("hitxx"))))))
 
   (describe "invalid scan options"
     (flet ((verify (option value message)
-             (multiple-value-bind (kind fields) (search-in (list (list "/w/a.txt" "hit")) :patterns (list "hit") option value)
+             (multiple-value-bind (kind fields) (search-in (list (list "/w/a.txt" "hit")) :patterns '("hit") option value)
                (expect kind :to-be :error)
                (expect (error-code fields) :to-equal "argument.invalid")
                (expect (error-message fields) :to-contain message))))
       (it "rejects an unknown language and offers the use-known-language repair"
-        (multiple-value-bind (kind fields) (search-in (list (list "/w/a.txt" "hit")) :patterns (list "hit") :lang "cobol")
+        (multiple-value-bind (kind fields) (search-in (list (list "/w/a.txt" "hit")) :patterns '("hit") :lang "cobol")
           (expect kind :to-be :error)
           (expect (error-code fields) :to-equal "argument.invalid")
           (expect (error-message fields) :to-contain "unknown language cobol")
@@ -99,7 +100,7 @@
   (it "rejects a start path outside the workspace with a --root repair"
     (multiple-value-bind (kind fields)
         (search-in (list (list "/w/a.txt" "hit") (list "/elsewhere/b.txt" "hit"))
-                   :patterns (list "hit") :paths (list "/elsewhere"))
+                   :patterns '("hit") :paths (list "/elsewhere"))
       (expect kind :to-be :error)
       (expect (error-code fields) :to-equal "argument.invalid")
       (expect (error-message fields) :to-equal "/elsewhere is outside the workspace root")
@@ -108,7 +109,7 @@
 
   (it "rejects a --root that is a file as argument.invalid"
     (multiple-value-bind (kind fields)
-        (search-in (list (list "/w/a.txt" "hit")) :patterns (list "hit") :root "/w/a.txt")
+        (search-in (list (list "/w/a.txt" "hit")) :patterns '("hit") :root "/w/a.txt")
       (expect kind :to-be :error)
       (expect (error-code fields) :to-equal "argument.invalid")
       (expect (error-message fields) :to-equal "workspace root /w/a.txt is not a directory")))

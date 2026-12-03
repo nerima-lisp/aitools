@@ -20,9 +20,9 @@
         (expect (map 'string #'code-char (aitools.search.domain::program-literal program))
                 :to-equal expected)
         (expect (aitools.search.domain::program-fold program) :to-be t)))
-    (it "prefers the left run on ties and when it is longer"
-      (dolist (case '(("abKcd" "ab") ("abcKd" "abc")
-                      ("abécd" "ab") ("abcéd" "abc")))
+    (it "chooses the longest run and prefers the left on ties"
+      (dolist (case '(("abKcd" "ab") ("abcKd" "abc") ("aKbcd" "bcd")
+                      ("abécd" "ab") ("abcéd" "abc") ("aébcd" "bcd")))
         (destructuring-bind (pattern expected) case
           (let ((program (svref (matcher-programs (matcher (list pattern) :ignore-case t)) 0)))
             (expect (map 'string #'code-char (aitools.search.domain::program-literal program))

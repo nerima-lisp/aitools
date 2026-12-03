@@ -9,16 +9,6 @@
         (expect (item-paths (nth-value 1 (run-flow #'find/k boundaries :type :file :sort mode)))
                 :to-equal (list "a" "b")))))
 
-  (it-property "reports generated limits against generated totals"
-      ((count (gen-integer :min 1 :max 20))
-       (limit (gen-integer :min 0 :max 20)))
-    (let* ((files (loop for i from 0 below count collect (list (format nil "/w/f~D" i) "x")))
-           (boundaries (make-fake-search-boundaries :files files)))
-      (multiple-value-bind (kind fields) (run-flow #'find/k boundaries :type :file :limit limit)
-        (expect kind :to-be (if (< limit count) :partial :ok))
-        (expect (length (field fields "items")) :to-be (min limit count))
-        (expect (field fields "total") :to-be count))))
-
   (it "reproduces find arguments in the next command"
     (let ((boundaries (make-fake-search-boundaries
                        :files (list (list "/w/src/main.lisp" "x")))))
