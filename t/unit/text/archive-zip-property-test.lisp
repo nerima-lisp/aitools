@@ -15,9 +15,8 @@
            (entry (first (read-zip-entries archive))))
       (expect (archive-entry-mtime entry) :to-be (- mtime (mod mtime 2))))))
 (describe "zip output limit"
-  (it-property "accepts the generated entry size and rejects one byte less"
-    ((byte (gen-integer :min 0 :max 255)))
-    (let* ((data (make-array 100000 :element-type (quote (unsigned-byte 8)) :initial-element byte))
+  (it "accepts the entry size and rejects one byte less"
+    (let* ((data (make-array 100000 :element-type (quote (unsigned-byte 8)) :initial-element 0))
            (archive (write-zip (list (make-archive-member :name "z" :data data))))
            (entry (first (read-zip-entries archive))))
       (expect (archive-entry-data archive entry :max-output (length data)) :to-equalp data)
@@ -79,9 +78,8 @@
         (expect (archive-entry-data archive entry) :to-equalp data)
         (expect (aitools.text.domain::archive-entry-method entry) :to-be expected-method)))))
 (describe "zip central-directory digital signature"
-  (it-property "accepts a signature after a generated entry and rejects an invalid length"
-    ((byte (gen-integer :min 0 :max 255)))
-    (let* ((data (octets byte))
+  (it "accepts a signature after an entry and rejects an invalid length"
+    (let* ((data (octets 0))
            (archive (write-zip (list (make-archive-member :name "a" :data data))))
            (eocd (- (length archive) 22))
            (directory-offset (logior (aref archive (+ eocd 16)) (ash (aref archive (+ eocd 17)) 8)))

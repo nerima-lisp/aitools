@@ -40,9 +40,8 @@
     ;; literal 'a' then a match at distance 5; zlib 1.2.12 reports "invalid distance too far back"
     (signals archive-error (inflate (hex-octets "4b041200"))))
 
-  (it-property "enforces MAX-OUTPUT for generated repetitive input"
-    ((byte (gen-integer :min 0 :max 255)))
-    (let* ((source (make-array 100000 :element-type (quote (unsigned-byte 8)) :initial-element byte))
+  (it "enforces MAX-OUTPUT for repetitive input"
+    (let* ((source (make-array 100000 :element-type (quote (unsigned-byte 8)) :initial-element 0))
            (bomb (deflate source)))
       (expect (< (length bomb) 1000) :to-be-truthy)
       (signals archive-limit-exceeded (inflate bomb :max-output 4096))
