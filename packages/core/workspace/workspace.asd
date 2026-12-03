@@ -63,7 +63,7 @@
                (:file "unit/workspace/host-boundary-edge-test")
                (:file "unit/workspace/scan-options-test")
                (:file "unit/workspace/scan-worker-pool-test")
-               (:file "unit/workspace/scan-pool-property-test")
+               (:file "unit/workspace/scan-pool-test")
                (:file "unit/workspace/scan-git-config-test")
                (:file "unit/workspace/scan-git-count-property-test")
                (:file "integration/workspace-gitignore-parity-test")

@@ -184,8 +184,8 @@
 
 (describe "workspace generated common metadata symlink aliases"
   (it "resolves roots sharing a metadata symlink target"
-    (let* ((name "abc") (root-path (format nil "/bare/work-~A" name))
-           (shared-target (format nil "/external/shared-~A" name))
+    (let* ((root-path "/bare/work-abc")
+           (shared-target "/external/shared-abc")
            (host (make-fake-workspace-boundaries
                   :files (list (cons "/bare/HEAD" "ref: refs/heads/main")
                                (cons (format nil "~A/pre-commit" shared-target) "existing"))

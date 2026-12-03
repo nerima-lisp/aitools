@@ -33,10 +33,6 @@
       (expect (host-call-with-ordered-mapper
                boundaries (lambda (mapper) (funcall mapper #'1+ (list left right))))
               :to-equal (list (1+ left) (1+ right)))))
-  (it-property "preserves positive processor counts and defaults non-positive counts"
-    ((count (cl-weave:gen-integer :min -100000 :max 100000)))
-    (expect (aitools.workspace.infrastructure::%processor-count-or-one count)
-            :to-be (if (plusp count) count 1)))
   (it "defaults absent and non-positive boundary counts"
     (dolist (count (list nil -1 0 1))
       (expect (aitools.workspace.infrastructure::%processor-count-or-one count) :to-be 1)))

@@ -1,7 +1,8 @@
 (in-package #:aitools.workspace.test)
 
 (describe "git config generated unsupported paths and malformed text"
-  (it "preserves unsupported tilde user paths" (let ((path "~alice/file"))
+  (it "preserves unsupported tilde user paths"
+    (let ((path "~alice/file"))
       (expect (expand-config-path path "/home/user") :to-equal path)))
   (it "keeps an empty config path empty"
     (expect (expand-config-path "" "/home/user") :to-equal ""))
@@ -11,6 +12,7 @@
                    for decoded = (decode-git-text (vector prefix byte))
                    do (expect decoded :to-equal
                               (coerce (vector (code-char prefix) (code-char 65533)) 'string))))))
+
 (defun index-paths-roundtrip (left middle right version hash-size)
   (let* ((paths (list (concatenate 'string "a/" left)
                       (format nil "a/~A/~A" left right)

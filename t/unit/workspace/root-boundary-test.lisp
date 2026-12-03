@@ -13,9 +13,9 @@
 
 (describe "aitools.workspace.application write boundary"
   (it "accepts paths inside the root and reports their relative form"
-    (let* ((name "abc") (host (make-fake-workspace-boundaries :directories (list "/ws/src")))
+    (let* ((host (make-fake-workspace-boundaries :directories (list "/ws/src")))
            (root (resolved-root host :root "/ws"))
-           (relative (concatenate 'string "src/" name))
+           (relative "src/abc")
            (absolute (concatenate 'string "/ws/" relative)))
       (expect (boundary-verdict host root relative) :to-be :inside)
       (call-with-workspace-boundary/k
@@ -37,21 +37,22 @@
            (root (resolved-root host :root "/ws")))
       (expect (boundary-verdict host root "link/passwd") :to-be :symlink-escape)))
 
-  (it "refuses anything under a .git directory, at any depth"
-    (let* ((host (make-fake-workspace-boundaries
+  (it "refuses anything under a .git directory, at any depth" (let* ((host (make-fake-workspace-boundaries
                   :files (list (cons "/ws/.git/HEAD" "x"))
                   :directories (list "/ws/sub/.git")))
            (root (resolved-root host :root "/ws")))
       (expect (boundary-verdict host root ".git/config") :to-be :git-directory)
       (expect (boundary-verdict host root ".git") :to-be :git-directory)
-      (expect (boundary-verdict host root "sub/.git/hooks/x") :to-be :git-directory)))
+      (expect (boundary-verdict host root "sub/.git/hooks/x") :to-be :git-directory)
+      (expect (boundary-verdict host root ".gitignore") :to-be :inside)))
 
   (it "accepts .gitignore filenames outside metadata"
-    (let* ((suffix "abc") (host (make-fake-workspace-boundaries
+    (let* ((host (make-fake-workspace-boundaries
                   :files (list (cons "/ws/.git/HEAD" "x"))
                   :directories (list "/ws/sub/.git")))
            (root (resolved-root host :root "/ws"))
-           (target (format nil ".gitignore~A" suffix))) (call-with-workspace-boundary/k
+           (target ".gitignoreabc"))
+      (call-with-workspace-boundary/k
        host root target
        :on-inside (lambda (path verdict)
                     (expect verdict :to-be :inside)
@@ -59,10 +60,11 @@
        :on-outside (lambda (&rest args) (fail (format nil "unexpected ~S" args))))))
 
   (it "accepts targets under the mktemp area"
-    (let* ((name "abc") (host (make-fake-workspace-boundaries
+    (let* ((host (make-fake-workspace-boundaries
                   :directories (list "/ws" "/state/ws-id/tmp")))
            (root (resolved-root host :root "/ws"))
-           (target (format nil "/state/ws-id/tmp/a~A" name))) (call-with-workspace-boundary/k
+           (target "/state/ws-id/tmp/aabc"))
+      (call-with-workspace-boundary/k
        host root target :temporary-root "/state/ws-id/tmp"
        :on-inside (lambda (path verdict)
                     (expect verdict :to-be :temporary)
@@ -83,8 +85,8 @@
               :to-be :outside-root)))
 
   (it "accepts roots reached through a symlinked prefix"
-    (let* ((name "abc") (real-root (concatenate 'string "/private/tmp/" name))
-           (link-root (concatenate 'string "/tmp/" name))
+    (let* ((real-root "/private/tmp/abc")
+           (link-root "/tmp/abc")
            (host (make-fake-workspace-boundaries
                   :directories (list real-root) :symlinks (list (cons "/tmp" "private/tmp"))))
            (root (resolved-root host :root link-root)))
@@ -162,12 +164,12 @@
 
 (describe "aitools.workspace.application user paths"
   (it "normalizes user paths and selects the matching continuation"
-    (let* ((name "abc") (host (make-fake-workspace-boundaries
+    (let* ((host (make-fake-workspace-boundaries
                   :directories (list "/repo" "/repo/sub") :cwd "/repo"))
            (root (resolved-root host :root "sub"))
-           (relative (concatenate 'string "sub/" name))
+           (relative "sub/abc")
            (absolute (concatenate 'string "/repo/" relative))
-           (outside-path (concatenate 'string "/" name))
+           (outside-path "/abc")
            (inside nil)
            (outside nil))
       (expect (aitools.workspace.application::user-path-absolute
@@ -176,10 +178,10 @@
        host root relative
        :on-inside (lambda (path suffix) (setf inside (list path suffix)))
        :on-outside (lambda (path) (setf outside path)))
-      (expect inside :to-equal (list absolute name))
+      (expect inside :to-equal (list absolute "abc"))
       (expect outside :to-be nil)
       (aitools.workspace.application::resolve-user-path/k
-       host root (concatenate 'string "../" name)
+       host root "../abc"
        :on-inside (lambda (&rest values) (setf inside values))
        :on-outside (lambda (path) (setf outside path)))
       (expect outside :to-equal outside-path))))

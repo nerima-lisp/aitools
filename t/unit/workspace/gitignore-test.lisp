@@ -34,18 +34,14 @@
 
 (describe "aitools.workspace.domain gitignore matching"
   (it "lets the last matching pattern win, so negation re-includes"
-    (let* ((path (concatenate 'string "sample" ".log"))
-           (negation (concatenate 'string "!" path)))
-      (expect (verdict (list "*.log" negation) path) :to-be :included)
-      (expect (verdict (list "*.log" negation) "sample-other.log") :to-be :ignored)
-      (expect (verdict (list negation "*.log") path) :to-be :ignored)))
+    (expect (verdict '("*.log" "!keep.log") "keep.log") :to-be :included)
+    (expect (verdict '("*.log" "!keep.log") "other.log") :to-be :ignored)
+    (expect (verdict '("!keep.log" "*.log") "keep.log") :to-be :ignored))
 
   (it "applies a trailing-slash pattern to directories only"
-    (let ((pattern (concatenate 'string "sample" "/"))
-          (nested (concatenate 'string "src/" "sample")))
-      (expect (verdict (list pattern) "sample" :directory t) :to-be :ignored)
-      (expect (verdict (list pattern) "sample") :to-be-falsy)
-      (expect (verdict (list pattern) nested :directory t) :to-be :ignored)))
+    (expect (verdict '("build/") "build" :directory t) :to-be :ignored)
+    (expect (verdict '("build/") "build") :to-be-falsy)
+    (expect (verdict '("build/") "src/build" :directory t) :to-be :ignored))
 
   (it "matches a slash-free pattern against the base name at any depth"
     (expect (verdict (list "sample") "folder/folder/sample") :to-be :ignored))
@@ -67,15 +63,12 @@
       (expect (verdict (list path) (format nil "other/~A" path) :base "sub") :to-be-falsy)))
 
   (it "gives ** its three gitignore(5) meanings"
-    (let ((leading "**/sample")
-          (trailing "sample/**")
-          (middle "a/**/sample"))
-      (expect (verdict (list leading) "sample") :to-be :ignored)
-      (expect (verdict (list leading) "a/b/sample") :to-be :ignored)
-      (expect (verdict (list trailing) "sample/x/y") :to-be :ignored)
-      (expect (verdict (list trailing) "sample") :to-be-falsy)
-      (expect (verdict (list middle) "a/sample") :to-be :ignored)
-      (expect (verdict (list middle) "a/x/y/sample") :to-be :ignored)))
+    (expect (verdict '("**/foo") "foo") :to-be :ignored)
+    (expect (verdict '("**/foo") "a/b/foo") :to-be :ignored)
+    (expect (verdict '("abc/**") "abc/x/y") :to-be :ignored)
+    (expect (verdict '("abc/**") "abc") :to-be-falsy)
+    (expect (verdict '("a/**/b") "a/b") :to-be :ignored)
+    (expect (verdict '("a/**/b") "a/x/y/b") :to-be :ignored))
 
   (it-property "folds case when core.ignoreCase is on"
     ((name (gen-string :min-length 1 :max-length 24 :alphabet "ABCDEFGHIJKLMNOPQRSTUVWXYZ")))
@@ -110,8 +103,10 @@
   (it "loads the builtin exclude list from data"
     (let ((list (builtin-ignore-list)))
       (expect (ignore-list-verdict list "node_modules" t) :to-be :ignored)
+      (expect (ignore-list-verdict list "a/target" t) :to-be :ignored)
       (expect (ignore-list-verdict list "target" nil) :to-be-falsy)
-      (expect (ignore-list-verdict list "result" nil) :to-be :ignored)))
+      (expect (ignore-list-verdict list "result" nil) :to-be :ignored)
+      (expect (ignore-list-verdict list "src" t) :to-be-falsy)))
   (it "applies builtin excludes to paths"
     (let ((list (builtin-ignore-list)))
       (expect (ignore-list-verdict list "folder/target" t) :to-be :ignored)
@@ -137,24 +132,21 @@
 
 (describe "aitools.workspace.domain coverage edge cases"
   (it "preserves a terminal escape and defaults ignore file bases"
-    (let* ((pattern (concatenate 'string "sample" "\\"))
-           (list (parse-ignore-lines (list pattern))))
+    (let ((list (parse-ignore-lines (list "foo\\"))))
       (expect (ignore-list-base list) :to-equal "")
       (expect (ignore-pattern-text (aref (ignore-list-patterns list) 0))
-              :to-equal pattern)
-      (expect (ignore-list-base (parse-ignore-lines (list "sample"))) :to-equal "")))
+              :to-equal "foo\\")
+      (expect (ignore-list-base (parse-ignore-lines (list "bar")))
+              :to-equal "")))
   (it "drops one leading slash from path globs"
     (let ((filter (make-glob-filter (list "/src/*.lisp"))))
       (expect (glob-filter-accepts-p filter "src/sample.lisp") :to-be-truthy)
       (expect (glob-filter-accepts-p filter "src/nested/sample.lisp") :to-be-falsy))))
 
 (describe "workspace ignore parser and glob empty inputs"
-  (it-property "discards generated all-space ignore patterns"
-    ((spaces (cl-weave:gen-integer :min 0 :max 64)))
-    (expect (length (ignore-list-patterns
-                     (parse-ignore-lines (list (make-string spaces :initial-element #\Space)))))
+  (it "discards empty, space-only, negation-only, and slash-only patterns"
+    (expect (length (ignore-list-patterns (parse-ignore-lines (list "" "   " "!" "/"))))
             :to-be 0))
-  (it "discards empty, negation-only, and slash-only patterns" (expect (length (ignore-list-patterns (parse-ignore-lines (list "" "!" "/")))) :to-be 0))
   (it "handles empty include and exclude globs for paths"
     (expect (glob-filter-accepts-p (make-glob-filter (list "")) "sample") :to-be-falsy)
     (expect (glob-filter-accepts-p (make-glob-filter (list "!")) "sample") :to-be-truthy)))

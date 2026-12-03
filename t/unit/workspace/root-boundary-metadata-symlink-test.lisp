@@ -84,30 +84,24 @@
                                                    (expect (aitools.kernel.domain:workspace-path-relative resolved) :to-equal path))
                                       :on-outside (lambda (&rest args) (fail (format nil "unexpected ~S" args))))))
   (it "follows gitdir and commondir paths through symlink parents"
-    (let* ((meta-name "metaabc")
-           (common-name "commonabc")
-           (meta (format nil "/other/~A" meta-name))
-           (common (format nil "/other/~A" common-name))
+    (let* ((meta "/other/metaabc")
+           (common "/other/commonabc")
            (host
             (make-fake-workspace-boundaries :files
                                             (list
                                              (cons "/w/.git"
-                                                   (format nil
-                                                           "gitdir: link/../~A"
-                                                           meta-name))
+                                                   "gitdir: link/../metaabc")
                                              (cons (format nil "~A/HEAD" meta)
                                                    "0123")
                                              (cons (format nil "~A/commondir" meta)
-                                                   (format nil
-                                                           "link/../~A"
-                                                           common-name))
+                                                   "link/../commonabc")
                                              (cons
-                                              (format nil "/w/~A/HEAD" meta-name)
+                                              "/w/metaabc/HEAD"
                                               "0123"))
                                             :directories
                                             (list "/other/sub"
                                                   common
-                                                  (format nil "/w/~A" common-name))
+                                                  "/w/commonabc")
                                             :symlinks
                                             (list (cons "/w/link" "/other/sub")
                                                   (cons (format nil "~A/link" meta)

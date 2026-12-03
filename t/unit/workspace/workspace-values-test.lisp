@@ -153,8 +153,8 @@
                 :to-be-truthy)))))
 
 (describe "workspace value defaults and invalid values"
-  (it "evaluates default slots and rejects invalid values"
-    (let ((context (aitools.workspace.application::make-ignore-context))
+  (it "evaluates default slots and rejects invalid values through APPLY"
+    (let* ((context (apply #'aitools.workspace.application::make-ignore-context nil))
            (invalid (make-hash-table :test (function eq))))
       (expect (aitools.workspace.application:ignore-context-source context)
               :to-be :none)
@@ -165,22 +165,26 @@
             (gethash :callback invalid) "not a function")
       (locally (declare (optimize (safety 3)))
         (expect (handler-case
-                    (progn (make-workspace-entry :size (gethash :size invalid))
+                    (progn (apply #'make-workspace-entry
+                                  (list :size (gethash :size invalid)))
                            nil)
                   (type-error () t))
                 :to-be-truthy)
         (expect (handler-case
-                    (progn (make-workspace-entry :mode (gethash :mode invalid))
+                    (progn (apply #'make-workspace-entry
+                                  (list :mode (gethash :mode invalid)))
                            nil)
                   (type-error () t))
                 :to-be-truthy)
         (expect (handler-case
-                    (progn (make-workspace-overlay :list-directory (gethash :callback invalid))
+                    (progn (apply #'make-workspace-overlay
+                                  (list :list-directory (gethash :callback invalid)))
                            nil)
                   (type-error () t))
                 :to-be-truthy)
         (expect (handler-case
-                    (progn (aitools.workspace.application::make-ignore-context :base-stack (gethash :callback invalid))
+                    (progn (apply #'aitools.workspace.application::make-ignore-context
+                                  (list :base-stack (gethash :callback invalid)))
                            nil)
                   (type-error () t))
                 :to-be-truthy)))))

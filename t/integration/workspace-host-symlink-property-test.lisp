@@ -10,7 +10,7 @@
        (let ((*symlink-host-scratch* scratch) (*symlink-host-fixture* nil))
          (funcall next)))))
   (it "maps representative starts through a symlinked root"
-   (dolist (name '("a" "漢" "a b"))
+    (dolist (name '("a" "漢" "a b"))
       ;; Reuse the filesystem fixture across cases.
       (unless *symlink-host-fixture*
         (let ((real-root (format nil "~A/real/ws" *symlink-host-scratch*))
@@ -46,23 +46,3 @@
                 (when (probe-file real)
                   (delete-file real))))))))))
 
-(describe "aitools workspace symlink root boundaries"
-  (it "rejects outside scan starts and ignores Git metadata by real path"
-    (call-with-scratch-directory
-     (lambda (scratch)
-       (let* ((real-root (format nil "~A/real/ws" scratch))
-              (linked-root (format nil "~A/link/ws" scratch))
-              (outside (format nil "~A/elsewhere/c.txt" scratch)))
-         (write-file (format nil "~A/a.txt" real-root) "a")
-         (write-file outside "c")
-         (make-symlink "real" (format nil "~A/link" scratch))
-         (let* ((host (host-for scratch))
-                (root (root-for host linked-root)))
-           (expect (aitools.workspace.application:call-with-workspace-scan/k
-                    host root :paths (list outside) :emit (lambda (&rest args) (declare (ignore args)) nil)
-                    :on-complete (lambda (&rest args) (declare (ignore args)) :completed)
-                    :on-error (lambda (reason path) (list reason path)))
-                   :to-equal (list :outside-root outside))
-           (expect (aitools.workspace.application:workspace-path-ignored-p
-                    host root (format nil "~A/.git/config" real-root))
-                   :to-be-truthy)))))))

@@ -11,23 +11,23 @@
 
 (describe "aitools.workspace.application root resolution"
   (it "resolves roots relative to the working directory"
-    (let* ((name "abc")
+    (let* (
            (path "/w/abc")
            (host (make-fake-workspace-boundaries :directories (list path) :cwd "/w"))
-           (root (resolved-root host :root name)))
+           (root (resolved-root host :root "abc")))
       (expect (workspace-root-path root) :to-equal path)
       (expect (aitools.workspace.domain::workspace-root-source root) :to-be :option)))
 
   (it "reports missing and non-directory roots with their paths"
-    (let* ((name "abc")
-           (missing (concatenate 'string name "-missing"))
+    (let* (
+           (missing "abc-missing")
            (path "/w/abc")
            (host (make-fake-workspace-boundaries :files (list (cons path "x")) :cwd "/w")))
       (expect (call-with-resolved-root/k host :root missing
                                          :on-resolved (lambda (root) root)
                                          :on-error (lambda (reason value) (list reason value)))
               :to-equal (list :not-found (concatenate 'string "/w/" missing)))
-      (expect (call-with-resolved-root/k host :root name
+      (expect (call-with-resolved-root/k host :root "abc"
                                          :on-resolved (lambda (root) root)
                                          :on-error (lambda (reason value) (list reason value)))
               :to-equal (list :not-a-directory path))))

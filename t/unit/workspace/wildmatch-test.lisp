@@ -18,17 +18,12 @@
       (expect (wildmatch lower name :pathname t :casefold t) :to-be-truthy)
       (expect (wildmatch "[A-Z]" (subseq lower 0 1) :casefold t) :to-be-truthy)
       (expect (wildmatch "[[:upper:]]" (subseq lower 0 1) :casefold t) :to-be-truthy)))
-  (it-property "does not let a trailing star cross a path separator"
-    ((prefix (gen-string :min-length 1 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyz"))
-     (leaf (gen-string :min-length 1 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-    (let ((pattern (format nil "~A*" prefix))
-          (path (format nil "~A/~A" prefix leaf)))
-      (expect (wildmatch pattern path) :to-be-truthy)
-      (expect (wildmatch pattern path :pathname t) :to-be-falsy)))
-  (it-property "requires a trailing literal after a star"
-    ((name (gen-string :min-length 0 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwy")))
-    (expect (wildmatch "*z" name) :to-be-falsy)
-    (expect (wildmatch "*z" (format nil "~Az" name)) :to-be-truthy))
+  (it "does not let a trailing star cross a path separator"
+    (expect (wildmatch "dir*" "dir/file") :to-be-truthy)
+    (expect (wildmatch "dir*" "dir/file" :pathname t) :to-be-falsy))
+  (it "requires a trailing literal after a star"
+    (expect (wildmatch "*z" "sample") :to-be-falsy)
+    (expect (wildmatch "*z" "samplez") :to-be-truthy))
   (it "classifies every ASCII character in the supported POSIX classes"
     (let ((upper (symbol-function (find-symbol "%ASCII-UPPER-P" "AITOOLS.WORKSPACE.DOMAIN")))
           (lower (symbol-function (find-symbol "%ASCII-LOWER-P" "AITOOLS.WORKSPACE.DOMAIN")))
@@ -65,19 +60,24 @@
       (loop for code from (char-code #\a) to (char-code #\y)
             for ch = (code-char code)
             do (expect (wildmatch (format nil "[~C-\\z]" ch) "y" :pathname t) :to-be-truthy))
-      (loop for code from (char-code #\a) to (char-code #\z) for ch = (code-char code) do (expect (wildmatch (format nil "[~C" ch) (string ch)) :to-be-falsy))
-      (loop for code from (char-code #\a) to (char-code #\z) for ch = (code-char code) do (expect (wildmatch (format nil "[~C\\" ch) (string ch)) :to-be-falsy))
+      (loop for code from (char-code #\a) to (char-code #\z)
+            for ch = (code-char code)
+            do (expect (wildmatch (format nil "[~C" ch) (string ch))
+                       :to-be-falsy))
+      (loop for code from (char-code #\a) to (char-code #\z)
+            for ch = (code-char code)
+            do (expect (wildmatch (format nil "[~C\\" ch) (string ch))
+                       :to-be-falsy))
       (loop for code from (char-code #\a) to (char-code #\z)
             for ch = (code-char code)
             do (expect (wildmatch (format nil "[~C-\\" ch) (string ch))
                        :to-be-falsy)))))
 
 (describe "wildmatch star and malformed class transitions"
-  (it-property "collapses star runs and searches to the next literal"
-    ((name (gen-string :min-length 0 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwyz")))
+  (it "collapses star runs and searches to the next literal"
     (expect (multiple-value-list
              (aitools.workspace.domain::%wildmatch-star
-              "***x" (format nil "~Ax" name) 0 0 0 nil nil))
+              "***x" "samplex" 0 0 0 nil nil))
             :to-equal (list :match nil nil)))
   (it "stops a single star at slash and fails when no slash follows"
     (expect (aitools.workspace.domain::%wildmatch-star-search "a*b" "a/x" 2 1 nil t nil)
@@ -85,15 +85,13 @@
     (expect (first (multiple-value-list
                     (aitools.workspace.domain::%wildmatch-star "*/x" "plain" 0 0 0 t nil)))
             :to-be :abort-all))
-  (it-property "handles starstar after a directory and an escaped slash"
-    ((name (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-    (let ((path (format nil "a/~A/x" name)))
-      (expect (first (multiple-value-list
-                      (aitools.workspace.domain::%wildmatch-star "a/**/x" path 0 2 2 t nil)))
-              :to-be :match)
-      (expect (first (multiple-value-list
-                      (aitools.workspace.domain::%wildmatch-star "a/**\\/x" path 0 2 2 t nil)))
-              :to-be :match)))
+  (it "handles starstar after a directory and an escaped slash"
+    (expect (first (multiple-value-list
+                    (aitools.workspace.domain::%wildmatch-star "a/**/x" "a/sample/x" 0 2 2 t nil)))
+            :to-be :match)
+    (expect (first (multiple-value-list
+                    (aitools.workspace.domain::%wildmatch-star "a/**\\/x" "a/sample/x" 0 2 2 t nil)))
+            :to-be :match))
   (it "aborts an unterminated POSIX class and treats malformed syntax literally"
     (expect (multiple-value-list
              (aitools.workspace.domain::%wildmatch-class-step

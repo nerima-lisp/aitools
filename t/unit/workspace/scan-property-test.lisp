@@ -96,6 +96,7 @@
                                 :on-complete (constantly nil) :on-error (constantly nil))
      (expect (nreverse results)
              :to-equal (mapcar (lambda (file) (list (car file) (string-upcase (car file)))) files))))
+
   (it "scans explicit starting points, including representative ignored files"
    (dolist (stem '("a" "漢" "a b"))
      (let* ((ignored (format nil "x/~A.log" stem))

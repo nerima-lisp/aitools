@@ -18,6 +18,7 @@
             (scan-thread (cl-concurrent-kit:current-thread))
             (processor-count #'aitools.workspace.infrastructure:processor-count)
             (make-executor #'cl-concurrent-kit:make-executor))
+       ;; Other specs can create pools in parallel; count only this scan.
        (cl-weave:with-mocked-functions
            (((symbol-function 'aitools.workspace.infrastructure:processor-count)
              (lambda ()

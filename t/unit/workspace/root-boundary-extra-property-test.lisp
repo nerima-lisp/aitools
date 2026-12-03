@@ -2,7 +2,7 @@
 
 (describe "aitools.workspace.application jj workspace roots"
   (it "discovers jj workspaces through a relative repository pointer"
-    (let* ((name "abc") (workspace (concatenate 'string "/bare/.worktrees/" name))
+    (let* ((workspace "/bare/.worktrees/abc")
            (host (%jj-workspace-host workspace "../../../.jj/repo"
                                      :cwd (concatenate 'string workspace "/src")))
            (root (resolved-root host))
@@ -14,7 +14,7 @@
         (expect (boundary-verdict host value "src/new.txt") :to-be :inside)
         (expect (boundary-verdict host value "new.txt") :to-be :inside))))
   (it "discovers jj workspaces through an absolute repository pointer"
-    (let* ((name "abc") (workspace (concatenate 'string "/bare/.worktrees/" name))
+    (let* ((workspace "/bare/.worktrees/abc")
            (host (%jj-workspace-host workspace "/bare/.jj/repo"
                                      :cwd (concatenate 'string workspace "/src")))
            (root (resolved-root host))
@@ -26,19 +26,19 @@
         (expect (boundary-verdict host value "src/new.txt") :to-be :inside)
         (expect (boundary-verdict host value "new.txt") :to-be :inside))))
   (it "refuses paths into workspace metadata and outside roots"
-    (let* ((name "jw") (tail "x") (workspace (format nil "/bare/.worktrees/~A" name))
+    (let* (  (workspace "/bare/.worktrees/jw")
            (host (%jj-workspace-host
                   workspace "../../../.jj/repo"
                   :symlinks (list (cons (format nil "~A/objects-link" workspace) "../../objects")
                                   (cons (format nil "~A/state-link" workspace) ".jj"))))
            (root (resolved-root host :root workspace)))
       (expect (workspace-root-path root) :to-equal workspace)
-      (expect (boundary-verdict host root (format nil ".jj/working_copy/~A" tail)) :to-be :git-directory)
-      (expect (boundary-verdict host root (format nil ".JJ/~A" tail)) :to-be :git-directory)
-      (expect (boundary-verdict host root (format nil "state-link/~A" tail)) :to-be :git-directory)
-      (expect (boundary-verdict host root (format nil ".git/~A" tail)) :to-be :git-directory)
-      (expect (boundary-verdict host root (format nil "../../objects/~A" tail)) :to-be :outside-root)
-      (expect (boundary-verdict host root (format nil "objects-link/~A" tail)) :to-be :symlink-escape)))
+      (expect (boundary-verdict host root ".jj/working_copy/x") :to-be :git-directory)
+      (expect (boundary-verdict host root ".JJ/x") :to-be :git-directory)
+      (expect (boundary-verdict host root "state-link/x") :to-be :git-directory)
+      (expect (boundary-verdict host root ".git/x") :to-be :git-directory)
+      (expect (boundary-verdict host root "../../objects/x") :to-be :outside-root)
+      (expect (boundary-verdict host root "objects-link/x") :to-be :symlink-escape)))
   (it "classifies the metadata-root and distinct bare-path boundaries"
     (let* ((workspace "/bare/.worktrees/jw")
            (host (%jj-workspace-host workspace "../../../.jj/repo"
@@ -50,7 +50,7 @@
         (expect (boundary-verdict host root target) :to-be :outside-root))
       (expect (boundary-verdict host root "head-link") :to-be :symlink-escape)))
   (it "accepts jj workspace names by their metadata"
-    (let* ((name "abc") (workspace (concatenate 'string "/bare/checkouts/" name))
+    (let* ((workspace "/bare/checkouts/abc")
            (host (%jj-workspace-host workspace "../../../.jj/repo"))
            (root (resolved-root host)))
       (expect (workspace-root-path root) :to-equal workspace)
@@ -65,7 +65,7 @@
       (dolist (target (list "new.txt" "jw/src/new.txt"))
         (expect (boundary-verdict host container target) :to-be :git-directory))))
   (it "refuses jj workspaces belonging to another repository"
-    (let* ((name "abc") (workspace (format nil "/bare/.worktrees/~A" name))
+    (let* ((workspace "/bare/.worktrees/abc")
            (host (%jj-workspace-host workspace "/other/.jj/repo"
                   :extra-files (list (cons "/other/.jj/repo/store/git_target" "../../.."))
                   :extra-directories (list "/other/objects" "/other/refs"
@@ -74,7 +74,7 @@
       (expect (workspace-root-path root) :to-equal workspace)
       (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory)))
   (it "refuses jj workspaces whose repository has no Git target"
-    (let* ((name "abc") (workspace (format nil "/bare/.worktrees/~A" name))
+    (let* ((workspace "/bare/.worktrees/abc")
            (host (%jj-workspace-host workspace "/plain/repo"
                   :extra-directories (list "/plain/repo/store" "/plain/repo/op_store"
                                            "/plain/repo/op_heads")))
@@ -82,7 +82,7 @@
       (expect (workspace-root-path root) :to-equal workspace)
       (expect (boundary-verdict host root "src/new.txt") :to-be :git-directory)))
   (it "accepts jj workspaces with an absolute enclosing Git target"
-    (let* ((name "abc") (workspace (format nil "/bare/.worktrees/~A" name))
+    (let* ((workspace "/bare/.worktrees/abc")
            (host (make-fake-workspace-boundaries
                   :files (list (cons "/bare/HEAD" "ref: refs/heads/main")
                                (cons "/bare/.jj/repo/store/git_target" "/bare")
@@ -93,7 +93,7 @@
       (expect (workspace-root-path root) :to-equal workspace)
       (expect (boundary-verdict host root "src/new.txt") :to-be :inside)))
   (it "protects .jj under roots with a broken repository pointer"
-    (let* ((name "abc") (workspace (format nil "/~A" name))
+    (let* ((workspace "/abc")
            (host (make-fake-workspace-boundaries
                   :files (list (cons (format nil "~A/.jj/repo" workspace) "../nowhere"))
                   :directories (list (format nil "~A/src" workspace)) :cwd workspace))
@@ -104,7 +104,7 @@
       (expect (boundary-verdict host root ".jj/x") :to-be :git-directory)
       (expect (boundary-verdict host root ".JJ/x") :to-be :git-directory)))
   (it "protects a symlinked .jj under roots"
-    (let* ((name "abc") (workspace (format nil "/~A" name))
+    (let* ((workspace "/abc")
            (host (make-fake-workspace-boundaries
                   :directories (list (format nil "~A/state" workspace) (format nil "~A/src" workspace))
                   :symlinks (list (cons (format nil "~A/.jj" workspace) "state")) :cwd workspace))
@@ -114,7 +114,7 @@
       (expect (boundary-verdict host root "state/x") :to-be :git-directory)
       (expect (boundary-verdict host root "src/new.txt") :to-be :inside)))
   (it "discovers jj workspaces that hold their repository"
-    (let* ((name "abc") (workspace (format nil "/~A" name))
+    (let* ((workspace "/abc")
            (repo (format nil "~A/.jj/repo" workspace))
            (host (make-fake-workspace-boundaries
                   :files (list (cons (format nil "~A/store/git_target" repo) "git"))
@@ -134,13 +134,13 @@
                  :files (list (cons "/plain/.jj" "not a directory")))))
       (expect (aitools.workspace.application::%jj-metadata-directory host "/plain") :to-be nil)))
   (it "reports .jj symlink loops as metadata"
-    (let* ((name "abc") (root (format nil "/~A" name))
+    (let* ((root "/abc")
            (jj (format nil "~A/.jj" root))
            (host (make-fake-workspace-boundaries :directories (list root)
                                                  :symlinks (list (cons jj jj)))))
       (expect (aitools.workspace.application::%jj-metadata-directory host root) :to-equal jj)))
   (it "preserves ordinary repository roots"
-    (let* ((name "abc") (workspace (format nil "/~A" name))
+    (let* ((workspace "/abc")
            (host (make-fake-workspace-boundaries
                   :files (list (cons (format nil "~A/.git/HEAD" workspace) "ref: refs/heads/main"))
                   :directories (list (format nil "~A/.git/objects" workspace)
@@ -153,7 +153,7 @@
       (expect (boundary-verdict host root "sub/new.txt") :to-be :inside)
       (expect (boundary-verdict host root ".git/config") :to-be :git-directory)))
   (it "protects .jj in colocated Git and jj workspace roots"
-    (let* ((name "abc") (workspace (format nil "/~A" name))
+    (let* ((workspace "/abc")
            (host (make-fake-workspace-boundaries
                   :files (list (cons (format nil "~A/.git/HEAD" workspace) "ref: refs/heads/main"))
                   :directories (list (format nil "~A/.git/objects" workspace)

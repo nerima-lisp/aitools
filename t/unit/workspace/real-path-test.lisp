@@ -27,8 +27,7 @@
        (aitools.workspace.application::resolve-real-path host "/r/./missing/../abc")
        :to-equal
        "/r/abc")))
-  (it "resolves repeated links and parent components before tails"
-    (let ((host
+  (it "resolves repeated links and parent components before tails" (let ((host
            (make-fake-workspace-boundaries :directories
                                            (list "/r/target")
                                            :symlinks
@@ -37,38 +36,39 @@
        (aitools.workspace.application::resolve-real-path host
                                                          "/r/relative/../relative/../abc")
        :to-equal
-       "/r/abc")))
+       "/r/abc")
+      (expect (aitools.workspace.application::resolve-real-path host "/r/relative/../relative/..") :to-equal "/r")))
   (it "reuses cached prefixes and paths"
-    (let* ((host (make-fake-workspace-boundaries :directories (list "/r")))
-           (path "/r/abc"))
+    (let ((host (make-fake-workspace-boundaries :directories (list "/r")))
+           )
       (let ((aitools.workspace.application::*realpath-cache*
              (make-hash-table :test #'equal)))
-        (expect (aitools.workspace.application::resolve-real-path host path)
+        (expect (aitools.workspace.application::resolve-real-path host "/r/abc")
                 :to-equal
-                path)
+                "/r/abc")
         (expect (gethash "/r" aitools.workspace.application::*realpath-cache*)
                 :to-equal
                 "/r")
-        (expect (aitools.workspace.application::resolve-real-path host path)
+        (expect (aitools.workspace.application::resolve-real-path host "/r/abc")
                 :to-equal
-                path))
+                "/r/abc"))
       (let ((aitools.workspace.application::*realpath-cache*
              (make-hash-table :test #'equal)))
         (setf (gethash "/r" aitools.workspace.application::*realpath-cache*) "/alias/r")
-        (expect (aitools.workspace.application::resolve-real-path host path)
+        (expect (aitools.workspace.application::resolve-real-path host "/r/abc")
                 :to-equal
                 "/alias/r/abc"))
       (let ((aitools.workspace.application::*realpath-cache*
              (make-hash-table :test #'equal)))
         (setf (gethash "/r" aitools.workspace.application::*realpath-cache*) nil)
-        (expect (aitools.workspace.application::resolve-real-path host path)
+        (expect (aitools.workspace.application::resolve-real-path host "/r/abc")
                 :to-be
                 nil)
         (expect
          (nth-value 1
-                    (gethash path aitools.workspace.application::*realpath-cache*))
+                    (gethash "/r/abc" aitools.workspace.application::*realpath-cache*))
          :to-be-truthy))))
-  (it "caches unreadable link paths" 
+  (it "caches unreadable link paths"
     (let* ((path "/r/abc")
            (host
             (make-fake-workspace-boundaries :directories

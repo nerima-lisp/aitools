@@ -1,7 +1,7 @@
 (in-package #:aitools.workspace.test)
 
 (describe "aitools.workspace.application scan: git config sources"
-  (it "uses the excludes pair only when GIT_CONFIG_COUNT includes it"
+  (it "ignores the excludes pair when GIT_CONFIG_COUNT is not numeric"
     (flet ((paths (count)
              (let ((host (make-fake-workspace-boundaries
                           :files (list (cons "/r/.git/HEAD" "x") (cons "/r/ignore-list" "*.secret")

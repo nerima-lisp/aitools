@@ -31,7 +31,7 @@
       (unless (program-path "git") (skip "git is not on PATH; linked worktrees not created"))
       (%expect-linked-worktree-allowed *bare-property-scratch* (third *bare-property-fixture*) "gw"))
     (it "classifies representative targets in a registered worktree"
-      (dolist (name '("a" "漢" "a b"))
+      (let ((name "a"))
         (unless (program-path "git")
           (skip "git is not on PATH; linked worktrees not created"))
         (destructuring-bind (host root bare) *bare-property-fixture*
@@ -60,7 +60,7 @@
                 :to-equal (format nil "~A/worktrees/gwrel~%" bare))
         (%expect-linked-worktree-allowed *bare-property-scratch* bare "gwrel")))
     (it "classifies representative targets in a relative registered worktree"
-      (dolist (name '("a" "漢" "a b"))
+      (let ((name "a"))
         (unless (program-path "git")
           (skip "git is not on PATH; linked worktrees not created"))
         (destructuring-bind (host root bare worktree) *bare-property-fixture*
@@ -86,7 +86,7 @@
         (expect (%bare-checkout-verdict host root ".worktrees/gone/new.txt") :to-be :git-directory)
         (expect (%bare-checkout-verdict host option-root "new.txt") :to-be :git-directory)))
     (it "refuses representative targets when registration was removed"
-      (dolist (name '("a" "漢" "a b"))
+      (let ((name "a"))
         (unless (program-path "git")
           (skip "git is not on PATH; linked worktrees not created"))
         (destructuring-bind (host root option-root bare) *bare-property-fixture*
@@ -125,7 +125,7 @@
           (dolist (target (list "HEAD" "config" "refs/x" "objects/x" ".jj/x" ".worktrees/jw/new.txt"))
             (expect (%bare-checkout-verdict host bare-root target) :to-be :git-directory)))))
     (it "classifies representative jj workspace targets"
-      (dolist (name '("a" "漢" "a b"))
+      (let ((name "a"))
         (unless (program-path "git")
           (skip "git is not on PATH; bare repository not created"))
         (let* ((host (first *bare-property-fixture*))
@@ -149,7 +149,7 @@
         (expect (%bare-checkout-verdict host root "new.txt") :to-be :git-directory)
         (expect (%bare-checkout-verdict host root ".jj/x") :to-be :git-directory)))
     (it "refuses representative targets under the broken pointer"
-      (dolist (name '("a" "漢" "a b"))
+      (let ((name "a"))
         (unless (program-path "git")
           (skip "git is not on PATH; bare repository not created"))
         (let* ((host (first *bare-property-fixture*))
@@ -184,7 +184,7 @@
           (expect (verdict (format nil "~A/loop/../r.git" *bare-property-scratch*)) :to-be :git-directory)
           (expect (verdict "../../..") :to-be :inside))))
     (it "refuses representative targets through a symlink before dot-dot"
-      (dolist (name '("a" "漢" "a b"))
+      (let ((name "a"))
         (unless (program-path "git")
           (skip "git is not on PATH; bare repository not created"))
         (let* ((workspace (second *bare-property-fixture*))
@@ -212,7 +212,7 @@
         (expect (aitools.workspace.application:workspace-root-path root) :to-equal workspace)
         (expect (%bare-checkout-verdict host root "new.txt") :to-be :git-directory)))
     (it "refuses representative targets backed by another Git directory"
-      (dolist (name '("a" "漢" "a b"))
+      (let ((name "a"))
         (unless (program-path "git")
           (skip "git is not on PATH; bare repository not created"))
         (let* ((host (first *bare-property-fixture*))

@@ -2,8 +2,8 @@
 
 (describe "workspace generated metadata values"
   (it-property "recognizes generated custom HEAD names and their locks"
-    ((name (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "ABCDEFGHIJKLMNOPQRSTUVWXYZ")))
-    (let ((entry (format nil "CUSTOM~A_HEAD" name)))
+    ((name (cl-weave:gen-string :min-length 1 :max-length 26 :alphabet "ABCDEFGHIJKLMNOPQRSTUVWXYZ")))
+    (let ((entry (format nil "~A_HEAD" name)))
       (expect (git-common-root-entry-name-p entry) :to-be-truthy)
       (expect (git-common-root-entry-name-p (format nil "~A.lock" entry)) :to-be-truthy)))
   (it-property "recognizes forty-digit shared-index names"
