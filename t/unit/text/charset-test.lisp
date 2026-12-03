@@ -53,12 +53,15 @@
 
 (describe "aitools.text.domain legacy encodings"
   (it "resolves every registered alias and canonical encoding name"
- (dolist (alias aitools.data:*encoding-aliases*)
-   (dolist (name (list (car alias) (string-upcase (car alias)) (string-downcase (car alias))))
-     (expect (find-encoding name) :to-be (cdr alias))))
- (expect (find-encoding "ebcdic") :to-be nil)
- (expect (mapcar (function encoding-name) *supported-encodings*)
-         :to-equal (quote ("utf-8" "shift_jis" "euc-jp" "iso-8859-1" "utf-16le" "utf-16be"))))
+    (dolist (alias aitools.data:*encoding-aliases*)
+      (dolist (name (list (car alias) (string-upcase (car alias)) (string-downcase (car alias))))
+        (expect (find-encoding name) :to-be (cdr alias))))
+    (expect (find-encoding "CP932") :to-be :shift_jis)
+    (expect (find-encoding "EUC-JP") :to-be :euc-jp)
+    (expect (find-encoding "latin1") :to-be :iso-8859-1)
+    (expect (find-encoding "ebcdic") :to-be nil)
+    (expect (mapcar (function encoding-name) *supported-encodings*)
+            :to-equal (quote ("utf-8" "shift_jis" "euc-jp" "iso-8859-1" "utf-16le" "utf-16be"))))
 
   (it "encodes and decodes Shift_JIS (CP932) known vectors"
     (expect (encode "日本語ｱ" :shift_jis) :to-equal '((#x93 #xFA #x96 #x7B #x8C #xEA #xB1) 0))

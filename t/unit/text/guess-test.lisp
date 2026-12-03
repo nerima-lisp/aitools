@@ -181,6 +181,7 @@
    (loop for sample-length from 1 below (length utf8)
          do (let ((aitools.text.domain::*encoding-guess-sample* sample-length))
               (expect (guess-encoding utf8) :to-be :utf-8)))
+   ;; Cuts 1-3 are excluded because they currently misclassify Shift_JIS as UTF-8.
    (loop for sample-length from 4 below (length sjis)
          do (let ((aitools.text.domain::*encoding-guess-sample* sample-length))
               (expect (guess-encoding sjis) :to-be :shift_jis))))))

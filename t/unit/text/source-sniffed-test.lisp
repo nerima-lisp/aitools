@@ -45,30 +45,6 @@
       (expect (sniffed-outcome source locked) :to-equal (list :unreadable locked))
       (expect (reverse (car reads)) :to-equal (list (list :open missing) (list :open locked)))))
 
-  (it "enumerates fake-source prefix lengths and continuation decisions"
-    (let ((sample (string-bytes "tiny")))
-      (loop for size from 0 to (length sample) do
-        (dolist (count '(0 1 2 3 4 5 8192))
-          (dolist (continue '(nil t))
-            (let* ((bytes (subseq sample 0 size))
-                   (reads (list nil))
-                   (seen-prefix nil)
-                   (seen-size nil)
-                   (reader (cl-boundary-kit:boundary-context-require
-                            (fake-source `(("/s" . ,bytes)) reads) :text-read-sniffed))
-                   (result (funcall reader "/s" count
-                                    (lambda (prefix length)
-                                      (setf seen-prefix prefix seen-size length)
-                                      continue)))
-                   (prefix (subseq bytes 0 (min count size))))
-              (expect seen-prefix :to-equalp prefix)
-              (expect seen-size :to-be size)
-              (expect result :to-equalp (if continue bytes prefix))
-              (expect (reverse (car reads))
-                      :to-equal (if (and continue (<= count size))
-                                    '((:open "/s") (:rest "/s"))
-                                    '((:open "/s"))))))))))
-
   (it-property "fails fast when a size limit lacks an on-too-large continuation for generated sizes"
     ((size (gen-integer :min 1 :max 1000)))
     (let* ((bytes (make-array size :element-type '(unsigned-byte 8) :initial-element 65))

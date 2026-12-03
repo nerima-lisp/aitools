@@ -146,13 +146,18 @@
               :to-equal '(archive-error "malformed pax record")))))
 
 (describe "aitools.text.domain tar"
+  (it "pads exactly across a 10240-byte record boundary"
+    (dolist (size (quote (8704 8705)))
+      (let ((archive (write-tar (list (make-archive-member :name "a" :data
+                                      (make-array size :element-type (quote (unsigned-byte 8)) :initial-element 0))))))
+        (expect (length archive) :to-be (if (= size 8704) 10240 20480)))))
   (it-property "pads generated payloads to 512-byte blocks and 10240-byte records"
     ((data (gen-map (lambda (bytes)
                       (map (quote (simple-array (unsigned-byte 8) (*))) (function identity) bytes))
-                    (gen-vector (gen-integer :min 0 :max 255) :min-length 0 :max-length 8192))))
+                    (gen-vector (gen-integer :min 0 :max 255) :min-length 0 :max-length 16384))))
     (let* ((archive (write-tar (list (make-archive-member :name "a" :data data))))
            (entry (first (read-tar-entries archive))))
-      (expect (length archive) :to-be 10240)
+      (expect (length archive) :to-be (* 10240 (ceiling (+ 512 (length data) 1024) 10240)))
       (expect (map (quote string) (function code-char) (subseq archive 257 262)) :to-equal "ustar")
       (expect (archive-entry-data archive entry) :to-equalp data)))
 

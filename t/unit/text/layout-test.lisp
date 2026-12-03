@@ -194,7 +194,15 @@
         (end (+ start 2)))
    (expect (funcall style bytes :start start :end end) :to-be :crlf)
    (expect (funcall final-newline bytes :start start :end end) :to-be t)
-   (expect (funcall final-newline bytes :start end :end end) :to-be nil))))
+   (expect (funcall final-newline bytes :start end :end end) :to-be nil)))
+  (it "ignores line endings outside the requested range"
+    (let ((bytes (octets 10 65 13 10 66 10)))
+      (expect (line-ending-style bytes :start 1 :end 4) :to-be :crlf)
+      (expect (final-newline-p bytes :start 1 :end 4) :to-be t)
+      (expect (line-ending-style bytes :start 1 :end 2) :to-be :none)
+      (expect (final-newline-p bytes :start 1 :end 2) :to-be nil))
+    (expect (line-ending-style (octets 65 10 66 13 10) :end 5) :to-be :mixed)
+    (expect (final-newline-p (octets 65 10 66) :start 0 :end 2) :to-be t)))
 (describe "aitools.text.domain binary sniff range"
   (it "checks NUL only within the first 8 KiB of the requested range"
     (let* ((binary-p (symbol-function (quote binary-octets-p)))

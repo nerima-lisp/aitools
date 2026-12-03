@@ -18,19 +18,22 @@
                       (gen-vector (gen-integer :min 97 :max 122) :min-length 150 :max-length 150))))
     (let* ((archive (write-tar (list (make-archive-member :name "l" :kind :symlink :link-target target))))
            (entry (first (read-tar-entries archive))))
-      (expect (archive-entry-link-target entry) :to-equal target)))
+      (expect (list (archive-entry-kind entry) (archive-entry-size entry) (archive-entry-link-target entry))
+              :to-equal (list :symlink 0 target))))
   (it-property "preserves generated non-ASCII symlink targets"
     ((suffix (gen-map (lambda (codes) (map (quote string) (function code-char) codes))
                       (gen-vector (gen-integer :min 97 :max 122) :min-length 0 :max-length 32))))
     (let* ((target (concatenate (quote string) "日本" suffix))
            (archive (write-tar (list (make-archive-member :name "m" :kind :symlink :link-target target))))
            (entry (first (read-tar-entries archive))))
-      (expect (archive-entry-link-target entry) :to-equal target)))
+      (expect (list (archive-entry-kind entry) (archive-entry-size entry) (archive-entry-link-target entry))
+              :to-equal (list :symlink 0 target))))
   (it-property "preserves generated mtimes beyond the octal field limit"
     ((mtime (gen-integer :min 8589934592 :max 10000000000)))
     (let* ((archive (write-tar (list (make-archive-member :name "t" :data (string-bytes "x") :mtime mtime))))
            (entry (first (read-tar-entries archive))))
-      (expect (archive-entry-mtime entry) :to-be mtime))))
+      (expect (list (archive-entry-kind entry) (archive-entry-size entry) (archive-entry-mtime entry))
+              :to-equal (list :file 1 mtime)))))
 (describe "tar GNU long link"
   (it-property "uses the generated long-link target instead of the short header target"
     ((target (gen-map (lambda (codes)
