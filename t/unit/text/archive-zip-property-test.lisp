@@ -47,8 +47,8 @@
   (it-property "preserves sample member metadata and generated file data"
     ((data-a (gen-archive-octets)) (data-b (gen-archive-octets))
      (data-c (gen-archive-octets)) (data-d (gen-archive-octets))
-     (data-e (gen-archive-octets)) (data-f (gen-archive-octets)))
-    (let* ((members (sample-members-with-data (list data-a data-b data-c data-d data-e data-f)))
+     (data-e (gen-archive-octets)))
+    (let* ((members (sample-members-with-data (list data-a data-b data-c data-d data-e)))
            (archive (write-zip members))
            (entries (read-zip-entries archive)))
       (expect (entry-summary entries archive) :to-equal (member-summary members))

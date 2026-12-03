@@ -17,29 +17,29 @@
 
 (describe "aitools.text.domain UTF-8"
   (it-property "replaces invalid bytes without counting genuine U+FFFD"
- ((prefix (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "abcXYZ"))
-  (middle (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "defUVW")))
- (let* ((replacement (string (code-char #xFFFD)))
-        (bytes (join-octets (string-bytes prefix) (octets #xFF)
-                            (string-bytes middle) (string-bytes replacement) (octets #xC3))))
-   (multiple-value-bind (decoded errors) (decode-utf8 bytes)
-     (expect decoded :to-equal (concatenate 'string prefix replacement middle replacement replacement))
-     (expect errors :to-be 2))))
+    ((prefix (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "abcXYZ"))
+     (middle (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "defUVW")))
+    (let* ((replacement (string (code-char #xFFFD)))
+           (bytes (join-octets (string-bytes prefix) (octets #xFF)
+                               (string-bytes middle) (string-bytes replacement) (octets #xC3))))
+      (multiple-value-bind (decoded errors) (decode-utf8 bytes)
+        (expect decoded :to-equal (concatenate 'string prefix replacement middle replacement replacement))
+        (expect errors :to-be 2))))
 
   (it-property "round-trips valid UTF-8 without errors"
- ((input (cl-weave:gen-string :min-length 0 :max-length 40 :alphabet "日本語 oké")))
- (multiple-value-bind (decoded errors) (decode-utf8 (string-bytes input))
-   (expect decoded :to-equal input)
-   (expect errors :to-be 0)))
+    ((input (cl-weave:gen-string :min-length 0 :max-length 40 :alphabet "日本語 oké")))
+    (multiple-value-bind (decoded errors) (decode-utf8 (string-bytes input))
+      (expect decoded :to-equal input)
+      (expect errors :to-be 0)))
 
   (it-property "reports the first invalid UTF-8 byte after a generated prefix"
- ((prefix (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "abcd")))
- (let ((bytes (join-octets (string-bytes prefix) (octets #xC3 #x28))))
-   (expect (decode-utf8-strict/k bytes
-             :on-decoded #'identity
-             :on-invalid (lambda (position) (list :invalid position)))
-           :to-equal (list :invalid (length prefix)))
-   (expect (utf8-valid-p bytes) :to-be nil)))
+    ((prefix (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "abcd")))
+    (let ((bytes (join-octets (string-bytes prefix) (octets #xC3 #x28))))
+      (expect (decode-utf8-strict/k bytes
+                :on-decoded #'identity
+                :on-invalid (lambda (position) (list :invalid position)))
+              :to-equal (list :invalid (length prefix)))
+      (expect (utf8-valid-p bytes) :to-be nil)))
   (it-property "encodes a generated substring as UTF-8"
  ((prefix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "xyz"))
   (content (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "é日本ab"))

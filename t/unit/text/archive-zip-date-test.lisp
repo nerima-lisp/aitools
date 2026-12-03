@@ -14,7 +14,8 @@
     ("hour above 23 clamps to 23" #xF800 #x0021 315615600)
     ("minute above 59 clamps to 59" #x07E0 #x0021 315536340)
     ("second field above 29 clamps to 58" #x001F #x0021 315532858))
-   "decodes ~A" (description time date expected)
+   "decodes ~A"
+   (description time date expected)
    (declare (ignore description))
    (expect (aitools.text.domain::%dos-time-to-unix time date) :to-be expected))
   (it-each
@@ -27,10 +28,12 @@
     ("2050" 2524608000 0 #x8C21)
     ("2107" 4323283200 0 #xFE21)
     ("an odd second rounds down to two-second resolution" 1700000001 #xB1AA #x576E))
-   "encodes ~A" (description unix expected-time expected-date)
+   "encodes ~A"
+   (description unix expected-time expected-date)
    (declare (ignore description))
    (expect (multiple-value-list (aitools.text.domain::%unix-to-dos-time unix))
-           :to-equal (list expected-time expected-date)))
+           :to-equal
+           (list expected-time expected-date)))
   (it-property "round-trips representable timestamps at two-second precision"
     ((unix (gen-integer :min 315532800 :max 4354819198)))
     (multiple-value-bind (time date) (aitools.text.domain::%unix-to-dos-time unix)

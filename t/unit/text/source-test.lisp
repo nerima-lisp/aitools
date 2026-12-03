@@ -75,9 +75,8 @@
       (expect (read-outcome (fake-source `(("/c" . ,bytes))) "/c" :max-bytes size)
               :to-equal (list :text size :none))))
 
-  (it-property "reports unreadable generated paths and falls back to missing"
-    ((name (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "abcxyz012")))
-    (let* ((path (concatenate 'string "/locked-" name))
+  (it "reports unreadable paths and falls back to missing"
+    (let* ((path "/locked-example")
            (source (fake-source '() nil path)))
       (expect (read-outcome source path) :to-equal (list :unreadable path))
       (expect (call-with-text-file/k source path

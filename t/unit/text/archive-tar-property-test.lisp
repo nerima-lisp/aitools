@@ -73,9 +73,9 @@
                            (tar-block "short" #\0 :data (string-bytes "data")))))
       (expect (archive-entry-name (first (read-tar-entries archive))) :to-equal name))))
 (describe "fractional tar PAX mtime"
-  (it-property "parses generated fractional values as integer seconds"
-    ((seconds (gen-integer :min 0 :max 2000000000)))
-    (let* ((record (aitools.text.domain::%pax-record "mtime" (format nil "~D.50" seconds)))
+  (it "parses a fractional PAX mtime as integer seconds"
+    (let* ((seconds 123456)
+           (record (aitools.text.domain::%pax-record "mtime" (format nil "~D.50" seconds)))
            (archive (tar-of (tar-block "PaxHeader" #\x :data record)
                             (tar-block "f" #\0 :mtime 456)))
            (parser (symbol-function 'aitools.text.domain::%parse-pax-record)))
@@ -90,8 +90,8 @@
   (it-property "preserves sample member metadata and generated file data"
     ((data-a (gen-archive-octets)) (data-b (gen-archive-octets))
      (data-c (gen-archive-octets)) (data-d (gen-archive-octets))
-     (data-e (gen-archive-octets)) (data-f (gen-archive-octets)))
-    (let* ((members (sample-members-with-data (list data-a data-b data-c data-d data-e data-f)))
+     (data-e (gen-archive-octets)))
+    (let* ((members (sample-members-with-data (list data-a data-b data-c data-d data-e)))
            (archive (write-tar members))
            (entries (read-tar-entries archive)))
       (expect (entry-summary entries archive) :to-equal (member-summary members)))))

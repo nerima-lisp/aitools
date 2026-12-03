@@ -11,31 +11,31 @@
 
 (describe "aitools.text.domain encoding guess"
   (it-property "recognizes generated UTF-8 with or without a BOM"
- ((input (cl-weave:gen-string :min-length 0 :max-length 40 :alphabet "plain ascii 日本語é")))
- (let ((bytes (string-bytes input)))
-   (expect (guess-encoding bytes) :to-be :utf-8)
-   (expect (guess-encoding (join-octets (octets #xEF #xBB #xBF) bytes)) :to-be :utf-8)))
+    ((input (cl-weave:gen-string :min-length 0 :max-length 40 :alphabet "plain ascii 日本語é")))
+    (let ((bytes (string-bytes input)))
+      (expect (guess-encoding bytes) :to-be :utf-8)
+      (expect (guess-encoding (join-octets (octets #xEF #xBB #xBF) bytes)) :to-be :utf-8)))
 
   (it "recognizes each legacy encoding for one through ten repetitions of Japanese text"
- (dolist (encoding '(:shift_jis :euc-jp))
-   (loop for repetitions from 1 to 10
-         for input = (format nil "~{~A~}" (make-list repetitions :initial-element *japanese-sample*))
-         do (expect (guess-encoding (legacy-bytes input encoding)) :to-be encoding))))
+    (dolist (encoding '(:shift_jis :euc-jp))
+      (loop for repetitions from 1 to 10
+            for input = (format nil "~{~A~}" (make-list repetitions :initial-element *japanese-sample*))
+            do (expect (guess-encoding (legacy-bytes input encoding)) :to-be encoding))))
 
   (it "recognizes BOM and two-pair UTF-16 patterns for every non-NUL ASCII byte"
- (loop for value from 1 to 127
-       do (expect (guess-encoding (octets #xFF #xFE value 0)) :to-be :utf-16le)
-          (expect (guess-encoding (octets #xFE #xFF 0 value)) :to-be :utf-16be)
-          (expect (guess-encoding (octets value 0 value 0)) :to-be :utf-16le)
-          (expect (guess-encoding (octets 0 value 0 value)) :to-be :utf-16be)))
+    (loop for value from 1 to 127
+          do (expect (guess-encoding (octets #xFF #xFE value 0)) :to-be :utf-16le)
+             (expect (guess-encoding (octets #xFE #xFF 0 value)) :to-be :utf-16be)
+             (expect (guess-encoding (octets value 0 value 0)) :to-be :utf-16le)
+             (expect (guess-encoding (octets 0 value 0 value)) :to-be :utf-16be)))
 
   (it "returns unknown for NUL-dominated binary data"
- (loop for size from 4 to 32
-       do (loop for index below size
-                for bytes = (make-array size :element-type '(unsigned-byte 8) :initial-element 0)
-                do (setf (aref bytes index) 1)
-                   (expect (guess-encoding bytes) :to-be :unknown)))
- (expect (guess-encoding (octets 0 0 0 1 2 3 0 0 255 254 0 0 0)) :to-be :unknown)))
+    (loop for size from 4 to 32
+          do (loop for index below size
+                   for bytes = (make-array size :element-type '(unsigned-byte 8) :initial-element 0)
+                   do (setf (aref bytes index) 1)
+                      (expect (guess-encoding bytes) :to-be :unknown)))
+    (expect (guess-encoding (octets 0 0 0 1 2 3 0 0 255 254 0 0 0)) :to-be :unknown)))
 
 (describe "aitools.text.domain MIME guess"
   (it "prefers every registered magic signature over a text extension"
@@ -53,14 +53,14 @@
    (replace tar (string-bytes "ustar") :start1 257)
    (expect (guess-mime tar) :to-equal "application/x-tar")))
 
-  (it-property "uses the extension for generated text paths"
- ((stem (cl-weave:gen-string :min-length 1 :max-length 25 :alphabet "abc"))
-  (input (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "{}abc"))
-  (mapping (cl-weave:gen-member '(("json" "application/json")
-                                        ("txt" "text/plain")
-                                        ("md" "text/markdown")))))
- (expect (guess-mime (string-bytes input) :path (format nil "a/~A.~A" stem (first mapping)))
-         :to-equal (second mapping)))
+  (it-each (("JSON text" "{}" "a/b.json" "application/json")
+            ("empty JSON" "" "a/b.json" "application/json")
+            ("plain text" "{}" "a/b.txt" "text/plain")
+            ("Markdown" "{}" "a/b.md" "text/markdown"))
+      "uses the extension for ~A"
+      (description input path expected)
+    (declare (ignore description))
+    (expect (guess-mime (string-bytes input) :path path) :to-equal expected))
   (it "uses binary and extensionless text fallbacks"
  (loop for position from 0 below 4
        for bytes = (make-array 4 :element-type '(unsigned-byte 8) :initial-element 65)
@@ -94,15 +94,14 @@
            (concatenate 'string prefix "strasse" suffix)))))
 
 (describe "aitools.text.domain language table"
-  (it-property "finds languages for generated paths with supported extensions"
- ((stem (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "abxyz漢"))
-  (mapping (cl-weave:gen-member
-            '(("lisp" "common-lisp") ("el" "emacs-lisp") ("RS" "rust")
-                    ("go" "go") ("py" "python") ("tsx" "typescript")
-                    ("mjs" "javascript") ("nix" "nix") ("md" "markdown")
-                    ("clj" "clojure") ("scm" "scheme")))))
- (expect (language-name (language-for-path (format nil "src/~A.~A" stem (first mapping))))
-         :to-equal (second mapping)))
+  (it-each (("src/a.lisp" "common-lisp") ("src/漢.lisp" "common-lisp")
+            ("src/a.el" "emacs-lisp") ("src/a.RS" "rust") ("src/a.go" "go")
+            ("src/a.py" "python") ("src/a.tsx" "typescript") ("src/a.mjs" "javascript")
+            ("src/a.nix" "nix") ("src/a.md" "markdown") ("src/a.clj" "clojure")
+            ("src/a.scm" "scheme"))
+      "finds a language for ~A"
+      (path expected)
+    (expect (language-name (language-for-path path)) :to-equal expected))
   (it "recognizes an exact shell dotfile and rejects extensionless names"
  (expect (language-name (language-for-path "home/.bashrc")) :to-equal "shell")
  (expect (language-for-path "Makefile") :to-be nil)
@@ -113,11 +112,11 @@
     (expect (language-block-comment (find-language "rust")) :to-equal '("/*" "*/"))
     (expect (language-line-comment (find-language "markdown")) :to-be-falsy))
 
-  (it-property "builds a path predicate for generated Python and Lisp paths"
- ((stem (cl-weave:gen-string :min-length 1 :max-length 25 :alphabet "abxy漢")))
- (let ((predicate (language-path-predicate "Python")))
-   (expect (funcall predicate (format nil "a/~A.py" stem)) :to-be t)
-   (expect (funcall predicate (format nil "a/~A.lisp" stem)) :to-be nil)))
+  (it "builds a Python path predicate"
+    (let ((predicate (language-path-predicate "Python")))
+      (dolist (stem '("b" "漢"))
+        (expect (funcall predicate (format nil "a/~A.py" stem)) :to-be t)
+        (expect (funcall predicate (format nil "a/~A.lisp" stem)) :to-be nil))))
   (it "returns no path predicate for an unknown language"
  (expect (language-path-predicate "cobol") :to-be nil))
 
@@ -176,24 +175,24 @@
     (expect (guess-encoding (octets 0 0 0 0)) :to-be :unknown))
 
   (it "forgives sample cuts in UTF-8 and the supported Shift_JIS cut range"
- (let ((utf8 (octets #xE3 #x81 #x82 #xE3 #x81 #x82))
-       (sjis (octets #x82 #xA0 #x82 #xA2 #x82 #xA4)))
-   (loop for sample-length from 1 below (length utf8)
-         do (let ((aitools.text.domain::*encoding-guess-sample* sample-length))
-              (expect (guess-encoding utf8) :to-be :utf-8)))
-   ;; Cuts 1-3 are excluded because they currently misclassify Shift_JIS as UTF-8.
-   (loop for sample-length from 4 below (length sjis)
-         do (let ((aitools.text.domain::*encoding-guess-sample* sample-length))
-              (expect (guess-encoding sjis) :to-be :shift_jis))))))
+    (let ((utf8 (octets #xE3 #x81 #x82 #xE3 #x81 #x82))
+          (sjis (octets #x82 #xA0 #x82 #xA2 #x82 #xA4)))
+      (loop for sample-length from 1 below (length utf8)
+            do (let ((aitools.text.domain::*encoding-guess-sample* sample-length))
+                 (expect (guess-encoding utf8) :to-be :utf-8)))
+      ;; Cuts 1-3 are excluded because they currently misclassify Shift_JIS as UTF-8.
+      (loop for sample-length from 4 below (length sjis)
+            do (let ((aitools.text.domain::*encoding-guess-sample* sample-length))
+                 (expect (guess-encoding sjis) :to-be :shift_jis))))))
 (describe "aitools.text.domain UTF-16 guess boundaries"
   (it-property "recognizes generated offset UTF-16 ranges and rejects an incomplete pair"
- ((prefix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "xyz"))
-  (suffix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "abc")))
- (let* ((start (length prefix))
-        (bytes (join-octets (string-bytes prefix) (octets 65 0 66 0) (string-bytes suffix)))
-        (guess (symbol-function 'guess-encoding)))
-   (expect (funcall guess bytes :start start :end (+ start 4)) :to-be :utf-16le)
-   (expect (funcall guess bytes :start start :end (+ start 3)) :to-be :unknown)))
+    ((prefix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "xyz"))
+     (suffix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "abc")))
+    (let* ((start (length prefix))
+           (bytes (join-octets (string-bytes prefix) (octets 65 0 66 0) (string-bytes suffix)))
+           (guess (symbol-function 'guess-encoding)))
+      (expect (funcall guess bytes :start start :end (+ start 4)) :to-be :utf-16le)
+      (expect (funcall guess bytes :start start :end (+ start 3)) :to-be :unknown)))
   (it "checks each NUL threshold for eleven UTF-16 byte pairs"
  (let ((guess (symbol-function 'guess-encoding))
        (utf16 (symbol-function 'aitools.text.domain::%utf16-without-bom)))

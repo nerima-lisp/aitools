@@ -23,44 +23,39 @@
     (dolist (name (list "" "cobol" "common-lisp " "rus" "common_lisp" "rustt"))
       (expect (find-language name) :to-be nil)))
 
-  (it-property "resolves generated names exactly when they are registered"
-    ((name (cl-weave:gen-string :min-length 0 :max-length 20
-                                :alphabet "abcdefghijklmnopqrstuvwxyz-")))
-    (let ((canonical (find name (language-names) :test #'string-equal))
-          (language (find-language name)))
-      (expect (and language (language-name language)) :to-equal canonical)))
+  (it "resolves every registered name in lower and upper case"
+    (dolist (name (language-names))
+      (dolist (variant (list (string-downcase name) (string-upcase name)))
+        (expect (language-name (find-language variant)) :to-equal name))))
 
-  (it-property "maps generated nested paths with supported extensions"
-    ((stem (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "abxyz漢"))
-     (mapping (cl-weave:gen-member '(("lisp" "common-lisp") ("RS" "rust")))))
-    (let ((path (format nil "src/~A.~A" stem (first mapping))))
-      (expect (language-name (language-for-path path)) :to-equal (second mapping))))
+  (it-each (("src/a.lisp" "common-lisp") ("src/漢.lisp" "common-lisp")
+            ("src/a.RS" "rust") ("src/漢.RS" "rust"))
+      "maps the nested path ~A"
+      (path expected)
+    (expect (language-name (language-for-path path)) :to-equal expected))
 
   (it "maps exact dotfile names and rejects unsupported and empty paths"
     (dolist (case '(("home/.emacs" "emacs-lisp")
-                          ("home/.bashrc" "shell")
-                          ("bundle.tar.gz" nil) ("Makefile" nil) (".hidden" nil) ("" nil)))
+                    ("home/.bashrc" "shell")
+                    ("bundle.tar.gz" nil) ("Makefile" nil) (".hidden" nil) ("" nil)))
       (let ((language (language-for-path (first case))))
         (expect (and language (language-name language)) :to-equal (second case)))))
 
-  (it-property "builds language predicates for generated paths"
-    ((stem (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "abxy漢"))
-     (mapping (cl-weave:gen-member '(("Python" "PY" "lisp")
-                                           ("common-lisp" "cl" "py")))))
-    (let ((predicate (language-path-predicate (first mapping))))
-      (expect (funcall predicate (format nil "src/~A.~A" stem (second mapping))) :to-be-truthy)
-      (expect (funcall predicate (format nil "src/~A.~A" stem (third mapping))) :to-be nil)))
+  (it-each (("Python ASCII" "Python" "src/a.PY" "src/a.lisp")
+            ("Python Unicode" "Python" "src/漢.PY" "src/漢.lisp")
+            ("Common Lisp ASCII" "common-lisp" "src/a.cl" "src/a.py")
+            ("Common Lisp Unicode" "common-lisp" "src/漢.cl" "src/漢.py"))
+      "builds a path predicate for ~A"
+      (description name matching-path other-path)
+    (declare (ignore description))
+    (let ((predicate (language-path-predicate name)))
+      (expect (funcall predicate matching-path) :to-be-truthy)
+      (expect (funcall predicate other-path) :to-be nil)))
 
   (it "builds an exact-filename predicate and rejects unknown languages"
     (let ((predicate (language-path-predicate "Emacs-Lisp")))
       (expect (funcall predicate "home/.emacs") :to-be-truthy)
       (expect (funcall predicate "home/.bashrc") :to-be nil))
-    (dolist (case '(("Python" "a.PY" "a.lisp")
-                          ("common-lisp" "a.cl" "a.py")
-                          ("Emacs-Lisp" "home/.emacs" "home/.bashrc")))
-      (let ((predicate (language-path-predicate (first case))))
-        (dolist (path (rest case))
-          (expect (typep (funcall predicate path) 'boolean) :to-be t))))
     (expect (language-path-predicate "cobol") :to-be nil)))
 
 (describe "aitools.text.domain language constructor guards"

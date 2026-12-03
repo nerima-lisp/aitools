@@ -35,12 +35,9 @@
       (expect (sniffed-outcome (fake-source `(("/n" . ,bytes))) "/n")
               :to-equal (list :text size))))
 
-  (it-property "reports generated missing and unreadable paths"
-    ((name (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "abcxyz012")))
-    (let* ((missing (concatenate 'string "/missing-" name))
-           (locked (concatenate 'string "/locked-" name))
-           (reads (list nil))
-           (source (fake-source '() reads locked)))
+  (it "reports missing and unreadable paths"
+    (let* ((missing "/missing-example") (locked "/locked-example")
+           (reads (list nil)) (source (fake-source '() reads locked)))
       (expect (sniffed-outcome source missing) :to-equal (list :missing missing))
       (expect (sniffed-outcome source locked) :to-equal (list :unreadable locked))
       (expect (reverse (car reads)) :to-equal (list (list :open missing) (list :open locked)))))

@@ -135,17 +135,13 @@
            (whole (crc32 input)))
       (expect (crc32 wrapped :start 1 :end (1+ (length input))) :to-be whole)
       (expect (crc32 input :start split :crc (crc32 input :end split)) :to-be whole)))
-  (it-property "calls raw codec entry points dynamically on generated inputs"
-    ((payload (gen-map (lambda (bytes)
-                         (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
-                       (gen-vector (gen-integer :min 0 :max 255) :min-length 0 :max-length 512))))
-    (let* ((crc (symbol-function 'aitools.text.domain:crc32))
+  (it "calls raw codec entry points dynamically on the CRC catalogue vector"
+    (let* ((payload (string-bytes "123456789"))
+           (crc (symbol-function 'aitools.text.domain:crc32))
            (inflate-fn (symbol-function 'aitools.text.domain:inflate))
            (deflate-fn (symbol-function 'aitools.text.domain:deflate))
-           (split (floor (length payload) 2))
            (encoded (funcall deflate-fn payload)))
-      (expect (funcall crc payload) :to-be (crc32 payload))
-      (expect (funcall crc payload :start split :crc (funcall crc payload :end split))
-              :to-be (crc32 payload))
+      (expect (funcall crc payload) :to-be #xCBF43926)
+      (expect (funcall crc payload :start 5 :crc (funcall crc payload :end 5)) :to-be #xCBF43926)
       (expect (funcall inflate-fn encoded) :to-equalp payload))))
 

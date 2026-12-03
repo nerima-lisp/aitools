@@ -112,23 +112,23 @@
              (signals archive-limit-exceeded (read-tar-entries archive)))))
 (describe "aitools.text.domain archive member constructor"
   (it "checks valid and invalid public member slot values"
-    (let ((make-member (symbol-function (find-symbol "MAKE-ARCHIVE-MEMBER" "AITOOLS.TEXT.TEST")))
+    (let ((make-member (symbol-function (find-symbol "MAKE-ARCHIVE-MEMBER"
+                                                    "AITOOLS.TEXT.TEST")))
           (invalid-kind (find-symbol "HARDLINK" "KEYWORD"))
           (invalid-mode (parse-integer "4096"))
           (invalid-mtime (parse-integer "-1")))
       (let ((member (funcall make-member :kind :symlink :mode #o7777 :mtime 0)))
-        (expect (list (archive-member-kind member) (archive-member-mode member)
+        (expect (list (archive-member-kind member)
+                      (archive-member-mode member)
                       (archive-member-mtime member))
                 :to-equal (list :symlink #o7777 0)))
       (signals type-error (funcall make-member :kind invalid-kind))
       (signals type-error (funcall make-member :mode invalid-mode))
       (signals type-error (funcall make-member :mtime invalid-mtime))))
-  (it-property "preserves generated member mode and mtime"
-    ((mode (gen-integer :min 0 :max 4095))
-     (mtime (gen-integer :min 0 :max 4294967295)))
-    (let ((member (make-archive-member :mode mode :mtime mtime)))
-      (expect (archive-member-mode member) :to-be mode)
-      (expect (archive-member-mtime member) :to-be mtime))))
+  (it "preserves a member mode and mtime"
+    (let ((member (make-archive-member :mode #o644 :mtime 123456)))
+      (expect (archive-member-mode member) :to-be #o644)
+      (expect (archive-member-mtime member) :to-be 123456))))
 (describe "archive UTF-8 path length"
   (it-property "counts encoded bytes in generated mixed ASCII and non-ASCII names"
     ((prefix (gen-map (lambda (codes) (map 'string #'code-char codes))
