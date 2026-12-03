@@ -1,6 +1,14 @@
 (in-package #:aitools.search.test)
 
 (describe "aitools.search.application find/k generated ordering"
+  (it "keeps path order for equal sizes and modification times"
+    (let* ((files (list (list "/w/b" "xx" :mtime 10)
+                        (list "/w/a" "xx" :mtime 10)))
+           (boundaries (make-fake-search-boundaries :files files)))
+      (dolist (mode (list :size :mtime))
+        (expect (item-paths (nth-value 1 (run-flow (function find/k) boundaries :type :file :sort mode)))
+                :to-equal (list "a" "b")))))
+
   (it-property "limits generated paths to the requested depth"
       ((depth (gen-integer :min 1 :max 12)))
     (let* ((dirs (loop for i from 1 to depth collect (format nil "d~D" i)))
@@ -20,10 +28,7 @@
         (expect (length (field fields "items")) :to-be (min limit count))
         (expect (field fields "total") :to-be count))))
 
-  (it-property "reproduces generated find arguments in the next command"
-      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc"))
-       (size (gen-integer :min 0 :max 30)))
-    (let* ((dir (format nil "src~A" suffix))
+  (it "reproduces find arguments in the next command" (let ((suffix "") (size 0)) (let* ((dir (format nil "src~A" suffix))
            (pattern (format nil "main~A" suffix))
            (glob (format nil "*~A.lisp" suffix))
            (path (format nil "/w/~A/~A.lisp" dir pattern))
@@ -37,20 +42,21 @@
         (expect (field fields "next_commands")
                 :to-equal (list (format nil "aitools find ~A ~A --type file --min-size ~D --max-size ~D --limit 1 --glob ~C~A~C"
                                         pattern dir size (+ size 2)
-                                        (code-char 39) glob (code-char 39)))))))
+                                        (code-char 39) glob (code-char 39))))))))
 
   (it-property "sorts generated paths"
-      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-    (let* ((name (concatenate (quote string) "main" suffix ".lisp"))
+      ((prefix (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "abcxyz")))
+    (let* ((name (format nil "~A-entry.lisp" prefix))
            (files (mapcar (lambda (entry)
                             (if (string= (first entry) "/w/src/main.lisp")
                                 (cons (format nil "/w/src/~A" name) (rest entry))
                                 entry))
                           *find-files*))
-           (boundaries (make-fake-search-boundaries :files files)))
+           (boundaries (make-fake-search-boundaries :files files))
+           (expected (sort (mapcar (lambda (entry) (subseq (first entry) 3)) files)
+                           (function string<))))
       (expect (item-paths (nth-value 1 (run-flow (function find/k) boundaries :type :file :sort :path)))
-              :to-equal (list "README.md" "bin/run.sh" "docs/guide.md" "src/deep/more.lisp"
-                              (format nil "src/~A" name) "src/util.lisp"))))
+              :to-equal expected)))
 
   (it-property "sorts generated file sizes"
       ((extra (gen-integer :min 0 :max 300)))

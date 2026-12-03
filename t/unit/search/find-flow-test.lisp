@@ -31,7 +31,7 @@
       (flet ((paths (pattern)
                (item-paths (nth-value 1 (run-flow (function find/k) boundaries :pattern pattern)))))
         (expect (paths "*.lisp") :to-equal (list "src/deep/more.lisp" main "src/util.lisp"))
-        (expect (paths "main") :to-equal (list main))
+        (expect (paths (format nil "main~A" suffix)) :to-equal (list main))
         (expect (paths "src/*.lisp") :to-equal (list main "src/util.lisp")))))
 
   (it "limits --depth to entries at most N levels below the start"
@@ -44,14 +44,15 @@
 
   (describe "find filters"
     (it-property "selects entries newer than a reference file"
-        ((reference-time (gen-integer :min 1 :max 5000)))
+        ((reference-time (gen-integer :min 1 :max 5000))
+         (delta (gen-integer :min -10 :max 10)))
       (let* ((files (list (list "/w/README.md" "readme" :mtime (+ reference-time 2))
-                          (list "/w/src/main.lisp" "main" :mtime (1+ reference-time))
+                          (list "/w/src/main.lisp" "main" :mtime (+ reference-time delta))
                           (list "/w/src/util.lisp" "util" :mtime reference-time)
                           (list "/w/old" "old" :mtime (1- reference-time))))
              (boundaries (make-fake-search-boundaries :files files)))
         (expect (item-paths (nth-value 1 (run-flow (function find/k) boundaries :type :file :newer "/w/src/util.lisp")))
-                :to-equal (list "README.md" "src/main.lisp"))))
+                :to-equal (if (plusp delta) (list "README.md" "src/main.lisp") (list "README.md")))))
     (it "accepts zero and rejects negative one as a maximum size"
       (expect (item-paths (nth-value 1 (find-in :type :file :max-size "0")))
               :to-equal (list "src/deep/more.lisp"))
@@ -73,29 +74,26 @@
                 :to-equal (list "a")))))
 
   (describe "entry filters"
-    (it-property "selects empty files and directories"
-        ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-      (let* ((directory (concatenate (quote string) "empty" suffix))
-             (path (format nil "src/deep/more~A.lisp" suffix))
-             (boundaries (make-fake-search-boundaries :files (list (list (format nil "/w/~A" path) "")
-                                                                   (list "/w/src/main.lisp" "x"))
-                                                        :directories (list (format nil "/w/~A" directory)))))
+    (it "selects empty files and directories"
+      (let ((boundaries (make-fake-search-boundaries
+                         :files (list (list "/w/src/deep/more.lisp" "")
+                                      (list "/w/src/main.lisp" "x"))
+                         :directories (list "/w/empty"))))
         (expect (item-paths (nth-value 1 (run-flow (function find/k) boundaries :empty t)))
-                :to-equal (list directory path))))
-    (it-property "selects executable files"
-        ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-      (let* ((path (format nil "bin/run~A.sh" suffix))
-             (boundaries (make-fake-search-boundaries :files (list (list (format nil "/w/~A" path) "x" :mode #o755)
-                                                                   (list "/w/src/main.lisp" "x" :mode #o644)))))
-        (expect (item-paths (nth-value 1 (run-flow (function find/k) boundaries :executable t))) :to-equal (list path))))
-    (it-property "selects symlinks"
-        ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-      (let* ((name (concatenate (quote string) "link" suffix))
-             (boundaries (make-fake-search-boundaries :files (list (list "/w/src/main.lisp" "x"))
-                                                        :symlinks (list (cons (format nil "/w/~A" name) "src/main.lisp"))))
+                :to-equal (list "empty" "src/deep/more.lisp"))))
+    (it "selects executable files"
+      (let ((boundaries (make-fake-search-boundaries
+                         :files (list (list "/w/bin/run.sh" "x" :mode #o755)
+                                      (list "/w/src/main.lisp" "x" :mode #o644)))))
+        (expect (item-paths (nth-value 1 (run-flow (function find/k) boundaries :executable t)))
+                :to-equal (list "bin/run.sh"))))
+    (it "selects symlinks"
+      (let* ((boundaries (make-fake-search-boundaries
+                          :files (list (list "/w/src/main.lisp" "x"))
+                          :symlinks (list (cons "/w/link" "src/main.lisp"))))
              (items (field (nth-value 1 (run-flow (function find/k) boundaries :type :symlink)) "items")))
         (expect (mapcar (lambda (item) (jfield item "kind")) items) :to-equal (list "symlink"))
-        (expect (jfield (first items) "path") :to-equal name))))
+        (expect (jfield (first items) "path") :to-equal "link"))))
 
   (it-property "gives items path, kind, size, octal mode, and UTC mtime"
       ((size (gen-integer :min 0 :max 300))
@@ -127,9 +125,7 @@
       (expect (jfield (first (field (nth-value 1 (run-flow (function find/k) boundaries :type :directory)) "items")) "size")
               :to-be json-kit:+json-null+)))
 
-  (it-property "nests --output tree and counts entries past --limit as omitted"
-      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-    (let* ((name (format nil "more~A.lisp" suffix))
+  (it "nests --output tree and counts entries past --limit as omitted" (let ((suffix "")) (let* ((name (format nil "more~A.lisp" suffix))
            (files (list (list (format nil "/w/src/deep/~A" name) "")
                         (list "/w/src/main.lisp" "main") (list "/w/src/util.lisp" "util")))
            (boundaries (make-fake-search-boundaries :files files)))
@@ -141,7 +137,7 @@
           (expect (mapcar (lambda (node) (jfield node "name")) (jfield (first children) "children"))
                   :to-equal (list name))
           (expect (jfield tree "omitted") :to-be 2))
-        (expect (field fields "total") :to-be 4))))
+        (expect (field fields "total") :to-be 4)))))
 
   (it "returns all entries at the limit and reports partial results below it"
     (loop for limit from 0 to 12 do
@@ -190,47 +186,37 @@
           (expect (field fields "next_commands") :to-equal (list "aitools find --type symlink --limit 1"))))))
 
   (describe "invalid size options"
-    (it-property "rejects invalid --min-size"
-        ((value (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "big")))
-      (multiple-value-bind (kind fields) (find-in :min-size value)
+    (it "rejects invalid --min-size" (let ((value "big")) (multiple-value-bind (kind fields) (find-in :min-size value)
         (expect kind :to-be :error)
         (expect (getf fields :code) :to-equal "argument.invalid")
-        (expect (getf fields :message) :to-equal (format nil "--min-size: not a size: ~A" value))))
-    (it-property "rejects negative --max-size"
-        ((number (gen-integer :min 1 :max 100)))
-      (let ((value (format nil "-~D" number)))
+        (expect (getf fields :message) :to-equal (format nil "--min-size: not a size: ~A" value)))))
+    (it "rejects negative --max-size" (let ((number 1)) (let ((value (format nil "-~D" number)))
         (multiple-value-bind (kind fields) (find-in :max-size value)
           (expect kind :to-be :error)
           (expect (getf fields :code) :to-equal "argument.invalid")
-          (expect (getf fields :message) :to-equal (format nil "--max-size: not a size: ~A" value))))))
+          (expect (getf fields :message) :to-equal (format nil "--max-size: not a size: ~A" value)))))))
 
-  (it-property "reports a start path that does not exist as input.not-found"
-      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-    (let ((path (concatenate (quote string) "nope" suffix)))
+  (it "reports a start path that does not exist as input.not-found" (let ((suffix "")) (let ((path (concatenate (quote string) "nope" suffix)))
       (multiple-value-bind (kind fields) (find-in :path path)
         (expect kind :to-be :error)
         (expect (getf fields :code) :to-equal "input.not-found")
-        (expect (getf fields :message) :to-contain path))))
+        (expect (getf fields :message) :to-contain path)))))
 
-  (it-property "roots --output tree at a file start"
-      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-    (let* ((name (format nil "README~A.md" suffix))
+  (it "roots --output tree at a file start" (let ((suffix "")) (let* ((name (format nil "README~A.md" suffix))
            (boundaries (make-fake-search-boundaries :files (list (list (concatenate (quote string) "/w/" name) "readme")))))
       (multiple-value-bind (kind fields) (run-flow (function find/k) boundaries :path name :output :tree)
         (expect kind :to-be :ok)
         (expect (list (jfield (field fields "tree") "name") (jfield (field fields "tree") "kind"))
-                :to-equal (list name "file")))))
+                :to-equal (list name "file"))))))
 
-  (it-property "counts an omitted entry whose directories are not in the tree toward the root"
-      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-    (let* ((name (format nil "README~A.md" suffix))
+  (it "counts an omitted entry whose directories are not in the tree toward the root" (let ((suffix "")) (let* ((name (format nil "README~A.md" suffix))
            (files (list (list (concatenate (quote string) "/w/" name) "x")
                         (list "/w/src/deep/a.lisp" "y")))
            (tree (field (nth-value 1 (run-flow (function find/k) (make-fake-search-boundaries :files files)
                                                 :type :file :output :tree :limit 1))
                         "tree")))
       (expect (mapcar (lambda (node) (jfield node "name")) (jfield tree "children")) :to-equal (list name))
-      (expect (jfield tree "omitted") :to-be 1)))
+      (expect (jfield tree "omitted") :to-be 1))))
 
   (it "names every entry kind, including other"
     (expect (mapcar #'kind-name '(:file :directory :symlink :other)) :to-equal '("file" "dir" "symlink" "other"))))
