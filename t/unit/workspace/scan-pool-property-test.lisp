@@ -1,0 +1,31 @@
+(in-package #:aitools.workspace.test)
+
+(describe "aitools.workspace.application generated worker batches"
+  (cl-weave:it-property "reuses and shuts down one executor for generated batches"
+    ((count (cl-weave:gen-integer :min 2 :max 100)))
+    (let* ((thread (cl-concurrent-kit:current-thread))
+           (original-count (function aitools.workspace.infrastructure:processor-count))
+           (original-create (function cl-concurrent-kit:make-executor))
+           (original-map (function cl-concurrent-kit:executor-map))
+           (original-shutdown (function cl-concurrent-kit:shutdown-executor))
+           (created 0) (shutdown 0)
+           (items (loop for i below count collect i)))
+      (cl-weave:with-mocked-functions
+          (((symbol-function (quote aitools.workspace.infrastructure:processor-count))
+            (lambda () (if (eq thread (cl-concurrent-kit:current-thread)) 2 (funcall original-count))))
+           ((symbol-function (quote cl-concurrent-kit:make-executor))
+            (lambda (&rest args) (if (eq thread (cl-concurrent-kit:current-thread))
+                                    (progn (incf created) :fake-executor)
+                                    (apply original-create args))))
+           ((symbol-function (quote cl-concurrent-kit:executor-map))
+            (lambda (executor fn args) (if (eq thread (cl-concurrent-kit:current-thread))
+                                          (mapcar fn args) (funcall original-map executor fn args))))
+           ((symbol-function (quote cl-concurrent-kit:shutdown-executor))
+            (lambda (executor &rest args) (if (eq thread (cl-concurrent-kit:current-thread))
+                                              (incf shutdown) (apply original-shutdown executor args)))))
+        (expect (aitools.workspace.infrastructure:call-with-ordered-mapper
+                 (lambda (mapper) (list (funcall mapper (function 1+) items)
+                                        (funcall mapper (function 1-) items))))
+                :to-equal (list (mapcar (function 1+) items) (mapcar (function 1-) items))))
+      (expect created :to-be 1)
+      (expect shutdown :to-be 1))))
