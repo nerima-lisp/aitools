@@ -20,51 +20,50 @@
       (expect (getf options :glob) :to-be nil)
       (expect (getf options :no-ignore) :to-be nil)))
 
-  (it "normalizes a size, duration, and known language before calling ON-OPTIONS"
-    (let* ((host (make-fake-workspace-boundaries))
-           (overlay (make-workspace-overlay))
-           (options
-             (call-with-scan-options/k
-              host
-              :path-absolute (lambda (path) (declare (ignore path)) nil)
-              :current-time (constantly 10000)
-              :language-predicate
-              (lambda (language)
-                (when (string= language "common-lisp")
-                  (lambda (path) (search ".lisp" path))))
-              :language-names '("common-lisp" "markdown")
-              :glob '("*.lisp")
-              :lang "common-lisp"
-              :no-ignore t
-              :skip-larger-than "1KiB"
-              :newer "1h"
-              :overlay overlay
-              :on-options #'identity
-              :on-error (lambda (&rest arguments)
-                          (declare (ignore arguments))
-                          (fail "unexpected scan option error")))))
-      (expect (getf options :skip-larger-than) :to-be 1024)
-      (expect (getf options :newer) :to-be 6400)
-      (expect (funcall (getf options :lang) "main.lisp") :to-be-truthy)
-      (expect (getf options :glob) :to-equal '("*.lisp"))
-      (expect (getf options :no-ignore) :to-be t)
-      (expect (getf options :overlay) :to-be overlay)))
+  (cl-weave:it-property
+   "normalizes generated sizes and durations before calling ON-OPTIONS"
+   ((size (cl-weave:gen-integer :min 0 :max 100))
+    (hours (cl-weave:gen-integer :min 1 :max 24)))
+   (let* ((host (make-fake-workspace-boundaries))
+          (overlay (make-workspace-overlay))
+          (options
+            (call-with-scan-options/k
+             host
+             :path-absolute (lambda (path) (declare (ignore path)) nil)
+             :current-time (constantly 100000)
+             :language-predicate
+             (lambda (language)
+               (when (string= language "common-lisp")
+                 (lambda (path) (search ".lisp" path))))
+             :language-names (list "common-lisp" "markdown")
+             :glob (list "*.lisp") :lang "common-lisp" :no-ignore t
+             :skip-larger-than (format nil "~DKiB" size)
+             :newer (format nil "~Dh" hours) :overlay overlay
+             :on-options (function identity)
+             :on-error (lambda (&rest arguments)
+                         (declare (ignore arguments))
+                         (fail "unexpected scan option error")))))
+     (expect (getf options :skip-larger-than) :to-be (* size 1024))
+     (expect (getf options :newer) :to-be (- 100000 (* hours 3600)))
+     (expect (funcall (getf options :lang) "main.lisp") :to-be-truthy)
+     (expect (getf options :glob) :to-equal (list "*.lisp"))
+     (expect (getf options :no-ignore) :to-be t)
+     (expect (getf options :overlay) :to-be overlay)))
 
-  (it "uses the mtime of an existing duration-shaped path"
-    (let* ((host (make-fake-workspace-boundaries :files '(("/w/7d" . "reference")) :cwd "/w"))
-           (options
-             (call-with-scan-options/k
-              host
-              :path-absolute (lambda (path) (join-path "/w" path))
-              :current-time (lambda () (fail "an existing path is not a duration"))
-              :language-predicate (lambda (language) (declare (ignore language)) nil)
-              :language-names '("common-lisp")
-              :newer "7d"
-              :on-options #'identity
-              :on-error (lambda (&rest arguments)
-                          (declare (ignore arguments))
-                          (fail "unexpected scan option error")))))
-      (expect (getf options :newer) :to-be 1000)))
+  (cl-weave:it-property
+   "uses the mtime of an existing duration-shaped path"
+   ((days (cl-weave:gen-integer :min 1 :max 100)))
+   (let* ((name (format nil "~Dd" days))
+          (host (make-fake-workspace-boundaries :files (list (cons (join-path "/w" name) "reference")) :cwd "/w"))
+          (options
+            (call-with-scan-options/k
+             host :path-absolute (lambda (path) (join-path "/w" path))
+             :current-time (lambda () (fail "an existing path is not a duration"))
+             :language-predicate (lambda (language) (declare (ignore language)) nil)
+             :language-names (list "common-lisp") :newer name :on-options (function identity)
+             :on-error (lambda (&rest arguments) (declare (ignore arguments))
+                         (fail "unexpected scan option error")))))
+     (expect (getf options :newer) :to-be 1000)))
 
   (it "reports an invalid size before resolving newer paths or language names"
     (let ((resolved-path nil)
@@ -94,11 +93,11 @@
         :path-absolute (lambda (path) (declare (ignore path)) nil)
         :current-time (lambda () (fail "invalid duration stops option parsing"))
         :language-predicate (lambda (language) (declare (ignore language)) nil)
-        :language-names '("common-lisp")
+        :language-names (list "common-lisp")
         :newer "yesterday"
         :on-options (lambda (options) (declare (ignore options)) (fail "invalid newer called ON-OPTIONS"))
         :on-error (lambda (kind value names) (list kind value names)))
-       :to-equal '(:invalid-newer "yesterday" nil))))
+       :to-equal (list :invalid-newer "yesterday" nil))))
 
   (it "reports an unknown language with the known names"
     (let ((host (make-fake-workspace-boundaries)))
@@ -108,8 +107,8 @@
         :path-absolute (lambda (path) (declare (ignore path)) nil)
         :current-time (constantly 10000)
         :language-predicate (constantly nil)
-        :language-names '("common-lisp" "markdown")
+        :language-names (list "common-lisp" "markdown")
         :lang "cobol"
         :on-options (lambda (options) (declare (ignore options)) (fail "unknown language called ON-OPTIONS"))
         :on-error (lambda (kind value names) (list kind value names)))
-       :to-equal '(:unknown-language "cobol" ("common-lisp" "markdown"))))))
+       :to-equal (list :unknown-language "cobol" (list "common-lisp" "markdown"))))))
