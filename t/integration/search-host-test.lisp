@@ -37,22 +37,23 @@
 
 (describe "aitools.search on the real filesystem"
   (it "returns path-ordered, byte-identical results from the parallel worker pool"
-    (%with-temp-workspace (root)
-                          (let ((expected '()))
-                            (loop for index from 19 downto 0
-                                  for path = (format nil "zeta~D/Alpha~D.txt" (mod index 4) index)
-                                  do (%write-file (format nil "~A/~A" root path) (format nil "one~%hit ~A~%" path)) (push path expected))
-                            (%write-file (format nil "~A/top.txt" root) "hit")
-                            (push "top.txt" expected)
-                            (let ((boundaries (%host-boundaries root)))
-                              (multiple-value-bind (kind fields) (run-flow #'search/k boundaries :patterns '("hit") :limit 100)
-                                (expect kind :to-be :ok)
-                                (expect (%block-paths fields) :to-equal (sort (copy-list expected) #'string<))
-                                (expect
-                                 (multiple-value-call #'rendered
-                                   (run-flow #'search/k boundaries :patterns '("hit") :limit 100))
-                                 :to-equal
-                                 (rendered kind fields)))))))
+  (%with-temp-workspace (root)
+    (let ((expected '()))
+      (loop for directory in '("zeta" "alpha" "mid" "Beta")
+            do (loop for filename in '("9.txt" "10.txt" "a.txt" "_.txt" "Z.txt")
+                     for path = (format nil "~A/~A" directory filename)
+                     do (%write-file (format nil "~A/~A" root path) (format nil "one~%hit ~A~%" path))
+                        (push path expected)))
+      (%write-file (format nil "~A/top.txt" root) "hit")
+      (push "top.txt" expected)
+      (let ((boundaries (%host-boundaries root)))
+        (multiple-value-bind (kind fields)
+            (run-flow #'search/k boundaries :patterns '("hit") :limit 100)
+          (expect kind :to-be :ok)
+          (expect (%block-paths fields) :to-equal (sort (copy-list expected) #'string<))
+          (expect (multiple-value-call #'rendered
+                    (run-flow #'search/k boundaries :patterns '("hit") :limit 100))
+                  :to-equal (rendered kind fields)))))))
 
   (it "reads through a tx: staged edits, additions, deletions, and the tx's .gitignore"
     (aitools.store.test-support:call-with-temp-store
@@ -100,7 +101,7 @@
            (multiple-value-bind (kind fields) (run-flow #'search/k boundaries :patterns '("hit") :context 0 :tx tx)
              (expect kind :to-be :ok)
              (expect (%block-paths fields) :to-equal '("a.txt" "new/added.txt"))
-             (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list "new hit")))
+             (expect (jfield (first (field fields "blocks")) "lines") :to-equal '("new hit")))
            (multiple-value-bind (kind fields) (run-flow #'search/k boundaries :patterns '("hit") :context 0)
              (expect kind :to-be :ok)
              (expect (%block-paths fields) :to-equal '("a.txt" "gone.txt" "secret.txt")))
@@ -147,7 +148,7 @@
            (multiple-value-bind (kind fields) (run-flow #'search/k boundaries :patterns '("hit") :tx tx)
              (expect kind :to-be :ok)
              (expect (%block-paths fields) :to-equal '("a.txt"))
-             (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list "disk hit"))))))
+             (expect (jfield (first (field fields "blocks")) "lines") :to-equal '("disk hit"))))))
      :io
      nil)))
 
@@ -204,12 +205,12 @@
           (multiple-value-bind (kind fields) (run-flow #'search/k boundaries :patterns '("parse") :context 0 :tx tx :limit 50)
             (expect kind :to-be :ok)
             ;; sub/x.lisp shows because the tx deletes the .gitignore that hid it.
-            (expect (%block-paths fields) :to-equal (list "a.lisp" "fresh/c.py" "sub/b.lisp" "sub/x.lisp"))
+            (expect (%block-paths fields) :to-equal '("a.lisp" "fresh/c.py" "sub/b.lisp" "sub/x.lisp"))
             (expect (mapcar (lambda (entry) (json-alist-value entry "reason")) (field fields "skipped")) :to-equal '("binary")))
           (multiple-value-bind (kind fields) (run-flow #'code-outline/k boundaries :path "gone.lisp" :tx tx)
             (expect kind :to-be :error)
             (expect (getf fields :code) :to-equal "input.not-found"))
           (multiple-value-bind (kind fields) (run-flow #'find/k boundaries :path "fresh" :tx tx)
             (expect kind :to-be :ok)
-            (expect (mapcar (lambda (item) (jfield item "path")) (field fields "items")) :to-equal (list "fresh/c.py")))))) :io nil)))
+            (expect (mapcar (lambda (item) (jfield item "path")) (field fields "items")) :to-equal '("fresh/c.py")))))) :io nil)))
 

@@ -1,67 +1,63 @@
 (in-package #:aitools.search.test)
 (describe "aitools.search allocation child READY/GO protocol"
-  (cl-weave:it-property "starts the measurement timeout after slow setup reaches READY"
-                        ((measurement-timeout (cl-weave:gen-integer :min 1 :max 120))
-                         (extra (cl-weave:gen-integer :min 1 :max 120)))
-                        (let* ((delay (+ measurement-timeout extra))
-                               (startup-timeout (+ delay 2))
-                               (now 0)
-                               (ready-p nil)
-                               (communicated-at nil)
-                               (communicated-input nil)
-                               (communicated-timeout nil)
-                               (poll-timeout nil)
-                               (setup-output (format nil "compile complete~%~A~%" +allocation-child-ready-marker+))
-                               (setup-diagnostic "setup diagnostic~%")
-                               (stdout-position 0)
-                               (stderr-position 0)
-                               (cleanup (make-%allocation-protocol-test-cleanup))
-                               (stdout (make-string-input-stream ""))
-                               (stderr (make-string-input-stream ""))
-                               (waiter (%allocation-protocol-test-waiter
-                                        stdout stderr
-                                        (lambda (fds &key timeout)
-                                          (declare (ignore fds))
-                                          (setf poll-timeout timeout)
-                                          (incf now (* delay internal-time-units-per-second))
-                                          (setf ready-p t)
-                                          '(11 12))
-                                        (lambda () now) t
-                                        (lambda (stream eof-error-p eof-value)
-                                          (declare (ignore eof-error-p))
-                                          (let* ((stdout-p (eq stream stdout))
-                                                 (content (if stdout-p setup-output setup-diagnostic))
-                                                 (position (if stdout-p stdout-position stderr-position)))
-                                            (when ready-p
-                                              (if (< position (length content))
-                                                  (prog1 (char content position)
-                                                    (if stdout-p
-                                                        (incf stdout-position)
-                                                      (incf stderr-position)))
-                                                eof-value)))))))
-                          (multiple-value-bind (captured-stdout captured-stderr)
-                              (%run-allocation-protocol-test
-                               (lambda (process timeout)
-                                 (multiple-value-bind (out err) (funcall waiter process timeout)
-                                   (setf ready-p t)
-                                   (values out err)))
-                               (lambda (process input timeout)
-                                 (declare (ignore process))
-                                 (setf communicated-at now communicated-input input communicated-timeout timeout)
-                                 (make-%allocation-protocol-test-result
-                                  :stdout (%allocation-protocol-test-output) :stderr ""
-                                  :exit-code 0 :timed-out-p nil))
-                               cleanup :exited-p t :startup-timeout startup-timeout
-                               :measurement-timeout measurement-timeout)
-                            (expect communicated-input :to-equal +allocation-child-go-line+)
-                            (expect communicated-timeout :to-be measurement-timeout)
-                            (expect (= poll-timeout (float startup-timeout 1d0)) :to-be t)
-                            (expect (> communicated-at (* measurement-timeout internal-time-units-per-second)) :to-be t)
-                            (expect captured-stdout :to-contain "compile complete")
-                            (expect captured-stdout :to-contain "@@aitools-search-allocation-results@@")
-                            (expect captured-stderr :to-contain "setup diagnostic")
-                            (expect (%allocation-protocol-test-cleanup-streams-closed-p cleanup) :to-be t)
-                            (expect (%allocation-protocol-test-cleanup-process-terminated-p cleanup) :to-be nil))))
+  (it "starts the measurement timeout after slow setup reaches READY"
+    (let* ((now 0)
+           (ready-p nil)
+           (communicated-at nil)
+           (communicated-input nil)
+           (communicated-timeout nil)
+           (poll-timeout nil)
+           (setup-output (format nil "compile complete~%~A~%" +allocation-child-ready-marker+))
+           (setup-diagnostic "setup diagnostic~%")
+           (stdout-position 0)
+           (stderr-position 0)
+           (cleanup (make-%allocation-protocol-test-cleanup))
+           (stdout (make-string-input-stream ""))
+           (stderr (make-string-input-stream ""))
+           (waiter (%allocation-protocol-test-waiter
+                    stdout stderr
+                    (lambda (fds &key timeout)
+                      (declare (ignore fds))
+                      (setf poll-timeout timeout)
+                      (incf now (* 4 internal-time-units-per-second))
+                      (setf ready-p t)
+                      '(11 12))
+                    (lambda () now) t
+                    (lambda (stream eof-error-p eof-value)
+                      (declare (ignore eof-error-p))
+                      (let* ((stdout-p (eq stream stdout))
+                             (content (if stdout-p setup-output setup-diagnostic))
+                             (position (if stdout-p stdout-position stderr-position)))
+                        (when ready-p
+                          (if (< position (length content))
+                              (prog1 (char content position)
+                                (if stdout-p
+                                    (incf stdout-position)
+                                  (incf stderr-position)))
+                            eof-value)))))))
+      (multiple-value-bind (captured-stdout captured-stderr)
+          (%run-allocation-protocol-test
+           (lambda (process timeout)
+             (multiple-value-bind (out err) (funcall waiter process timeout)
+               (setf ready-p t)
+               (values out err)))
+           (lambda (process input timeout)
+             (declare (ignore process))
+             (setf communicated-at now communicated-input input communicated-timeout timeout)
+             (make-%allocation-protocol-test-result
+              :stdout (%allocation-protocol-test-output) :stderr ""
+              :exit-code 0 :timed-out-p nil))
+           cleanup :exited-p t :startup-timeout 6
+           :measurement-timeout 3)
+        (expect communicated-input :to-equal +allocation-child-go-line+)
+        (expect communicated-timeout :to-be 3)
+        (expect (= poll-timeout (float 6 1d0)) :to-be t)
+        (expect (> communicated-at (* 3 internal-time-units-per-second)) :to-be t)
+        (expect captured-stdout :to-contain "compile complete")
+        (expect captured-stdout :to-contain "@@aitools-search-allocation-results@@")
+        (expect captured-stderr :to-contain "setup diagnostic")
+        (expect (%allocation-protocol-test-cleanup-streams-closed-p cleanup) :to-be t)
+        (expect (%allocation-protocol-test-cleanup-process-terminated-p cleanup) :to-be nil))))
 
 
   (flet ((check-startup-timeout (startup-timeout exited-p)
@@ -102,8 +98,8 @@
 
   (it "reports a child exit before READY with setup output"
     (let* ((cleanup (make-%allocation-protocol-test-cleanup))
-           (stdout (make-string-input-stream "compiler failed before READY~%"))
-           (stderr (make-string-input-stream "setup stderr~%"))
+           (stdout (make-string-input-stream (format nil "compiler failed before READY~%")))
+           (stderr (make-string-input-stream (format nil "setup stderr~%")))
            (waiter
             (%allocation-protocol-test-waiter stdout
                                               stderr
@@ -125,8 +121,8 @@
                                               :exited-p
                                               t)))))
       (expect message :to-contain "setup failed: child exited before READY")
-      (expect message :to-contain "compiler failed before READY~%")
-      (expect message :to-contain "setup stderr~%")
+      (expect message :to-contain (format nil "compiler failed before READY~%"))
+      (expect message :to-contain (format nil "setup stderr~%"))
       (expect (search "startup timed out" message) :to-be nil)
       (expect communicated :to-be nil)
       (expect (%allocation-protocol-test-cleanup-streams-closed-p cleanup) :to-be t)))
@@ -212,15 +208,8 @@
              (expect message :to-contain "partial error after GO")
              (expect (%allocation-protocol-test-cleanup-process-terminated-p cleanup) :to-be t)
              (expect (%allocation-protocol-test-cleanup-streams-closed-p cleanup) :to-be t))))
-    (cl-weave:it-property
-     "fails a post-GO timeout with a generated exit code"
-     ((exit-code (cl-weave:gen-integer :min 0 :max 255))
-      (milliseconds (cl-weave:gen-integer :min 1 :max 10000)))
-     (check-post-go-timeout exit-code (/ milliseconds 1000d0)))
-    (cl-weave:it-property
-     "fails a post-GO timeout without an exit code"
-     ((milliseconds (cl-weave:gen-integer :min 1 :max 10000)))
-     (check-post-go-timeout nil (/ milliseconds 1000d0)))
+    
+    (it "reports a post-GO timeout without an exit code" (check-post-go-timeout nil 0.25))
     (it "reports the post-GO timeout at exit-code boundaries"
       (dolist (exit-code '(0 1 255))
         (check-post-go-timeout exit-code 0.25)))

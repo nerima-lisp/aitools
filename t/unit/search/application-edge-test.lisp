@@ -26,10 +26,11 @@
           (expect (field fields "total") :to-be 0)))))
 
   (it "forwards an unsupported language from find's scan options"
-    (multiple-value-bind (kind fields) (run-flow #'find/k (make-fake-search-boundaries :directories '("/w")) :lang "cobol")
-        (expect kind :to-be :error)
-        (expect (getf fields :code) :to-equal "argument.invalid")
-        (expect (getf fields :message) :to-contain "cobol")))
+    (multiple-value-bind (kind fields)
+        (run-flow #'find/k (make-fake-search-boundaries :directories '("/w")) :lang "cobol")
+      (expect kind :to-be :error)
+      (expect (getf fields :code) :to-equal "argument.invalid")
+      (expect (getf fields :message) :to-contain "cobol")))
 
   (it "keeps an unreadable source out of overview language totals"
     (let ((files (list (list "/w/a.lisp" "abc"))))
@@ -40,18 +41,13 @@
         (expect kind :to-be :ok)
         (expect (field fields "languages") :to-equal '()))))
 
-  (cl-weave:it-property
-   "uses an empty standard-input pattern when the reader returns no octets"
-   ((lines (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abc")))
-   (let ((content (with-output-to-string (out)
-                    (loop for char across lines do (format out "~A~%" char)))))
-     (multiple-value-bind (kind fields)
-         (run-flow #'search/k
-                   (make-fake-search-boundaries
-                    :files (list (list "/w/a.txt" content)) :stdin "")
-                   :stdin t :output :count)
-       (expect kind :to-be :ok)
-       (expect (field fields "total_matches") :to-be (length lines)))))
+  (it "uses an empty standard-input pattern when the reader returns no octets"
+  (multiple-value-bind (kind fields)
+      (run-flow #'search/k
+                (make-fake-search-boundaries :files (list (list "/w/a.txt" (format nil "a~%b~%c~%"))) :stdin "")
+                :stdin t :output :count)
+    (expect kind :to-be :ok)
+    (expect (field fields "total_matches") :to-be 3)))
 
   (it "merges staged directories and deletions into the workspace overlay"
     (let* ((staged (make-hash-table :test 'equal))

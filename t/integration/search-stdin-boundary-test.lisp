@@ -22,16 +22,21 @@
               (%write-file path bytes)
               (aitools.test.support:with-stdin-from (path)
                 (expect (%production-stdin size) :to-equalp (list :octets bytes)))
+              (dolist (extra '(1 10 4096))
+                (aitools.test.support:with-stdin-from (path)
+                  (expect (%production-stdin (+ size extra)) :to-equalp (list :octets bytes))))
               (when (plusp size)
                 (aitools.test.support:with-stdin-from (path)
                   (expect (%production-stdin (1- size)) :to-equal '(:too-large))))))))))
   (cl-weave:it-property
-   "accepts generated octets at the limit and rejects one byte below"
+   "accepts generated cycling octets at the limit and rejects one byte below"
    ((size (cl-weave:gen-integer :min 1 :max 12000))
     (octet (cl-weave:gen-integer :min 0 :max 255)))
    (%with-temp-workspace (root)
      (let ((path (format nil "~A/in" root))
-           (bytes (make-array size :element-type '(unsigned-byte 8) :initial-element octet)))
+           (bytes (make-array size :element-type '(unsigned-byte 8))))
+       (dotimes (index size)
+         (setf (aref bytes index) (mod (+ octet index) 256)))
        (%write-file path bytes)
        (aitools.test.support:with-stdin-from (path)
          (expect (%production-stdin size) :to-equalp (list :octets bytes)))
