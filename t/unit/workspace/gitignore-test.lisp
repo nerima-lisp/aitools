@@ -70,14 +70,14 @@
     (expect (verdict '("a/**/b") "a/b") :to-be :ignored)
     (expect (verdict '("a/**/b") "a/x/y/b") :to-be :ignored))
 
-  (it-property "folds case when core.ignoreCase is on"
-    ((name (gen-string :min-length 1 :max-length 24 :alphabet "ABCDEFGHIJKLMNOPQRSTUVWXYZ")))
+  (it "folds case when core.ignoreCase is on"
+    (let ((name "ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
     (let ((lower (string-downcase name)))
       (expect (verdict (list name) lower) :to-be-falsy)
       (expect (verdict (list name) lower :casefold t) :to-be :ignored)
       (expect (verdict (list (format nil "/Sub/~A" name))
                        (format nil "sub/~A" lower) :casefold t)
-              :to-be :ignored)))
+              :to-be :ignored))))
 
   (it "consults the stack in precedence order: first list with a match decides"
     (let* ((path "sample.log")

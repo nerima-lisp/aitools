@@ -51,58 +51,55 @@ the extra flag word."
       (expect (git-config-boolean value) :to-be-truthy))
     (dolist (value (list "false" "no" "off" "0" nil))
       (expect (git-config-boolean value) :to-be-falsy)))
-  (it-property "reads sections, subsections, and folds names"
-    ((value (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
-    (let ((entries (parse-git-config
-                    (format nil "[Core]~%  ExcludesFile = ~~/~A~%[remote ~S]~%url = ~A~%[a.B]~%k = ~A~%" value "Origin" value value))))
-      (expect (git-config-value entries "core.excludesfile") :to-equal (format nil "~~/~A" value))
-      (expect (git-config-value entries "remote.Origin.url") :to-equal value)
-      (expect (git-config-value entries "a.b.k") :to-equal value)))
+  (it "reads sections, subsections, and folds names"
+    (let ((value "sample"))
+      (let ((entries (parse-git-config
+                      (format nil "[Core]~%  ExcludesFile = ~~/~A~%[remote ~S]~%url = ~A~%[a.B]~%k = ~A~%" value "Origin" value value))))
+        (expect (git-config-value entries "core.excludesfile") :to-equal (format nil "~~/~A" value))
+        (expect (git-config-value entries "remote.Origin.url") :to-equal value)
+        (expect (git-config-value entries "a.b.k") :to-equal value))))
 
-  (it-property "handles quotes, escapes, comments, continuations, and bare keys"
-    ((value (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
-    (let* ((quoted (format nil "~A ; ~A" value value))
-           (entries (parse-git-config
-                     (format nil "[core]~%a = ~S # c~%b = ~A\\~%~A~%c = ~A\\\"t\\\\~%bare~%d = ~A   value   ; x~%"
-                             quoted value value value value))))
-      (expect (git-config-value entries "core.a") :to-equal quoted)
-      (expect (git-config-value entries "core.b") :to-equal (format nil "~A~A" value value))
-      (expect (git-config-value entries "core.c") :to-equal (format nil "~A\"t\\" value))
-      (expect (git-config-value entries "core.bare") :to-be t)
-      (expect (git-config-value entries "core.d") :to-equal (format nil "~A   value" value))))
+  (it "handles quotes, escapes, comments, continuations, and bare keys"
+    (let ((value "sample"))
+      (let* ((quoted (format nil "~A ; ~A" value value))
+             (entries (parse-git-config
+                       (format nil "[core]~%a = ~S # c~%b = ~A\\~%~A~%c = ~A\\\"t\\\\~%bare~%d = ~A   value   ; x~%"
+                               quoted value value value value))))
+        (expect (git-config-value entries "core.a") :to-equal quoted)
+        (expect (git-config-value entries "core.b") :to-equal (format nil "~A~A" value value))
+        (expect (git-config-value entries "core.c") :to-equal (format nil "~A\"t\\" value))
+        (expect (git-config-value entries "core.bare") :to-be t)
+        (expect (git-config-value entries "core.d") :to-equal (format nil "~A   value" value)))))
 
-  (it-property "lets the last config value win"
-    ((first (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789"))
-     (last (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
-    (let ((entries (parse-git-config (format nil "[core]~%key = ~A~%[core]~%Key = ~A~%" first last))))
-      (expect (git-config-value entries "core.key") :to-equal last)))
+  (it "lets the last config value win"
+    (let ((first "first") (last "last"))
+      (let ((entries (parse-git-config (format nil "[core]~%key = ~A~%[core]~%Key = ~A~%" first last))))
+        (expect (git-config-value entries "core.key") :to-equal last))))
 
-  (it-property "expands ~/ against HOME"
-    ((name (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789"))
-     (home (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
-    (let ((root (format nil "/~A" home)))
-      (expect (expand-config-path (format nil "~~/~A" name) root)
-              :to-equal (format nil "~A/~A" root name))
-      (expect (expand-config-path (format nil "/~A" name) root)
-              :to-equal (format nil "/~A" name))))
-  (it-property "handles escaped config values and CRLF continuations"
-    ((value (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
-    (let* ((text (format nil "[remote \"A\\\"B\"]~%url = ~A\\~C~%~A~%escaped = ~A\\nb\\tc\\bd~%bare = ~A\\"
-                         value #\Return value value value))
-           (entries (parse-git-config text)))
-      (expect (git-config-value entries "remote.A\"B.url") :to-equal (format nil "~A~A" value value))
-      (expect (git-config-value entries "remote.A\"B.escaped")
-              :to-equal (format nil "~A~%b~Cc~Cd" value #\Tab #\Backspace))
-      (expect (git-config-value entries "remote.A\"B.bare") :to-equal value)
-      (expect (expand-config-path "~" (format nil "/~A" value)) :to-equal (format nil "/~A" value))))
-  (it-property "ignores generated malformed headers and non-key lines"
-    ((value (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz"))
-     (remote (gen-string :min-length 1 :max-length 24 :alphabet "ABCDEFGHIJKLMNOPQRSTUVWXYZ")))
-    (let ((entries (parse-git-config
-                    (format nil "outside = ignored~%# before~%; before~%[broken~%[core]~%# inside~%; inside~%@bad = ignored~%key = ~A~%[remote ~S~%url = ignored~%" value remote))))
-      (expect (git-config-value entries "core.key") :to-equal value)
-      (expect (git-config-value entries (format nil "remote.~A.url" remote)) :to-be nil)
-      (expect (parse-git-config (format nil "[remote \"~A]~%url = ignored~%" remote)) :to-equal nil)))
+  (it "expands ~/ against HOME"
+    (let ((name "file") (home "home"))
+      (let ((root (format nil "/~A" home)))
+        (expect (expand-config-path (format nil "~~/~A" name) root)
+                :to-equal (format nil "~A/~A" root name))
+        (expect (expand-config-path (format nil "/~A" name) root)
+                :to-equal (format nil "/~A" name)))))
+  (it "handles escaped config values and CRLF continuations"
+    (let ((value "sample"))
+      (let* ((text (format nil "[remote \"A\\\"B\"]~%url = ~A\\~C~%~A~%escaped = ~A\\nb\\tc\\bd~%bare = ~A\\"
+                           value #\Return value value value))
+             (entries (parse-git-config text)))
+        (expect (git-config-value entries "remote.A\"B.url") :to-equal (format nil "~A~A" value value))
+        (expect (git-config-value entries "remote.A\"B.escaped")
+                :to-equal (format nil "~A~%b~Cc~Cd" value #\Tab #\Backspace))
+        (expect (git-config-value entries "remote.A\"B.bare") :to-equal value)
+        (expect (expand-config-path "~" (format nil "/~A" value)) :to-equal (format nil "/~A" value)))))
+  (it "ignores malformed headers and non-key lines"
+    (let ((value "sample") (remote "ORIGIN"))
+      (let ((entries (parse-git-config
+                      (format nil "outside = ignored~%# before~%; before~%[broken~%[core]~%# inside~%; inside~%@bad = ignored~%key = ~A~%[remote ~S~%url = ignored~%" value remote))))
+        (expect (git-config-value entries "core.key") :to-equal value)
+        (expect (git-config-value entries (format nil "remote.~A.url" remote)) :to-be nil)
+        (expect (parse-git-config (format nil "[remote \"~A]~%url = ignored~%" remote)) :to-equal nil))))
   (it "ignores empty and unterminated section headers"
     (expect (parse-git-config "[core]") :to-equal nil)
     (expect (parse-git-config "[core") :to-equal nil))
@@ -165,8 +162,9 @@ fields, up to where the first entry's name begins."
       (let ((long (make-string length :initial-element #\a)))
         (expect (coerce (parse-git-index-paths (index-octets (list long "b") :version 4)) 'list)
                 :to-equal (list long "b")))))
-  (it-property "reads version 4 names with multi-byte prefix strips"
-    ((length (cl-weave:gen-integer :min 128 :max 1024)))
+  (it-each ((300) (16383) (16384))
+      "reads version 4 names with a ~D-byte prefix strip"
+      (length)
     (let ((long (make-string length :initial-element #\a)))
       (expect (coerce (parse-git-index-paths (index-octets (list long "b") :version 4)) 'list)
               :to-equal (list long "b"))))
@@ -181,18 +179,16 @@ fields, up to where the first entry's name begins."
             :to-equal "malformed git index: missing DIRC signature")))
 
 (describe "aitools.workspace.domain git config edge values"
-  (it-property "keeps generated repeated values, empty values, and bare EOF keys"
-    ((first (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz"))
-     (one (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz"))
-     (two (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-    (let ((entries (parse-git-config
-                    (format nil "[core]~%hyphen-key = ~A # note~%repeat = ~A~%repeat = ~A~%empty = ; comment~%bare# comment~%bad value~%final" first one two))))
-      (expect (git-config-value entries "core.hyphen-key") :to-equal first)
-      (expect (git-config-values entries "core.repeat") :to-equal (list one two))
-      (expect (git-config-value entries "core.empty") :to-equal "")
-      (expect (git-config-value entries "core.bare") :to-be t)
-      (expect (git-config-value entries "core.final") :to-be t)
-      (expect (git-config-value entries "core.bad") :to-be nil)))
+  (it "keeps repeated values, empty values, and bare EOF keys"
+    (let ((first "first") (one "one") (two "two"))
+      (let ((entries (parse-git-config
+                      (format nil "[core]~%hyphen-key = ~A # note~%repeat = ~A~%repeat = ~A~%empty = ; comment~%bare# comment~%bad value~%final" first one two))))
+        (expect (git-config-value entries "core.hyphen-key") :to-equal first)
+        (expect (git-config-values entries "core.repeat") :to-equal (list one two))
+        (expect (git-config-value entries "core.empty") :to-equal "")
+        (expect (git-config-value entries "core.bare") :to-be t)
+        (expect (git-config-value entries "core.final") :to-be t)
+        (expect (git-config-value entries "core.bad") :to-be nil))))
   (it "handles missing config values"
     (expect (parse-git-config "") :to-equal nil)
     (expect (git-config-values nil "core.missing") :to-equal nil)

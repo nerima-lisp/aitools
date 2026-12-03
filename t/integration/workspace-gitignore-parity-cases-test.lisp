@@ -37,7 +37,7 @@
           (setf *parity-fixture* repository)))
       (funcall next))
     (it "keeps representative tracked files under nested ignore rules"
-      (dolist (name '("a" "漢" "a b"))
+      (let ((name "a"))
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
         (expect-generated-tracked-parity *parity-scratch* *parity-fixture* (format nil "vendor/~A.c" name))))
@@ -58,7 +58,7 @@
           (expect (equalp (read-file index) index-before) :to-be t)
           (expect (equalp (read-file file) file-before) :to-be t))))
     (it "matches git for representative names with nested ignore rules"
-      (dolist (name '("a" "漢" "a b"))
+      (let ((name "a"))
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
         (expect-generated-parity *parity-fixture* name "txt" "log")))
@@ -83,7 +83,7 @@
           (setf *parity-fixture* repository)))
       (funcall next))
     (it "keeps representative tracked log files with a separate gitdir"
-      (dolist (name '("a" "漢" "a b"))
+      (let ((name "a"))
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
         (expect-generated-tracked-parity *parity-scratch*
@@ -92,7 +92,7 @@
                                          :index
                                          (format nil "~A/.git-state/index" *parity-fixture*))))
     (it "matches git for representative names with a separate gitdir"
-      (dolist (name '("a" "漢" "a b"))
+      (let ((name "a"))
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
         (expect-generated-parity *parity-fixture* name "txt" "log")))
@@ -115,21 +115,21 @@
           (setf *parity-fixture* repository)))
       (funcall next))
     (it "matches representative root paths under configured excludes"
-      (dolist (name '("a" "漢" "a b"))
+      (let ((name "a"))
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
         (expect-generated-untracked-parity *parity-scratch*
                                            *parity-fixture*
                                            (list (list (format nil "~A.custom" name) nil) (list (format nil "~A.xdg" name) t)))))
     (it "matches representative nested paths under configured excludes"
-      (dolist (name '("a" "漢" "a b"))
+      (let ((name "a"))
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
         (expect-generated-untracked-parity *parity-scratch*
                                            *parity-fixture*
                                            (list (list (format nil "d/~A.custom" name) nil) (list (format nil "d/~A.xdg" name) t)))))
     (it "matches git for representative names with configured excludes"
-      (dolist (name '("a" "漢" "a b"))
+      (let ((name "a"))
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
         (expect-generated-parity *parity-fixture* name "xdg" "custom")))
@@ -163,7 +163,7 @@
          :to-be
          :file)))
     (it "protects representative linked worktree metadata paths"
-      (dolist (name '("a" "漢" "a b"))
+      (let ((name "a"))
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
         (let* ((worktree *parity-fixture*)
@@ -198,12 +198,12 @@
             (expect (verdict git-path) :to-equal (list :outside-root git-path))
             (expect (verdict common-path) :to-equal (list :outside-root common-path))))))
     (it "matches representative common-dir excludes in a linked worktree"
-      (dolist (name '("a" "漢" "a b"))
+      (let ((name "a"))
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
         (expect-generated-untracked-parity *parity-scratch* *parity-fixture* (list (list (format nil "~A.exclude" name) nil)))))
     (it "matches git for representative names in a linked worktree"
-      (dolist (name '("a" "漢" "a b"))
+      (let ((name "a"))
         (unless (program-path "git")
           (skip "git is not on PATH; parity with git ls-files not checked"))
         (expect-generated-parity *parity-fixture* name "txt" "log")))

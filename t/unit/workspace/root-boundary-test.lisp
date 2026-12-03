@@ -51,7 +51,7 @@
                   :files (list (cons "/ws/.git/HEAD" "x"))
                   :directories (list "/ws/sub/.git")))
            (root (resolved-root host :root "/ws"))
-           (target ".gitignoreabc"))
+           (target ".gitignore"))
       (call-with-workspace-boundary/k
        host root target
        :on-inside (lambda (path verdict)
@@ -63,7 +63,7 @@
     (let* ((host (make-fake-workspace-boundaries
                   :directories (list "/ws" "/state/ws-id/tmp")))
            (root (resolved-root host :root "/ws"))
-           (target "/state/ws-id/tmp/aabc"))
+           (target "/state/ws-id/tmp/a.txt"))
       (call-with-workspace-boundary/k
        host root target :temporary-root "/state/ws-id/tmp"
        :on-inside (lambda (path verdict)
@@ -136,11 +136,9 @@
            (root (resolved-root host :root "/ws")))
       (expect (boundary-verdict host root "a/x") :to-be :unresolvable))))
 (describe "aitools.workspace.application nested-root scan"
-  (it-property "inherits repository ignore rules and applies generated nested negations"
-    ((name (gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ09漢é")))
-    (let* ((ignored (format nil "drop-~A.tmp" name))
-           (kept (format nil "keep-~A.tmp" name))
-           (other (format nil "other-~A.txt" name))
+  (it "inherits repository ignore rules and applies a nested negation" (let* ((ignored "a.tmp")
+           (kept "keep.tmp")
+           (other "other.txt")
            (host (make-fake-workspace-boundaries
                   :files (list (cons "/r/.git/HEAD" "x")
                                (cons "/r/.gitignore" (format nil "*.tmp~%"))

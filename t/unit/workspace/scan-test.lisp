@@ -22,62 +22,50 @@
    :home-directory (lambda () (host-home-directory host))))
 
 (describe "aitools.workspace.application scan: ignore sources"
-  (it "applies nested ignore rules and negation to representative filenames"
-   (let ((stem "a"))
-     (let* ((ignored (format nil "~A.log" stem))
-            (keep (format nil "keep-~A.log" stem))
-            (source (format nil "src/z~A.lisp" stem))
-            (generated (format nil "src/~A-generated.lisp" stem))
-            (deep (format nil "src/deep/~A-generated.lisp" stem))
-            (host (repo-host
-                   (list (cons ".gitignore" (format nil "*.log~%build/~%!~A~%" keep))
-                         (cons ignored "") (cons keep "") (cons source "")
-                         (cons "src/.gitignore" (format nil "/~A-generated.lisp" stem))
-                         (cons generated "") (cons deep "") (cons "build/out" "")))))
-       (multiple-value-bind (paths source-kind) (scan-paths host (resolved-root host))
-         (expect source-kind :to-be :gitignore)
-         (expect paths :to-equal (list ".gitignore" keep "src" "src/.gitignore" "src/deep" deep source))))))
+  (it "applies .gitignore rules, nested files, and negation inside git"
+    (let ((host (repo-host '((".gitignore" . "*.log
+build/
+!keep.log
+")
+                             ("a.log" . "") ("keep.log" . "") ("src/main.lisp" . "")
+                             ("src/.gitignore" . "/generated.lisp") ("src/generated.lisp" . "")
+                             ("src/deep/generated.lisp" . "") ("build/out" . "")))))
+      (multiple-value-bind (paths source) (scan-paths host (resolved-root host))
+        (expect source :to-be :gitignore)
+        (expect paths :to-equal '(".gitignore" "keep.log" "src" "src/.gitignore" "src/deep"
+                                  "src/deep/generated.lisp" "src/main.lisp")))))
 
-  (it "never lists representative ignored directory"
-   (let ((name "a"))
-     (let* ((counts (make-hash-table :test 'equal))
-            (host (counting-host
-                   (repo-host (list (cons ".gitignore" (format nil "~A/" name))
-                                    (cons (format nil "~A/x/y.js" name) "")
-                                    (cons "index.js" "")))
-                   counts)))
-       (scan-paths host (resolved-root host))
-       (expect (gethash (format nil "/r/~A" name) counts) :to-be-falsy)
-       (expect (gethash "/r" counts) :to-be-truthy))))
+  (it "never lists an ignored directory"
+    (let* ((counts (make-hash-table :test 'equal))
+           (host (counting-host (repo-host '((".gitignore" . "node_modules/") ("node_modules/x/y.js" . "")
+                                             ("index.js" . "")))
+                                counts)))
+      (scan-paths host (resolved-root host))
+      (expect (gethash "/r/node_modules" counts) :to-be-falsy)
+      (expect (gethash "/r" counts) :to-be-truthy)))
 
-  (it "uses info and XDG excludes with representative names and deeper negation"
-   (let ((stem "a"))
-     (let* ((kept (format nil "sub/~A.keep" stem))
-            (host (make-fake-workspace-boundaries
-                   :files (list (cons "/r/.git/HEAD" "x") (cons "/r/.git/info/exclude" "*.tmp")
-                                (cons "/xdg/git/ignore" (format nil "*.bak~%*.keep"))
-                                (cons (format nil "/r/~A.tmp" stem) "")
-                                (cons (format nil "/r/~A.bak" stem) "")
-                                (cons (format nil "/r/~A.keep" stem) "")
-                                (cons "/r/sub/.gitignore" (format nil "!~A.keep" stem))
-                                (cons (format nil "/r/~A" kept) ""))
-                   :environment (list (cons "XDG_CONFIG_HOME" "/xdg")) :cwd "/r")))
-       (expect (scan-paths host (resolved-root host))
-               :to-equal (list "sub" "sub/.gitignore" kept)))))
+  (it "uses info/exclude and the XDG global excludes file, deeper files winning"
+    (let ((host (make-fake-workspace-boundaries
+                  :files '(("/r/.git/HEAD" . "x") ("/r/.git/info/exclude" . "*.tmp")
+                           ("/xdg/git/ignore" . "*.bak
+*.keep")
+                           ("/r/a.tmp" . "") ("/r/b.bak" . "") ("/r/c.keep" . "") ("/r/sub/.gitignore" . "!c.keep")
+                           ("/r/sub/c.keep" . ""))
+                  :environment '(("XDG_CONFIG_HOME" . "/xdg")) :cwd "/r")))
+      (expect (scan-paths host (resolved-root host)) :to-equal '("sub" "sub/.gitignore" "sub/c.keep"))))
 
-  (it "prefers core.excludesFile over XDG for representative filenames"
-   (let ((stem "a"))
-     (let* ((visible (format nil "~A.txt" stem))
-            (host (make-fake-workspace-boundaries
-                   :files (list (cons "/r/.git/HEAD" "x")
-                                (cons "/r/.git/config" (format nil "[include]~%~Cpath = ../extra.config" #\Tab))
-                                (cons "/r/extra.config" (format nil "[core]~%~CexcludesFile = ~~/my-ignore" #\Tab))
-                                (cons "/home/user/my-ignore" "*.secret")
-                                (cons "/home/user/.config/git/ignore" "*.txt")
-                                (cons (format nil "/r/~A.secret" stem) "")
-                                (cons (join-path "/r" visible) "")) :cwd "/r")))
-       (expect (scan-paths host (resolved-root host))
-               :to-equal (sort (list visible "extra.config") #'string<)))))
+  (it "prefers core.excludesFile (with ~/ expansion and include.path) over the XDG default"
+    (let ((host (make-fake-workspace-boundaries
+                 :files '(("/r/.git/HEAD" . "x")
+                          ("/r/.git/config" . "[include]
+	path = ../extra.config")
+                          ("/r/extra.config" . "[core]
+	excludesFile = ~/my-ignore")
+                          ("/home/user/my-ignore" . "*.secret")
+                          ("/home/user/.config/git/ignore" . "*.txt")
+                          ("/r/a.secret" . "") ("/r/b.txt" . ""))
+                 :cwd "/r")))
+      (expect (scan-paths host (resolved-root host)) :to-equal '("b.txt" "extra.config"))))
 
   (it "folds representative filenames under core.ignoreCase"
    (let ((stem "a"))
@@ -91,57 +79,43 @@
                    :cwd "/r")))
        (expect (scan-paths host (resolved-root host)) :to-equal (list ".gitignore" visible)))))
 
-  (it "keeps representative tracked files even when ignore patterns match them"
-   (let ((stem "a"))
-     (let* ((tracked (format nil "vendor/~A.c" stem))
-            (generated (format nil "~A.gen" stem))
-            (untracked (format nil "vendor/~A-untracked.c" stem))
-            (host (repo-host (list (cons ".gitignore" (format nil "vendor/~%*.gen"))
-                                   (cons tracked "") (cons untracked "") (cons generated "")
-                                   (cons ".git/index" (index-octets (list tracked generated)))))))
-       (expect (scan-paths host (resolved-root host))
-               :to-equal (sort (list ".gitignore" tracked generated) #'string<)))))
+  (it "keeps tracked files even when a pattern matches them"
+    (let ((host (repo-host `((".gitignore" . "vendor/
+*.gen")
+                             ("vendor/lib.c" . "") ("vendor/untracked.c" . "") ("x.gen" . "")
+                             (".git/index" . ,(index-octets '("vendor/lib.c" "x.gen")))))))
+      (expect (scan-paths host (resolved-root host)) :to-equal '(".gitignore" "vendor/lib.c" "x.gen"))))
 
-  (it "uses the builtin list outside git for representative filenames"
-   (let ((stem "a"))
-     (let* ((source (format nil "src/~A.rs" stem))
-            (host (make-fake-workspace-boundaries
-                   :files (list (cons (format nil "/p/node_modules/~A.js" stem) "")
-                                (cons (format nil "/p/target/~A" stem) "")
-                                (cons (format nil "/p/~A" source) "")
-                                (cons "/p/.gitignore" "src/")) :cwd "/p")))
-       (multiple-value-bind (paths source-kind) (scan-paths host (resolved-root host))
-         (expect source-kind :to-be :builtin)
-         (expect paths :to-equal (list ".gitignore" "src" source))))))
+  (it "uses the builtin list outside git"
+    (let ((host (make-fake-workspace-boundaries :files '(("/p/node_modules/a.js" . "") ("/p/target/x" . "") ("/p/src/a.rs" . "")
+                                         ("/p/.gitignore" . "src/"))
+                                :cwd "/p")))
+      (multiple-value-bind (paths source) (scan-paths host (resolved-root host))
+        (expect source :to-be :builtin)
+        (expect paths :to-equal '(".gitignore" "src" "src/a.rs")))))
 
-  (it "includes representative ignored files with no-ignore but still skips git and temporaries"
-   (let ((stem "a"))
-     (let* ((name (format nil "~A.log" stem))
-            (host (repo-host (list (cons ".gitignore" "*.log") (cons name "")
-                                   (cons ".aitools-op-1-0.tmp" "")))))
-       (multiple-value-bind (paths source) (scan-paths host (resolved-root host) :no-ignore t)
-         (expect source :to-be :none)
-         (expect paths :to-equal (list ".gitignore" name))))))
+  (it "includes ignored files with --no-ignore but still skips .git and temporaries"
+    (let ((host (repo-host '((".gitignore" . "*.log") ("a.log" . "") (".aitools-op-1-0.tmp" . "")))))
+      (multiple-value-bind (paths source) (scan-paths host (resolved-root host) :no-ignore t)
+        (expect source :to-be :none)
+        (expect paths :to-equal '(".gitignore" "a.log")))))
 
-  (it "applies representative staged overlay entries and a staged gitignore"
-   (let ((stem "a"))
-     (let* ((log (format nil "~A.log" stem))
-            (old (format nil "old-~A.txt" stem))
-            (new (format nil "new-~A.txt" stem))
-            (host (repo-host (list (cons ".gitignore" "*.log") (cons log "") (cons old ""))))
-            (overlay (make-workspace-overlay
-                      :list-directory (lambda (directory entries)
-                                        (if (string= directory "")
-                                            (cons (make-workspace-entry :name new :size 3)
-                                                  (remove old entries :key #'workspace-entry-name
-                                                          :test #'string=))
-                                            entries))
-                      :read-octets (lambda (path)
-                                     (if (string= path ".gitignore")
-                                         (values t (string-bytes "*.txt"))
-                                         (values nil nil))))))
-       (expect (scan-paths host (resolved-root host) :overlay overlay)
-               :to-equal (list ".gitignore" log))))))
+  (it "applies staged overlay entries and a staged .gitignore"
+    (let* ((host (repo-host '((".gitignore" . "*.log") ("a.log" . "") ("old.txt" . ""))))
+           (overlay (make-workspace-overlay
+                     :list-directory (lambda (directory entries)
+                                       (if (string= directory "")
+                                           (cons (make-workspace-entry :name "new.txt" :size 3)
+                                                 (remove "old.txt" entries :key #'workspace-entry-name :test #'string=))
+                                           entries))
+                     :read-octets (lambda (path)
+                                    (if (string= path ".gitignore")
+                                        (values t (string-bytes "*.txt"))
+                                        (values nil nil))))))
+      (let ((defaults (make-workspace-overlay)))
+  (expect (list (list (aitools.workspace.application::workspace-overlay-list-directory defaults) (aitools.workspace.application::workspace-overlay-read-octets defaults))
+                (scan-paths host (resolved-root host) :overlay overlay))
+          :to-equal (quote ((nil nil) (".gitignore" "a.log"))))))))
 
 (describe "aitools.workspace.application ignored-path query"
   (it "always ignores git metadata paths"

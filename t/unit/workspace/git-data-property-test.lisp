@@ -14,8 +14,9 @@
                   :to-equal nil)
           (expect (index-failure (index-octets nil :version version))
                   :to-equal (format nil "malformed git index: unsupported version ~D" version)))))
-  (it-property "reports the unsupported version from generated headers"
-    ((version (cl-weave:gen-integer :min 5 :max 65535)))
+  (it-each ((5) (255) (256) (65535))
+      "reports unsupported index version ~D"
+      (version)
     (expect (index-failure (index-octets (list "abc") :version version))
             :to-equal (format nil "malformed git index: unsupported version ~D" version)))
   (it "rejects every entry cut before both flag octets"

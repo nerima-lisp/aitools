@@ -116,20 +116,18 @@
       (values octets status offset))))
 
 (describe "workspace bounded stream reads"
-  (it-property "accepts generated streams exactly at their limit"
-    ((limit (cl-weave:gen-integer :min 0 :max 1024)))
-    (multiple-value-bind (octets status read-count) (read-bounded-test-stream limit limit limit)
+  (it "accepts streams exactly at their limit"
+    (multiple-value-bind (octets status read-count) (read-bounded-test-stream 1024 1024 1024)
       (expect status :to-be nil)
-      (expect (length octets) :to-be limit)
+      (expect (length octets) :to-be 1024)
       (expect (loop for byte across octets for index from 0
                     always (= byte (mod index 256))) :to-be-truthy)
-      (expect read-count :to-be limit)))
-  (it-property "rejects generated streams one byte above the read limit"
-    ((limit (cl-weave:gen-integer :min 0 :max 1024)))
-    (multiple-value-bind (octets status read-count) (read-bounded-test-stream (1+ limit) limit limit)
+      (expect read-count :to-be 1024)))
+  (it "rejects streams one byte above the read limit"
+    (multiple-value-bind (octets status read-count) (read-bounded-test-stream 1025 1024 1024)
       (expect octets :to-be nil)
       (expect status :to-be :too-large)
-      (expect read-count :to-be (1+ limit))))
+      (expect read-count :to-be 1025)))
   (it "rejects a file size above the limit before reading"
     (multiple-value-bind (octets status read-count) (read-bounded-test-stream 4 4 3)
       (expect octets :to-be nil)
@@ -154,24 +152,36 @@
                        (expect status :to-be :too-large)))))))))
 
 (describe "workspace bounded growing streams"
-  (it-property "stops far larger streams after one byte past the limit"
-    ((limit (cl-weave:gen-integer :min 0 :max 1024)))
-    (multiple-value-bind (octets status read-count)
-        (read-bounded-test-stream (+ limit 8192) limit limit)
+  (it "stops far larger streams after one byte past the limit"
+    (multiple-value-bind (octets status read-count) (read-bounded-test-stream 9216 1024 1024)
       (expect octets :to-be nil)
       (expect status :to-be :too-large)
-      (expect read-count :to-be (1+ limit)))))
+      (expect read-count :to-be 1025))))
 
-(describe "workspace bounded stream limit boundary" (it "stops a much larger stream at four bytes when the limit is three"
+(describe "workspace bounded stream limit boundary"
+  (it "stops a much larger stream at four bytes when the limit is three"
     (multiple-value-bind (octets status read-count)
         (read-bounded-test-stream 8195 3 3)
       (expect octets :to-be nil)
       (expect status :to-be :too-large)
       (expect read-count :to-be 4)))
-  (it "accepts three bytes at the limit" (multiple-value-bind (octets status read-count) (read-bounded-test-stream 3 3 3)
+  (it "accepts three bytes at the limit"
+    (multiple-value-bind (octets status read-count) (read-bounded-test-stream 3 3 3)
       (expect octets :to-equalp #(0 1 2))
       (expect status :to-be nil)
-      (expect read-count :to-be 3))))
+      (expect read-count :to-be 3)))
+  (it "reads and rejects streams at the chunk boundary"
+    (dolist (limit '(65536 65537))
+      (multiple-value-bind (octets status read-count) (read-bounded-test-stream limit limit limit)
+        (expect status :to-be nil)
+        (expect (length octets) :to-be limit)
+        (expect (loop for byte across octets for index from 0
+                      always (= byte (mod index 256))) :to-be-truthy)
+        (expect read-count :to-be limit))
+      (multiple-value-bind (octets status read-count) (read-bounded-test-stream (1+ limit) limit limit)
+        (expect octets :to-be nil)
+        (expect status :to-be :too-large)
+        (expect read-count :to-be (1+ limit))))))
 
 (describe "workspace boundary adapter finite cases"
   (it "preserves repeated values in the default mapper"
@@ -185,7 +195,8 @@
       (expect (host-call-with-ordered-mapper
                boundaries (lambda (mapper) (funcall mapper #'1+ '(1 1))))
               :to-equal '(2 2))))
-  (it "preserves positive processor counts" (expect (aitools.workspace.infrastructure::%processor-count-or-one 2) :to-be 2)
+  (it "preserves positive processor counts"
+    (expect (aitools.workspace.infrastructure::%processor-count-or-one 2) :to-be 2)
       (expect (aitools.workspace.infrastructure::%processor-count-or-one 4) :to-be 4))
   (it "checks stream endpoints and oversized stat before reading"
     (dolist (limit '(0 1 1024))

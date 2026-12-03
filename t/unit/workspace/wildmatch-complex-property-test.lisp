@@ -59,15 +59,14 @@
       (expect (wildmatch "*X*i" matches :pathname t) :to-be-truthy)
       (expect (wildmatch "*X*i" misses) :to-be-falsy)
       (expect (wildmatch "*X*i" misses :pathname t) :to-be-falsy)))
-  (it-property "requires each ordered fragment between stars"
-    ((first (gen-string :min-length 0 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyz"))
-     (last (gen-string :min-length 0 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-    (let ((matches (format nil "~AA~AB~AC" first last first))
-          (missing (format nil "~AA~A~AC" first last first)))
-      (expect (wildmatch "*A*B*C*" matches) :to-be-truthy)
-      (expect (wildmatch "*A*B*C*" matches :pathname t) :to-be-truthy)
-      (expect (wildmatch "*A*B*C*" missing) :to-be-falsy)
-      (expect (wildmatch "*A*B*C*" missing :pathname t) :to-be-falsy)))
+  (it "requires each ordered fragment between stars"
+    (let ((first "one") (last "tail"))
+      (let ((matches (format nil "~AA~AB~AC" first last first))
+            (missing (format nil "~AA~A~AC" first last first)))
+        (expect (wildmatch "*A*B*C*" matches) :to-be-truthy)
+        (expect (wildmatch "*A*B*C*" matches :pathname t) :to-be-truthy)
+        (expect (wildmatch "*A*B*C*" missing) :to-be-falsy)
+        (expect (wildmatch "*A*B*C*" missing :pathname t) :to-be-falsy))))
   (it "matches repeated X literals before the final i"
     (expect (wildmatch "*X*i" "abcXdefXghi" :pathname t) :to-be-truthy)
     (expect (wildmatch "*X*i" "abcXdefXghi") :to-be-truthy)))

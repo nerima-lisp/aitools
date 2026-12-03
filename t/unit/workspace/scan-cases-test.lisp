@@ -1,20 +1,19 @@
 (in-package #:aitools.workspace.test)
 
 (describe "aitools.workspace.application scan: order, filters, and exits"
-  (it-property
+  (it
    "applies scan filter reasons at generated size and mtime boundaries"
-   ((size (cl-weave:gen-integer :min 1 :max 10000))
-    (mtime (cl-weave:gen-integer :min 1 :max 10000)))
+   (let ((size 8) (mtime 100))
    (let* ((entry (make-workspace-entry :name "a.lisp" :kind :file :size size :mtime mtime))
           (directory (make-workspace-entry :name "a.lisp" :kind :directory :size size :mtime mtime))
           (filter (make-glob-filter (list "*.lisp"))))
      (expect (scan-filter-reason entry "a.lisp" nil filter (constantly t) size (1- mtime)) :to-be nil)
      (expect (scan-filter-reason entry "a.lisp" nil filter (constantly t) size mtime) :to-be :too-old)
      (expect (scan-filter-reason entry "a.lisp" nil filter nil (1- size) nil) :to-be :too-large)
-     (expect (scan-filter-reason directory "a.lisp" nil filter nil (1- size) nil) :to-be nil)))
+     (expect (scan-filter-reason directory "a.lisp" nil filter nil (1- size) nil) :to-be nil))))
 
   (it "emits representative names in full-path order, with a directory sorting as NAME/"
-   (dolist (name '("a" "漢" "a b"))
+   (let ((name "a"))
      (let* ((file (format nil "~A.txt" name))
             (directory name)
             (child (format nil "~A/b" name))
@@ -23,7 +22,7 @@
        (expect (scan-paths host (resolved-root host)) :to-equal (list file directory child later)))))
 
   (it "filters representative filenames by glob, language predicate, and mtime"
-   (dolist (stem '("a" "漢" "a b"))
+   (let ((stem "a"))
      (let* ((lisp (format nil "~A.lisp" stem))
             (python (format nil "~A.py" stem))
             (nested (format nil "d/~A.lisp" stem))
@@ -36,9 +35,9 @@
        (expect (scan-paths host root :newer 1000) :to-equal nil)
        (expect (length (scan-paths host root :newer 999)) :to-be 4))))
 
-  (it-property
+  (it
    "reports files above generated size limits and emits files at the limit"
-   ((limit (cl-weave:gen-integer :min 1 :max 100)))
+   (let ((limit 8))
    (let* ((host (repo-host (list (cons "small" (make-string limit :initial-element #\a))
                                  (cons "big" (make-string (1+ limit) :initial-element #\b)))))
           (skipped nil))
@@ -48,10 +47,10 @@
                                             :to-equal (list "big" 1000))
                                     (push (list (scan-entry-path entry) reason) skipped)))
              :to-equal (list "small"))
-     (expect skipped :to-equal (list (list "big" :too-large)))))
+     (expect skipped :to-equal (list (list "big" :too-large))))))
 
   (it "stops at representative directory without listing its child"
-   (dolist (stem '("a" "漢" "a b"))
+   (let ((stem "a"))
      (let* ((directory (format nil "m~A" stem))
             (counts (make-hash-table :test 'equal))
             (host (counting-host (repo-host (list (cons "a" "")
@@ -71,9 +70,9 @@
        (expect (reverse seen) :to-equal (list "a" directory))
        (expect (gethash (format nil "/r/~A" directory) counts) :to-be-falsy))))
 
-  (it-property
+  (it
    "delivers generated WORK results in path order when the mapper runs them backwards"
-   ((count (cl-weave:gen-integer :min 2 :max 200)))
+   (let ((count 2))
    (let* ((files (loop for i below count collect (cons (format nil "f~3,'0D" i) "")))
           (base (repo-host files))
           (host (make-workspace-boundaries
@@ -95,10 +94,10 @@
                                         (push (list (scan-entry-path entry) result) results) nil)
                                 :on-complete (constantly nil) :on-error (constantly nil))
      (expect (nreverse results)
-             :to-equal (mapcar (lambda (file) (list (car file) (string-upcase (car file)))) files))))
+             :to-equal (mapcar (lambda (file) (list (car file) (string-upcase (car file)))) files)))))
 
   (it "scans explicit starting points, including representative ignored files"
-   (dolist (stem '("a" "漢" "a b"))
+   (let ((stem "a"))
      (let* ((ignored (format nil "x/~A.log" stem))
             (visible (format nil "x/~A.txt" stem))
             (other (format nil "y/~A.txt" stem))

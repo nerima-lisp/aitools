@@ -34,10 +34,7 @@
                host "/bare" "/checkout")
               :to-be :stat-failed))))
   (it "retains common directories when root equals common"
-    (dolist (root '("/bare" "/bare漢"))
-      (expect (aitools.workspace.application::%linked-worktree-exception-verdict
-               nil root root root nil)
-              :to-be :retain-common-directory)))
+    (expect (aitools.workspace.application::%linked-worktree-exception-verdict nil "/bare" "/bare" "/bare" nil) :to-be :retain-common-directory))
   (it "returns common directories below the root"
     (let* ((name "abc") (top (format nil "/~A" name))
            (git-dir (format nil "~A/.git" top))

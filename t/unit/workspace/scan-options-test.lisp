@@ -51,17 +51,20 @@
      (expect (getf options :overlay) :to-be overlay)))
 
   (it "uses the mtime of an existing duration-shaped path"
-   (let* ((name "2d")
-          (host (make-fake-workspace-boundaries :files (list (cons (join-path "/w" name) "reference")) :cwd "/w"))
-          (options
-            (call-with-scan-options/k
-             host :path-absolute (lambda (path) (join-path "/w" path))
-             :current-time (lambda () (fail "an existing path is not a duration"))
-             :language-predicate (lambda (language) (declare (ignore language)) nil)
-             :language-names (list "common-lisp") :newer name :on-options #'identity
-             :on-error (lambda (&rest arguments) (declare (ignore arguments))
-                         (fail "unexpected scan option error")))))
-     (expect (getf options :newer) :to-be 1000)))
+    (let* ((host (make-fake-workspace-boundaries :files '(("/w/7d" . "reference")) :cwd "/w"))
+           (options
+             (call-with-scan-options/k
+              host
+              :path-absolute (lambda (path) (join-path "/w" path))
+              :current-time (lambda () (fail "an existing path is not a duration"))
+              :language-predicate (lambda (language) (declare (ignore language)) nil)
+              :language-names '("common-lisp")
+              :newer "7d"
+              :on-options #'identity
+              :on-error (lambda (&rest arguments)
+                          (declare (ignore arguments))
+                          (fail "unexpected scan option error")))))
+      (expect (getf options :newer) :to-be 1000)))
 
   (it "reports an invalid size before resolving newer paths or language names"
     (let ((resolved-path nil)

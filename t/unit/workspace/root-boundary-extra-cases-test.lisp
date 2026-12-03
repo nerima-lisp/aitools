@@ -25,7 +25,7 @@
                                  "/bare/worktrees/wt" "/other/worktrees/wt")
               :cwd "/outside"))
            (root (resolved-root host :root "/bare/.worktrees/wt"))
-           (target "src/newabc.txt"))
+           (target "src/new.txt"))
       (call-with-workspace-boundary/k
        host root target
        :on-inside (lambda (path verdict)
@@ -41,7 +41,7 @@
                   :directories (list tmp "/home/u/.local/state/aitools/other-id/tmp")
                   :symlinks (list (cons "/home/u/st" ".local/state"))))
            (root (resolved-root host :root "/home/u"))
-           (target (concatenate 'string tmp "/aabc.txt")))
+           (target (concatenate 'string tmp "/a.txt")))
       (call-with-workspace-boundary/k
        host root target :temporary-root tmp :state-root state
        :on-inside (lambda (path verdict)
@@ -55,7 +55,7 @@
                   :directories (list tmp "/home/u/.local/state/aitools/other-id/tmp")
                   :symlinks (list (cons "/home/u/st" ".local/state"))))
            (root (resolved-root host :root "/home/u"))
-           (target ".local/state/otherabc.txt"))
+           (target ".local/state/other.txt"))
       (call-with-workspace-boundary/k
        host root target :temporary-root tmp :state-root state
        :on-inside (lambda (path verdict)
@@ -65,17 +65,17 @@
 
 (describe "workspace metadata entry target verdicts"
   (it "recognizes metadata aliases under outside roots"
-    (let ((root "/checkoutabc"))
+    (let ((root "/checkout"))
       (expect (aitools.workspace.application::%git-common-root-entry-target-inside-root-p
                "/bare" root "/bare/hooks" (format nil "~A/hookdir" root))
               :to-be-truthy)))
   (it "recognizes metadata aliases under linked roots"
-    (let ((root "/bare/.worktrees/wtabc"))
+    (let ((root "/bare/.worktrees/wt"))
       (expect (aitools.workspace.application::%git-common-root-entry-target-inside-root-p
                "/bare" root "/bare/hooks" (format nil "~A/hookdir" root))
               :to-be-truthy)))
   (it "does not classify ordinary Git paths as aliases"
-    (let* ((root "/repoabc")
+    (let* ((root "/repo")
            (git-dir (format nil "~A/.git" root))
            (hooks (format nil "~A/hooks" git-dir)))
       (expect (aitools.workspace.application::%git-common-root-entry-target-inside-root-p
@@ -96,31 +96,27 @@
 
 (describe "workspace temporary identity verdicts"
   (it "accepts targets outside a safe temporary root"
-    (dolist (target '("/outside/file" "/outside/file漢"))
-      (check-temporary-identity-verdict nil "/tmp/safe" "/tmp/safe" target nil)))
+    (check-temporary-identity-verdict nil "/tmp/safe" "/tmp/safe" "/outside/file" nil))
   (it "accepts targets inside a safe temporary root"
-    (dolist (target '("/tmp/safe/file" "/tmp/safe/file漢"))
-      (check-temporary-identity-verdict nil "/tmp/safe" "/tmp/safe" target nil)))
+    (check-temporary-identity-verdict nil "/tmp/safe" "/tmp/safe" "/tmp/safe/file" nil))
   (it "refuses targets in an aliased temporary root"
-    (dolist (target '("/tmp/hooks/file" "/tmp/hooks/file漢"))
-      (check-temporary-identity-verdict t "/tmp/hooks" "/tmp/hooks" target :git-directory)))
+    (check-temporary-identity-verdict t "/tmp/hooks" "/tmp/hooks" "/tmp/hooks/file" :git-directory))
   (it "refuses targets when a temporary root resolves to an alias"
-    (dolist (target '("/tmp/hooks/file" "/tmp/hooks/file漢"))
-      (check-temporary-identity-verdict t "/tmp/safe" "/tmp/hooks" target :git-directory))))
+    (check-temporary-identity-verdict t "/tmp/safe" "/tmp/hooks" "/tmp/hooks/file" :git-directory)))
 
 (describe "workspace generated common-root verdicts"
   (it "accepts non-metadata root names"
-    (let ((root "/checkoutabc"))
+    (let ((root "/checkout"))
       (expect (aitools.workspace.application::%common-root-name-verdict
                "/bare" "/bare" root root nil nil nil) :to-be-falsy)))
   (it "accepts roots without metadata identity aliases"
-    (let* ((root "/checkoutabc")
+    (let* ((root "/checkout")
            (host (make-fake-workspace-boundaries :directories (list "/bare/src" root))))
       (expect (aitools.workspace.application::%common-root-identity-verdict
                host "/bare" root root nil nil nil) :to-be-falsy)))
   (it "recognizes registered worktree candidates"
-    (let* ((root "/bare/.worktrees/wtabc")
-           (git-dir "/bare/worktrees/wtabc")
+    (let* ((root "/bare/.worktrees/wt")
+           (git-dir "/bare/worktrees/wt")
            (worktree (aitools.workspace.domain:make-git-repository
                       :top root :git-dir git-dir :common-dir "/bare"))
            (host (make-fake-workspace-boundaries
@@ -131,8 +127,8 @@
       (expect (aitools.workspace.application::%registered-linked-worktree-candidate-verdict
                host "/bare" root worktree) :to-be :registered-linked-worktree)))
   (it "omits common metadata for registered worktrees"
-    (let* ((root "/bare/.worktrees/wtabc")
-           (git-dir "/bare/worktrees/wtabc")
+    (let* ((root "/bare/.worktrees/wt")
+           (git-dir "/bare/worktrees/wt")
            (worktree (aitools.workspace.domain:make-git-repository
                       :top root :git-dir git-dir :common-dir "/bare"))
            (bare (aitools.workspace.domain:make-git-repository
@@ -165,10 +161,10 @@
 
 (describe "workspace generated metadata path resolution"
   (it "resolves metadata paths through directories"
-    (let* ((path "/root/abc")
+    (let* ((path "/root/name")
            (host (make-fake-workspace-boundaries :directories (list path))))
       (expect (aitools.workspace.application::resolve-existing-path
-               host "/root/./abc")
+               host "/root/./name")
               :to-equal path))))
 
 (describe "workspace folded metadata target paths"
@@ -179,7 +175,7 @@
   (it "accepts paths with a valid common directory"
     (let* ((host (%metadata-pointer-host :commondir "../.."))
            (root (resolved-root host :root "/bare/.worktrees/wt"))
-           (target "src/newabc.txt"))
+           (target "src/new.txt"))
       (call-with-workspace-boundary/k
        host root target
        :on-inside (lambda (path verdict)

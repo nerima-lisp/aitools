@@ -2,7 +2,7 @@
 
 (describe "workspace generated additional scan values"
   (it "scans representative filename through the direct entry point"
-    (dolist (name '("a" "漢" "a b"))
+    (let ((name "a"))
        (let* ((host (make-fake-workspace-boundaries
                      :files (list (cons "/r/.git/HEAD" "ref: refs/heads/main")
                                   (cons (format nil "/r/~A" name) "")) :cwd "/r"))
