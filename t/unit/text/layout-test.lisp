@@ -15,7 +15,7 @@
   (it-property "detects a NUL at any generated position inside the requested range"
     ((prefix (cl-weave:gen-string :min-length 0 :max-length 60 :alphabet "abcXYZ"))
      (suffix (cl-weave:gen-string :min-length 0 :max-length 60 :alphabet "defUVW")))
-    (let* ((plain (string-bytes (concatenate (quote string) prefix suffix)))
+    (let* ((plain (string-bytes (concatenate 'string prefix suffix)))
            (bytes (join-octets (string-bytes prefix) (octets 0) (string-bytes suffix)))
            (position (length prefix)))
       (expect (binary-octets-p plain) :to-be nil)
@@ -24,7 +24,7 @@
       (expect (binary-octets-p bytes :end position) :to-be nil)
       (expect (binary-octets-p bytes :start position :end (1+ position)) :to-be t)))
   (it "checks the 8 KiB boundary"
- (let ((bytes (make-array 8193 :element-type (quote (unsigned-byte 8)) :initial-element 65)))
+ (let ((bytes (make-array 8193 :element-type '(unsigned-byte 8) :initial-element 65)))
    (fill bytes 0 :start 8192 :end 8193)
    (expect (binary-octets-p bytes) :to-be nil)
    (fill bytes 0 :start 8191 :end 8192)
@@ -58,7 +58,7 @@
        do (loop for number below (expt 3 length)
                 for choices = (loop for i below length
                                     collect (nth (mod (floor number (expt 3 i)) 3)
-                                                 (quote (:lf :crlf :cr))))
+                                                 '(:lf :crlf :cr)))
                 for text = (with-output-to-string (out)
                              (write-char #\a out)
                              (dolist (choice choices)
@@ -86,7 +86,7 @@
  (expect (count-lines (string-bytes (format nil "a~%b~%"))) :to-be 2)
  (expect (count-lines (string-bytes (format nil "a~%b"))) :to-be 2)
  (expect (collect-lines (string-bytes (format nil "~%~%")))
-         :to-equal (quote ((1 "") (2 "")))))
+         :to-equal '((1 "") (2 ""))))
 
   (it-property "keeps the BOM out of the first generated line"
  ((first (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "first abc"))
@@ -118,7 +118,7 @@
    (expect total :to-be (+ (length first) (length second)))))
   (it "expands DO-LINES"
  (multiple-value-bind (expansion expanded-p)
-     (macroexpand-1 (quote (do-lines ((line start end) octets) nil)))
+     (macroexpand-1 '(do-lines ((line start end) octets) nil))
    (expect expanded-p :to-be-truthy)
    (expect expansion :to-be-truthy)))
 
@@ -134,7 +134,7 @@
    (expect (multiple-value-list (line-index-bounds index bytes 1))
            :to-equal (list 0 (length first)))
    (multiple-value-bind (start end) (line-index-bounds index bytes 3)
-     (expect (map (quote string) (function code-char) (subseq bytes start end)) :to-equal third))
+     (expect (map 'string #'code-char (subseq bytes start end)) :to-equal third))
    (expect (line-index-bounds index bytes 4) :to-be nil)
    (expect (line-index-count range-index) :to-be 2)
    (expect (multiple-value-list (line-index-bounds range-index bytes 1))
@@ -175,20 +175,20 @@
     (expect (final-newline-p (octets 65 10) :start 2) :to-be-falsy))
 
   (it "counts each incomplete U+FFFD prefix while leaving a complete one genuine"
- (dolist (prefix (list "A" (concatenate (quote string) "A" (string (code-char #xFFFD)))))
+ (dolist (prefix (list "A" (concatenate 'string "A" (string (code-char #xFFFD)))))
    (loop for cutoff from 0 to 3
          for bytes = (join-octets (string-bytes prefix) (subseq (octets #xEF #xBF #xBD) 0 cutoff))
-         for expected = (concatenate (quote string) prefix
+         for expected = (concatenate 'string prefix
                                      (if (zerop cutoff) "" (string (code-char #xFFFD))))
          do (multiple-value-bind (decoded errors) (decode-utf8 bytes)
               (expect decoded :to-equal expected)
-              (expect errors :to-be (if (member cutoff (quote (1 2))) 1 0)))))))
+              (expect errors :to-be (if (member cutoff '(1 2)) 1 0)))))))
 (describe "aitools.text.domain layout dynamic calls"
   (it-property "keeps runtime line-ending and final-newline checks within generated ranges"
  ((prefix (cl-weave:gen-string :min-length 0 :max-length 25 :alphabet "abc"))
   (suffix (cl-weave:gen-string :min-length 0 :max-length 25 :alphabet "xyz")))
- (let* ((style (symbol-function (quote line-ending-style)))
-        (final-newline (symbol-function (quote final-newline-p)))
+ (let* ((style (symbol-function 'line-ending-style))
+        (final-newline (symbol-function 'final-newline-p))
         (bytes (join-octets (string-bytes prefix) (octets 13 10) (string-bytes suffix)))
         (start (length prefix))
         (end (+ start 2)))

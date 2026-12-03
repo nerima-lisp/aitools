@@ -20,11 +20,11 @@
 
   (it-property "recognizes v7 tar for generated payloads"
     ((data (gen-map (lambda (bytes)
-                      (map (quote (simple-array (unsigned-byte 8) (*))) (function identity) bytes))
+                      (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
                     (gen-vector (gen-integer :min 0 :max 255) :min-length 0 :max-length 512))))
     (let* ((old (v7-tar (make-archive-member :name "a.txt" :data data)))
            (entry (first (read-tar-entries old))))
-      (expect (map (quote string) (function code-char) (subseq old 257 262)) :not :to-equal "ustar")
+      (expect (map 'string #'code-char (subseq old 257 262)) :not :to-equal "ustar")
       (expect (archive-entry-name entry) :to-equal "a.txt")
       (expect (archive-entry-data old entry) :to-equalp data)
       (expect (detect-archive-format old "old.tar") :to-be :tar)

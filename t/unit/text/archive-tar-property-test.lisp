@@ -2,7 +2,7 @@
 
 (describe "tar global PAX path"
   (it-property "uses the later global path for every subsequent entry"
-    ((name (gen-map (lambda (codes) (map (quote string) (function code-char) codes))
+    ((name (gen-map (lambda (codes) (map 'string #'code-char codes))
                     (gen-vector (gen-integer :min 97 :max 122) :min-length 1 :max-length 32))))
     (let ((archive (tar-of
                     (tar-block "Global" #\g :data
@@ -10,20 +10,20 @@
                     (tar-block "Global" #\g :data
                                (aitools.text.domain::%pax-record "path" name))
                     (tar-block "file" #\0) (tar-block "other" #\0))))
-      (expect (mapcar (function archive-entry-name) (read-tar-entries archive))
+      (expect (mapcar #'archive-entry-name (read-tar-entries archive))
               :to-equal (list name name)))))
 (describe "tar PAX writer"
   (it-property "preserves generated long symlink targets"
-    ((target (gen-map (lambda (codes) (map (quote string) (function code-char) codes))
+    ((target (gen-map (lambda (codes) (map 'string #'code-char codes))
                       (gen-vector (gen-integer :min 97 :max 122) :min-length 150 :max-length 150))))
     (let* ((archive (write-tar (list (make-archive-member :name "l" :kind :symlink :link-target target))))
            (entry (first (read-tar-entries archive))))
       (expect (list (archive-entry-kind entry) (archive-entry-size entry) (archive-entry-link-target entry))
               :to-equal (list :symlink 0 target))))
   (it-property "preserves generated non-ASCII symlink targets"
-    ((suffix (gen-map (lambda (codes) (map (quote string) (function code-char) codes))
+    ((suffix (gen-map (lambda (codes) (map 'string #'code-char codes))
                       (gen-vector (gen-integer :min 97 :max 122) :min-length 0 :max-length 32))))
-    (let* ((target (concatenate (quote string) "日本" suffix))
+    (let* ((target (concatenate 'string "日本" suffix))
            (archive (write-tar (list (make-archive-member :name "m" :kind :symlink :link-target target))))
            (entry (first (read-tar-entries archive))))
       (expect (list (archive-entry-kind entry) (archive-entry-size entry) (archive-entry-link-target entry))
@@ -58,7 +58,7 @@
 (describe "tar GNU long link"
   (it-property "uses the generated long-link target instead of the short header target"
     ((target (gen-map (lambda (codes)
-                        (map (quote string) (lambda (code) (if (= code 26) #\/ (code-char (+ 97 code)))) codes))
+                        (map 'string (lambda (code) (if (= code 26) #\/ (code-char (+ 97 code)))) codes))
                       (gen-vector (gen-integer :min 0 :max 26) :min-length 1 :max-length 100))))
     (let* ((archive (tar-of (tar-block "././@LongLink" #\K :data (string-bytes target))
                             (tar-block "l" #\2 :link "short")))
@@ -66,7 +66,7 @@
       (expect (archive-entry-link-target entry) :to-equal target))))
 (describe "tar GNU long name"
   (it-property "uses the generated name from a GNU long-name header"
-    ((name (gen-map (lambda (codes) (map (quote string) (function code-char) codes))
+    ((name (gen-map (lambda (codes) (map 'string #'code-char codes))
                     (gen-vector (gen-integer :min 97 :max 122) :min-length 150 :max-length 150))))
     (let ((archive (tar-of (tar-block "././@LongLink" #\L
                                        :data (join-octets (string-bytes name) (octets 0)))
@@ -78,11 +78,11 @@
     (let* ((record (aitools.text.domain::%pax-record "mtime" (format nil "~D.50" seconds)))
            (archive (tar-of (tar-block "PaxHeader" #\x :data record)
                             (tar-block "f" #\0 :mtime 456)))
-           (parser (symbol-function (quote aitools.text.domain::%parse-pax-record))))
+           (parser (symbol-function 'aitools.text.domain::%parse-pax-record)))
       (expect (archive-entry-mtime (first (read-tar-entries archive))) :to-be seconds)
       (multiple-value-bind (record-end key duplicate value)
           (funcall parser record 0 (length record) nil
-                   (lambda (start end) (map (quote string) (function code-char) (subseq record start end)))
+                   (lambda (start end) (map 'string #'code-char (subseq record start end)))
                    aitools.text.domain::+tar-max-pax-mtime+)
         (expect (list record-end key duplicate value)
                 :to-equal (list (length record) "mtime" nil seconds))))))
@@ -99,7 +99,7 @@
   (it-property "detects generated tar payloads under generated names"
     ((data (gen-archive-octets))
      (name (gen-map (lambda (codes)
-                      (map (quote string) (lambda (code) (if (= code 26) #\. (code-char (+ 97 code)))) codes))
+                      (map 'string (lambda (code) (if (= code 26) #\. (code-char (+ 97 code)))) codes))
                     (gen-vector (gen-integer :min 0 :max 26) :min-length 0 :max-length 32))))
     (let* ((archive (write-tar (list (make-archive-member :name "a.txt" :data data))))
            (entry (first (read-tar-entries archive))))

@@ -2,7 +2,7 @@
 
 (describe "zip symlink member"
   (it-property "preserves generated names with an empty target when none is supplied"
-    ((name (gen-map (lambda (codes) (map (quote string) (function code-char) codes))
+    ((name (gen-map (lambda (codes) (map 'string #'code-char codes))
                     (gen-vector (gen-integer :min 97 :max 122) :min-length 1 :max-length 32))))
     (let* ((archive (write-zip (list (make-archive-member :name name :kind :symlink))))
            (entry (first (read-zip-entries archive))))
@@ -16,7 +16,7 @@
       (expect (archive-entry-mtime entry) :to-be (- mtime (mod mtime 2))))))
 (describe "zip output limit"
   (it "accepts the entry size and rejects one byte less"
-    (let* ((data (make-array 100000 :element-type (quote (unsigned-byte 8)) :initial-element 0))
+    (let* ((data (make-array 100000 :element-type '(unsigned-byte 8) :initial-element 0))
            (archive (write-zip (list (make-archive-member :name "z" :data data))))
            (entry (first (read-zip-entries archive))))
       (expect (archive-entry-data archive entry :max-output (length data)) :to-equalp data)
@@ -52,14 +52,14 @@
            (archive (write-zip members))
            (entries (read-zip-entries archive)))
       (expect (entry-summary entries archive) :to-equal (member-summary members))
-      (expect (mapcar (function archive-entry-format) entries)
+      (expect (mapcar #'archive-entry-format entries)
               :to-equal (make-list (length members) :initial-element :zip))
       (expect (archive-entry-size (third entries)) :to-be (length data-b))
       (expect (detect-archive-format archive "x.zip") :to-be :zip))))
 (describe "zip compression choice"
   (it-property "deflates shifted compressible sample data"
     ((offset (gen-integer :min 0 :max 255)))
-    (let* ((data (map (quote (simple-array (unsigned-byte 8) (*)))
+    (let* ((data (map '(simple-array (unsigned-byte 8) (*))
                       (lambda (byte) (mod (+ byte offset) 256)) (dynamic-vector-input)))
            (members (sample-members)))
       (setf (third members) (make-archive-member :name "dir/big.bin" :data data :mode #o600 :mtime 1700000002))
@@ -86,7 +86,7 @@
            (directory-size (- eocd directory-offset))
            (directory-end (+ directory-offset directory-size))
            (signature (octets #x50 #x4B #x05 #x05 3 0 1 2 3))
-           (signed (concatenate (quote (vector (unsigned-byte 8)))
+           (signed (concatenate '(vector (unsigned-byte 8))
                                 (subseq archive 0 directory-end) signature (subseq archive directory-end)))
            (signed-eocd (+ eocd (length signature))))
       (put-u32 signed (+ signed-eocd 12) (+ directory-size (length signature)))
@@ -96,4 +96,4 @@
         (let ((invalid (copy-seq signed)))
           (put-u16 invalid (+ directory-end 4) 2)
           (expect (zip-entries-reason invalid)
-                  :to-equal (quote (archive-error "parsed entries do not consume declared directory size"))))))))
+                  :to-equal '(archive-error "parsed entries do not consume declared directory size")))))))

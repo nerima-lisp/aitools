@@ -23,7 +23,7 @@
         (bytes (join-octets (string-bytes prefix) (octets #xFF)
                             (string-bytes middle) (string-bytes replacement) (octets #xC3))))
    (multiple-value-bind (decoded errors) (decode-utf8 bytes)
-     (expect decoded :to-equal (concatenate (quote string) prefix replacement middle replacement replacement))
+     (expect decoded :to-equal (concatenate 'string prefix replacement middle replacement replacement))
      (expect errors :to-be 2))))
 
   (it-property "round-trips valid UTF-8 without errors"
@@ -36,7 +36,7 @@
  ((prefix (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "abcd")))
  (let ((bytes (join-octets (string-bytes prefix) (octets #xC3 #x28))))
    (expect (decode-utf8-strict/k bytes
-             :on-decoded (function identity)
+             :on-decoded #'identity
              :on-invalid (lambda (position) (list :invalid position)))
            :to-equal (list :invalid (length prefix)))
    (expect (utf8-valid-p bytes) :to-be nil)))
@@ -44,7 +44,7 @@
  ((prefix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "xyz"))
   (content (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "é日本ab"))
   (suffix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "xyz")))
- (let* ((input (concatenate (quote string) prefix content suffix))
+ (let* ((input (concatenate 'string prefix content suffix))
         (bytes (encode-utf8 input :start (length prefix) :end (+ (length prefix) (length content)))))
    (expect bytes :to-equalp (string-bytes content))
    (expect (utf8-valid-p bytes) :to-be t)))
@@ -60,8 +60,8 @@
     (expect (find-encoding "EUC-JP") :to-be :euc-jp)
     (expect (find-encoding "latin1") :to-be :iso-8859-1)
     (expect (find-encoding "ebcdic") :to-be nil)
-    (expect (mapcar (function encoding-name) *supported-encodings*)
-            :to-equal (quote ("utf-8" "shift_jis" "euc-jp" "iso-8859-1" "utf-16le" "utf-16be"))))
+    (expect (mapcar #'encoding-name *supported-encodings*)
+            :to-equal '("utf-8" "shift_jis" "euc-jp" "iso-8859-1" "utf-16le" "utf-16be")))
 
   (it "encodes and decodes Shift_JIS (CP932) known vectors"
     (expect (encode "日本語ｱ" :shift_jis) :to-equal '((#x93 #xFA #x96 #x7B #x8C #xEA #xB1) 0))
@@ -96,42 +96,42 @@
  (let ((bytes (join-octets (string-bytes prefix) (octets #x81 #x20) (string-bytes suffix))))
    (expect (decode bytes :shift_jis) :to-equal (list :invalid (length prefix)))
    (expect (decode bytes :shift_jis :replace t)
-           :to-equal (list (concatenate (quote string) prefix (string (code-char #xFFFD)) " " suffix) 1))))
+           :to-equal (list (concatenate 'string prefix (string (code-char #xFFFD)) " " suffix) 1))))
   (it-property "replaces an EUC-JP error while preserving an ASCII trail"
  ((prefix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "abc"))
   (suffix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "xyz")))
  (let ((bytes (join-octets (string-bytes prefix) (octets #x8F #xA1 #x20) (string-bytes suffix))))
    (expect (decode bytes :euc-jp :replace t)
-           :to-equal (list (concatenate (quote string) prefix (string (code-char #xFFFD)) " " suffix) 1))))
+           :to-equal (list (concatenate 'string prefix (string (code-char #xFFFD)) " " suffix) 1))))
   (it "reports an incomplete EUC-JP lead byte"
- (expect (decode (octets #xA1) :euc-jp) :to-equal (quote (:invalid 0))))
+ (expect (decode (octets #xA1) :euc-jp) :to-equal '(:invalid 0)))
 
   (it-property "reports and replaces an unmappable ISO-8859-1 character after a prefix"
  ((prefix (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "abc")))
- (let ((input (concatenate (quote string) prefix "日")))
+ (let ((input (concatenate 'string prefix "日")))
    (expect (encode input :iso-8859-1) :to-equal (list :unmappable (length prefix) #\日))
    (expect (encode input :iso-8859-1 :replace t)
-           :to-equal (list (append (coerce (string-bytes prefix) (quote list)) (list 63)) 1))))
+           :to-equal (list (append (coerce (string-bytes prefix) 'list) (list 63)) 1))))
   (it-property "replaces an unmappable Shift_JIS character after a prefix"
  ((prefix (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "abc")))
- (expect (encode (concatenate (quote string) prefix "😀") :shift_jis :replace t)
-         :to-equal (list (append (coerce (string-bytes prefix) (quote list)) (list 63)) 1)))
+ (expect (encode (concatenate 'string prefix "😀") :shift_jis :replace t)
+         :to-equal (list (append (coerce (string-bytes prefix) 'list) (list 63)) 1)))
 
   (it-property "matches UTF-16LE reference bytes and decodes generated text"
  ((input (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "aé漢😀")))
  (let ((bytes (sb-ext:string-to-octets input :external-format :utf-16le)))
-   (expect (encode input :utf-16le) :to-equal (list (coerce bytes (quote list)) 0))
+   (expect (encode input :utf-16le) :to-equal (list (coerce bytes 'list) 0))
    (expect (decode bytes :utf-16le) :to-equal (list input 0))))
   (it-property "matches UTF-16BE reference bytes and decodes generated text"
  ((input (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "aé漢😀")))
  (let ((bytes (sb-ext:string-to-octets input :external-format :utf-16be)))
-   (expect (encode input :utf-16be) :to-equal (list (coerce bytes (quote list)) 0))
+   (expect (encode input :utf-16be) :to-equal (list (coerce bytes 'list) 0))
    (expect (decode bytes :utf-16be) :to-equal (list input 0))))
   (it "decodes every ISO-8859-1 byte and rejects a truncated UTF-16 surrogate"
  (loop for value from 0 to 255
        do (expect (decode (octets value) :iso-8859-1)
                   :to-equal (list (string (code-char value)) 0)))
- (expect (decode (octets #x3D #xD8) :utf-16le) :to-equal (quote (:invalid 0)))))
+ (expect (decode (octets #x3D #xD8) :utf-16le) :to-equal '(:invalid 0))))
 
 (describe "aitools.text.domain charset edge paths"
   (it-property "replaces an invalid Shift_JIS pair and consumes its non-ASCII trail"
@@ -139,32 +139,32 @@
   (suffix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "Ax")))
  (let ((bytes (join-octets (string-bytes prefix) (octets #x81 #xFF) (string-bytes suffix))))
    (expect (decode bytes :shift_jis :replace t)
-           :to-equal (list (concatenate (quote string) prefix (string (code-char #xFFFD)) suffix) 1))))
+           :to-equal (list (concatenate 'string prefix (string (code-char #xFFFD)) suffix) 1))))
   (it-property "replaces a truncated Shift_JIS lead byte after a generated prefix"
  ((prefix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "Aabc")))
  (expect (decode (join-octets (string-bytes prefix) (octets #x81)) :shift_jis :replace t)
-         :to-equal (list (concatenate (quote string) prefix (string (code-char #xFFFD))) 1)))
+         :to-equal (list (concatenate 'string prefix (string (code-char #xFFFD))) 1)))
 
   (it-property "replaces an incomplete UTF-16LE code unit after generated text"
  ((prefix (cl-weave:gen-string :min-length 0 :max-length 25 :alphabet "Aab漢")))
  (let ((bytes (join-octets (sb-ext:string-to-octets prefix :external-format :utf-16le)
                            (octets #x42))))
    (expect (decode bytes :utf-16le :replace t)
-           :to-equal (list (concatenate (quote string) prefix (string (code-char #xFFFD))) 1))))
+           :to-equal (list (concatenate 'string prefix (string (code-char #xFFFD))) 1))))
   (it "decodes every ISO-8859-1 byte without replacements when replacement is enabled"
  (loop for value from 0 to 255
        do (expect (decode (octets value) :iso-8859-1 :replace t)
                   :to-equal (list (string (code-char value)) 0))))
 
   (it "returns NIL when an invalid input has no error handler"
- (expect (decode-octets/k (octets #xFF) :utf-8 :on-decoded (function list)) :to-be nil)
- (expect (encode-string/k (string (code-char #xD800)) :utf-8 :on-encoded (function list))
+ (expect (decode-octets/k (octets #xFF) :utf-8 :on-decoded #'list) :to-be nil)
+ (expect (encode-string/k (string (code-char #xD800)) :utf-8 :on-encoded #'list)
          :to-be nil))
   (it-property "reports the generated surrogate and its character index to the handler"
  ((prefix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "abc"))
   (code (cl-weave:gen-integer :min #xD800 :max #xDFFF)))
- (let ((input (concatenate (quote string) prefix (string (code-char code)))))
-   (expect (encode-string/k input :utf-8 :on-encoded (function list)
+ (let ((input (concatenate 'string prefix (string (code-char code)))))
+   (expect (encode-string/k input :utf-8 :on-encoded #'list
                            :on-unmappable (lambda (index char) (list index (char-code char))))
            :to-equal (list (length prefix) code))))
   (it-property "decodes generated UTF-8 inside the requested range"
@@ -183,7 +183,7 @@
         (bytes (join-octets (octets #xFF) encoded (octets #xFF))))
    (expect (decode-octets/k bytes :shift_jis :start 1 :end (1+ (length encoded))
                             :on-decoded (lambda (string replacements) (list string replacements)))
-           :to-equal (list (concatenate (quote string) prefix "日" suffix) 0))))
+           :to-equal (list (concatenate 'string prefix "日" suffix) 0))))
   (it "reports a truncated multibyte range and accepts an empty range"
  (expect (decode-octets/k (octets #x41 #x93 #xFA #x42) :shift_jis :start 1 :end 2
                           :on-invalid (lambda (position) (list position))
@@ -197,7 +197,7 @@
  ((input (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "AB漢é😀")))
  (let* ((encoded (sb-ext:string-to-octets input :external-format :utf-16le))
         (bytes (join-octets (octets #xFF) encoded (octets #xFF)))
-        (decode-octets (symbol-function (quote decode-octets/k))))
+        (decode-octets (symbol-function 'decode-octets/k)))
    (expect (funcall decode-octets bytes :utf-16le
                     :start 1 :end (1+ (length encoded))
                     :on-decoded (lambda (string replacements) (list string replacements))
@@ -215,10 +215,10 @@
         (bytes (string-bytes input)))
    (expect (funcall decode-octets bytes :utf-8
                     :on-decoded (lambda (string replacements) (list string replacements))
-                    :on-invalid (function list))
+                    :on-invalid #'list)
            :to-equal (list input 0))
    (expect (multiple-value-list (funcall decode-utf8 bytes)) :to-equal (list input 0))
-   (expect (funcall decode-strict bytes :on-decoded (function identity) :on-invalid (function list))
+   (expect (funcall decode-strict bytes :on-decoded #'identity :on-invalid #'list)
            :to-equal input)
    (expect (funcall valid-utf8 bytes) :to-be t)
    (expect (funcall encode-utf8 input) :to-equalp bytes)))
@@ -229,5 +229,5 @@
    (expect (multiple-value-list (funcall decode-utf8 (octets #xFF)))
            :to-equal (list (string (code-char #xFFFD)) 1))
    (expect (funcall decode-strict (octets #xFF)
-                    :on-decoded (function identity) :on-invalid (function list))
+                    :on-decoded #'identity :on-invalid #'list)
            :to-equal (list 0)))))

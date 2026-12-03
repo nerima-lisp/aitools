@@ -17,7 +17,7 @@
    (expect (guess-encoding (join-octets (octets #xEF #xBB #xBF) bytes)) :to-be :utf-8)))
 
   (it "recognizes each legacy encoding for one through ten repetitions of Japanese text"
- (dolist (encoding (quote (:shift_jis :euc-jp)))
+ (dolist (encoding '(:shift_jis :euc-jp))
    (loop for repetitions from 1 to 10
          for input = (format nil "~{~A~}" (make-list repetitions :initial-element *japanese-sample*))
          do (expect (guess-encoding (legacy-bytes input encoding)) :to-be encoding))))
@@ -32,7 +32,7 @@
   (it "returns unknown for NUL-dominated binary data"
  (loop for size from 4 to 32
        do (loop for index below size
-                for bytes = (make-array size :element-type (quote (unsigned-byte 8)) :initial-element 0)
+                for bytes = (make-array size :element-type '(unsigned-byte 8) :initial-element 0)
                 do (setf (aref bytes index) 1)
                    (expect (guess-encoding bytes) :to-be :unknown)))
  (expect (guess-encoding (octets 0 0 0 1 2 3 0 0 255 254 0 0 0)) :to-be :unknown)))
@@ -40,7 +40,7 @@
 (describe "aitools.text.domain MIME guess"
   (it "prefers every registered magic signature over a text extension"
  (dolist (entry aitools.data:*text-mime-magic*)
-   (let ((bytes (make-array 512 :element-type (quote (unsigned-byte 8)) :initial-element 0)))
+   (let ((bytes (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0)))
      (dolist (clause (rest entry))
        (loop for value in (rest clause) for index from (first clause)
              do (setf (aref bytes index) value)))
@@ -49,21 +49,21 @@
                      (list (octets #x1F #x8B 8 0) "application/gzip")
                      (list (octets #x50 #x4B 3 4 20 0) "application/zip")))
    (expect (guess-mime (first case)) :to-equal (second case)))
- (let ((tar (make-array 512 :element-type (quote (unsigned-byte 8)) :initial-element 0)))
+ (let ((tar (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0)))
    (replace tar (string-bytes "ustar") :start1 257)
    (expect (guess-mime tar) :to-equal "application/x-tar")))
 
   (it-property "uses the extension for generated text paths"
  ((stem (cl-weave:gen-string :min-length 1 :max-length 25 :alphabet "abc"))
   (input (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "{}abc"))
-  (mapping (cl-weave:gen-member (quote (("json" "application/json")
+  (mapping (cl-weave:gen-member '(("json" "application/json")
                                         ("txt" "text/plain")
-                                        ("md" "text/markdown"))))))
+                                        ("md" "text/markdown")))))
  (expect (guess-mime (string-bytes input) :path (format nil "a/~A.~A" stem (first mapping)))
          :to-equal (second mapping)))
   (it "uses binary and extensionless text fallbacks"
  (loop for position from 0 below 4
-       for bytes = (make-array 4 :element-type (quote (unsigned-byte 8)) :initial-element 65)
+       for bytes = (make-array 4 :element-type '(unsigned-byte 8) :initial-element 65)
        do (setf (aref bytes position) 0)
           (expect (guess-mime bytes) :to-equal "application/octet-stream"))
  (loop for length from 0 to 20
@@ -75,32 +75,32 @@
   (it-property "folds full-width letters and composes voiced marks within generated text"
  ((prefix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "abcXYZ "))
   (suffix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "defUVW ")))
- (let ((source (concatenate (quote string) prefix
+ (let ((source (concatenate 'string prefix
                             (string (code-char #xFF21))
                             (string (code-char #x304B))
                             (string (code-char #x3099)) suffix))
-       (expected (concatenate (quote string) prefix "A" (string (code-char #x304C)) suffix)))
+       (expected (concatenate 'string prefix "A" (string (code-char #x304C)) suffix)))
    (expect (normalize-text source :nfkc) :to-equal expected)))
 
   (it-property "composes and decomposes generated text and case-folds sharp s"
  ((prefix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "abc "))
   (suffix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "def ")))
- (let* ((decomposed (concatenate (quote string) prefix "e" (string (code-char #x301)) suffix))
-        (composed (concatenate (quote string) prefix (string (code-char #xE9)) suffix))
-        (fold-input (concatenate (quote string) prefix "Stra" (string (code-char #xDF)) "e" suffix)))
+ (let* ((decomposed (concatenate 'string prefix "e" (string (code-char #x301)) suffix))
+        (composed (concatenate 'string prefix (string (code-char #xE9)) suffix))
+        (fold-input (concatenate 'string prefix "Stra" (string (code-char #xDF)) "e" suffix)))
    (expect (normalize-text decomposed :nfc) :to-equal composed)
    (expect (normalize-text composed :nfd) :to-equal decomposed)
    (expect (casefold-text fold-input) :to-equal
-           (concatenate (quote string) prefix "strasse" suffix)))))
+           (concatenate 'string prefix "strasse" suffix)))))
 
 (describe "aitools.text.domain language table"
   (it-property "finds languages for generated paths with supported extensions"
  ((stem (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "abxyz漢"))
   (mapping (cl-weave:gen-member
-            (quote (("lisp" "common-lisp") ("el" "emacs-lisp") ("RS" "rust")
+            '(("lisp" "common-lisp") ("el" "emacs-lisp") ("RS" "rust")
                     ("go" "go") ("py" "python") ("tsx" "typescript")
                     ("mjs" "javascript") ("nix" "nix") ("md" "markdown")
-                    ("clj" "clojure") ("scm" "scheme"))))))
+                    ("clj" "clojure") ("scm" "scheme")))))
  (expect (language-name (language-for-path (format nil "src/~A.~A" stem (first mapping))))
          :to-equal (second mapping)))
   (it "recognizes an exact shell dotfile and rejects extensionless names"
@@ -132,7 +132,7 @@
       (expect problems :to-equal nil)))
 
   (it "captures each original name and every one- or two-letter name in sample definitions"
- (dolist (row (quote (("common-lisp" "(defun foo-bar (x)" "foo-bar")
+ (dolist (row '(("common-lisp" "(defun foo-bar (x)" "foo-bar")
                       ("common-lisp" "(defstruct (point (:copier nil))" "point")
                       ("emacs-lisp" "(defcustom my-var nil" "my-var")
                       ("scheme" "(define (square x)" "square")
@@ -144,11 +144,11 @@
                       ("typescript" "export interface Shape {" "Shape")
                       ("nix" "  buildInputs = [ ];" "buildInputs")
                       ("shell" "deploy() {" "deploy")
-                      ("markdown" "## Getting started ##" "Getting started"))))
+                      ("markdown" "## Getting started ##" "Getting started")))
    (destructuring-bind (language sample original) row
      (let ((offset (search original sample :from-end t)))
-       (dolist (name (cons original (quote ("a" "b" "aa" "ab" "ba" "bb"))))
-         (let* ((line (concatenate (quote string) (subseq sample 0 offset) name
+       (dolist (name (cons original '("a" "b" "aa" "ab" "ba" "bb")))
+         (let* ((line (concatenate 'string (subseq sample 0 offset) name
                                    (subseq sample (+ offset (length original)))))
                 (found (loop for (nil pattern) in (language-definitions (find-language language))
                              for regex = (cl-regex-kit:compile-regex pattern)
@@ -161,9 +161,9 @@
 (describe "aitools.text.domain guess-encoding tie-breaks and cut samples"
   (it "prefers the higher EUC-JP score and Shift_JIS on ties"
  (loop for repetitions from 1 to 10
-       for euc = (apply (function join-octets)
+       for euc = (apply #'join-octets
                         (make-list repetitions :initial-element (octets #xA4 #xA2)))
-       for tie = (apply (function join-octets)
+       for tie = (apply #'join-octets
                         (make-list repetitions :initial-element (octets #xA1 #xA1)))
        do (expect (guess-encoding euc) :to-be :euc-jp)
           (expect (guess-encoding tie) :to-be :shift_jis))
@@ -191,14 +191,14 @@
   (suffix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "abc")))
  (let* ((start (length prefix))
         (bytes (join-octets (string-bytes prefix) (octets 65 0 66 0) (string-bytes suffix)))
-        (guess (symbol-function (quote guess-encoding))))
+        (guess (symbol-function 'guess-encoding)))
    (expect (funcall guess bytes :start start :end (+ start 4)) :to-be :utf-16le)
    (expect (funcall guess bytes :start start :end (+ start 3)) :to-be :unknown)))
   (it "checks each NUL threshold for eleven UTF-16 byte pairs"
- (let ((guess (symbol-function (quote guess-encoding)))
-       (utf16 (symbol-function (quote aitools.text.domain::%utf16-without-bom))))
+ (let ((guess (symbol-function 'guess-encoding))
+       (utf16 (symbol-function 'aitools.text.domain::%utf16-without-bom)))
    (loop for zeros from 0 to 11
-         for bytes = (make-array 22 :element-type (quote (unsigned-byte 8)) :initial-element 65)
+         for bytes = (make-array 22 :element-type '(unsigned-byte 8) :initial-element 65)
          do (dotimes (i zeros) (setf (aref bytes (1+ (* 2 i))) 0))
             (expect (funcall utf16 bytes 0 22) :to-be (if (>= zeros 4) :utf-16le nil))
             (expect (funcall guess bytes) :to-be (cond ((zerop zeros) :utf-8)
@@ -212,7 +212,7 @@
         (guess (fdefinition (find-symbol "GUESS-ENCODING" domain)))
         (utf16 (fdefinition (find-symbol "%UTF16-WITHOUT-BOM" domain))))
    (loop for mask from 0 below 16
-         for bytes = (make-array 4 :element-type (quote (unsigned-byte 8)) :initial-element 65)
+         for bytes = (make-array 4 :element-type '(unsigned-byte 8) :initial-element 65)
          for even-zero = (or (logbitp 0 mask) (logbitp 2 mask))
          for odd-zero = (or (logbitp 1 mask) (logbitp 3 mask))
          for utf16-expected = (cond ((and odd-zero (not even-zero)) :utf-16le)

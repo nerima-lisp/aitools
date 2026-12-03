@@ -54,8 +54,8 @@
                                  (tar-block "c" #\3)
                                  (tar-block "dir/" #\0)
                                  (tar-block "" #\0)))
-            :to-equal (quote (("h" :hardlink 0 0 "f") ("c" :other 0 0 nil)
-                              ("dir" :directory 0 0 nil) ("" :file 0 0 nil)))))
+            :to-equal '(("h" :hardlink 0 0 "f") ("c" :other 0 0 nil)
+                              ("dir" :directory 0 0 nil) ("" :file 0 0 nil))))
 
   (it "counts the extra digit when a pax record's length gains one by counting itself"
     ;; "path=" plus a 91-byte name plus LF is 97 bytes: 98 with the space,
@@ -67,19 +67,19 @@
 
   (it-property "bounds and checks generated tar entry data"
     ((data (gen-map (lambda (bytes)
-                      (map (quote (simple-array (unsigned-byte 8) (*))) (function identity) bytes))
+                      (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
                     (gen-vector (gen-integer :min 0 :max 255) :min-length 1 :max-length 512))))
     (let* ((archive (write-tar (list (make-archive-member :name "a" :data data))))
            (entry (first (read-tar-entries archive)))
            (size (length data)))
       (expect (archive-entry-data archive entry :max-output size) :to-equalp data)
       (expect (archive-reason (lambda () (archive-entry-data archive entry :max-output (1- size))))
-              :to-equal (quote (archive-limit-exceeded "entry size")))
+              :to-equal '(archive-limit-exceeded "entry size"))
       (expect (archive-reason (lambda () (archive-entry-data (subseq archive 0 (+ 512 (1- size))) entry)))
-              :to-equal (quote (archive-error "tar entry data is truncated"))))))
+              :to-equal '(archive-error "tar entry data is truncated")))))
 (describe "aitools.text.domain tar pax extensions"
   (it-property "ignores unknown PAX keys before a generated global path"
-    ((name (gen-map (lambda (codes) (map (quote string) (function code-char) codes))
+    ((name (gen-map (lambda (codes) (map 'string #'code-char codes))
                     (gen-vector (gen-integer :min 97 :max 122) :min-length 1 :max-length 32))))
     (flet ((invalid-value-record (key)
              (let* ((record (aitools.text.domain::%pax-record key "x"))
@@ -94,7 +94,7 @@
       (let* ((records (append (loop for index below 32
                                     collect (invalid-value-record (format nil "vendor.~D" index)))
                               (list (invalid-key-record))))
-             (unknown-records (apply (function join-octets) records))
+             (unknown-records (apply #'join-octets records))
              (archive (tar-of (tar-block "Global" #\g :data unknown-records)
                               (tar-block "Global" #\g :data (aitools.text.domain::%pax-record "path" name))
                               (tar-block "f" #\0))))
@@ -122,7 +122,7 @@
 
   (it-property "uses a generated PAX size to override the header size"
     ((data (gen-map (lambda (bytes)
-                      (map (quote (simple-array (unsigned-byte 8) (*))) (function identity) bytes))
+                      (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
                     (gen-vector (gen-integer :min 0 :max 255) :min-length 2 :max-length 512))))
     (let* ((archive (tar-of (tar-block "PaxHeader" #\x
                                        :data (aitools.text.domain::%pax-record "size" (princ-to-string (length data))))
@@ -136,7 +136,7 @@
                                       :data (aitools.text.domain::%pax-record "mtime" "123.x"))
                            (tar-block "f" #\0))))
       (expect (tar-entries-reason invalid)
-              :to-equal (quote (archive-error "pax numeric value is not decimal")))))
+              :to-equal '(archive-error "pax numeric value is not decimal"))))
 
   (it "rejects a PAX record length larger than its available payload"
     (let ((archive (tar-of (tar-block "PaxHeader" #\x
@@ -147,24 +147,24 @@
 
 (describe "aitools.text.domain tar"
   (it "pads exactly across a 10240-byte record boundary"
-    (dolist (size (quote (8704 8705)))
+    (dolist (size '(8704 8705))
       (let ((archive (write-tar (list (make-archive-member :name "a" :data
-                                      (make-array size :element-type (quote (unsigned-byte 8)) :initial-element 0))))))
+                                      (make-array size :element-type '(unsigned-byte 8) :initial-element 0))))))
         (expect (length archive) :to-be (if (= size 8704) 10240 20480)))))
   (it-property "pads generated payloads to 512-byte blocks and 10240-byte records"
     ((data (gen-map (lambda (bytes)
-                      (map (quote (simple-array (unsigned-byte 8) (*))) (function identity) bytes))
+                      (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
                     (gen-vector (gen-integer :min 0 :max 255) :min-length 0 :max-length 16384))))
     (let* ((archive (write-tar (list (make-archive-member :name "a" :data data))))
            (entry (first (read-tar-entries archive))))
       (expect (length archive) :to-be (* 10240 (ceiling (+ 512 (length data) 1024) 10240)))
-      (expect (map (quote string) (function code-char) (subseq archive 257 262)) :to-equal "ustar")
+      (expect (map 'string #'code-char (subseq archive 257 262)) :to-equal "ustar")
       (expect (archive-entry-data archive entry) :to-equalp data)))
 
   (it-property "splits generated long ASCII names into the ustar prefix"
-    ((first-part (gen-map (lambda (codes) (map (quote string) (function code-char) codes))
+    ((first-part (gen-map (lambda (codes) (map 'string #'code-char codes))
                           (gen-vector (gen-integer :min 97 :max 122) :min-length 120 :max-length 120)))
-     (last-part (gen-map (lambda (codes) (map (quote string) (function code-char) codes))
+     (last-part (gen-map (lambda (codes) (map 'string #'code-char codes))
                          (gen-vector (gen-integer :min 97 :max 122) :min-length 90 :max-length 90))))
     (let* ((name (format nil "~A/~A" first-part last-part))
            (archive (write-tar (list (make-archive-member :name name :data (string-bytes "x"))))))
@@ -173,7 +173,7 @@
 
   (it-property "reads generated base-256 sizes and data"
     ((data (gen-map (lambda (bytes)
-                      (map (quote (simple-array (unsigned-byte 8) (*))) (function identity) bytes))
+                      (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
                     (gen-vector (gen-integer :min 0 :max 255) :min-length 1 :max-length 512))))
     (let* ((size (length data))
            (archive (tar-block "b" #\0 :data data
@@ -188,7 +188,7 @@
 
   (it-property "rejects a checksum mismatch and a truncated generated entry"
     ((data (gen-map (lambda (bytes)
-                      (map (quote (simple-array (unsigned-byte 8) (*))) (function identity) bytes))
+                      (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
                     (gen-vector (gen-integer :min 0 :max 255) :min-length 1 :max-length 512))))
     (let* ((archive (write-tar (list (make-archive-member :name "a" :data data))))
            (entry (first (read-tar-entries archive)))

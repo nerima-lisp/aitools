@@ -23,10 +23,10 @@
 
   (it-property "returns the absolute index after a fixed DEFLATE block"
     ((prefix (gen-map (lambda (bytes)
-                        (map (quote (simple-array (unsigned-byte 8) (*))) (function identity) bytes))
+                        (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
                       (gen-vector (gen-integer :min 0 :max 255) :min-length 0 :max-length 64)))
      (suffix (gen-map (lambda (bytes)
-                        (map (quote (simple-array (unsigned-byte 8) (*))) (function identity) bytes))
+                        (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
                       (gen-vector (gen-integer :min 0 :max 255) :min-length 3 :max-length 3))))
     (let ((stream (join-octets prefix (hex-octets "cb48cdc9c90700") suffix)))
       (multiple-value-bind (output end) (inflate stream :start (length prefix))
@@ -41,7 +41,7 @@
     (signals archive-error (inflate (hex-octets "4b041200"))))
 
   (it "enforces MAX-OUTPUT for repetitive input"
-    (let* ((source (make-array 100000 :element-type (quote (unsigned-byte 8)) :initial-element 0))
+    (let* ((source (make-array 100000 :element-type '(unsigned-byte 8) :initial-element 0))
            (bomb (deflate source)))
       (expect (< (length bomb) 1000) :to-be-truthy)
       (signals archive-limit-exceeded (inflate bomb :max-output 4096))
@@ -50,7 +50,7 @@
   (it-property "returns generated tar-block prefixes without a consumed index"
     ((offset (gen-integer :min 0 :max 250)))
     (let* ((source (coerce (loop for index below 100000 collect (mod (+ index offset) 251))
-                           (quote (vector (unsigned-byte 8)))))
+                           '(vector (unsigned-byte 8))))
            (compressed (deflate source)))
       (multiple-value-bind (prefix consumed-index)
           (inflate compressed :truncate-at aitools.text.domain::+tar-block+)
@@ -76,7 +76,7 @@
 (describe "aitools.text.domain deflate"
   (it-property "compresses and decodes generated stream slices"
     ((input (gen-map (lambda (bytes)
-                       (map (quote (simple-array (unsigned-byte 8) (*))) (function identity) bytes))
+                       (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
                      (gen-vector (gen-integer :min 0 :max 255)
                                  :min-length 0 :max-length 4096))))
     (let* ((wrapped (join-octets (octets #xAA) input (octets #xBB)))
@@ -127,7 +127,7 @@
       (signals archive-error (inflate (octets 0)))))
   (it-property "computes CRC on a generated slice and incrementally"
     ((input (gen-map (lambda (bytes)
-                       (map (quote (simple-array (unsigned-byte 8) (*))) (function identity) bytes))
+                       (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
                      (gen-vector (gen-integer :min 0 :max 255)
                                  :min-length 0 :max-length 4096))))
     (let* ((split (floor (length input) 2))
@@ -137,11 +137,11 @@
       (expect (crc32 input :start split :crc (crc32 input :end split)) :to-be whole)))
   (it-property "calls raw codec entry points dynamically on generated inputs"
     ((payload (gen-map (lambda (bytes)
-                         (map (quote (simple-array (unsigned-byte 8) (*))) (function identity) bytes))
+                         (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
                        (gen-vector (gen-integer :min 0 :max 255) :min-length 0 :max-length 512))))
-    (let* ((crc (symbol-function (quote aitools.text.domain:crc32)))
-           (inflate-fn (symbol-function (quote aitools.text.domain:inflate)))
-           (deflate-fn (symbol-function (quote aitools.text.domain:deflate)))
+    (let* ((crc (symbol-function 'aitools.text.domain:crc32))
+           (inflate-fn (symbol-function 'aitools.text.domain:inflate))
+           (deflate-fn (symbol-function 'aitools.text.domain:deflate))
            (split (floor (length payload) 2))
            (encoded (funcall deflate-fn payload)))
       (expect (funcall crc payload) :to-be (crc32 payload))

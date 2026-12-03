@@ -112,7 +112,7 @@
 (describe "aitools.text.domain zip"
   (it-property "detects corrupted generated entry data"
     ((data (gen-map (lambda (bytes)
-                      (map (quote (simple-array (unsigned-byte 8) (*))) (function identity) bytes))
+                      (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
                     (gen-vector (gen-integer :min 0 :max 255) :min-length 8 :max-length 8))))
     (let* ((archive (write-zip (list (make-archive-member :name "a" :data data))))
            (entry (first (read-zip-entries archive)))
@@ -121,7 +121,7 @@
       (setf (aref archive offset) (logxor 1 (aref archive offset)))
       (expect (aitools.text.domain::archive-entry-method entry) :to-be 0)
       (expect (archive-reason (lambda () (archive-entry-data archive entry)))
-              :to-equal (quote (archive-error "zip CRC-32 mismatch")))))
+              :to-equal '(archive-error "zip CRC-32 mismatch"))))
   (it "detects corruption in the middle of a deflated entry"
     (let* ((archive (write-zip (sample-members)))
            (entry (third (read-zip-entries archive)))

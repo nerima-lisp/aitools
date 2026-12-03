@@ -131,8 +131,8 @@
       (expect (archive-member-mtime member) :to-be mtime))))
 (describe "archive UTF-8 path length"
   (it-property "counts encoded bytes in generated mixed ASCII and non-ASCII names"
-    ((prefix (gen-map (lambda (codes) (map (quote string) (function code-char) codes))
+    ((prefix (gen-map (lambda (codes) (map 'string #'code-char codes))
                       (gen-vector (gen-integer :min 32 :max 126) :min-length 1 :max-length 64))))
-    (let ((name (concatenate (quote string) prefix "é日本")))
+    (let ((name (concatenate 'string prefix "é日本")))
       (expect (aitools.text.domain::%archive-utf8-byte-length name)
               :to-be (length (string-bytes name))))))

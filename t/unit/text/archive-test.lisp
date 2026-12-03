@@ -127,7 +127,7 @@ is recomputed."
     (dolist (name (list "a//b" "dir/" "a/./b" "a/..b/c"))
       (expect (archive-entry-path-problem name) :to-be nil)))
   (it-property "classifies generated ASCII paths"
-    ((name (gen-map (lambda (codes) (map (quote string) (function code-char) codes))
+    ((name (gen-map (lambda (codes) (map 'string #'code-char codes))
                     (gen-vector (gen-integer :min 0 :max 127) :min-length 0 :max-length 64))))
     (let ((expected
             (cond ((every (lambda (c) (char= c #\/)) name) :empty)
@@ -137,14 +137,14 @@ is recomputed."
                             (alpha-char-p (char name 0))
                             (char= (char name 1) #\:))) :absolute)
                   ((find #\\ name) :backslash)
-                  ((member ".." (uiop:split-string name :separator "/") :test (function string=))
+                  ((member ".." (uiop:split-string name :separator "/") :test #'string=)
                    :parent-traversal)
                   (t nil))))
       (expect (archive-entry-path-problem name) :to-be expected))))
 
 (defun gen-archive-octets ()
   (gen-map (lambda (bytes)
-             (map (quote (simple-array (unsigned-byte 8) (*))) (function identity) bytes))
+             (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
            (gen-vector (gen-integer :min 0 :max 255) :min-length 0 :max-length 5000)))
 
 (defun sample-members-with-data (payloads)
