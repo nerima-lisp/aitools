@@ -83,8 +83,10 @@
             (search-in (list (list "/w/a.txt" content)) :patterns (list pattern) :multiline t :context 0)
           (expect kind :to-be :ok)
           (let ((block (first (field fields "blocks"))))
-            (expect (jfield block "match_lines") :to-equal (list 2 3))
-            (expect (jfield block "lines") :to-equal (list first-line "id=7"))))))
+            (expect block :to-be-truthy)
+            (when block
+              (expect (jfield block "match_lines") :to-equal (list 2 3))
+              (expect (jfield block "lines") :to-equal (list first-line "id=7")))))))
 
     (it "--line-regexp matches whole lines for every digit"
       (loop for digit from 0 to 9 do

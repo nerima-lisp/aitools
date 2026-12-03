@@ -49,8 +49,12 @@
 
   (it-property "scans a terminal Rust byte prefix in the production parser"
       ((name (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "terminalxyz")))
-    (expect (outline-of "/w/a.rs" (format nil "fn ~A() { b" name))
-            :to-equal (list (list 1 1 "function" name))))
+    (let* ((source (format nil "fn ~A() { b" name))
+           (octets (%bytes source)))
+      (expect (outline-of "/w/a.rs" source)
+              :to-equal (list (list 1 1 "function" name)))
+      (expect (aitools.search.domain::%brace-end octets 0 "//" (quote ("/*" "*/")) "rust")
+              :to-be (1- (length octets)))))
 
   (it-property "skips nested Common Lisp and Scheme block comments"
  ((name (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "fxyz")))
@@ -98,7 +102,11 @@
  (expect (outline-of "/w/a.rs" (lines (format nil "fn ~A() {" name)
                                       "  let value = '\\uX';" "  let incomplete = '\\u"
                                       "}" "fn later() {}"))
-         :to-equal (list (list 1 4 "function" name) (list 5 5 "function" "later"))))
+         :to-equal (list (list 1 4 "function" name) (list 5 5 "function" "later")))
+ (let* ((octets (%bytes (format nil "~A~CuX" name (code-char 92))))
+        (position (1+ (length name))))
+   (expect (aitools.search.domain::%rust-char-escape-end octets position)
+           :to-be position)))
 
   (it-property "handles Rust escapes and characters ending at EOF"
  ((name (cl-weave:gen-string :min-length 1 :max-length 24 :alphabet "incomplete_eofchar")))

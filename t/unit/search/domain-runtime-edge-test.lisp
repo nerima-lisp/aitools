@@ -13,6 +13,8 @@
     (expect (aitools.search.domain::hit-end first) :to-be (+ 2 (length word)))
     (expect (aitools.search.domain::hit-start second) :to-be next)
     (expect (aitools.search.domain::hit-end second) :to-be end)
+    (let ((at-next (aitools.search.domain::%next-match program octets next nil)))
+      (expect (and at-next (aitools.search.domain::hit-start at-next)) :to-be next))
     (expect (aitools.search.domain::%next-match program octets end nil) :to-be nil)
     (expect (aitools.search.domain::%next-match program octets (1+ end) nil) :to-be nil)))
  (cl-weave:it-property "finds one character without a literal"

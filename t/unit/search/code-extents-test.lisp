@@ -38,6 +38,8 @@
  ((name (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "fxyz")))
  (expect (outline-of "/w/a.rs" (format nil "fn ~A() { { } }~%fn g() { \"abc" name))
          :to-equal (list (list 1 1 "function" name) (list 2 2 "function" "g")))
+ (expect (outline-of "/w/a.rs" (format nil "fn ~A() {~%  { }~%}~%" name))
+         :to-equal (list (list 1 3 "function" name)))
  (expect (outline-of "/w/a.lisp" (format nil "(defun ~A () \"abc" name))
          :to-equal (list (list 1 1 "function" name))))
 

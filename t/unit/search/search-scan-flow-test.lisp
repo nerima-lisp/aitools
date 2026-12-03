@@ -73,6 +73,7 @@
   (it-property "reports files skipped by --skip-larger-than with a --newer path"
       ((size (gen-integer :min 4 :max 100)))
     (let ((files (list (list "/w/7d" "ref" :mtime 1000)
+                       (list "/w/old.txt" "hit" :mtime 500)
                        (list "/w/big.txt" (concatenate (quote string) "hit" (make-string (- size 2) :initial-element #\x)) :mtime 2000)
                        (list "/w/new.txt" (concatenate (quote string) "hit" (make-string (- size 3) :initial-element #\x)) :mtime 1500))))
       (multiple-value-bind (kind fields)

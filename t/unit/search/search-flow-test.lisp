@@ -117,8 +117,11 @@
                         (list "/w/t.txt" "hit"))))
       (multiple-value-bind (kind fields) (search-in files :patterns (list "hit"))
         (expect kind :to-be :ok)
-        (expect (json-alist-value (first (field fields "skipped")) "path") :to-equal path)
-        (expect (json-alist-value (first (field fields "skipped")) "reason") :to-equal "binary")
+        (let ((skipped (first (field fields "skipped"))))
+          (expect skipped :to-be-truthy)
+          (when skipped
+            (expect (json-alist-value skipped "path") :to-equal path)
+            (expect (json-alist-value skipped "reason") :to-equal "binary")))
         (expect (field fields "files_scanned") :to-be 1))))
 
   (it-property "applies .gitignore in a repository, reports ignore_source, and --no-ignore lifts it"

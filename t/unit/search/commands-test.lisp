@@ -52,7 +52,8 @@
    "accepts options after several paths and returns a version 2 envelope"
    ((pattern (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "hitabc")))
    (let ((files (list (list "/w/src/a.lisp" (format nil "~A~%~A~%" pattern pattern))
-                      (list "/w/b.txt" (format nil "~A~%" pattern)))))
+                      (list "/w/b.txt" (format nil "~A~%" pattern))
+                      (list "/w/outside.txt" (format nil "~A~%" pattern)))))
      (multiple-value-bind (code stdout)
          (dispatch-search (make-fake-search-boundaries :files files)
                           "search" pattern "src" "b.txt" "--output" "count")
