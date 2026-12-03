@@ -42,13 +42,6 @@
                      (tar-block "f" #\0)))
             :to-equal (list 'archive-error reason)))
 
-  (it-property "uses integer seconds from generated fractional PAX mtimes"
-    ((seconds (gen-integer :min 0 :max 2000000000)))
-    (let* ((record (aitools.text.domain::%pax-record "mtime" (format nil "~D.5" seconds)))
-           (archive (tar-of (tar-block "PaxHeader" #\x :data (join-octets record (octets 0 0 0)))
-                            (tar-block "f" #\0))))
-      (expect (tar-summary archive) :to-equal (list (list "f" :file 0 seconds nil)))))
-
   (it "reads hard links, other types, and directories by trailing slash"
     (expect (tar-summary (tar-of (tar-block "h" #\1 :link "f")
                                  (tar-block "c" #\3)

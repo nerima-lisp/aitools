@@ -91,8 +91,10 @@
              (bytes (copy-seq bytes)))
          ;; Prevent MIME signatures at offsets zero and four while varying the other bytes.
          (setf (aref bytes 0) 1)
-         (when (> size 1) (setf (aref bytes 1) 1))
-         (when (> size 4) (setf (aref bytes 4) 1))
+         (when (> size 1)
+           (setf (aref bytes 1) 1))
+         (when (> size 4)
+           (setf (aref bytes 4) 1))
          (setf (aref bytes (mod position size)) 0)
          (write-file path bytes)
          (expect (aitools.text.application:call-with-text-file/k

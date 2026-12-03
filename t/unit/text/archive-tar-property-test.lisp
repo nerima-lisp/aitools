@@ -76,9 +76,10 @@
   (it "parses a fractional PAX mtime as integer seconds"
     (let* ((seconds 123456)
            (record (aitools.text.domain::%pax-record "mtime" (format nil "~D.50" seconds)))
-           (archive (tar-of (tar-block "PaxHeader" #\x :data record)
+           (archive (tar-of (tar-block "PaxHeader" #\x :data (join-octets record (octets 0 0 0)))
                             (tar-block "f" #\0 :mtime 456)))
            (parser (symbol-function 'aitools.text.domain::%parse-pax-record)))
+      (expect (tar-summary archive) :to-equal (list (list "f" :file 0 seconds nil)))
       (expect (archive-entry-mtime (first (read-tar-entries archive))) :to-be seconds)
       (multiple-value-bind (record-end key duplicate value)
           (funcall parser record 0 (length record) nil

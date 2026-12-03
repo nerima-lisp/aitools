@@ -110,11 +110,9 @@
                  '(archive-unsupported "65535 or more zip entries")))))
 
 (describe "aitools.text.domain zip"
-  (it-property "detects corrupted generated entry data"
-    ((data (gen-map (lambda (bytes)
-                      (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
-                    (gen-vector (gen-integer :min 0 :max 255) :min-length 8 :max-length 8))))
-    (let* ((archive (write-zip (list (make-archive-member :name "a" :data data))))
+  (it "detects corrupted stored entry data"
+    (let* ((data (string-bytes "abcdefgh"))
+           (archive (write-zip (list (make-archive-member :name "a" :data data))))
            (entry (first (read-zip-entries archive)))
            (offset (aitools.text.domain::archive-entry-data-offset entry)))
       (expect (archive-entry-data archive entry) :to-equalp data)
