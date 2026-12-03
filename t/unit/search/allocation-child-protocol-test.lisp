@@ -92,22 +92,76 @@
              (expect (search "setup failed: child exited before READY" message) :to-be nil)
              (expect (%allocation-protocol-test-cleanup-process-terminated-p cleanup) :to-be (not exited-p))
              (expect (%allocation-protocol-test-cleanup-streams-closed-p cleanup) :to-be t))))
-    (it "classifies the startup deadline while the child remains alive" (check-startup-timeout 3 nil))
-    (it "classifies the startup deadline when the child has exited" (check-startup-timeout 3 t))
+    (it "classifies the startup deadline while the child remains alive"
+      (check-startup-timeout 3 nil))
+    (it "classifies the startup deadline when the child has exited"
+      (check-startup-timeout 3 t))
     (it "classifies a zero startup timeout"
       (check-startup-timeout 0 nil)
       (check-startup-timeout 0 t)))
 
-  (it "reports a child exit before READY with setup output" (let* ((stdout-text "compiler failed before READY~%")
-           (stderr-text "setup stderr~%")
-           (cleanup (make-%allocation-protocol-test-cleanup))
-           (stdout (make-string-input-stream stdout-text))
-           (stderr (make-string-input-stream stderr-text))
-           (waiter (%allocation-protocol-test-waiter
-                    stdout stderr (lambda (fds &key timeout)
-                                    (declare (ignore timeout)) fds)
-                    (lambda () 0) t))
+  (it "reports a child exit before READY with setup output"
+    (let* ((cleanup (make-%allocation-protocol-test-cleanup))
+           (stdout (make-string-input-stream "compiler failed before READY~%"))
+           (stderr (make-string-input-stream "setup stderr~%"))
+           (waiter
+            (%allocation-protocol-test-waiter stdout
+                                              stderr
+                                              (lambda (fds &key timeout)
+                                                (declare (ignore timeout))
+                                                fds)
+                                              (lambda ()
+                                                0)
+                                              t))
            (communicated nil)
+           (message
+            (%allocation-protocol-error
+             (lambda ()
+               (%run-allocation-protocol-test waiter
+                                              (lambda (&rest arguments)
+                                                (declare (ignore arguments))
+                                                (setf communicated t))
+                                              cleanup
+                                              :exited-p
+                                              t)))))
+      (expect message :to-contain "setup failed: child exited before READY")
+      (expect message :to-contain "compiler failed before READY~%")
+      (expect message :to-contain "setup stderr~%")
+      (expect (search "startup timed out" message) :to-be nil)
+      (expect communicated :to-be nil)
+      (expect (%allocation-protocol-test-cleanup-streams-closed-p cleanup) :to-be t)))
+
+  (it "rejects READY received after the startup deadline"
+    (let* ((now 0)
+           (ready-p nil)
+           (cleanup (make-%allocation-protocol-test-cleanup))
+           (communicated nil)
+           (stdout-output (format nil "late setup output~%~A~%" +allocation-child-ready-marker+))
+           (stderr-output "late setup diagnostic~%")
+           (stdout-position 0)
+           (stderr-position 0)
+           (stdout (make-string-input-stream ""))
+           (stderr (make-string-input-stream ""))
+           (waiter (%allocation-protocol-test-waiter
+                    stdout stderr
+                    (lambda (fds &key timeout)
+                      (declare (ignore fds timeout))
+                      (incf now (* 4 internal-time-units-per-second))
+                      (setf ready-p t)
+                      '(11 12))
+                    (lambda () now) nil
+                    (lambda (stream eof-error-p eof-value)
+                      (declare (ignore eof-error-p))
+                      (let* ((stdout-p (eq stream stdout))
+                             (content (if stdout-p stdout-output stderr-output))
+                             (position (if stdout-p stdout-position stderr-position)))
+                        (when ready-p
+                          (if (< position (length content))
+                              (prog1 (char content position)
+                                (if stdout-p
+                                    (incf stdout-position)
+                                  (incf stderr-position)))
+                            eof-value))))))
            (message (%allocation-protocol-error
                      (lambda ()
                        (%run-allocation-protocol-test
@@ -115,61 +169,15 @@
                         (lambda (&rest arguments)
                           (declare (ignore arguments))
                           (setf communicated t))
-                        cleanup :exited-p t)))))
-      (expect message :to-contain "setup failed: child exited before READY")
-      (expect message :to-contain stdout-text)
-      (expect message :to-contain stderr-text)
-      (expect (search "startup timed out" message) :to-be nil)
+                        cleanup :exited-p nil :startup-timeout 3)))))
+      (expect ready-p :to-be t)
+      (expect message :to-contain "startup timed out waiting for READY")
+      (expect message :to-contain +allocation-child-ready-marker+)
+      (expect message :to-contain "late setup output")
+      (expect message :to-contain "late setup diagnostic")
       (expect communicated :to-be nil)
+      (expect (%allocation-protocol-test-cleanup-process-terminated-p cleanup) :to-be t)
       (expect (%allocation-protocol-test-cleanup-streams-closed-p cleanup) :to-be t)))
-
-  (it "rejects READY received after the startup deadline" (let ((timeout 3) (lateness 1)) (let* ((delay (+ timeout lateness))
-                               (now 0)
-                               (ready-p nil)
-                               (cleanup (make-%allocation-protocol-test-cleanup))
-                               (communicated nil)
-                               (stdout-output (format nil "late setup output~%~A~%" +allocation-child-ready-marker+))
-                               (stderr-output "late setup diagnostic~%")
-                               (stdout-position 0)
-                               (stderr-position 0)
-                               (stdout (make-string-input-stream ""))
-                               (stderr (make-string-input-stream ""))
-                               (waiter (%allocation-protocol-test-waiter
-                                        stdout stderr
-                                        (lambda (fds &key timeout)
-                                          (declare (ignore fds timeout))
-                                          (incf now (* delay internal-time-units-per-second))
-                                          (setf ready-p t)
-                                          '(11 12))
-                                        (lambda () now) nil
-                                        (lambda (stream eof-error-p eof-value)
-                                          (declare (ignore eof-error-p))
-                                          (let* ((stdout-p (eq stream stdout))
-                                                 (content (if stdout-p stdout-output stderr-output))
-                                                 (position (if stdout-p stdout-position stderr-position)))
-                                            (when ready-p
-                                              (if (< position (length content))
-                                                  (prog1 (char content position)
-                                                    (if stdout-p
-                                                        (incf stdout-position)
-                                                      (incf stderr-position)))
-                                                eof-value))))))
-                               (message (%allocation-protocol-error
-                                         (lambda ()
-                                           (%run-allocation-protocol-test
-                                            waiter
-                                            (lambda (&rest arguments)
-                                              (declare (ignore arguments))
-                                              (setf communicated t))
-                                            cleanup :exited-p nil :startup-timeout timeout)))))
-                          (expect ready-p :to-be t)
-                          (expect message :to-contain "startup timed out waiting for READY")
-                          (expect message :to-contain +allocation-child-ready-marker+)
-                          (expect message :to-contain "late setup output")
-                          (expect message :to-contain "late setup diagnostic")
-                          (expect communicated :to-be nil)
-                          (expect (%allocation-protocol-test-cleanup-process-terminated-p cleanup) :to-be t)
-                          (expect (%allocation-protocol-test-cleanup-streams-closed-p cleanup) :to-be t))))
 
 
   (flet ((check-post-go-timeout (exit-code measurement-timeout)

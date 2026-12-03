@@ -60,25 +60,24 @@
 
   (describe "Rust impl blocks"
     (it "outlines an inherent impl"
-    (let ((name "Point")) (expect (outline-of "/w/a.rs" (lines (format nil "impl ~A {" name) "}"))
-              :to-equal (list (list 1 2 "impl" name)))))
+    (expect (outline-of "/w/a.rs" (lines "impl Point {" "}"))
+              :to-equal (list (list 1 2 "impl" "Point"))))
     (it "outlines a trait impl"
-    (let ((name "Point")) (expect (outline-of "/w/a.rs" (lines (format nil "impl Display for ~A {" name) "}"))
-              :to-equal (list (list 1 2 "impl" name))))))
+    (expect (outline-of "/w/a.rs" (lines "impl Display for Point {" "}"))
+              :to-equal (list (list 1 2 "impl" "Point")))))
 
   (it "rejects a file in no supported language"
-    (let ((suffix "")) (let ((path (format nil "/w/a~A.txt" suffix)))
-      (multiple-value-bind (kind fields)
-          (run-flow (function code-outline/k) (make-fake-search-boundaries :files (list (list path "x"))) :path path)
+    (multiple-value-bind (kind fields)
+          (run-flow #'code-outline/k (make-fake-search-boundaries :files (list (list "/w/a.txt" "x"))) :path "/w/a.txt")
         (expect kind :to-be :error)
         (expect (getf fields :code) :to-equal "input.unsupported-language")
-        (expect (getf fields :message) :to-contain path)
-        (expect (getf (first (getf fields :repairs)) :command) :to-equal (format nil "aitools read ~A" path))))))
+        (expect (getf fields :message) :to-contain "/w/a.txt")
+        (expect (getf (first (getf fields :repairs)) :command) :to-equal "aitools read /w/a.txt")))
 
   (it "is partial below the total and complete at the limit"
     (loop for limit from 0 to 2 do
       (multiple-value-bind (kind fields)
-          (run-flow (function code-outline/k)
+          (run-flow #'code-outline/k
                     (make-fake-search-boundaries :files (list (list "/w/a.el" (lines "(defvar a 1)" "(defvar b 2)"))))
                     :path "a.el" :limit limit)
         (expect kind :to-be (if (< limit 2) :partial :ok))
@@ -99,35 +98,30 @@
                     (boundaries (make-fake-search-boundaries :files (list (list "/w/src/core.lisp" content)
                                                                             (list "/w/notes.txt" name)))))
                (mapcar (lambda (def) (list (jfield def "path") (jfield def "line") (jfield def "name")))
-                       (field (nth-value 1 (apply (function run-flow) (function code-defs/k) boundaries
+                       (field (nth-value 1 (apply #'run-flow #'code-defs/k boundaries
                                                   :name name arguments)) "defs")))))
       (it "finds definitions by exact name"
-    (let ((suffix "")) (let ((name (concatenate (quote string) "parse" suffix)))
-          (expect (defs name) :to-equal (list (list "src/core.lisp" 1 name))))))
+    (expect (defs "parse") :to-equal (list (list "src/core.lisp" 1 "parse"))))
       (it "finds definitions by prefix"
-    (let ((suffix "")) (let ((name (concatenate (quote string) "parse" suffix)))
-          (expect (defs name :prefix t)
-                  :to-equal (list (list "src/core.lisp" 1 name)
-                                  (list "src/core.lisp" 3 (concatenate (quote string) name "-inner")))))))
+    (expect (defs "parse" :prefix t)
+                  :to-equal (list (list "src/core.lisp" 1 "parse")
+                                  (list "src/core.lisp" 3 "parse-inner"))))
       (it "excludes functions when asked for macros"
-    (let ((suffix "")) (let ((name (concatenate (quote string) "parse" suffix)))
-          (expect (defs name :kind "function") :to-equal (list (list "src/core.lisp" 1 name)))
-          (expect (defs name :kind "macro") :to-equal nil))))))
+    (expect (defs "parse" :kind "function") :to-equal (list (list "src/core.lisp" 1 "parse")))
+          (expect (defs "parse" :kind "macro") :to-equal nil))))
 
   (it "returns whole-identifier references only, marking the defining line def"
-    (let ((suffix "")) (let* ((name (concatenate (quote string) "parse" suffix))
-           (definition (format nil "(defun ~A (x)" name))
-           (files (list (list "/w/src/core.lisp" (lines definition (format nil "  (~A-inner x))" name)
-                                                         (format nil "(defun ~A-inner (x) x)" name)))
-                        (list "/w/src/use.lisp" (lines (format nil "(~A 1)" name) (format nil "(re~A 2)" name)
-                                                        (format nil "(list ~C~A)" (code-char 39) name)))
-                        (list "/w/notes.txt" name))))
-      (multiple-value-bind (kind fields) (run-flow (function code-refs/k) (make-fake-search-boundaries :files files) :name name)
+    (let* ((files (list (list "/w/src/core.lisp" (lines "(defun parse (x)" "  (parse-inner x))"
+                                                         "(defun parse-inner (x) x)"))
+                        (list "/w/src/use.lisp" (lines "(parse 1)" "(reparse 2)"
+                                                        "(list 'parse)"))
+                        (list "/w/notes.txt" "parse"))))
+      (multiple-value-bind (kind fields) (run-flow #'code-refs/k (make-fake-search-boundaries :files files) :name "parse")
         (expect kind :to-be :ok)
         (expect (mapcar (lambda (ref) (list (jfield ref "path") (jfield ref "line") (jfield ref "kind")))
                         (field fields "refs"))
                 :to-equal (list (list "src/core.lisp" 1 "def") (list "src/use.lisp" 1 "ref") (list "src/use.lisp" 3 "ref")))
-        (expect (jfield (first (field fields "refs")) "text") :to-equal definition))))))
+        (expect (jfield (first (field fields "refs")) "text") :to-equal "(defun parse (x)")))))
 
 (describe "aitools.search.application overview/k"
   (it-property "summarizes languages, build files, and entries"
@@ -140,8 +134,8 @@
                                      (list "/w/demo.asd" (lines "(defsystem \"demo\")"))
                                      (list "/w/src/a.lisp" source)
                                      (list "/w/src/b.py" (lines "x = 1"))
-                                     (list "/w/logo.png" (coerce #(137 80 78 71 0 0) (quote (vector (unsigned-byte 8)))))))))
-      (multiple-value-bind (kind fields) (run-flow (function overview/k) boundaries)
+                                     (list "/w/logo.png" (coerce #(137 80 78 71 0 0) '(vector (unsigned-byte 8))))))))
+      (multiple-value-bind (kind fields) (run-flow #'overview/k boundaries)
         (expect kind :to-be :ok)
         (expect (field fields "root") :to-equal "/w")
         (expect (field fields "ignore_source") :to-equal "builtin")
@@ -155,38 +149,34 @@
   (it "cuts the language list below its total and accepts the boundary"
     (loop for limit from 0 to 2 do
       (multiple-value-bind (kind fields)
-          (run-flow (function overview/k) (make-fake-search-boundaries :files (list (list "/w/a.lisp" "x") (list "/w/b.py" "y"))) :limit limit)
+          (run-flow #'overview/k (make-fake-search-boundaries :files (list (list "/w/a.lisp" "x") (list "/w/b.py" "y"))) :limit limit)
         (expect kind :to-be (if (< limit 2) :partial :ok))
         (expect (length (field fields "languages")) :to-be limit)
         (expect (field fields "languages_total") :to-be 2)))))
 
 (describe "aitools.search.application code-outline/k errors"
   (it "reports a missing file of a supported language as input.not-found with a find repair"
-    (let ((suffix "")) (let* ((name (format nil "nope~A.lisp" suffix))
-           (path (concatenate (quote string) "src/" name)))
-      (multiple-value-bind (kind fields)
-          (run-flow (function code-outline/k) (make-fake-search-boundaries :directories (list "/w/src")) :path path)
+    (multiple-value-bind (kind fields)
+          (run-flow #'code-outline/k (make-fake-search-boundaries :directories (list "/w/src")) :path "src/nope.lisp")
         (expect kind :to-be :error)
         (expect (getf fields :code) :to-equal "input.not-found")
-        (expect (getf (first (getf fields :repairs)) :command) :to-equal (format nil "aitools find ~A" name))))))
+        (expect (getf (first (getf fields :repairs)) :command) :to-equal "aitools find nope.lisp")))
 
   (it "reports a binary file as input.unsupported-format with an info repair"
-    (let ((suffix "")) (let ((name (format nil "bin~A.lisp" suffix)))
-      (multiple-value-bind (kind fields)
-          (run-flow (function code-outline/k)
-                    (make-fake-search-boundaries :files (list (list (concatenate (quote string) "/w/" name)
-                                                                    (coerce #(40 0 41) (quote (vector (unsigned-byte 8)))))))
-                    :path name)
-        (expect kind :to-be :error)
-        (expect (getf fields :code) :to-equal "input.unsupported-format")
-        (expect (getf (first (getf fields :repairs)) :command) :to-equal (format nil "aitools info ~A" name))))))
+    (multiple-value-bind (kind fields)
+        (run-flow #'code-outline/k
+                  (make-fake-search-boundaries :files (list (list "/w/bin.lisp"
+                                                                  (coerce #(40 0 41) '(vector (unsigned-byte 8))))))
+                  :path "bin.lisp")
+      (expect kind :to-be :error)
+      (expect (getf fields :code) :to-equal "input.unsupported-format")
+      (expect (getf (first (getf fields :repairs)) :command) :to-equal "aitools info bin.lisp")))
 
   (it "names a file outside the workspace by its absolute path"
-    (let ((suffix "")) (let ((path (format nil "/other/a~A.lisp" suffix)))
-      (multiple-value-bind (kind fields)
-          (run-flow (function code-outline/k)
-                    (make-fake-search-boundaries :files (list (list path (lines "(defun o ())"))) :directories (list "/w"))
-                    :path path)
+    (multiple-value-bind (kind fields)
+          (run-flow #'code-outline/k
+                    (make-fake-search-boundaries :files (list (list "/other/a.lisp" (lines "(defun o ())"))) :directories (list "/w"))
+                    :path "/other/a.lisp")
         (expect kind :to-be :ok)
-        (expect (field fields "path") :to-equal path))))))
+        (expect (field fields "path") :to-equal "/other/a.lisp"))))
 

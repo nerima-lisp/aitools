@@ -21,102 +21,105 @@
                                            :stdin t :fixed t :output :matches))
                     "matches")))
       (it "drops one trailing CR LF"
-    (let ((base "ab")) (let* ((content (format nil "~A~%~A ~%" base base))
-               (result (matches content (format nil "~A~C~%" base (code-char 13)))))
-          (expect (mapcar (lambda (match) (jfield match "text")) result) :to-equal (list base base)))))
+    (let* ((content "ab
+ab 
+")
+               (result (matches content (format nil "ab~C~%" (code-char 13)))))
+          (expect (mapcar (lambda (match) (jfield match "text")) result) :to-equal (list "ab" "ab"))))
       (it "preserves a space before the trailing CR LF"
-    (let ((base "ab")) (let* ((content (format nil "~A~%~A ~%" base base))
-               (result (matches content (format nil "~A ~C~%" base (code-char 13)))))
+    (let* ((content "ab
+ab 
+")
+               (result (matches content (format nil "ab ~C~%" (code-char 13)))))
           (expect (mapcar (lambda (match) (jfield match "text")) result)
-                  :to-equal (list (concatenate (quote string) base " "))))))
+                  :to-equal (list "ab "))))
       (it "does not remove a lone trailing CR"
-    (let ((base "ab")) (let ((content (format nil "~A~%~A ~%" base base)))
-          (expect (mapcar (lambda (match) (jfield match "text")) (matches content base))
-                  :to-equal (list base base))
-          (expect (matches content (format nil "~A~C" base (code-char 13))) :to-equal nil))))
+    (let ((content "ab
+ab 
+"))
+          (expect (mapcar (lambda (match) (jfield match "text")) (matches content "ab"))
+                  :to-equal (list "ab" "ab"))
+          (expect (matches content (format nil "ab~C" (code-char 13))) :to-equal nil)))
       (it "turns a lone newline into an empty pattern selecting every line"
-    (let ((first "x") (second "y")) (let* ((content (format nil "~A~%~A~%" first second))
+    (let* ((content "x
+y
+")
                (boundaries (make-fake-search-boundaries :files (list (list "/w/a.txt" content))
                                                         :stdin (format nil "~%"))))
-          (expect (field (nth-value 1 (run-flow (function search/k) boundaries :stdin t :output :count))
+          (expect (field (nth-value 1 (run-flow #'search/k boundaries :stdin t :output :count))
                          "total_matches") :to-be 2)
-          (expect (jfield (first (field (nth-value 1 (run-flow (function search/k) boundaries :stdin t)) "blocks")) "lines")
-                  :to-equal (list first second)))))))
+          (expect (jfield (first (field (nth-value 1 (run-flow #'search/k boundaries :stdin t)) "blocks")) "lines")
+                  :to-equal (list "x" "y"))))))
 
   (describe "standard input failures"
     (flet ((verify (boundaries code message)
-             (multiple-value-bind (kind fields) (run-flow (function search/k) boundaries :stdin t)
+             (multiple-value-bind (kind fields) (run-flow #'search/k boundaries :stdin t)
                (expect kind :to-be :error)
                (expect (error-code fields) :to-equal code)
                (expect (error-message fields) :to-contain message))))
       (it-property "reports the position of an invalid UTF-8 byte"
           ((prefix (cl-weave:gen-string :min-length 0 :max-length 40 :alphabet "abc")))
-        (let ((octets (concatenate (quote (vector (unsigned-byte 8)))
+        (let ((octets (concatenate '(vector (unsigned-byte 8))
                                    (sb-ext:string-to-octets prefix :external-format :utf-8)
-                                   (coerce #(255) (quote (vector (unsigned-byte 8)))))))
+                                   (coerce #(255) '(vector (unsigned-byte 8))))))
           (verify (make-fake-search-boundaries :stdin octets) "argument.invalid"
                   (format nil "not UTF-8 (byte ~D)" (length prefix)))))
       (it "rejects input one byte above the 1 MiB limit"
         (verify (make-fake-search-boundaries :stdin (make-array (1+ (* 1024 1024))
-                                                                :element-type (quote (unsigned-byte 8)) :initial-element 97))
+                                                                :element-type '(unsigned-byte 8) :initial-element 97))
                 "argument.invalid" "exceeds 1 MiB"))
       (it "propagates a stdin reader failure"
-    (let ((suffix "")) (let ((message (concatenate (quote string) "stdin closed" suffix)))
-          (verify (make-fake-search-boundaries :stdin-reader (lambda (limit) (declare (ignore limit)) (list :failure message)))
-                  "environment.io" message))))
+    (verify (make-fake-search-boundaries :stdin-reader (lambda (limit) (declare (ignore limit)) (list :failure "stdin closed")))
+                  "environment.io" "stdin closed"))
       (it "reports a missing stdin reader"
         (verify (make-fake-search-boundaries :stdin-reader nil) "internal.unexpected" "missing a required capability"))))
 
   (it "ends a search whose pattern can match empty on a file without a final newline"
-    (let ((text "ab")) (destructuring-bind (kind fields)
+    (destructuring-bind (kind fields)
         (%within-seconds 5 (lambda ()
                              (multiple-value-list
-                              (search-in (list (list "/w/a.txt" text))
+                              (search-in (list (list "/w/a.txt" "ab"))
                                          :patterns (quote (""))
                                          :output :count))))
       (expect kind :to-be :ok)
       (expect (field fields "total_matches") :to-be 1))
     (multiple-value-bind (kind fields)
-        (search-in (list (list "/w/a.txt" text)) :patterns (quote ("")) :context 0)
+        (search-in (list (list "/w/a.txt" "ab")) :patterns '("") :context 0)
       (expect kind :to-be :ok)
-      (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list text))))))
+      (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list "ab")))))
 
 (describe "aitools.search.application search/k standard input result propagation"
   (it "forwards a partial result when the pattern comes from standard input"
-    (let ((suffix "")) (let* ((pattern (concatenate (quote string) "hit" suffix))
-           (content (format nil "~A~%~A~%" pattern pattern)))
-      (multiple-value-bind (kind fields)
-          (run-flow (function search/k)
-                    (make-fake-search-boundaries :files (list (list "/w/a.txt" content)) :stdin pattern)
-                    :stdin t :context 0 :limit 1)
-        (expect kind :to-be :partial)
-        (expect (field fields "total_matches") :to-be 2)
-        (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list pattern))))))
+    (multiple-value-bind (kind fields)
+        (run-flow #'search/k
+                  (make-fake-search-boundaries :files (list (list "/w/a.txt" "hit
+hit
+")) :stdin "hit")
+                  :stdin t :context 0 :limit 1)
+      (expect kind :to-be :partial)
+      (expect (field fields "total_matches") :to-be 2)
+      (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list "hit"))))
 
   (it "forwards a regex error after reading the pattern from standard input"
-    (let ((suffix "")) (let ((pattern (format nil "a~A(" suffix)))
-      (multiple-value-bind (kind fields)
-          (run-flow (function search/k) (make-fake-search-boundaries :stdin pattern) :stdin t)
+    (multiple-value-bind (kind fields)
+          (run-flow #'search/k (make-fake-search-boundaries :stdin "a(") :stdin t)
         (expect kind :to-be :error)
         (expect (error-code fields) :to-equal "input.syntax-error")
-        (expect (error-message fields) :to-contain pattern)
-        (expect (getf (first (getf fields :repairs)) :command) :to-contain "--fixed"))))))
+        (expect (error-message fields) :to-contain "a(")
+        (expect (getf (first (getf fields :repairs)) :command) :to-contain "--fixed"))))
 
 (describe "aitools.search.application search/k next commands"
   (it "reproduces every flag of a cut-short run with the full --limit"
-    (let ((suffix "")) (let* ((pattern (format nil "it~Cs~A" (code-char 39) suffix))
-           (content (format nil "(hit ~A)~%(HIT ~A)~%" pattern pattern))
-           (quoted (format nil "~Cit~C~C~C~Cs~A~C" (code-char 39) (code-char 39) (code-char 92)
-                           (code-char 39) (code-char 39) suffix (code-char 39))))
-      (multiple-value-bind (kind fields)
-          (search-in (list (list "/w/a.lisp" content))
-                     :patterns (list pattern) :ignore-case t :word t :glob (list "*.lisp") :lang "common-lisp" :no-ignore t
-                     :skip-larger-than "1MiB" :newer "1000h" :limit 1 :context 0 :paths (list "a.lisp"))
-        (expect kind :to-be :partial)
-        (expect (field fields "total_matches") :to-be 2)
-        (expect (field fields "next_commands")
-                :to-equal (list (format nil "aitools search --pattern ~A --ignore-case --word --before 0 --after 0 --limit 2 --glob ~C*.lisp~C --lang common-lisp --no-ignore --skip-larger-than 1MiB --newer 1000h a.lisp"
-                                        quoted (code-char 39) (code-char 39))))))))
+    (multiple-value-bind (kind fields)
+        (search-in (list (list "/w/a.lisp" "(hit it's)
+(HIT it's)
+"))
+                   :patterns (list "it's") :ignore-case t :word t :glob (list "*.lisp") :lang "common-lisp" :no-ignore t
+                   :skip-larger-than "1MiB" :newer "1000h" :limit 1 :context 0 :paths (list "a.lisp"))
+      (expect kind :to-be :partial)
+      (expect (field fields "total_matches") :to-be 2)
+      (expect (field fields "next_commands")
+              :to-equal (list "aitools search --pattern 'it'\\''s' --ignore-case --word --before 0 --after 0 --limit 2 --glob '*.lisp' --lang common-lisp --no-ignore --skip-larger-than 1MiB --newer 1000h a.lisp"))))
 
   (it "reproduces each combination of --line-regexp, --invert, and --multiline"
     (dolist (line-regexp (list nil t))
@@ -135,21 +138,25 @@
                                                   (if multiline " --multiline" "") total)))))))))))
 
   (it "quotes an empty pattern in the next command"
-    (let ((first "x") (second "y")) (multiple-value-bind (kind fields)
-        (search-in (list (list "/w/a.txt" (format nil "~A~%~A~%" first second))) :patterns (list "") :limit 1)
+    (multiple-value-bind (kind fields)
+        (search-in (list (list "/w/a.txt" "x
+y
+")) :patterns (list "") :limit 1)
       (expect kind :to-be :partial)
-      (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list first second))
-      (expect (field fields "next_commands") :to-equal (list "aitools search --pattern '' --before 2 --after 2 --limit 2")))))
+      (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list "x" "y"))
+      (expect (field fields "next_commands") :to-equal (list "aitools search --pattern '' --before 2 --after 2 --limit 2"))))
 
   (it "bounds files mode by entries and asks for the entry total"
-    (let ((suffix "")) (let* ((names (mapcar (lambda (base) (format nil "~A~A.txt" base suffix)) (list "a" "b" "c")))
-           (files (loop for name in names for content in (list (format nil "hit~%hit~%") "hit" "hit")
-                        collect (list (concatenate (quote string) "/w/" name) content))))
+    (let* ((names (mapcar (lambda (base) (format nil "~A.txt" base)) (list "a" "b" "c")))
+           (files (loop for name in names for content in (list "hit
+hit
+" "hit" "hit")
+                        collect (list (concatenate 'string "/w/" name) content))))
       (multiple-value-bind (kind fields)
           (search-in files :patterns (list "hit") :output :files :limit 1)
         (expect kind :to-be :partial)
         (expect (field fields "paths") :to-equal (list (first names)))
         (expect (field fields "total") :to-be 3)
         (expect (field fields "total_matches") :to-be 4)
-        (expect (field fields "next_commands") :to-equal (list "aitools search --pattern hit --output files --limit 3")))))))
+        (expect (field fields "next_commands") :to-equal (list "aitools search --pattern hit --output files --limit 3"))))))
 

@@ -27,16 +27,17 @@
 
 (describe "aitools.search.domain matcher: regex semantics"
   (it "matches each non-ASCII character with a dot rather than one byte"
-    (dolist (character (quote ("あ" "é" "漢" "🚀"))) (let* ((line (format nil "a~Ab" character))
-          (text (format nil "~A~%axyb~%" line)))
-     (expect (match-spans (list "^a.b$") text)
-             :to-equal (list (list 0 1 0 (length (string-bytes line))))))))
+    (dolist (character '("あ" "é" "漢" "🚀"))
+      (let* ((line (format nil "a~Ab" character))
+             (text (format nil "~A~%axyb~%" line)))
+        (expect (match-spans (list "^a.b$") text)
+                :to-equal (list (list 0 1 0 (length (string-bytes line))))))))
 
   (cl-weave:it-property
    "keeps a UTF-8 BOM out of the first anchored line"
    ((word (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abcXYZ"))
     (count (cl-weave:gen-integer :min 1 :max 20)))
-   (let ((text (concatenate (quote (vector (unsigned-byte 8))) #(#xEF #xBB #xBF)
+   (let ((text (concatenate '(vector (unsigned-byte 8)) #(#xEF #xBB #xBF)
                             (string-bytes (format nil "~{~A~%~}" (make-list count :initial-element word))))))
      (expect (selected-lines (list (format nil "^~A$" word)) text)
              :to-equal (loop for line from 1 to count collect line))))
@@ -44,11 +45,11 @@
   (cl-weave:it-property
    "ends matches before CR LF and LF line terminators"
    ((prefix (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "a")))
-   (let* ((line (concatenate (quote string) prefix "b"))
+   (let* ((line (concatenate 'string prefix "b"))
           (spans (match-spans (list "b[^x]*")
                               (format nil "~A~C~%~A~%" line #\Return line)))
           (length (length line)))
-     (expect (mapcar (function fourth) spans)
+     (expect (mapcar #'fourth spans)
              :to-equal (list length (+ (* 2 length) 2)))))
 
   (cl-weave:it-property
@@ -74,7 +75,7 @@
   (cl-weave:it-property
    "selects exactly the nonmatching lines with --invert"
    ((contents (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "xyz")))
-   (let ((text (format nil "~{~A~^~%~}" (coerce contents (quote list))))
+   (let ((text (format nil "~{~A~^~%~}" (coerce contents 'list)))
          (expected (loop for ch across contents
                          for line from 1
                          unless (char= ch #\x) collect line)))
@@ -116,21 +117,21 @@
    ((prefix (cl-weave:gen-string :min-length 3 :max-length 10 :alphabet "fo")))
    (let* ((pattern (format nil "~A[0-9]+bar" prefix))
           (program (svref (matcher-programs (matcher (list pattern))) 0)))
-     (expect (map (quote string) (function code-char)
+     (expect (map 'string #'code-char
                   (aitools.search.domain::program-literal program))
              :to-equal prefix)))
 
   (cl-weave:it-property
  "chooses a fold-safe literal and finds its case-folded pattern"
  ((middle (cl-weave:gen-string :min-length 3 :max-length 12 :alphabet "IP_TH")))
- (let* ((pattern (concatenate (quote string) "SK" middle "S"))
+ (let* ((pattern (concatenate 'string "SK" middle "S"))
         (program (svref (matcher-programs (matcher (list pattern) :ignore-case t)) 0))
-        (mixed (map (quote string) (lambda (char index)
+        (mixed (map 'string (lambda (char index)
                                     (if (evenp index) (char-downcase char) char))
-                    pattern (coerce (loop for i below (length pattern) collect i) (quote vector))))
+                    pattern (coerce (loop for i below (length pattern) collect i) 'vector)))
         (text (format nil "a ~A~%no~%~A~%" (string-downcase pattern) mixed))
         (second-start (+ 6 (length pattern))))
-   (expect (map (quote string) (function code-char) (aitools.search.domain::program-literal program))
+   (expect (map 'string #'code-char (aitools.search.domain::program-literal program))
            :to-equal (string-downcase middle))
    (expect (aitools.search.domain::program-fold program) :to-be t)
    (expect (match-spans (list pattern) text :ignore-case t)
@@ -141,7 +142,7 @@
    "finds Unicode-folded matches that literal search would miss"
    ((suffix (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "it")))
    ;; U+212A KELVIN SIGN folds to k; k is excluded from the folded literal.
-   (expect (match-spans (list (concatenate (quote string) "k" suffix))
+   (expect (match-spans (list (concatenate 'string "k" suffix))
                         (format nil "~C~A~%" (code-char #x212A) suffix)
                         :ignore-case t)
            :to-equal (list (list 0 1 0 (+ 3 (length suffix))))))
@@ -165,8 +166,8 @@ walk that never ends fails the spec instead of hanging the suite."
   ;; A pattern that can match the empty string finds a match at the buffer
   ;; end of a file whose last line has no LF; the walk must end there.
   (describe "empty matches at character boundaries"
- (it "does not report an empty match in an empty buffer"
-   (expect (%within-seconds 5 (lambda () (match-spans (list "x*") ""))) :to-equal nil))
+    (it "does not report an empty match in an empty buffer"
+      (expect (%within-seconds 5 (lambda () (match-spans (list "x*") ""))) :to-equal nil))
  (cl-weave:it-property "reports empty matches at each UTF-8 boundary once"
   ((text (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abé")))
   (let ((offset 0) (expected nil))
@@ -179,18 +180,20 @@ walk that never ends fails the spec instead of hanging the suite."
  (cl-weave:it-property "reports an empty match followed by a repeated match"
   ((count (cl-weave:gen-integer :min 1 :max 20)))
   (expect (%within-seconds 5 (lambda () (match-spans (list "a*")
-                                                       (concatenate (quote string) "b" (make-string count :initial-element #\a)))))
+                                                       (concatenate 'string "b" (make-string count :initial-element #\a)))))
           :to-equal (list (list 0 1 0 0) (list 0 1 1 (1+ count))))))
 
   (describe "selection for patterns matching the empty string"
  (cl-weave:it-property "selects every existing line for an empty pattern"
-  ((text (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet (format nil "ab~%"))))
+  ((text (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "ab
+")))
   (let ((lines (if (zerop (length text)) 0
                    (+ (count #\Newline text) (if (char= (char text (1- (length text))) #\Newline) 0 1)))))
     (expect (%within-seconds 5 (lambda () (selected-lines (list "") text)))
             :to-equal (loop for n from 1 to lines collect n))))
  (cl-weave:it-property "selects every existing line for an optional character"
-  ((text (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet (format nil "ab~%"))))
+  ((text (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "ab
+")))
   (let ((lines (if (zerop (length text)) 0
                    (+ (count #\Newline text) (if (char= (char text (1- (length text))) #\Newline) 0 1)))))
     (expect (%within-seconds 5 (lambda () (selected-lines (list "b?") text)))
@@ -223,8 +226,8 @@ walk that never ends fails the spec instead of hanging the suite."
   (cl-weave:it-property
    "folds ASCII case when the needle starts with a non-letter"
    ((prefix (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "A")))
-   (expect (octets-find (%bytes "_x") (%bytes (concatenate (quote string) prefix "_X")) 0 :fold t)
+   (expect (octets-find (%bytes "_x") (%bytes (concatenate 'string prefix "_X")) 0 :fold t)
            :to-be (length prefix))
-   (expect (octets-find (%bytes "_x") (%bytes (concatenate (quote string) prefix "_Y")) 0 :fold t)
+   (expect (octets-find (%bytes "_x") (%bytes (concatenate 'string prefix "_Y")) 0 :fold t)
            :to-be nil)))
 

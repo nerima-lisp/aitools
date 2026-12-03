@@ -37,61 +37,88 @@
 
 (describe "aitools.search on the real filesystem"
   (it "returns path-ordered, byte-identical results from the parallel worker pool"
-    (let ((directory "zeta") (filename "Alpha"))
-      (%with-temp-workspace (root)
-     (let ((expected '()))
-       (loop for index from 19 downto 0
-             for path = (format nil "~A~D/~A~D.txt" directory (mod index 4) filename index)
-             do (%write-file (format nil "~A/~A" root path) (format nil "one~%hit ~A~%" path))
-                (push path expected))
-       (%write-file (format nil "~A/top.txt" root) "hit")
-       (push "top.txt" expected)
-       (let ((boundaries (%host-boundaries root)))
-         (multiple-value-bind (kind fields)
-             (run-flow #'search/k boundaries :patterns '("hit") :limit 100)
-           (expect kind :to-be :ok)
-           (expect (%block-paths fields) :to-equal (sort (copy-list expected) #'string<))
-           (expect (multiple-value-call #'rendered
-                     (run-flow #'search/k boundaries :patterns '("hit") :limit 100))
-                   :to-equal (rendered kind fields))))))))
+    (%with-temp-workspace (root)
+                          (let ((expected '()))
+                            (loop for index from 19 downto 0
+                                  for path = (format nil "zeta~D/Alpha~D.txt" (mod index 4) index)
+                                  do (%write-file (format nil "~A/~A" root path) (format nil "one~%hit ~A~%" path)) (push path expected))
+                            (%write-file (format nil "~A/top.txt" root) "hit")
+                            (push "top.txt" expected)
+                            (let ((boundaries (%host-boundaries root)))
+                              (multiple-value-bind (kind fields) (run-flow #'search/k boundaries :patterns '("hit") :limit 100)
+                                (expect kind :to-be :ok)
+                                (expect (%block-paths fields) :to-equal (sort (copy-list expected) #'string<))
+                                (expect
+                                 (multiple-value-call #'rendered
+                                   (run-flow #'search/k boundaries :patterns '("hit") :limit 100))
+                                 :to-equal
+                                 (rendered kind fields)))))))
 
-  (it "reads through a tx: staged edits, additions, deletions, and the tx's .gitignore" (aitools.store.test-support:call-with-temp-store (lambda (store) (let* ((root (%real-root (aitools.store.application:store-root store)))
-             (boundaries (%host-boundaries root :open-store (constantly store))))
-        (%write-file (format nil "~A/.git/HEAD" root) (format nil "ref: refs/heads/main~%"))
-        (%write-file (format nil "~A/a.txt" root) "old hit")
-        (%write-file (format nil "~A/gone.txt" root) "hit")
-        (%write-file (format nil "~A/secret.txt" root) "hit")
-        (let ((tx (aitools.store.application:tx-begin/k store :on-begun (lambda (id name created)
-                                                                           (declare (ignore name created))
-                                                                           id)
-                                                               :on-busy (lambda () (fail "tx begin busy")))))
-          (aitools.store.application:tx-stage/k
-           store tx '("test")
-           (lambda (view commit reject)
-             (declare (ignore view reject))
-             (funcall commit (list (aitools.store.domain:write-file-request "a.txt" (%bytes "new hit"))
-                                   (aitools.store.domain:write-file-request "new/added.txt" (%bytes "hit"))
-                                   (aitools.store.domain:write-file-request ".gitignore" (%bytes (format nil "secret.txt~%")))
-                                   (aitools.store.domain:delete-request "gone.txt"))))
-           :on-staged (lambda (tx-op results) (declare (ignore results)) tx-op)
-           :on-rejected (lambda (code &rest rest) (fail (format nil "stage rejected ~A ~S" code rest)))
-           :on-not-found (lambda () (fail "tx not found"))
-           :on-busy (lambda () (fail "tx busy")))
-          (multiple-value-bind (kind fields) (run-flow #'search/k boundaries :patterns '("hit") :context 0 :tx tx)
-            (expect kind :to-be :ok)
-            (expect (%block-paths fields) :to-equal '("a.txt" "new/added.txt"))
-            (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list "new hit")))
-          (multiple-value-bind (kind fields) (run-flow #'search/k boundaries :patterns '("hit") :context 0)
-            (expect kind :to-be :ok)
-            (expect (%block-paths fields) :to-equal '("a.txt" "gone.txt" "secret.txt")))
-          (multiple-value-bind (kind fields) (run-flow #'find/k boundaries :type :file :tx tx)
-            (expect kind :to-be :ok)
-            (expect (mapcar (lambda (item) (jfield item "path")) (field fields "items"))
-                    :to-equal '(".gitignore" "a.txt" "new/added.txt")))
-          (multiple-value-bind (kind fields) (run-flow #'find/k boundaries :type :file :tx "tx-missing")
-            (declare (ignore kind))
-            (expect (getf fields :code) :to-equal "input.not-found"))
-          (expect (probe-file (sb-ext:parse-native-namestring (format nil "~A/new/added.txt" root))) :to-be nil)))) :io nil))
+  (it "reads through a tx: staged edits, additions, deletions, and the tx's .gitignore"
+    (aitools.store.test-support:call-with-temp-store
+     (lambda (store)
+       (let* ((root (%real-root (aitools.store.application:store-root store)))
+              (boundaries (%host-boundaries root :open-store (constantly store))))
+         (%write-file (format nil "~A/.git/HEAD" root) (format nil "ref: refs/heads/main~%"))
+         (%write-file (format nil "~A/a.txt" root) "old hit")
+         (%write-file (format nil "~A/gone.txt" root) "hit")
+         (%write-file (format nil "~A/secret.txt" root) "hit")
+         (let ((tx
+                (aitools.store.application:tx-begin/k store
+                                                      :on-begun
+                                                      (lambda (id name created)
+                                                        (declare (ignore name created))
+                                                        id)
+                                                      :on-busy
+                                                      (lambda ()
+                                                        (fail "tx begin busy")))))
+           (aitools.store.application:tx-stage/k store
+                                                 tx
+                                                 '("test")
+                                                 (lambda (view commit reject)
+                                                   (declare (ignore view reject))
+                                                   (funcall commit
+                                                            (list (aitools.store.domain:write-file-request "a.txt" (%bytes "new hit"))
+                                                                  (aitools.store.domain:write-file-request "new/added.txt" (%bytes "hit"))
+                                                                  (aitools.store.domain:write-file-request ".gitignore"
+                                                                                                           (%bytes
+                                                                                                            (format nil "secret.txt~%")))
+                                                                  (aitools.store.domain:delete-request "gone.txt"))))
+                                                 :on-staged
+                                                 (lambda (tx-op results)
+                                                   (declare (ignore results))
+                                                   tx-op)
+                                                 :on-rejected
+                                                 (lambda (code &rest rest)
+                                                   (fail (format nil "stage rejected ~A ~S" code rest)))
+                                                 :on-not-found
+                                                 (lambda ()
+                                                   (fail "tx not found"))
+                                                 :on-busy
+                                                 (lambda ()
+                                                   (fail "tx busy")))
+           (multiple-value-bind (kind fields) (run-flow #'search/k boundaries :patterns '("hit") :context 0 :tx tx)
+             (expect kind :to-be :ok)
+             (expect (%block-paths fields) :to-equal '("a.txt" "new/added.txt"))
+             (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list "new hit")))
+           (multiple-value-bind (kind fields) (run-flow #'search/k boundaries :patterns '("hit") :context 0)
+             (expect kind :to-be :ok)
+             (expect (%block-paths fields) :to-equal '("a.txt" "gone.txt" "secret.txt")))
+           (multiple-value-bind (kind fields) (run-flow #'find/k boundaries :type :file :tx tx)
+             (expect kind :to-be :ok)
+             (expect
+              (mapcar
+               (lambda (item)
+                 (jfield item "path"))
+               (field fields "items"))
+              :to-equal
+              '(".gitignore" "a.txt" "new/added.txt")))
+           (multiple-value-bind (kind fields) (run-flow #'find/k boundaries :type :file :tx "tx-missing")
+             (declare (ignore kind))
+             (expect (getf fields :code) :to-equal "input.not-found"))
+           (expect (probe-file (sb-ext:parse-native-namestring (format nil "~A/new/added.txt" root))) :to-be nil))))
+     :io
+     nil))
 
   (it "never starts a process: the search context names no process or git kit"
     (let ((sources (directory (merge-pathnames (make-pathname :directory '(:relative "packages" "feature" "search" "src" :wild-inferiors)
@@ -102,21 +129,27 @@
         (let ((text (uiop:read-file-string source)))
           (dolist (needle '("process-kit:" "run-program" "run-git"))
             (expect (search needle text :test #'char-equal) :to-be nil))))))
-  (it "reads from disk when a tx has no staged paths" (aitools.store.test-support:call-with-temp-store (lambda (store) (let* ((root (%real-root (aitools.store.application:store-root store)))
-             (boundaries (%host-boundaries root :open-store (constantly store))))
-        (%write-file (format nil "~A/a.txt" root) "disk hit")
-        (let ((tx (aitools.store.application:tx-begin/k
-                   store
-                   :on-begun (lambda (id name created)
-                               (declare (ignore name created))
-                               id)
-                   :on-busy (lambda () (fail "tx begin busy")))))
-          (multiple-value-bind (kind fields)
-              (run-flow #'search/k boundaries :patterns '("hit") :tx tx)
-            (expect kind :to-be :ok)
-            (expect (%block-paths fields) :to-equal '("a.txt"))
-            (expect (jfield (first (field fields "blocks")) "lines")
-                    :to-equal (list "disk hit")))))) :io nil)))
+  (it "reads from disk when a tx has no staged paths"
+    (aitools.store.test-support:call-with-temp-store
+     (lambda (store)
+       (let* ((root (%real-root (aitools.store.application:store-root store)))
+              (boundaries (%host-boundaries root :open-store (constantly store))))
+         (%write-file (format nil "~A/a.txt" root) "disk hit")
+         (let ((tx
+                (aitools.store.application:tx-begin/k store
+                                                      :on-begun
+                                                      (lambda (id name created)
+                                                        (declare (ignore name created))
+                                                        id)
+                                                      :on-busy
+                                                      (lambda ()
+                                                        (fail "tx begin busy")))))
+           (multiple-value-bind (kind fields) (run-flow #'search/k boundaries :patterns '("hit") :tx tx)
+             (expect kind :to-be :ok)
+             (expect (%block-paths fields) :to-equal '("a.txt"))
+             (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list "disk hit"))))))
+     :io
+     nil)))
 
 (defun %begin-staged-tx (store requests)
   "A new tx of STORE with REQUESTS staged in it; its id."
@@ -136,7 +169,8 @@
     tx))
 
 (describe "aitools.search read-through of a tx on the real filesystem"
-  (it "carries --tx into every flow's next command and reads staged, deleted, and binary paths from the tx" (aitools.store.test-support:call-with-temp-store (lambda (store) (let* ((root (%real-root (aitools.store.application:store-root store)))
+  (it "carries --tx into every flow's next command and reads staged, deleted, and binary paths from the tx"
+    (aitools.store.test-support:call-with-temp-store (lambda (store) (let* ((root (%real-root (aitools.store.application:store-root store)))
              (boundaries (%host-boundaries root :open-store (constantly store))))
         (%write-file (format nil "~A/.git/HEAD" root) (format nil "ref: refs/heads/main~%"))
         (%write-file (format nil "~A/a.lisp" root) "(defun old ())")

@@ -22,13 +22,11 @@
      (expect (aitools.search.domain::count-newlines octets second-start third-start) :to-be 1)))
 
   (it "counts character columns at each UTF-8 byte width"
-    (let* ((text "aé猫🚀")
-           (octets (%bytes text))
-           (positions (quote (0 1 3 6 10))))
-      (loop for position in positions
+    (let* ((octets (%bytes "aé猫🚀")))
+      (loop for position in '(0 1 3 6 10)
             for column from 1
             do (expect (aitools.search.domain::utf8-column octets 0 position) :to-be column))
-      (loop for (position next) on positions
+      (loop for (position next) on '(0 1 3 6 10)
             while next
             do (expect (aitools.search.domain::next-char-boundary octets position) :to-be next))))
   (cl-weave:it-property
@@ -46,6 +44,6 @@
    "strips only a leading UTF-8 byte-order mark"
    ((text (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "aé猫")))
    (let* ((plain (%bytes text))
-          (bom (concatenate (quote (vector (unsigned-byte 8))) #(#xEF #xBB #xBF) plain)))
+          (bom (concatenate '(vector (unsigned-byte 8)) #(#xEF #xBB #xBF) plain)))
      (expect (strip-bom bom) :to-equalp plain)
      (expect (eq (strip-bom plain) plain) :to-be t))))

@@ -4,7 +4,7 @@
   (it "is partial below the language total and skips a file that fails to read"
     (loop for limit from 0 to 2 do
       (multiple-value-bind (kind fields)
-          (run-flow (function overview/k)
+          (run-flow #'overview/k
                     (make-fake-search-boundaries :files (list (list "/w/src/a.lisp" "x")
                                                               (list "/w/src/b.py" "y")
                                                               (list "/w/src/c.py" "z"))
@@ -21,18 +21,19 @@
         (when (< limit 2)
           (expect (field fields "next_commands") :to-equal (list "aitools overview src --limit 2"))))))
 
-  (it "reports a path that does not exist as input.not-found" (let ((suffix "")) (let ((path (concatenate (quote string) "nope" suffix)))
-      (multiple-value-bind (kind fields)
-          (run-flow (function overview/k) (make-fake-search-boundaries :directories (list "/w")) :path path)
+  (it "reports a path that does not exist as input.not-found"
+    (multiple-value-bind (kind fields)
+          (run-flow #'overview/k (make-fake-search-boundaries :directories (list "/w")) :path "nope")
         (expect kind :to-be :error)
         (expect (getf fields :code) :to-equal "input.not-found")
-        (expect (getf fields :message) :to-contain path))))))
+        (expect (getf fields :message) :to-contain "nope"))))
 
 (describe "aitools.search.domain overview parts"
-  (it "orders tally rows by lines, then bytes, then name" (let ((lines 2) (bytes 3)) (let ((tally (make-language-tally)))
-      (tally-file tally "b" lines bytes)
-      (tally-file tally "a" lines bytes)
-      (tally-file tally "c" lines (1+ bytes))
-      (tally-file tally "d" (1+ lines) 0)
-      (expect (mapcar (function first) (aitools.search.domain::language-tally-rows tally))
-              :to-equal (quote ("d" "c" "a" "b")))))))
+  (it "orders tally rows by lines, then bytes, then name"
+    (let ((tally (make-language-tally)))
+      (tally-file tally "b" 2 3)
+      (tally-file tally "a" 2 3)
+      (tally-file tally "c" 2 (1+ 3))
+      (tally-file tally "d" (1+ 2) 0)
+      (expect (mapcar #'first (aitools.search.domain::language-tally-rows tally))
+              :to-equal '("d" "c" "a" "b")))))

@@ -34,29 +34,23 @@
                       (aitools.protocol.application:all-command-schemas registry))
               :to-equal '("search" "find" "overview" "code.outline" "code.defs" "code.refs"))))
 
-  (it "treats the first positional as a path when --pattern is present" (let ((directory "src") (pattern "hit")) (let* ((relative (format nil "~A/a.lisp" directory))
-          (files (list (list (format nil "/w/~A" relative) pattern)
-                       (list "/w/outside.txt" pattern))))
-     (multiple-value-bind (code stdout)
-         (dispatch-search (make-fake-search-boundaries :files files)
-                          "search" "--pattern" pattern directory "--output" "files")
-       (expect code :to-be 0)
-       (expect (json-get stdout "mode") :to-equal "files")
-       (expect (coerce (json-get stdout "paths") 'list) :to-equal (list relative))))))
+  (it "treats the first positional as a path when --pattern is present"
+    (let* ((files (list (list "/w/src/a.lisp" "hit") (list "/w/outside.txt" "hit"))))
+        (multiple-value-bind (code stdout)
+            (dispatch-search (make-fake-search-boundaries :files files) "search" "--pattern" "hit" "src" "--output" "files")
+          (expect code :to-be 0)
+          (expect (json-get stdout "mode") :to-equal "files")
+          (expect (coerce (json-get stdout "paths") 'list) :to-equal (list "src/a.lisp")))))
 
-  (it "accepts options after several paths and returns a version 2 envelope" (let ((pattern "hit")) (let ((files (list (list "/w/src/a.lisp" (format nil "~A~%~A~%" pattern pattern))
-                      (list "/w/b.txt" (format nil "~A~%" pattern))
-                      (list "/w/outside.txt" (format nil "~A~%" pattern)))))
-     (multiple-value-bind (code stdout)
-         (dispatch-search (make-fake-search-boundaries :files files)
-                          "search" pattern "src" "b.txt" "--output" "count")
-       (expect code :to-be 0)
-       (expect (json-kit:parse stdout)
-               :to-match-envelope
-               "command" "search"
-               "status" "ok"
-               "mode" "count"
-               "total_matches" 3)))))
+  (it "accepts options after several paths and returns a version 2 envelope"
+    (let ((files
+           (list (list "/w/src/a.lisp" (format nil "hit~%hit~%"))
+                 (list "/w/b.txt" (format nil "hit~%"))
+                 (list "/w/outside.txt" (format nil "hit~%")))))
+      (multiple-value-bind (code stdout)
+          (dispatch-search (make-fake-search-boundaries :files files) "search" "hit" "src" "b.txt" "--output" "count")
+        (expect code :to-be 0)
+        (expect (json-kit:parse stdout) :to-match-envelope "command" "search" "status" "ok" "mode" "count" "total_matches" 3))))
 
   (it "reports partial only when the result limit cuts matching lines"
     (dolist (case '((1 3 "partial") (2 3 "partial") (3 0 "ok") (4 0 "ok")))
@@ -68,70 +62,72 @@
           (expect (json-get stdout "status") :to-equal expected-status)
           (expect (json-get stdout "total_matches") :to-be 3)))))
 
-  (it "exits 1 with input.syntax-error for an unclosed regex group" (let ((suffix "")) (let ((pattern (format nil "a(~A" suffix)))
-     (multiple-value-bind (code stdout stderr)
-         (dispatch-search (make-fake-search-boundaries :files *command-files*) "search" pattern)
-       (expect code :to-be 1)
-       (expect stdout :to-equal "")
-       (expect (json-get stderr "error" "code") :to-equal "input.syntax-error")
-       (expect (json-get stderr "error" "message") :to-contain pattern)
-       (expect (json-get stderr "error" "repairs" 0 "command") :to-contain "--fixed")))))
+  (it "exits 1 with input.syntax-error for an unclosed regex group"
+    (multiple-value-bind (code stdout stderr) (dispatch-search (make-fake-search-boundaries :files *command-files*) "search" "a(")
+        (expect code :to-be 1)
+        (expect stdout :to-equal "")
+        (expect (json-get stderr "error" "code") :to-equal "input.syntax-error")
+        (expect (json-get stderr "error" "message") :to-contain "a(")
+        (expect (json-get stderr "error" "repairs" 0 "command") :to-contain "--fixed")))
 
-  (it "maps find's --type dir and --output tree for a directory" (let ((directory "src")) (let ((files (list (list (format nil "/w/~A/a.lisp" directory) "x")
-                      (list "/w/b.txt" "x"))))
-     (multiple-value-bind (code stdout)
-         (dispatch-search (make-fake-search-boundaries :files files)
-                          "find" "--type" "dir" "--output" "tree")
-       (expect code :to-be 0)
-       (expect (json-get stdout "mode") :to-equal "tree")
-       (expect (json-get stdout "tree" "children" 0 "name") :to-equal directory)))))
+  (it "maps find's --type dir and --output tree for a directory"
+    (let ((files (list (list "/w/src/a.lisp" "x") (list "/w/b.txt" "x"))))
+      (multiple-value-bind (code stdout)
+          (dispatch-search (make-fake-search-boundaries :files files) "find" "--type" "dir" "--output" "tree")
+        (expect code :to-be 0)
+        (expect (json-get stdout "mode") :to-equal "tree")
+        (expect (json-get stdout "tree" "children" 0 "name") :to-equal "src"))))
 
-  (it "runs code subcommands and overview for a name" (let ((name "hit")) (let ((boundaries
-           (make-fake-search-boundaries
-            :files (list (list "/w/src/a.lisp"
-                               (format nil "(defun ~A ())~%(~A)~%" name name))))))
-     (expect (json-get (nth-value 1 (dispatch-search boundaries "code" "outline" "src/a.lisp"))
-                       "symbols" 0 "name")
-             :to-equal name)
-     (expect (json-get (nth-value 1 (dispatch-search boundaries "code" "defs" name))
-                       "defs" 0 "path")
-             :to-equal "src/a.lisp")
-     (expect (json-get (nth-value 1 (dispatch-search boundaries "code" "refs" name)) "total")
-             :to-be 2)
-     (expect (json-get (nth-value 1 (dispatch-search boundaries "overview"))
-                       "languages" 0 "lang")
-             :to-equal "common-lisp"))))
+  (it "runs code subcommands and overview for a name"
+    (let ((boundaries (make-fake-search-boundaries :files (list (list "/w/src/a.lisp" (format nil "(defun hit ())~%(hit)~%"))))))
+      (expect (json-get (nth-value 1 (dispatch-search boundaries "code" "outline" "src/a.lisp")) "symbols" 0 "name") :to-equal "hit")
+      (expect (json-get (nth-value 1 (dispatch-search boundaries "code" "defs" "hit")) "defs" 0 "path") :to-equal "src/a.lisp")
+      (expect (json-get (nth-value 1 (dispatch-search boundaries "code" "refs" "hit")) "total") :to-be 2)
+      (expect (json-get (nth-value 1 (dispatch-search boundaries "overview")) "languages" 0 "lang") :to-equal "common-lisp")))
 
-  (it "resolves a path from the global --root" (let ((name "abc")) (let ((path (format nil "~A.txt" name)))
-     (multiple-value-bind (code stdout)
-         (dispatch-search
-          (make-fake-search-boundaries
-           :files (list (list (format nil "/w/~A" path) "x")) :cwd "/")
-          "--root" "/w" "find" path)
-       (expect code :to-be 0)
-       (expect (json-get stdout "items" 0 "path") :to-equal path)))))
+  (it "resolves a path from the global --root"
+    (multiple-value-bind (code stdout)
+          (dispatch-search (make-fake-search-boundaries :files (list (list "/w/abc.txt" "x")) :cwd "/")
+                           "--root"
+                           "/w"
+                           "find"
+                           "abc.txt")
+        (expect code :to-be 0)
+        (expect (json-get stdout "items" 0 "path") :to-equal "abc.txt")))
 
-  (it "reports a missing --root directory as input.not-found" (let ((suffix "")) (let ((root (format nil "/nope~A" suffix)))
-     (multiple-value-bind (code stdout stderr)
-         (dispatch-search (make-fake-search-boundaries :files *command-files*)
-                          "--root" root "overview")
-       (declare (ignore stdout))
-       (expect code :to-be 1)
-       (expect (json-get stderr "error" "code") :to-equal "input.not-found")
-       (expect (json-get stderr "error" "message")
-               :to-equal (format nil "workspace root ~A does not exist" root)))))))
+  (it "reports a missing --root directory as input.not-found"
+    (multiple-value-bind (code stdout stderr)
+          (dispatch-search (make-fake-search-boundaries :files *command-files*) "--root" "/nope" "overview")
+        (declare (ignore stdout))
+        (expect code :to-be 1)
+        (expect (json-get stderr "error" "code") :to-equal "input.not-found")
+        (expect (json-get stderr "error" "message") :to-equal "workspace root /nope does not exist"))))
 
 (describe "aitools.search.presentation commands pass their flags to the flows"
-  (it "maps search's boolean flags into the next command" (let ((pattern "xyz")) (multiple-value-bind (code stdout)
-       (dispatch-search
-        (make-fake-search-boundaries :files (list (list "/w/a.txt" (format nil "a~%b~%c~%"))))
-        "search" "--pattern" pattern "--fixed" "--ignore-case" "--word" "--line-regexp" "--invert"
-        "--multiline" "--no-ignore" "--limit" "1" "--context" "0")
-     (expect code :to-be 3)
-     (expect (json-get stdout "next_commands" 0)
-             :to-equal (format nil "aitools search --pattern ~A --fixed --ignore-case --word --line-regexp --invert ~
+  (it "maps search's boolean flags into the next command"
+    (multiple-value-bind (code stdout)
+        (dispatch-search (make-fake-search-boundaries :files (list (list "/w/a.txt" (format nil "a~%b~%c~%"))))
+                         "search"
+                         "--pattern"
+                         "xyz"
+                         "--fixed"
+                         "--ignore-case"
+                         "--word"
+                         "--line-regexp"
+                         "--invert"
+                         "--multiline"
+                         "--no-ignore"
+                         "--limit"
+                         "1"
+                         "--context"
+                         "0")
+      (expect code :to-be 3)
+      (expect (json-get stdout "next_commands" 0)
+              :to-equal
+              (format nil
+                      "aitools search --pattern ~A --fixed --ignore-case --word --line-regexp --invert ~
                                     --multiline --before 0 --after 0 --limit 3 --no-ignore"
-                               pattern)))))
+                      "xyz"))))
 
   (cl-weave:it-property
    "reads generated search patterns from standard input"
@@ -150,31 +146,23 @@
        (expect code :to-be 0)
        (expect (json-get stdout "total_matches") :to-be count))))
 
-  (it "maps find's --executable, --empty, and --sizes" (let ((name "abc")) (let* ((path (format nil "~A.sh" name))
-          (boundaries
-            (make-fake-search-boundaries
-             :files (list (list (format nil "/w/~A" path) "#!" :mode #o755)
-                          (list "/w/b.txt" "b"))
-             :directories (list (format nil "/w/~A" name)))))
-     (expect (json-get (nth-value 1 (dispatch-search boundaries "find" "--executable"))
-                       "items" 0 "path")
-             :to-equal path)
-     (multiple-value-bind (code stdout)
-         (dispatch-search boundaries "find" "--empty" "--sizes" "--type" "dir")
-       (expect code :to-be 0)
-       (expect (json-get stdout "items" 0 "path") :to-equal name)
-       (expect (json-get stdout "items" 0 "size") :to-be 0)))))
+  (it "maps find's --executable, --empty, and --sizes"
+    (let* ((boundaries
+            (make-fake-search-boundaries :files
+                                         (list (list "/w/abc.sh" "#!" :mode #o755) (list "/w/b.txt" "b"))
+                                         :directories
+                                         (list "/w/abc"))))
+      (expect (json-get (nth-value 1 (dispatch-search boundaries "find" "--executable")) "items" 0 "path") :to-equal "abc.sh")
+      (multiple-value-bind (code stdout) (dispatch-search boundaries "find" "--empty" "--sizes" "--type" "dir")
+        (expect code :to-be 0)
+        (expect (json-get stdout "items" 0 "path") :to-equal "abc")
+        (expect (json-get stdout "items" 0 "size") :to-be 0))))
 
-  (it "maps code defs --prefix for a name" (let ((suffix "it")) (let* ((name (concatenate 'string "hi" suffix))
-          (boundaries
-            (make-fake-search-boundaries
-             :files (list (list "/w/a.lisp" (format nil "(defun ~A ())" name))))))
-     (expect (json-get (nth-value 1 (dispatch-search boundaries "code" "defs" "hi" "--prefix"))
-                       "defs" 0 "name")
-             :to-equal name))))
-  (it "maps overview --no-ignore for a path" (let ((name "abc")) (let* ((path (format nil "~A.txt" name))
-          (boundaries
-            (make-fake-search-boundaries :files (list (list (format nil "/w/~A" path) "x"))))
-          (stdout (nth-value 1 (dispatch-search boundaries "overview" "--no-ignore"))))
-     (expect (json-get stdout "ignore_source") :to-equal "none")
-     (expect (json-get stdout "entries" 0 "name") :to-equal path)))))
+  (it "maps code defs --prefix for a name"
+    (let* ((boundaries (make-fake-search-boundaries :files (list (list "/w/a.lisp" "(defun hiit ())")))))
+      (expect (json-get (nth-value 1 (dispatch-search boundaries "code" "defs" "hi" "--prefix")) "defs" 0 "name") :to-equal "hiit")))
+  (it "maps overview --no-ignore for a path"
+    (let* ((boundaries (make-fake-search-boundaries :files (list (list "/w/abc.txt" "x"))))
+           (stdout (nth-value 1 (dispatch-search boundaries "overview" "--no-ignore"))))
+      (expect (json-get stdout "ignore_source") :to-equal "none")
+      (expect (json-get stdout "entries" 0 "name") :to-equal "abc.txt"))))

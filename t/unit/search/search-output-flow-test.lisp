@@ -15,7 +15,7 @@
           (let ((matches (field fields "matches")))
             (expect (length matches) :to-be 2)
             (expect (jfield (first matches) "col") :to-be 4)
-            (expect (jfield (first matches) "text") :to-equal (concatenate (quote string) "id=" first-text))
+            (expect (jfield (first matches) "text") :to-equal (concatenate 'string "id=" first-text))
             (expect (first (jfield (first matches) "groups")) :to-equal first-text)
             (expect (second (jfield (first matches) "groups")) :to-be json-kit:+json-null+)
             (expect (json-alist-value (jfield (first matches) "named") "num") :to-equal first-text)
@@ -37,7 +37,7 @@
 
     (it-property "count: per-file selected lines"
         ((count (gen-integer :min 1 :max 30)))
-      (let ((generated-files (list (list "/w/a.txt" (concatenate (quote string) (numbered-lines count :prefix "id=") "none"))
+      (let ((generated-files (list (list "/w/a.txt" (concatenate 'string (numbered-lines count :prefix "id=") "none"))
                                    (list "/w/b.txt" "nothing"))))
         (multiple-value-bind (kind fields)
             (search-in generated-files :patterns (list "id=") :output :count)
@@ -47,40 +47,42 @@
                   :to-equal (list (list "a.txt" count)))
           (expect (field fields "total") :to-be 1))))
 
-    (it "files and files-without-match: paths with and without a selected line" (let ((suffix "")) (let* ((first-path (format nil "a~A.txt" suffix))
-             (second-path (format nil "b~A.txt" suffix))
-             (generated-files (list (list (concatenate (quote string) "/w/" first-path) "id=12")
-                                    (list (concatenate (quote string) "/w/" second-path) "nothing"))))
+    (it "files and files-without-match: paths with and without a selected line"
+      (let* ((generated-files (list (list "/w/a.txt" "id=12")
+                                    (list "/w/b.txt" "nothing"))))
         (expect (field (nth-value 1 (search-in generated-files :patterns (list "id=") :output :files)) "paths")
-                :to-equal (list first-path))
+                :to-equal (list "a.txt"))
         (expect (field (nth-value 1 (search-in generated-files :patterns (list "id=") :output :files-without-match)) "paths")
-                :to-equal (list second-path)))))
+                :to-equal (list "b.txt"))))
 
-    (it "--invert selects the lines without a match" (let ((suffix "")) (let* ((first-line (concatenate (quote string) "none" suffix))
-             (second-line (concatenate (quote string) "nothing" suffix))
-             (generated-files (list (list "/w/a.txt" (format nil "id=12~%~A~%id=7~%" first-line))
-                                    (list "/w/b.txt" second-line))))
+    (it "--invert selects the lines without a match"
+      (let* ((generated-files (list (list "/w/a.txt" "id=12
+none
+id=7
+")
+                                    (list "/w/b.txt" "nothing"))))
         (multiple-value-bind (kind fields)
             (search-in generated-files :patterns (list "id=") :invert t :context 0)
           (expect kind :to-be :ok)
           (expect (mapcar (lambda (block) (jfield block "lines")) (field fields "blocks"))
-                  :to-equal (list (list first-line) (list second-line)))))))
+                  :to-equal (list (list "none") (list "nothing"))))))
 
     (it "rejects --output matches with --invert"
       (expect (getf (nth-value 1 (search-in files :patterns '("id=") :invert t :output :matches)) :code)
               :to-equal "argument.invalid"))
 
-    (it "--multiline matches across lines" (let ((suffix "")) (let* ((first-line (concatenate (quote string) "none" suffix))
-             (pattern (concatenate (quote string) first-line "\\nid"))
-             (content (format nil "id=12 name=ab~%~A~%id=7~%" first-line)))
-        (multiple-value-bind (kind fields)
-            (search-in (list (list "/w/a.txt" content)) :patterns (list pattern) :multiline t :context 0)
-          (expect kind :to-be :ok)
-          (let ((block (first (field fields "blocks"))))
-            (expect block :to-be-truthy)
-            (when block
-              (expect (jfield block "match_lines") :to-equal (list 2 3))
-              (expect (jfield block "lines") :to-equal (list first-line "id=7"))))))))
+    (it "--multiline matches across lines"
+      (multiple-value-bind (kind fields)
+          (search-in (list (list "/w/a.txt" "id=12 name=ab
+none
+id=7
+")) :patterns (list "none\\nid") :multiline t :context 0)
+        (expect kind :to-be :ok)
+        (let ((block (first (field fields "blocks"))))
+          (expect block :to-be-truthy)
+          (when block
+            (expect (jfield block "match_lines") :to-equal (list 2 3))
+            (expect (jfield block "lines") :to-equal (list "none" "id=7"))))))
 
     (it "--line-regexp matches whole lines for every digit"
       (loop for digit from 0 to 9 do
@@ -89,13 +91,14 @@
           (expect (field (nth-value 1 (search-in generated-files :patterns (list pattern) :line-regexp t)) "total_matches") :to-be 1)
           (expect (field (nth-value 1 (search-in generated-files :patterns (list (subseq pattern 0 (1- (length pattern)))) :line-regexp t)) "total_matches") :to-be 0))))
 
-    (it "repeated --pattern selects lines matching any, with pattern_index on matches" (let ((suffix "")) (let* ((first-pattern (concatenate (quote string) "name" suffix))
-             (second-pattern (concatenate (quote string) "none" suffix))
-             (content (format nil "id=12 ~A~%~A~%id=7~%" first-pattern second-pattern)))
-        (multiple-value-bind (kind fields)
-            (search-in (list (list "/w/a.txt" content))
-                       :patterns (list first-pattern second-pattern) :output :matches)
-          (expect kind :to-be :ok)
-          (expect (mapcar (lambda (match) (list (jfield match "line") (jfield match "pattern_index") (jfield match "text")))
-                          (field fields "matches"))
-                  :to-equal (list (list 1 0 first-pattern) (list 2 1 second-pattern)))))))))
+    (it "repeated --pattern selects lines matching any, with pattern_index on matches"
+      (multiple-value-bind (kind fields)
+          (search-in (list (list "/w/a.txt" "id=12 name
+none
+id=7
+"))
+                     :patterns (list "name" "none") :output :matches)
+        (expect kind :to-be :ok)
+        (expect (mapcar (lambda (match) (list (jfield match "line") (jfield match "pattern_index") (jfield match "text")))
+                        (field fields "matches"))
+                :to-equal (list (list 1 0 "name") (list 2 1 "none")))))))
