@@ -84,24 +84,24 @@
                                                    (expect (aitools.kernel.domain:workspace-path-relative resolved) :to-equal path))
                                       :on-outside (lambda (&rest args) (fail (format nil "unexpected ~S" args))))))
   (it "follows gitdir and commondir paths through symlink parents"
-    (let* ((meta "/other/metaabc")
-           (common "/other/commonabc")
+    (let* ((meta "/other/meta")
+           (common "/other/common")
            (host
             (make-fake-workspace-boundaries :files
                                             (list
                                              (cons "/w/.git"
-                                                   "gitdir: link/../metaabc")
+                                                   "gitdir: link/../meta")
                                              (cons (format nil "~A/HEAD" meta)
                                                    "0123")
                                              (cons (format nil "~A/commondir" meta)
-                                                   "link/../commonabc")
+                                                   "link/../common")
                                              (cons
-                                              "/w/metaabc/HEAD"
+                                              "/w/meta/HEAD"
                                               "0123"))
                                             :directories
                                             (list "/other/sub"
                                                   common
-                                                  "/w/commonabc")
+                                                  "/w/common")
                                             :symlinks
                                             (list (cons "/w/link" "/other/sub")
                                                   (cons (format nil "~A/link" meta)
@@ -202,7 +202,7 @@
         (expect (aitools.workspace.application::resolve-existing-path broken "/r/broken")
                 :to-be nil))))
   (it "keeps unresolvable commondir components unfolded"
-    (let* ((missing "missingabc")
+    (let* ((missing "missing")
            (text (format nil "~A/../.." missing))
            (host (%metadata-pointer-host :commondir text))
            (root (resolved-root host :root "/bare/.worktrees/wt")))

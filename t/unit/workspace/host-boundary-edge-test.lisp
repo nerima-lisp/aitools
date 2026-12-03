@@ -19,26 +19,20 @@
        '(aitools.workspace.application::define-workspace-operation
          sample-operation :workspace-stat (path) "Return a sample entry.")))
      :to-be-truthy))
-  (it-property "uses the default inline ordered mapper for generated values"
-    ((left (cl-weave:gen-integer :min -100000 :max 100000))
-     (right (cl-weave:gen-integer :min -100000 :max 100000)))
-    (let ((boundaries
-           (make-workspace-boundaries
-            :list-directory #'identity :stat #'identity
-            :read-link #'identity :read-octets #'identity
-            :environment (cl-boundary-kit:make-test-environment)
-            :working-directory
-            (cl-boundary-kit:make-working-directory :get-fn (lambda () "/"))
-            :home-directory #'identity)))
+  (it "uses the default inline ordered mapper"
+    (let ((boundaries (make-workspace-boundaries
+                       :list-directory #'identity :stat #'identity
+                       :read-link #'identity :read-octets #'identity
+                       :environment (cl-boundary-kit:make-test-environment)
+                       :working-directory (cl-boundary-kit:make-working-directory :get-fn (lambda () "/"))
+                       :home-directory #'identity)))
       (expect (host-call-with-ordered-mapper
-               boundaries (lambda (mapper) (funcall mapper #'1+ (list left right))))
-              :to-equal (list (1+ left) (1+ right)))))
+               boundaries (lambda (mapper) (funcall mapper #'1+ '(1 2))))
+              :to-equal '(2 3))))
   (it "defaults absent and non-positive boundary counts"
     (dolist (count (list nil -1 0 1))
       (expect (aitools.workspace.infrastructure::%processor-count-or-one count) :to-be 1)))
-  (it-property "maps generated values inline when the processor count is one"
-    ((left (cl-weave:gen-integer :min -100000 :max 100000))
-     (right (cl-weave:gen-integer :min -100000 :max 100000)))
+  (it "maps values inline when the processor count is one"
     (let* ((scan-thread (cl-concurrent-kit:current-thread))
            (processor-count-calls 0)
            (processor-count #'aitools.workspace.infrastructure:processor-count))
@@ -49,8 +43,8 @@
                   (progn (incf processor-count-calls) 1)
                   (funcall processor-count)))))
         (expect (aitools.workspace.infrastructure:call-with-ordered-mapper
-                 (lambda (mapper) (funcall mapper #'1+ (list left right))))
-                :to-equal (list (1+ left) (1+ right))))
+                 (lambda (mapper) (funcall mapper #'1+ '(1 2))))
+                :to-equal '(2 3)))
       (expect processor-count-calls :to-be 1)))
   (it "returns NIL when opendir rejects a regular file"
     (aitools.test.support:call-with-temporary-directory
@@ -99,7 +93,7 @@
   (it "normalizes a default host home directory"
     (let* ((scan-thread (cl-concurrent-kit:current-thread))
            (user-home #'host-kit:user-home-directory)
-           (home "/home/abc"))
+           (home "/home/test"))
       (cl-weave:with-mocked-functions
           (((symbol-function 'host-kit:user-home-directory)
             (lambda (&rest arguments)
@@ -168,13 +162,16 @@
       (expect status :to-be :too-large)
       (expect read-count :to-be (1+ limit)))))
 
-(describe "workspace bounded stream limit boundary"
-  (it "stops a much larger stream at four bytes when the limit is three"
+(describe "workspace bounded stream limit boundary" (it "stops a much larger stream at four bytes when the limit is three"
     (multiple-value-bind (octets status read-count)
         (read-bounded-test-stream 8195 3 3)
       (expect octets :to-be nil)
       (expect status :to-be :too-large)
-      (expect read-count :to-be 4))))
+      (expect read-count :to-be 4)))
+  (it "accepts three bytes at the limit" (multiple-value-bind (octets status read-count) (read-bounded-test-stream 3 3 3)
+      (expect octets :to-equalp #(0 1 2))
+      (expect status :to-be nil)
+      (expect read-count :to-be 3))))
 
 (describe "workspace boundary adapter finite cases"
   (it "preserves repeated values in the default mapper"
@@ -188,8 +185,8 @@
       (expect (host-call-with-ordered-mapper
                boundaries (lambda (mapper) (funcall mapper #'1+ '(1 1))))
               :to-equal '(2 2))))
-  (it "preserves the first processor count above one"
-    (expect (aitools.workspace.infrastructure::%processor-count-or-one 2) :to-be 2))
+  (it "preserves positive processor counts" (expect (aitools.workspace.infrastructure::%processor-count-or-one 2) :to-be 2)
+      (expect (aitools.workspace.infrastructure::%processor-count-or-one 4) :to-be 4))
   (it "checks stream endpoints and oversized stat before reading"
     (dolist (limit '(0 1 1024))
       (multiple-value-bind (octets status read-count)

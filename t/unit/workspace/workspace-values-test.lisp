@@ -54,27 +54,26 @@
                 :to-be-truthy)))))
 
 (describe "workspace repository pointers and entry ordering"
-  (it "parses a gitdir file's first line and rejects invalid targets"
-    (let ((path "/worktrees/sample"))
-      (expect (aitools.workspace.domain::parse-gitdir-file
-               (format nil "gitdir:  ~A  ~%ignored" path))
-              :to-equal path)
-      (expect (aitools.workspace.domain::parse-gitdir-file
-               (format nil "gitdir: ~A" path))
-              :to-equal path)
-      (expect (aitools.workspace.domain::parse-gitdir-file
-               (format nil "other: ~A" path))
-              :to-be nil)))
-  (it "rejects empty gitdir targets"
-    (dolist (input (list "" "gitdir: "))
-      (expect (aitools.workspace.domain::parse-gitdir-file input) :to-be nil)))
+  (it "parses a gitdir file's first line and rejects empty or invalid targets"
+    (expect (aitools.workspace.domain::parse-gitdir-file
+             (format nil "gitdir:  /worktrees/wt  ~%ignored"))
+            :to-equal "/worktrees/wt")
+    (expect (aitools.workspace.domain::parse-gitdir-file "gitdir: /without-newline")
+            :to-equal "/without-newline")
+    (expect (aitools.workspace.domain::parse-gitdir-file "gitdir: ")
+            :to-be nil)
+    (expect (aitools.workspace.domain::parse-gitdir-file "other: /path")
+            :to-be nil)
+    (expect (aitools.workspace.domain::parse-gitdir-file "")
+            :to-be nil))
   (it "sorts entries using a slash suffix for directories"
-    (let ((directory (make-workspace-entry :name "sample" :kind :directory))
-          (file (make-workspace-entry :name "sample.c" :kind :file)))
-      (expect (aitools.workspace.domain::entry-order-key directory) :to-equal "sample/")
+    (let ((directory (make-workspace-entry :name "tree" :kind :directory))
+          (file (make-workspace-entry :name "tree.c" :kind :file)))
+      (expect (aitools.workspace.domain::entry-order-key directory)
+              :to-equal "tree/")
       (expect (mapcar #'workspace-entry-name
                       (aitools.workspace.domain::sort-entries (list directory file)))
-              :to-equal (list "sample.c" "sample")))))
+              :to-equal (list "tree.c" "tree")))))
 
 (describe "workspace value type boundaries"
   (it "rejects nonnumeric metadata and invalid repository or context slots"

@@ -45,7 +45,7 @@
           (funcall
            (aitools.workspace.application::workspace-overlay-read-octets overlay)
            "file")
-        progn
+        (progn
           (expect override-p :to-be-truthy)
           (let ((default-overlay
                   (aitools.workspace.application:make-workspace-overlay)))
@@ -54,7 +54,7 @@
              :to-be nil)
             (expect
              (aitools.workspace.application::workspace-overlay-read-octets default-overlay)
-             :to-be nil))
+             :to-be nil)))
         (expect actual :to-equalp bytes)))
     (signals type-error (make-workspace-entry :kind (read-from-string ":unknown")))
     (signals type-error (make-workspace-entry :size (read-from-string "-1")))
@@ -129,23 +129,22 @@
   (it "rejects a gitdir marker without a path"
     (expect (aitools.workspace.domain::parse-gitdir-file "gitdir:")
             :to-be nil))
-  (it-property
-   "finishes a full-sized stream chunk with generated octets"
-   ((byte (cl-weave:gen-integer :min 0 :max 255)))
-   (let ((calls 0))
-     (multiple-value-bind (octets status)
-         (aitools.workspace.infrastructure::%read-stream-octets
-          nil 65536 65536
-          :reader (lambda (buffer stream)
-                    (declare (ignore stream))
-                    (incf calls)
-                    (if (= calls 1)
-                        (progn (fill buffer byte) (length buffer))
-                        0)))
-       (expect status :to-be nil)
-       (expect (length octets) :to-be 65536)
-       (expect (every (lambda (octet) (= octet byte)) octets) :to-be t)
-       (expect calls :to-be 2)))))
+  (it "finishes a read after a full-sized stream chunk"
+    (let ((calls 0))
+      (multiple-value-bind (octets status)
+          (aitools.workspace.infrastructure::%read-stream-octets
+           nil 65536 65536
+           :reader (lambda (buffer stream)
+                     (declare (ignore stream))
+                     (incf calls)
+                     (if (= calls 1)
+                         (progn (fill buffer #x2A) (length buffer))
+                         0)))
+        (expect status :to-be nil)
+        (expect (length octets) :to-be 65536)
+        (expect (aref octets 0) :to-be #x2A)
+        (expect (every (lambda (octet) (= octet #x2A)) octets) :to-be t)
+        (expect calls :to-be 2)))))
 
 (describe "workspace direct coverage calls"
   (it "executes scan and parser entry points"

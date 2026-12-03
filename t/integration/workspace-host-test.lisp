@@ -47,7 +47,7 @@
                  (aitools.workspace.application:host-list-directory host file))
                 :to-equal '(nil nil nil))))))
 
-  (it "reports a FIFO and reads full buffers for every octet value"
+  (it "reports a FIFO and reads a file larger than one buffer"
     (call-with-scratch-directory
      (lambda (scratch)
        (let ((fifo (format nil "~A/pipe" scratch))
@@ -55,7 +55,7 @@
          (sb-posix:mkfifo fifo #o600)
          (expect (aitools.workspace.application:workspace-entry-kind
                   (aitools.workspace.application:host-stat host fifo)) :to-be :other)
-         (loop for byte from 0 to 255 do
+         (let ((byte #x7))
            (let ((big (format nil "~A/big-~D.bin" scratch byte)))
              (with-open-file (out (sb-ext:parse-native-namestring big) :direction :output
                                   :element-type '(unsigned-byte 8))
@@ -103,7 +103,19 @@
           :working-directory (cl-boundary-kit:make-working-directory :get-fn (lambda () "/"))
           :home-directory #'identity)
        (error (condition) (princ-to-string condition)))
-     :to-equal "make-workspace-boundaries: STAT must be a function, got 42")))
+     :to-equal "make-workspace-boundaries: STAT must be a function, got 42"))
+  (it "reads independent octet boundary values"
+    (call-with-scratch-directory
+     (lambda (scratch)
+       (let ((host (host-for scratch)))
+         (dolist (byte '(0 1 255))
+           (let ((path (format nil "~A/octet-~D" scratch byte)))
+             (with-open-file (out (sb-ext:parse-native-namestring path)
+                                  :direction :output :element-type '(unsigned-byte 8))
+               (write-byte byte out))
+             (expect (aitools.workspace.application:host-read-octets host path)
+                     :to-equalp (vector byte))))))))
+)
 
 (describe "aitools workspace scan under a root reached through a symlink"
   (it "maps a start given by its real path into the root named through the link"

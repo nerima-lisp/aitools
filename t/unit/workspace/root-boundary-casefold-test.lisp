@@ -19,7 +19,7 @@
       (expect (%git-metadata-alias-verdict (car case) (cdr case))
               :to-be :git-directory)))
   (it "refuses writes through common-root metadata symlink aliases"
-      (let* ((root-path "/bare/work-root")
+    (let* ((root-path "/bare/work-root")
              (shared-target "/external/shared-hooks")
              (host
               (make-fake-workspace-boundaries
@@ -30,8 +30,9 @@
                                (cons root-path shared-target))
                :cwd "/outside"))
              (root (resolved-root host :root root-path)))
-        (expect (boundary-verdict host root "pre-commit")
-                :to-be :git-directory)))
+      (expect (boundary-verdict host root "pre-commit")
+                :to-be :git-directory)
+      (expect (workspace-root-real root) :to-equal shared-target)))
   (it "refuses a linked worktree when common metadata aliases a nested root"
       (let* ((checkout "/bare/.worktrees/wt")
              (host

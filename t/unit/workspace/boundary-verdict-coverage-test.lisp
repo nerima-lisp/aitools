@@ -60,12 +60,13 @@
     (flet ((entry (device inode)
              (aitools.workspace.domain:make-workspace-entry :device device :inode inode)))
       (let ((valid (entry 1 2)))
-        (expect (aitools.workspace.application::%workspace-entry-same-identity-p nil valid) :to-be-falsy)
+      (expect (aitools.workspace.application::%workspace-entry-same-identity-p nil valid) :to-be-falsy)
         (expect (aitools.workspace.application::%workspace-entry-same-identity-p valid nil) :to-be-falsy)
         (expect (aitools.workspace.application::%workspace-entry-same-identity-p (entry nil 2) valid) :to-be-falsy)
         (expect (aitools.workspace.application::%workspace-entry-same-identity-p valid (entry nil 2)) :to-be-falsy)
         (expect (aitools.workspace.application::%workspace-entry-same-identity-p (entry 1 nil) valid) :to-be-falsy)
-        (expect (aitools.workspace.application::%workspace-entry-same-identity-p valid (entry 1 nil)) :to-be-falsy)))))
+        (expect (aitools.workspace.application::%workspace-entry-same-identity-p valid (entry 1 nil)) :to-be-falsy)
+      (expect (aitools.workspace.application::%workspace-entry-same-identity-p valid (entry 1 2)) :to-be-truthy)))))
  (describe "workspace POSIX directory-name error branches"
   (it "marks nil directory names as incomplete"
     (aitools.test.support:call-with-temporary-directory

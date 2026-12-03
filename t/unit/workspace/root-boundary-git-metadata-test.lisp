@@ -75,7 +75,7 @@
                   (expect (git-repository-git-dir (workspace-root-repository root)) :to-equal "/bare/worktrees/wt")
                   (expect (boundary-verdict host root "src/new.txt") :to-be expected))))
           (it "protects common-directory metadata reached through symlinks"
-              (let* ((host
+    (let* ((host
                       (make-fake-workspace-boundaries :files
                                                       (list
                                                        (cons "/bare/HEAD"
@@ -100,9 +100,11 @@
                                                       :cwd
                                                       "/bare/objects/wt"))
                      (root (resolved-root host)))
-                (expect (boundary-verdict host root "src/new.txt")
+      (expect (boundary-verdict host root "src/new.txt")
                         :to-be
-                        :git-directory)))
+                        :git-directory)
+      (expect (workspace-root-real root) :to-equal "/external/objects/wt")
+      (expect (git-repository-common-dir (workspace-root-repository root)) :to-equal "/bare")))
   (it "refuses case-variant roots under Git metadata"
     (let* ((checkout "/BARE/OBJECTS/abc")
            (git-dir "/bare/worktrees/abc")

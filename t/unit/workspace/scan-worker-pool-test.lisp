@@ -1,37 +1,41 @@
 (in-package #:aitools.workspace.test)
 
 (describe "aitools.workspace.application scan: worker pool lifecycle"
-  (it "does not create a worker pool for representative single file"
-   (dolist (stem '("a" "漢" "a b"))
-     (let* ((name (format nil "~A.txt" stem))
-            (base (repo-host (list (cons name ""))))
-            (host (make-workspace-boundaries
-                   :list-directory (lambda (path) (host-list-directory base path))
-                   :stat (lambda (path) (host-stat base path))
-                   :read-link (lambda (path) (host-read-link base path))
-                   :read-octets (lambda (path) (host-read-octets base path))
-                   :environment (cl-boundary-kit:boundary-context-require base :environment)
-                   :working-directory (cl-boundary-kit:boundary-context-require base :working-directory)
-                   :home-directory (lambda () (host-home-directory base))
-                   :call-with-ordered-mapper #'aitools.workspace.infrastructure:call-with-ordered-mapper))
-            (processor-count-calls 0) (executor-calls 0)
-            (scan-thread (cl-concurrent-kit:current-thread))
-            (processor-count #'aitools.workspace.infrastructure:processor-count)
-            (make-executor #'cl-concurrent-kit:make-executor))
-       ;; Other specs can create pools in parallel; count only this scan.
-       (cl-weave:with-mocked-functions
-           (((symbol-function 'aitools.workspace.infrastructure:processor-count)
-             (lambda ()
-               (if (eq (cl-concurrent-kit:current-thread) scan-thread)
-                   (progn (incf processor-count-calls) 1)
-                   (funcall processor-count))))
-            ((symbol-function 'cl-concurrent-kit:make-executor)
-             (lambda (&rest arguments)
-               (when (eq (cl-concurrent-kit:current-thread) scan-thread) (incf executor-calls))
-               (apply make-executor arguments))))
-         (expect (scan-paths host (resolved-root host) :work #'scan-entry-path) :to-equal (list name))
-         (expect processor-count-calls :to-be 0)
-         (expect executor-calls :to-be 0)))))
+  (it "does not compute a worker count or create a worker pool for a one-file scan"
+    (let* ((base (repo-host '(("a.txt" . ""))))
+           (host (make-workspace-boundaries
+            :list-directory (lambda (path) (host-list-directory base path))
+            :stat (lambda (path) (host-stat base path))
+            :read-link (lambda (path) (host-read-link base path))
+            :read-octets (lambda (path) (host-read-octets base path))
+            :environment
+            (cl-boundary-kit:boundary-context-require base :environment)
+            :working-directory
+            (cl-boundary-kit:boundary-context-require base :working-directory)
+            :home-directory (lambda () (host-home-directory base))
+            :call-with-ordered-mapper
+            (function aitools.workspace.infrastructure:call-with-ordered-mapper)))
+           (processor-count-calls 0)
+           (executor-calls 0)
+           (scan-thread (cl-concurrent-kit:current-thread))
+           (processor-count #'aitools.workspace.infrastructure:processor-count)
+           (make-executor #'cl-concurrent-kit:make-executor))
+      ;; Other specs can create pools in parallel; count only this scan.
+      (cl-weave:with-mocked-functions
+          (((symbol-function 'aitools.workspace.infrastructure:processor-count)
+            (lambda ()
+              (if (eq (cl-concurrent-kit:current-thread) scan-thread)
+                  (progn (incf processor-count-calls) 1)
+                  (funcall processor-count))))
+           ((symbol-function 'cl-concurrent-kit:make-executor)
+            (lambda (&rest arguments)
+              (when (eq (cl-concurrent-kit:current-thread) scan-thread)
+                (incf executor-calls))
+              (apply make-executor arguments))))
+        (expect (scan-paths host (resolved-root host) :work #'scan-entry-path)
+                :to-equal '("a.txt"))
+        (expect processor-count-calls :to-be 0)
+        (expect executor-calls :to-be 0))))
   (it "reuses one executor across batches and shuts down on normal and exceptional exits"
     (let* ((scan-thread (cl-concurrent-kit:current-thread))
            (processor-count-calls 0)

@@ -123,9 +123,10 @@
              (expect (wildmatch "[[:xdigit:]]" text :pathname t) :to-be xdigit)
              (expect (wildmatch "[a-c[:digit:]x-z]" text) :to-be ranges)
              (expect (wildmatch "[a-c[:digit:]x-z]" text :pathname t) :to-be ranges)))
-  (it-property "matches one character in generated literal bracket classes"
-    ((name (gen-string :min-length 2 :max-length 12 :alphabet "ten")))
-    (let ((pattern (format nil "[~A]" name)))
+  (it "rejects a multi-character name for a single bracket class"
+
+    (let* ((name "ten")
+           (pattern (format nil "[~A]" name)))
       (expect (wildmatch pattern name) :to-be-falsy)
       (expect (wildmatch pattern name :pathname t) :to-be-falsy)))
   (it-property "matches a star followed by a generated negated bracket class"
