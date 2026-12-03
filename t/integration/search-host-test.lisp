@@ -36,25 +36,29 @@
   (mapcar (lambda (block) (jfield block "path")) (field fields "blocks")))
 
 (describe "aitools.search on the real filesystem"
-  (it "returns path-ordered, byte-identical results from the parallel worker pool"
-    (%with-temp-workspace (root)
-      (let ((expected '()))
-        ;; Names chosen so creation order, directory order, and path order differ.
-        (loop for d in '("zeta" "alpha" "mid" "Beta")
-              do (loop for f in '("9.txt" "10.txt" "a.txt" "_.txt" "Z.txt")
-                       for path = (format nil "~A/~A" d f)
-                       do (%write-file (format nil "~A/~A" root path) (format nil "one~%hit ~A~%" path))
-                          (push path expected)))
-        (%write-file (format nil "~A/top.txt" root) "hit")
-        (push "top.txt" expected)
-        (let ((boundaries (%host-boundaries root)))
-          (multiple-value-bind (kind fields) (run-flow #'search/k boundaries :patterns '("hit") :limit 100)
-            (expect kind :to-be :ok)
-            (expect (%block-paths fields) :to-equal (sort (copy-list expected) #'string<))
-            (expect (multiple-value-call #'rendered (run-flow #'search/k boundaries :patterns '("hit") :limit 100))
-                    :to-equal (rendered kind fields)))))))
+  (cl-weave:it-property
+   "returns path-ordered, byte-identical results from the parallel worker pool"
+   ((directory (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "zetaAlphaBetaMid_"))
+    (filename (cl-weave:gen-string :min-length 1 :max-length 8 :alphabet "aZ_910")))
+   (%with-temp-workspace (root)
+     (let ((expected '()))
+       (loop for index from 19 downto 0
+             for path = (format nil "~A~D/~A~D.txt" directory (mod index 4) filename index)
+             do (%write-file (format nil "~A/~A" root path) (format nil "one~%hit ~A~%" path))
+                (push path expected))
+       (%write-file (format nil "~A/top.txt" root) "hit")
+       (push "top.txt" expected)
+       (let ((boundaries (%host-boundaries root)))
+         (multiple-value-bind (kind fields)
+             (run-flow #'search/k boundaries :patterns '("hit") :limit 100)
+           (expect kind :to-be :ok)
+           (expect (%block-paths fields) :to-equal (sort (copy-list expected) #'string<))
+           (expect (multiple-value-call #'rendered
+                     (run-flow #'search/k boundaries :patterns '("hit") :limit 100))
+                   :to-equal (rendered kind fields)))))))
 
-  (it "reads through a tx: staged edits, additions, deletions, and the tx's .gitignore"
+  (cl-weave:it-property "reads through a tx: staged edits, additions, deletions, and the tx's .gitignore"
+    ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
     (aitools.store.test-support:call-with-temp-store (lambda (store) (let* ((root (%real-root (aitools.store.application:store-root store)))
              (boundaries (%host-boundaries root :open-store (constantly store))))
         (%write-file (format nil "~A/.git/HEAD" root) (format nil "ref: refs/heads/main~%"))
@@ -69,7 +73,7 @@
            store tx '("test")
            (lambda (view commit reject)
              (declare (ignore view reject))
-             (funcall commit (list (aitools.store.domain:write-file-request "a.txt" (%bytes "new hit"))
+             (funcall commit (list (aitools.store.domain:write-file-request "a.txt" (%bytes (format nil "new~A hit" suffix)))
                                    (aitools.store.domain:write-file-request "new/added.txt" (%bytes "hit"))
                                    (aitools.store.domain:write-file-request ".gitignore" (%bytes (format nil "secret.txt~%")))
                                    (aitools.store.domain:delete-request "gone.txt"))))
@@ -80,7 +84,7 @@
           (multiple-value-bind (kind fields) (run-flow #'search/k boundaries :patterns '("hit") :context 0 :tx tx)
             (expect kind :to-be :ok)
             (expect (%block-paths fields) :to-equal '("a.txt" "new/added.txt"))
-            (expect (jfield (first (field fields "blocks")) "lines") :to-equal '("new hit")))
+            (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list (format nil "new~A hit" suffix))))
           (multiple-value-bind (kind fields) (run-flow #'search/k boundaries :patterns '("hit") :context 0)
             (expect kind :to-be :ok)
             (expect (%block-paths fields) :to-equal '("a.txt" "gone.txt" "secret.txt")))
@@ -102,10 +106,11 @@
         (let ((text (uiop:read-file-string source)))
           (dolist (needle '("process-kit:" "run-program" "run-git"))
             (expect (search needle text :test #'char-equal) :to-be nil))))))
-  (it "reads from disk when a tx has no staged paths"
+  (cl-weave:it-property "reads from disk when a tx has no staged paths"
+    ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
     (aitools.store.test-support:call-with-temp-store (lambda (store) (let* ((root (%real-root (aitools.store.application:store-root store)))
              (boundaries (%host-boundaries root :open-store (constantly store))))
-        (%write-file (format nil "~A/a.txt" root) "disk hit")
+        (%write-file (format nil "~A/a.txt" root) (format nil "disk~A hit" suffix))
         (let ((tx (aitools.store.application:tx-begin/k
                    store
                    :on-begun (lambda (id name created)
@@ -117,7 +122,7 @@
             (expect kind :to-be :ok)
             (expect (%block-paths fields) :to-equal '("a.txt"))
             (expect (jfield (first (field fields "blocks")) "lines")
-                    :to-equal '("disk hit")))))) :io nil)))
+                    :to-equal (list (format nil "disk~A hit" suffix))))))) :io nil)))
 
 (defun %begin-staged-tx (store requests)
   "A new tx of STORE with REQUESTS staged in it; its id."
@@ -137,7 +142,8 @@
     tx))
 
 (describe "aitools.search read-through of a tx on the real filesystem"
-  (it "carries --tx into every flow's next command and reads staged, deleted, and binary paths from the tx"
+  (cl-weave:it-property "carries --tx into every flow's next command and reads staged, deleted, and binary paths from the tx"
+    ((stem (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
     (aitools.store.test-support:call-with-temp-store (lambda (store) (let* ((root (%real-root (aitools.store.application:store-root store)))
              (boundaries (%host-boundaries root :open-store (constantly store))))
         (%write-file (format nil "~A/.git/HEAD" root) (format nil "ref: refs/heads/main~%"))
@@ -152,7 +158,7 @@
                     store
                     (list (aitools.store.domain:write-file-request "a.lisp" (%bytes (format nil "(defun parse ())~%(parse)~%")))
                           (aitools.store.domain:write-file-request "sub/b.lisp" (%bytes (format nil "(defun parse-b ())~%")))
-                          (aitools.store.domain:write-file-request "fresh/c.py" (%bytes (format nil "parse = 1~%")))
+                          (aitools.store.domain:write-file-request (format nil "fresh/c~A.py" stem) (%bytes (format nil "parse = 1~%")))
                           (aitools.store.domain:write-file-request "bin.lisp" (coerce #(40 0 41) '(vector (unsigned-byte 8))))
                           (aitools.store.domain:delete-request "sub/.gitignore")
                           (aitools.store.domain:delete-request "gone.lisp"))))
@@ -172,14 +178,14 @@
           (multiple-value-bind (kind fields) (run-flow #'search/k boundaries :patterns '("parse") :context 0 :tx tx :limit 50)
             (expect kind :to-be :ok)
             ;; sub/x.lisp shows because the tx deletes the .gitignore that hid it.
-            (expect (%block-paths fields) :to-equal '("a.lisp" "fresh/c.py" "sub/b.lisp" "sub/x.lisp"))
+            (expect (%block-paths fields) :to-equal (list "a.lisp" (format nil "fresh/c~A.py" stem) "sub/b.lisp" "sub/x.lisp"))
             (expect (mapcar (lambda (entry) (json-alist-value entry "reason")) (field fields "skipped")) :to-equal '("binary")))
           (multiple-value-bind (kind fields) (run-flow #'code-outline/k boundaries :path "gone.lisp" :tx tx)
             (expect kind :to-be :error)
             (expect (getf fields :code) :to-equal "input.not-found"))
           (multiple-value-bind (kind fields) (run-flow #'find/k boundaries :path "fresh" :tx tx)
             (expect kind :to-be :ok)
-            (expect (mapcar (lambda (item) (jfield item "path")) (field fields "items")) :to-equal '("fresh/c.py")))))) :io nil)))
+            (expect (mapcar (lambda (item) (jfield item "path")) (field fields "items")) :to-equal (list (format nil "fresh/c~A.py" stem))))))) :io nil)))
 
 (defun %production-stdin (limit)
   "The outcome of the production :SEARCH-READ-STDIN-OCTETS reader with LIMIT."
@@ -198,19 +204,31 @@
       (:failure (list :failure (stringp (second outcome)))))))
 
 (describe "aitools.search production boundaries"
-  (it "reads standard input as raw octets up to the limit, over several reads"
+  (it "reads stdin at empty, single-byte, and multi-read limits"
     (%with-temp-workspace (root)
       (let ((path (format nil "~A/in" root)))
-        (%write-file path (make-array 10000 :element-type '(unsigned-byte 8) :initial-element 255))
-        (aitools.test.support:with-stdin-from (path) (expect (%production-stdin 10000) :to-equal '(:octets 10000 255)))
-        (aitools.test.support:with-stdin-from (path) (expect (%production-stdin 9999) :to-equal '(:too-large)))
-        (%write-file path "")
-        (aitools.test.support:with-stdin-from (path) (expect (%production-stdin 10) :to-equal '(:octets 0 nil))))))
-
+        (dolist (size '(0 1 10000))
+          (%write-file path (make-array size :element-type '(unsigned-byte 8) :initial-element 255))
+          (aitools.test.support:with-stdin-from (path)
+            (expect (%production-stdin size)
+                    :to-equal (list :octets size (and (plusp size) 255))))
+          (when (plusp size)
+            (aitools.test.support:with-stdin-from (path)
+              (expect (%production-stdin (1- size)) :to-equal '(:too-large))))))))
+  (cl-weave:it-property
+   "accepts generated octets at the limit and rejects one byte below"
+   ((size (cl-weave:gen-integer :min 1 :max 12000))
+    (octet (cl-weave:gen-integer :min 0 :max 255)))
+   (%with-temp-workspace (root)
+     (let ((path (format nil "~A/in" root)))
+       (%write-file path (make-array size :element-type '(unsigned-byte 8) :initial-element octet))
+       (aitools.test.support:with-stdin-from (path)
+         (expect (%production-stdin size) :to-equal (list :octets size octet)))
+       (aitools.test.support:with-stdin-from (path)
+         (expect (%production-stdin (1- size)) :to-equal '(:too-large))))))
   (it "reports a standard input that cannot be read as a failure"
     (%with-temp-workspace (root)
       (aitools.test.support:with-stdin-from (root) (expect (%production-stdin 10) :to-equal '(:failure t)))))
-
   (it "provides raw universal time from its production clock"
     (let* ((boundaries
              (aitools.search.composition::make-search-dependencies))

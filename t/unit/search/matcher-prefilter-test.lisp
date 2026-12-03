@@ -1,0 +1,22 @@
+(in-package #:aitools.search.test)
+
+(describe "aitools.search.domain matcher: folded literal choice"
+  (describe "longest fold-safe literal"
+ (cl-weave:it-property "chooses the longest ASCII run around a Kelvin-folding character"
+  ((left (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefgh1234"))
+   (right (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefgh1234")))
+  (let* ((pattern (concatenate (quote string) left "K" right))
+         (expected (if (>= (length left) (length right)) left right))
+         (program (svref (matcher-programs (matcher (list pattern) :ignore-case t)) 0)))
+    (expect (map (quote string) (function code-char) (aitools.search.domain::program-literal program))
+            :to-equal expected)
+    (expect (aitools.search.domain::program-fold program) :to-be t)))
+ (cl-weave:it-property "chooses the longest ASCII run around a non-ASCII character"
+  ((left (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefgh1234"))
+   (right (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefgh1234")))
+  (let* ((pattern (concatenate (quote string) left "é" right))
+         (expected (if (>= (length left) (length right)) left right))
+         (program (svref (matcher-programs (matcher (list pattern) :ignore-case t)) 0)))
+    (expect (map (quote string) (function code-char) (aitools.search.domain::program-literal program))
+            :to-equal expected)
+    (expect (aitools.search.domain::program-fold program) :to-be t)))))

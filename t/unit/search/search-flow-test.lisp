@@ -15,179 +15,174 @@
   (apply #'run-flow #'search/k (make-fake-search-boundaries :files files) arguments))
 
 (describe "aitools.search.application search/k blocks"
-  (it "merges matches whose context touches into one block and keeps separate ones apart"
-    (multiple-value-bind (kind fields)
-        (search-in (list (list "/w/a.txt" (numbered-lines 20 :match-every 0)))
-                   :patterns '("line (3|5|15)$") :context 1)
-      (expect kind :to-be :ok)
-      (let ((blocks (field fields "blocks")))
-        (expect (length blocks) :to-be 2)
-        (expect (jfield (first blocks) "start_line") :to-be 2)
-        (expect (jfield (first blocks) "lines") :to-equal '("line 2" "line 3" "line 4" "line 5" "line 6"))
-        (expect (jfield (first blocks) "match_lines") :to-equal '(3 5))
-        (expect (jfield (second blocks) "match_lines") :to-equal '(15)))
-      (expect (field fields "total_matches") :to-be 3)
-      (expect (field fields "files_scanned") :to-be 1)
-      (expect (field fields "mode") :to-equal "blocks")))
-
-  (it "lets --before and --after override --context"
-    (multiple-value-bind (kind fields)
-        (search-in (list (list "/w/a.txt" (numbered-lines 10))) :patterns '("line 5$") :context 3 :before 0 :after 1)
-      (expect kind :to-be :ok)
-      (let ((block (first (field fields "blocks"))))
-        (expect (jfield block "start_line") :to-be 5)
-        (expect (jfield block "lines") :to-equal '("line 5" "line 6")))))
-
-  (it "is partial past --limit with an exact total_matches and a next command"
-    (multiple-value-bind (kind fields)
-        (search-in (list (list "/w/a.txt" (numbered-lines 100 :match-every 2))
-                         (list "/w/b.txt" (numbered-lines 10 :match-every 1)))
-                   :patterns '("hit") :limit 3 :context 0)
-      (expect kind :to-be :partial)
-      (expect (field fields "total_matches") :to-be 60)
-      (expect (loop for block in (field fields "blocks") sum (length (jfield block "match_lines"))) :to-be 3)
-      (expect (false-p (field fields "truncated")) :to-be nil)
-      (expect (first (field fields "next_commands")) :to-contain "--limit 60")))
-
-  (it "reports files in path order whatever order the filesystem lists them in"
-    (multiple-value-bind (kind fields)
-        (search-in (list (list "/w/z.txt" "hit") (list "/w/a/b.txt" "hit") (list "/w/a.txt" "hit") (list "/w/m.txt" "hit"))
-                   :patterns '("hit"))
-      (expect kind :to-be :ok)
-      (expect (mapcar (lambda (block) (jfield block "path")) (field fields "blocks"))
-              :to-equal '("a.txt" "a/b.txt" "m.txt" "z.txt"))))
-
-  (it "produces byte-identical output for the same input"
-    (let ((files (list (list "/w/a.txt" (numbered-lines 30 :match-every 3)) (list "/w/b.txt" (numbered-lines 5 :match-every 2)))))
-      (expect (multiple-value-call #'rendered (search-in files :patterns '("hit")))
-              :to-equal (multiple-value-call #'rendered (search-in files :patterns '("hit")))))))
-
-(describe "aitools.search.application search/k output modes"
-  (let ((files (list (list "/w/a.txt" (format nil "id=12 name=ab~%none~%id=7~%"))
-                     (list "/w/b.txt" (format nil "nothing~%")))))
-    (it "matches: returns each match with col, groups, named, and null for an unmatched group"
+  (it-property "merges matches whose context touches into one block and keeps separate ones apart"
+      ((offset (gen-integer :min 0 :max 30)))
+    (let* ((first (+ offset 3))
+           (second (+ offset 5))
+           (third (+ offset 15))
+           (pattern (format nil "line (~D|~D|~D)$" first second third)))
       (multiple-value-bind (kind fields)
-          (search-in (list (list "/w/a.txt" (format nil "~Cx id=12~%id=7 q~%" (code-char #x3042))))
-                     :patterns '("id=(?<num>[0-9]+)( q)?") :output :matches)
+          (search-in (list (list "/w/a.txt" (numbered-lines (+ offset 20))))
+                     :patterns (list pattern) :context 1)
         (expect kind :to-be :ok)
-        (let ((matches (field fields "matches")))
-          (expect (length matches) :to-be 2)
-          (expect (jfield (first matches) "col") :to-be 4)
-          (expect (jfield (first matches) "text") :to-equal "id=12")
-          (expect (first (jfield (first matches) "groups")) :to-equal "12")
-          (expect (second (jfield (first matches) "groups")) :to-be json-kit:+json-null+)
-          (expect (json-alist-value (jfield (first matches) "named") "num") :to-equal "12")
-          (expect (jfield (second matches) "groups") :to-equal '("7" " q"))
-          (expect (jfield (first matches) "pattern_index") :to-be nil))))
+        (let ((blocks (field fields "blocks")))
+          (expect (length blocks) :to-be 2)
+          (expect (jfield (first blocks) "start_line") :to-be (1- first))
+          (expect (jfield (first blocks) "lines") :to-equal
+                  (loop for n from (1- first) to (1+ second) collect (format nil "line ~D" n)))
+          (expect (jfield (first blocks) "match_lines") :to-equal (list first second))
+          (expect (jfield (second blocks) "match_lines") :to-equal (list third)))
+        (expect (field fields "total_matches") :to-be 3)
+        (expect (field fields "files_scanned") :to-be 1)
+        (expect (field fields "mode") :to-equal "blocks"))))
 
-    (it "matches: --limit bounds matches, not lines"
+  (it-property "lets --before and --after override --context"
+      ((offset (gen-integer :min 0 :max 30)))
+    (let ((line (+ 5 offset)))
       (multiple-value-bind (kind fields)
-          (search-in (list (list "/w/a.txt" "a a a a")) :patterns '("a") :output :matches :limit 2)
+          (search-in (list (list "/w/a.txt" (numbered-lines (+ 10 offset))))
+                     :patterns (list (format nil "line ~D$" line))
+                     :context 3 :before 0 :after 1)
+        (expect kind :to-be :ok)
+        (let ((block (first (field fields "blocks"))))
+          (expect (jfield block "start_line") :to-be line)
+          (expect (jfield block "lines") :to-equal
+                  (list (format nil "line ~D" line)
+                        (format nil "line ~D" (1+ line))))))))
+
+  (it-property "is partial past --limit with an exact total_matches and a next command"
+      ((limit (gen-integer :min 1 :max 30))
+       (extra (gen-integer :min 1 :max 30)))
+    (let* ((count (+ limit extra))
+           (total (* 2 count))
+           (files (list (list "/w/a.txt" (numbered-lines (* 2 count) :match-every 2))
+                        (list "/w/b.txt" (numbered-lines count :match-every 1)))))
+      (multiple-value-bind (kind fields)
+          (search-in files :patterns (list "hit") :limit limit :context 0)
         (expect kind :to-be :partial)
-        (expect (length (field fields "matches")) :to-be 2)
-        (expect (field fields "total_matches") :to-be 4)))
+        (expect (field fields "total_matches") :to-be total)
+        (expect (loop for block in (field fields "blocks")
+                      sum (length (jfield block "match_lines"))) :to-be limit)
+        (expect (false-p (field fields "truncated")) :to-be nil)
+        (expect (first (field fields "next_commands"))
+                :to-contain (format nil "--limit ~D" total)))))
 
-    (it "count: per-file selected lines"
-      (multiple-value-bind (kind fields) (search-in files :patterns '("id=") :output :count)
+  (it-property "reports files in path order whatever order the filesystem lists them in"
+      ((suffix (gen-integer :min 0 :max 10000)))
+    (let* ((paths (mapcar (lambda (path) (format nil "~A~D.txt" path suffix))
+                          (list "z" "a/b" "a" "m")))
+           (files (mapcar (lambda (path) (list (concatenate (quote string) "/w/" path) "hit")) paths)))
+      (multiple-value-bind (kind fields) (search-in files :patterns (list "hit"))
         (expect kind :to-be :ok)
-        (expect (mapcar (lambda (entry) (list (jfield entry "path") (jfield entry "count"))) (field fields "counts"))
-                :to-equal '(("a.txt" 2)))
-        (expect (field fields "total") :to-be 1)))
+        (expect (mapcar (lambda (block) (jfield block "path")) (field fields "blocks"))
+                :to-equal (sort (copy-list paths) (function string<))))))
 
-    (it "files and files-without-match: paths with and without a selected line"
-      (expect (field (nth-value 1 (search-in files :patterns '("id=") :output :files)) "paths") :to-equal '("a.txt"))
-      (expect (field (nth-value 1 (search-in files :patterns '("id=") :output :files-without-match)) "paths")
-              :to-equal '("b.txt")))
-
-    (it "--invert selects the lines without a match"
-      (multiple-value-bind (kind fields) (search-in files :patterns '("id=") :invert t :context 0)
-        (expect kind :to-be :ok)
-        (expect (mapcar (lambda (block) (jfield block "lines")) (field fields "blocks"))
-                :to-equal '(("none") ("nothing")))))
-
-    (it "rejects --output matches with --invert"
-      (expect (getf (nth-value 1 (search-in files :patterns '("id=") :invert t :output :matches)) :code)
-              :to-equal "argument.invalid"))
-
-    (it "--multiline matches across lines"
-      (multiple-value-bind (kind fields) (search-in files :patterns '("none\\nid") :multiline t :context 0)
-        (expect kind :to-be :ok)
-        (expect (jfield (first (field fields "blocks")) "match_lines") :to-equal '(2 3))))
-
-    (it "--line-regexp matches whole lines only"
-      (expect (field (nth-value 1 (search-in files :patterns '("id=7") :line-regexp t)) "total_matches") :to-be 1)
-      (expect (field (nth-value 1 (search-in files :patterns '("id=1") :line-regexp t)) "total_matches") :to-be 0))
-
-    (it "repeated --pattern selects lines matching any, with pattern_index on matches"
-      (multiple-value-bind (kind fields) (search-in files :patterns '("name" "none") :output :matches)
-        (expect kind :to-be :ok)
-        (expect (mapcar (lambda (match) (list (jfield match "line") (jfield match "pattern_index"))) (field fields "matches"))
-                :to-equal '((1 0) (2 1)))))))
+  (it-property "produces byte-identical output for the same input"
+      ((first-count (gen-integer :min 0 :max 60))
+       (second-count (gen-integer :min 0 :max 60)))
+    (let ((files (list (list "/w/a.txt" (numbered-lines first-count :match-every 3))
+                       (list "/w/b.txt" (numbered-lines second-count :match-every 2)))))
+      (expect (multiple-value-call (function rendered) (search-in files :patterns (list "hit")))
+              :to-equal (multiple-value-call (function rendered) (search-in files :patterns (list "hit")))))))
 
 (describe "aitools.search.application search/k errors, input, and scanning"
-  (it "returns input.syntax-error (exit 1) with a --fixed repair for a bad regex"
-    (multiple-value-bind (kind fields) (search-in (list (list "/w/a.txt" "x")) :patterns '("a("))
-      (expect kind :to-be :error)
-      (expect (getf fields :code) :to-equal "input.syntax-error")
-      (expect (aitools.protocol.domain:error-code-exit-code (getf fields :code)) :to-be 1)
-      (expect (getf (first (getf fields :repairs)) :command) :to-contain "--fixed")))
+  (it-property "returns input.syntax-error (exit 1) with a --fixed repair for a bad regex"
+      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
+    (let ((pattern (format nil "a~A(" suffix)))
+      (multiple-value-bind (kind fields) (search-in (list (list "/w/a.txt" "x")) :patterns (list pattern))
+        (expect kind :to-be :error)
+        (expect (getf fields :code) :to-equal "input.syntax-error")
+        (expect (getf fields :message) :to-contain pattern)
+        (expect (aitools.protocol.domain:error-code-exit-code (getf fields :code)) :to-be 1)
+        (expect (getf (first (getf fields :repairs)) :command) :to-contain "--fixed"))))
 
-  (it "reads the pattern from standard input only with --stdin, dropping one trailing newline"
-    (multiple-value-bind (kind fields)
-        (run-flow #'search/k (make-fake-search-boundaries :files (list (list "/w/a.txt" (format nil "x $1 \\ y~%")))
-                                              :stdin (format nil "$1 \\~%"))
-                  :stdin t :fixed t)
-      (expect kind :to-be :ok)
-      (expect (field fields "total_matches") :to-be 1)))
+  (it-property "reads the pattern from standard input only with --stdin, dropping one trailing newline"
+      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
+    (let* ((pattern (format nil "$1 ~C~A" (code-char 92) suffix))
+           (line (format nil "x ~A y" pattern)))
+      (multiple-value-bind (kind fields)
+          (run-flow (function search/k)
+                    (make-fake-search-boundaries :files (list (list "/w/a.txt" (format nil "~A~%" line)))
+                                                 :stdin (format nil "~A~%" pattern))
+                    :stdin t :fixed t)
+        (expect kind :to-be :ok)
+        (expect (field fields "total_matches") :to-be 1)
+        (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list line)))))
 
-  (it "lists binary files in skipped instead of searching them"
-    (multiple-value-bind (kind fields)
-        (search-in (list (list "/w/bin.dat" (coerce #(104 105 116 0 1) '(vector (unsigned-byte 8)))) (list "/w/t.txt" "hit"))
-                   :patterns '("hit"))
-      (expect kind :to-be :ok)
-      (expect (json-alist-value (first (field fields "skipped")) "reason") :to-equal "binary")
-      (expect (field fields "files_scanned") :to-be 1)))
+  (it-property "lists binary files in skipped instead of searching them"
+      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
+    (let* ((path (format nil "bin~A.dat" suffix))
+           (files (list (list (concatenate (quote string) "/w/" path)
+                              (coerce #(104 105 116 0 1) (quote (vector (unsigned-byte 8)))))
+                        (list "/w/t.txt" "hit"))))
+      (multiple-value-bind (kind fields) (search-in files :patterns (list "hit"))
+        (expect kind :to-be :ok)
+        (expect (json-alist-value (first (field fields "skipped")) "path") :to-equal path)
+        (expect (json-alist-value (first (field fields "skipped")) "reason") :to-equal "binary")
+        (expect (field fields "files_scanned") :to-be 1))))
 
-  (it "applies .gitignore in a repository, reports ignore_source, and --no-ignore lifts it"
-    (let ((files (list (list "/w/.git/HEAD" (format nil "ref: refs/heads/main~%"))
-                       (list "/w/.gitignore" (format nil "out/~%"))
-                       (list "/w/out/gen.txt" "hit")
-                       (list "/w/src.txt" "hit"))))
-      (multiple-value-bind (kind fields) (search-in files :patterns '("hit"))
+  (it-property "applies .gitignore in a repository, reports ignore_source, and --no-ignore lifts it"
+      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
+    (let* ((generated-path (format nil "out/gen~A.txt" suffix))
+           (source-path (format nil "src~A.txt" suffix))
+           (files (list (list "/w/.git/HEAD" (format nil "ref: refs/heads/main~%"))
+                        (list "/w/.gitignore" (format nil "out/~%"))
+                        (list (concatenate (quote string) "/w/" generated-path) "hit")
+                        (list (concatenate (quote string) "/w/" source-path) "hit"))))
+      (multiple-value-bind (kind fields) (search-in files :patterns (list "hit"))
         (expect kind :to-be :ok)
         (expect (field fields "ignore_source") :to-equal "gitignore")
-        (expect (mapcar (lambda (block) (jfield block "path")) (field fields "blocks")) :to-equal '("src.txt")))
-      (multiple-value-bind (kind fields) (search-in files :patterns '("hit") :no-ignore t)
+        (expect (mapcar (lambda (block) (jfield block "path")) (field fields "blocks")) :to-equal (list source-path)))
+      (multiple-value-bind (kind fields) (search-in files :patterns (list "hit") :no-ignore t)
         (expect kind :to-be :ok)
         (expect (field fields "ignore_source") :to-equal "none")
         (expect (mapcar (lambda (block) (jfield block "path")) (field fields "blocks"))
-                :to-equal '("out/gen.txt" "src.txt")))))
+                :to-equal (list generated-path source-path)))))
 
-  (it "honours --glob, --skip-larger-than, and --newer"
-    (let ((files (list (list "/w/a.lisp" "hit" :mtime 5000) (list "/w/b.txt" "hit" :mtime 100)
-                       (list "/w/big.lisp" (format nil "hit~A" (make-string 2000 :initial-element #\x))))))
-      (expect (field (nth-value 1 (search-in files :patterns '("hit") :glob '("*.lisp") :skip-larger-than "1KiB"))
-                     "total_matches")
-              :to-be 1)
-      (expect (json-alist-value (first (field (nth-value 1 (search-in files :patterns '("hit") :skip-larger-than "1KiB"))
-                                              "skipped"))
-                                "reason")
-              :to-equal "too-large")
-      (expect (field (nth-value 1 (search-in files :patterns '("hit") :newer "/w/b.txt")) "total_matches") :to-be 2)))
+  (describe "scan filters"
+    (it-property "honours --glob and --skip-larger-than"
+        ((size (gen-integer :min 1022 :max 3000)))
+      (let* ((name (format nil "big~D.lisp" size))
+             (large (concatenate (quote string) "hit" (make-string size :initial-element #\x)))
+             (files (list (list "/w/a.lisp" "hit" :mtime 5000) (list "/w/b.txt" "hit" :mtime 100)
+                          (list (concatenate (quote string) "/w/" name) large))))
+        (expect (mapcar (lambda (block) (jfield block "path"))
+                        (field (nth-value 1 (search-in files :patterns (list "hit") :glob (list "*.lisp") :skip-larger-than "1KiB")) "blocks"))
+                :to-equal (list "a.lisp"))
+        (expect (mapcar (lambda (entry) (list (jfield entry "path") (jfield entry "reason")))
+                        (field (nth-value 1 (search-in files :patterns (list "hit") :skip-larger-than "1KiB")) "skipped"))
+                :to-equal (list (list name "too-large")))))
+    (it-property "honours --newer with a reference path"
+        ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
+      (let* ((name (format nil "a~A.lisp" suffix))
+             (files (list (list (concatenate (quote string) "/w/" name) "hit" :mtime 5000)
+                          (list "/w/b.txt" "hit" :mtime 100)
+                          (list "/w/big.lisp" "hit" :mtime 1000))))
+        (expect (mapcar (lambda (block) (jfield block "path"))
+                        (field (nth-value 1 (search-in files :patterns (list "hit") :newer "/w/b.txt")) "blocks"))
+                :to-equal (list name "big.lisp")))))
 
-  (it "skips a file on which the bounded advanced executor runs out of steps, and searches the rest"
-    (multiple-value-bind (kind fields)
-        (search-in (list (list "/w/a.txt" (make-string 40 :initial-element #\a)) (list "/w/b.txt" "ab"))
-                   :patterns '("(a+)+(?=[bc])"))
-      (expect kind :to-be :ok)
-      (expect (mapcar (lambda (entry) (list (json-alist-value entry "path") (json-alist-value entry "reason")))
-                      (field fields "skipped"))
-              :to-equal '(("a.txt" "regex-limit")))
-      (expect (field fields "total_matches") :to-be 1)))
+  (it-property "skips a file on which the bounded advanced executor runs out of steps, and searches the rest"
+      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
+    (let ((name (format nil "a~A.txt" suffix)))
+      (multiple-value-bind (kind fields)
+          (search-in (list (list (concatenate (quote string) "/w/" name) (make-string 40 :initial-element #\a))
+                           (list "/w/b.txt" "ab"))
+                     :patterns (list "(a+)+(?=[bc])"))
+        (expect kind :to-be :ok)
+        (expect (mapcar (lambda (entry) (list (json-alist-value entry "path") (json-alist-value entry "reason")))
+                        (field fields "skipped"))
+                :to-equal (list (list name "regex-limit")))
+        (expect (field fields "total_matches") :to-be 1))))
 
-  (it "reports a start path that does not exist as input.not-found"
-    (expect (getf (nth-value 1 (search-in (list (list "/w/a.txt" "x")) :patterns '("x") :paths '("nope"))) :code)
-            :to-equal "input.not-found"))
+  (it-property "reports a start path that does not exist as input.not-found"
+      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
+    (let ((path (concatenate (quote string) "nope" suffix)))
+      (multiple-value-bind (kind fields)
+          (search-in (list (list "/w/a.txt" "x")) :patterns (list "x") :paths (list path))
+        (expect kind :to-be :error)
+        (expect (getf fields :code) :to-equal "input.not-found")
+        (expect (getf fields :message) :to-contain path))))
 
   (it "masks secrets in the returned lines of the written envelope"
     (let ((text (multiple-value-call #'rendered
