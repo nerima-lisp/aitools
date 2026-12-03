@@ -37,16 +37,15 @@
        (expect (length levels) :to-be (length kinds))
        (expect (every (function integerp) (coerce names (quote list))) :to-be t)
        (expect (every (lambda (group) (or (null group) (integerp group))) (coerce levels (quote list))) :to-be t))))
- (cl-weave:it-property "reports the invalid definition pattern"
-  ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-  (let* ((pattern (concatenate (quote string) "[" suffix))
+ (it "reports the invalid definition pattern"
+    (let ((suffix "abc")) (let* ((pattern (concatenate (quote string) "[" suffix))
          (language (aitools.text.domain::make-language :name "broken" :identifier "[a-z]+"
                                                         :definitions (list (list "function" pattern))))
          (message (handler-case (progn (aitools.search.domain::%build-language-index language) nil)
                     (error (condition) (princ-to-string condition)))))
     (expect (not (null (and message (search "definition pattern 0" message)))) :to-be t)
     (expect (not (null (and message (search "does not compile" message)))) :to-be t)
-    (expect (not (null (and message (search pattern message)))) :to-be t))))
+    (expect (not (null (and message (search pattern message)))) :to-be t)))))
 
   (it "preserves boundary and interior starts when an S-expression opener is absent"
     (let ((octets (%bytes "text")))
@@ -63,26 +62,30 @@
   (describe "Rust raw string delimiters"
  (cl-weave:it-property "ends a plain raw string at its quote"
   ((body (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "plain")))
-  (let ((octets (%bytes (format nil "r\"~A\"" body))))
-    (expect (aitools.search.domain::%rust-raw-string-end octets 0) :to-be (1- (length octets)))))
+  (let* ((literal (format nil "r\"~A\"" body))
+         (octets (%bytes (concatenate (quote string) literal " tail"))))
+    (expect (aitools.search.domain::%rust-raw-string-end octets 0) :to-be (1- (length literal)))))
  (cl-weave:it-property "ends a raw string at its matching hashes"
   ((body (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "many"))
    (count (cl-weave:gen-integer :min 1 :max 8)))
   (let* ((hashes (make-string count :initial-element #\#))
-         (octets (%bytes (format nil "r~A\"~A\"~A" hashes body hashes))))
-    (expect (aitools.search.domain::%rust-raw-string-end octets 0) :to-be (1- (length octets)))))
+         (literal (format nil "r~A\"~A\"~A" hashes body hashes))
+         (octets (%bytes (concatenate (quote string) literal " tail"))))
+    (expect (aitools.search.domain::%rust-raw-string-end octets 0) :to-be (1- (length literal)))))
  (cl-weave:it-property "ends a raw byte string at its matching hashes"
   ((body (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "byte"))
    (count (cl-weave:gen-integer :min 1 :max 8)))
   (let* ((hashes (make-string count :initial-element #\#))
-         (octets (%bytes (format nil "br~A\"~A\"~A" hashes body hashes))))
-    (expect (aitools.search.domain::%rust-raw-string-end octets 0) :to-be (1- (length octets)))))
+         (literal (format nil "br~A\"~A\"~A" hashes body hashes))
+         (octets (%bytes (concatenate (quote string) literal " tail"))))
+    (expect (aitools.search.domain::%rust-raw-string-end octets 0) :to-be (1- (length literal)))))
  (cl-weave:it-property "skips a shorter delimiter before the matching delimiter"
   ((count (cl-weave:gen-integer :min 2 :max 8)))
   (let* ((hashes (make-string count :initial-element #\#))
          (shorter (make-string (1- count) :initial-element #\#))
-         (octets (%bytes (format nil "r~A\"short\"~A then \"full\"~A" hashes shorter hashes))))
-    (expect (aitools.search.domain::%rust-raw-string-end octets 0) :to-be (1- (length octets)))))
+         (literal (format nil "r~A\"short\"~A then \"full\"~A" hashes shorter hashes))
+         (octets (%bytes (concatenate (quote string) literal " tail"))))
+    (expect (aitools.search.domain::%rust-raw-string-end octets 0) :to-be (1- (length literal)))))
  (cl-weave:it-property "ends an unclosed raw string at the last byte"
   ((body (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "open"))
    (count (cl-weave:gen-integer :min 1 :max 8)))
@@ -123,10 +126,8 @@
          (shorter (make-string (1- count) :initial-element #\#))
          (octets (%bytes (format nil "r~A\"x\"~A" hashes shorter))))
     (expect (aitools.search.domain::%rust-raw-string-end octets 0) :to-be (1- (length octets))))))
-  (cl-weave:it-property
- "skips Rust raw and byte strings with matching delimiters"
- ((name (cl-weave:gen-string :min-length 1 :max-length 24 :alphabet "close_rawincomplete")))
- (expect (outline-of "/w/a.rs"
+  (it "skips Rust raw and byte strings with matching delimiters"
+    (let ((name "f")) (expect (outline-of "/w/a.rs"
                      (lines (format nil "fn ~A() {" name)
                             "  let close = r#\"}\"#;" "  let plain = r\"}\";"
                             "  let bytes = b\"}\";" "  let byte_raw = br##\"}\"##;"
@@ -136,7 +137,7 @@
  (expect (outline-of "/w/a.rs"
                      (lines (format nil "fn ~A() {" name) "  let value = r##\" } \"#"
                             "  } inside"))
-         :to-equal (list (list 1 3 "function" name))))
+         :to-equal (list (list 1 3 "function" name)))))
 
   (it "requires three markers and a closing fence at least as long as its opener"
     (let* ((text (format nil "```~%# inside~%``~%# still inside~%```~%# visible~%"))

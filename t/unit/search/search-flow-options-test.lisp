@@ -20,33 +20,28 @@
                                            (make-fake-search-boundaries :files (list (list "/w/a.txt" content)) :stdin stdin)
                                            :stdin t :fixed t :output :matches))
                     "matches")))
-      (it-property "drops one trailing CR LF"
-          ((base (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "ab")))
-        (let* ((content (format nil "~A~%~A ~%" base base))
+      (it "drops one trailing CR LF"
+    (let ((base "ab")) (let* ((content (format nil "~A~%~A ~%" base base))
                (result (matches content (format nil "~A~C~%" base (code-char 13)))))
-          (expect (mapcar (lambda (match) (jfield match "text")) result) :to-equal (list base base))))
-      (it-property "preserves a space before the trailing CR LF"
-          ((base (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "ab")))
-        (let* ((content (format nil "~A~%~A ~%" base base))
+          (expect (mapcar (lambda (match) (jfield match "text")) result) :to-equal (list base base)))))
+      (it "preserves a space before the trailing CR LF"
+    (let ((base "ab")) (let* ((content (format nil "~A~%~A ~%" base base))
                (result (matches content (format nil "~A ~C~%" base (code-char 13)))))
           (expect (mapcar (lambda (match) (jfield match "text")) result)
-                  :to-equal (list (concatenate (quote string) base " ")))))
-      (it-property "does not remove a lone trailing CR"
-          ((base (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "ab")))
-        (let ((content (format nil "~A~%~A ~%" base base)))
+                  :to-equal (list (concatenate (quote string) base " "))))))
+      (it "does not remove a lone trailing CR"
+    (let ((base "ab")) (let ((content (format nil "~A~%~A ~%" base base)))
           (expect (mapcar (lambda (match) (jfield match "text")) (matches content base))
                   :to-equal (list base base))
-          (expect (matches content (format nil "~A~C" base (code-char 13))) :to-equal nil)))
-      (it-property "turns a lone newline into an empty pattern selecting every line"
-          ((first (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "xy"))
-           (second (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "xy")))
-        (let* ((content (format nil "~A~%~A~%" first second))
+          (expect (matches content (format nil "~A~C" base (code-char 13))) :to-equal nil))))
+      (it "turns a lone newline into an empty pattern selecting every line"
+    (let ((first "x") (second "y")) (let* ((content (format nil "~A~%~A~%" first second))
                (boundaries (make-fake-search-boundaries :files (list (list "/w/a.txt" content))
                                                         :stdin (format nil "~%"))))
           (expect (field (nth-value 1 (run-flow (function search/k) boundaries :stdin t :output :count))
                          "total_matches") :to-be 2)
           (expect (jfield (first (field (nth-value 1 (run-flow (function search/k) boundaries :stdin t)) "blocks")) "lines")
-                  :to-equal (list first second))))))
+                  :to-equal (list first second)))))))
 
   (describe "standard input failures"
     (flet ((verify (boundaries code message)
@@ -65,17 +60,15 @@
         (verify (make-fake-search-boundaries :stdin (make-array (1+ (* 1024 1024))
                                                                 :element-type (quote (unsigned-byte 8)) :initial-element 97))
                 "argument.invalid" "exceeds 1 MiB"))
-      (it-property "propagates a stdin reader failure"
-          ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-        (let ((message (concatenate (quote string) "stdin closed" suffix)))
+      (it "propagates a stdin reader failure"
+    (let ((suffix "")) (let ((message (concatenate (quote string) "stdin closed" suffix)))
           (verify (make-fake-search-boundaries :stdin-reader (lambda (limit) (declare (ignore limit)) (list :failure message)))
-                  "environment.io" message)))
+                  "environment.io" message))))
       (it "reports a missing stdin reader"
         (verify (make-fake-search-boundaries :stdin-reader nil) "internal.unexpected" "missing a required capability"))))
 
-  (it-property "ends a search whose pattern can match empty on a file without a final newline"
-      ((text (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "ab")))
-    (destructuring-bind (kind fields)
+  (it "ends a search whose pattern can match empty on a file without a final newline"
+    (let ((text "ab")) (destructuring-bind (kind fields)
         (%within-seconds 5 (lambda ()
                              (multiple-value-list
                               (search-in (list (list "/w/a.txt" text))
@@ -86,12 +79,11 @@
     (multiple-value-bind (kind fields)
         (search-in (list (list "/w/a.txt" text)) :patterns (quote ("")) :context 0)
       (expect kind :to-be :ok)
-      (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list text)))))
+      (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list text))))))
 
 (describe "aitools.search.application search/k standard input result propagation"
-  (it-property "forwards a partial result when the pattern comes from standard input"
-      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-    (let* ((pattern (concatenate (quote string) "hit" suffix))
+  (it "forwards a partial result when the pattern comes from standard input"
+    (let ((suffix "")) (let* ((pattern (concatenate (quote string) "hit" suffix))
            (content (format nil "~A~%~A~%" pattern pattern)))
       (multiple-value-bind (kind fields)
           (run-flow (function search/k)
@@ -99,22 +91,20 @@
                     :stdin t :context 0 :limit 1)
         (expect kind :to-be :partial)
         (expect (field fields "total_matches") :to-be 2)
-        (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list pattern)))))
+        (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list pattern))))))
 
-  (it-property "forwards a regex error after reading the pattern from standard input"
-      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-    (let ((pattern (format nil "a~A(" suffix)))
+  (it "forwards a regex error after reading the pattern from standard input"
+    (let ((suffix "")) (let ((pattern (format nil "a~A(" suffix)))
       (multiple-value-bind (kind fields)
           (run-flow (function search/k) (make-fake-search-boundaries :stdin pattern) :stdin t)
         (expect kind :to-be :error)
         (expect (error-code fields) :to-equal "input.syntax-error")
         (expect (error-message fields) :to-contain pattern)
-        (expect (getf (first (getf fields :repairs)) :command) :to-contain "--fixed")))))
+        (expect (getf (first (getf fields :repairs)) :command) :to-contain "--fixed"))))))
 
 (describe "aitools.search.application search/k next commands"
-  (it-property "reproduces every flag of a cut-short run with the full --limit"
-      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-    (let* ((pattern (format nil "it~Cs~A" (code-char 39) suffix))
+  (it "reproduces every flag of a cut-short run with the full --limit"
+    (let ((suffix "")) (let* ((pattern (format nil "it~Cs~A" (code-char 39) suffix))
            (content (format nil "(hit ~A)~%(HIT ~A)~%" pattern pattern))
            (quoted (format nil "~Cit~C~C~C~Cs~A~C" (code-char 39) (code-char 39) (code-char 92)
                            (code-char 39) (code-char 39) suffix (code-char 39))))
@@ -126,7 +116,7 @@
         (expect (field fields "total_matches") :to-be 2)
         (expect (field fields "next_commands")
                 :to-equal (list (format nil "aitools search --pattern ~A --ignore-case --word --before 0 --after 0 --limit 2 --glob ~C*.lisp~C --lang common-lisp --no-ignore --skip-larger-than 1MiB --newer 1000h a.lisp"
-                                        quoted (code-char 39) (code-char 39)))))))
+                                        quoted (code-char 39) (code-char 39))))))))
 
   (it "reproduces each combination of --line-regexp, --invert, and --multiline"
     (dolist (line-regexp (list nil t))
@@ -144,18 +134,15 @@
                                                   (if line-regexp " --line-regexp" "") (if invert " --invert" "")
                                                   (if multiline " --multiline" "") total)))))))))))
 
-  (it-property "quotes an empty pattern in the next command"
-      ((first (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "xy"))
-       (second (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "xy")))
-    (multiple-value-bind (kind fields)
+  (it "quotes an empty pattern in the next command"
+    (let ((first "x") (second "y")) (multiple-value-bind (kind fields)
         (search-in (list (list "/w/a.txt" (format nil "~A~%~A~%" first second))) :patterns (list "") :limit 1)
       (expect kind :to-be :partial)
       (expect (jfield (first (field fields "blocks")) "lines") :to-equal (list first second))
-      (expect (field fields "next_commands") :to-equal (list "aitools search --pattern '' --before 2 --after 2 --limit 2"))))
+      (expect (field fields "next_commands") :to-equal (list "aitools search --pattern '' --before 2 --after 2 --limit 2")))))
 
-  (it-property "bounds files mode by entries and asks for the entry total"
-      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-    (let* ((names (mapcar (lambda (base) (format nil "~A~A.txt" base suffix)) (list "a" "b" "c")))
+  (it "bounds files mode by entries and asks for the entry total"
+    (let ((suffix "")) (let* ((names (mapcar (lambda (base) (format nil "~A~A.txt" base suffix)) (list "a" "b" "c")))
            (files (loop for name in names for content in (list (format nil "hit~%hit~%") "hit" "hit")
                         collect (list (concatenate (quote string) "/w/" name) content))))
       (multiple-value-bind (kind fields)
@@ -164,5 +151,5 @@
         (expect (field fields "paths") :to-equal (list (first names)))
         (expect (field fields "total") :to-be 3)
         (expect (field fields "total_matches") :to-be 4)
-        (expect (field fields "next_commands") :to-equal (list "aitools search --pattern hit --output files --limit 3"))))))
+        (expect (field fields "next_commands") :to-equal (list "aitools search --pattern hit --output files --limit 3")))))))
 

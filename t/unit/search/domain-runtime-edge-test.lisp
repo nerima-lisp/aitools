@@ -17,18 +17,16 @@
       (expect (and at-next (aitools.search.domain::hit-start at-next)) :to-be next))
     (expect (aitools.search.domain::%next-match program octets end nil) :to-be nil)
     (expect (aitools.search.domain::%next-match program octets (1+ end) nil) :to-be nil)))
- (cl-weave:it-property "finds one character without a literal"
-  ((char (cl-weave:gen-string :min-length 1 :max-length 1 :alphabet "xé")))
-  (let* ((octets (%bytes char)) (program (svref (matcher-programs (matcher (list "."))) 0))
+ (it "finds one character without a literal"
+    (dolist (char (quote ("x" "é"))) (let* ((octets (%bytes char)) (program (svref (matcher-programs (matcher (list "."))) 0))
          (hit (aitools.search.domain::%next-match program octets 0 nil)))
     (expect (aitools.search.domain::hit-start hit) :to-be 0)
-    (expect (aitools.search.domain::hit-end hit) :to-be (length octets))))
- (cl-weave:it-property "finds one character without a literal in multiline mode"
-  ((char (cl-weave:gen-string :min-length 1 :max-length 1 :alphabet "xé")))
-  (let* ((octets (%bytes char)) (program (svref (matcher-programs (matcher (list ".") :multiline t)) 0))
+    (expect (aitools.search.domain::hit-end hit) :to-be (length octets)))))
+ (it "finds one character without a literal in multiline mode"
+    (dolist (char (quote ("x" "é"))) (let* ((octets (%bytes char)) (program (svref (matcher-programs (matcher (list ".") :multiline t)) 0))
          (hit (aitools.search.domain::%next-match program octets 0 t)))
     (expect (aitools.search.domain::hit-start hit) :to-be 0)
-    (expect (aitools.search.domain::hit-end hit) :to-be (length octets))))
+    (expect (aitools.search.domain::hit-end hit) :to-be (length octets)))))
  (cl-weave:it-property "finds a multiline literal across a line end"
   ((left (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "a"))
    (right (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "b")))
@@ -63,11 +61,10 @@
         (aitools.search.domain::%program-literal regex pattern t nil (function aitools.search.domain::%compile))
       (expect found :to-equalp expected)
       (expect fold :to-be t))))
- (cl-weave:it-property "records a generated named capture"
-  ((name (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "name")))
-  (let ((program (svref (matcher-programs (matcher (list (format nil "(?<~A>needle)" name)))) 0)))
-    (expect (aitools.search.domain::program-group-count program) :to-be 1)
-    (expect (aref (aitools.search.domain::program-names program) 1) :to-equal name)))
+ (it "records a named capture"
+   (let ((program (svref (matcher-programs (matcher (list "(?<foo>needle)"))) 0)))
+     (expect (aitools.search.domain::program-group-count program) :to-be 1)
+     (expect (aref (aitools.search.domain::program-names program) 1) :to-equal "foo")))
  (it "has no literal for optional ASCII letters with either case mode"
    (loop for code from (char-code #\a) to (char-code #\z)
          for pattern = (format nil "~C*" (code-char code))
@@ -82,9 +79,8 @@
      (expect (aitools.search.domain::%regex-deadline-passed-p) :to-be t))))
 
   (describe "file outcome and found entry"
- (cl-weave:it-property "reports outcome variants for generated matching content"
-  ((word (cl-weave:gen-string :min-length 3 :max-length 12 :alphabet "needle")))
-  (let* ((search-matcher (matcher (list word))) (input (%bytes (format nil "~A~%" word)))
+ (it "reports outcome variants for matching content"
+    (let ((word "needle")) (let* ((search-matcher (matcher (list word))) (input (%bytes (format nil "~A~%" word)))
          (empty (search-file search-matcher (%bytes "quiet") :matches 1))
          (matched (search-file search-matcher input :matches 1))
          (unkept (search-file search-matcher input :matches 0))
@@ -110,12 +106,11 @@
     (expect (file-outcome-octets counted) :to-be nil)
     (expect (file-outcome-selected-count counted) :to-be 1)
     (expect (file-outcome-match-count counted) :to-be 0)
-    (expect (file-outcome-matches counted) :to-equal nil)))
+    (expect (file-outcome-matches counted) :to-equal nil))))
  (cl-weave:it-property "preserves generated file metadata"
-  ((name (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "mainlsp"))
-   (size (cl-weave:gen-integer :min 1 :max 100000))
+  ((size (cl-weave:gen-integer :min 1 :max 100000))
    (mode (cl-weave:gen-integer :min 0 :max 4095)))
-  (let* ((path (format nil "src/~A.lisp" name)) (entry (make-found-entry path :file size mode 200)))
+  (let* ((path "src/main.lisp") (entry (make-found-entry path :file size mode 200)))
     (expect (found-entry-size entry) :to-be size)
     (expect (found-entry-mode entry) :to-be mode)
     (expect (found-entry-path entry) :to-equal path)

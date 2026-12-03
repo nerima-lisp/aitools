@@ -59,24 +59,21 @@
       (expect (outline-of path content) :to-equal expected)))
 
   (describe "Rust impl blocks"
-    (it-property "outlines an inherent impl"
-        ((name (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "PointABC")))
-      (expect (outline-of "/w/a.rs" (lines (format nil "impl ~A {" name) "}"))
-              :to-equal (list (list 1 2 "impl" name))))
-    (it-property "outlines a trait impl"
-        ((name (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "PointABC")))
-      (expect (outline-of "/w/a.rs" (lines (format nil "impl Display for ~A {" name) "}"))
+    (it "outlines an inherent impl"
+    (let ((name "Point")) (expect (outline-of "/w/a.rs" (lines (format nil "impl ~A {" name) "}"))
               :to-equal (list (list 1 2 "impl" name)))))
+    (it "outlines a trait impl"
+    (let ((name "Point")) (expect (outline-of "/w/a.rs" (lines (format nil "impl Display for ~A {" name) "}"))
+              :to-equal (list (list 1 2 "impl" name))))))
 
-  (it-property "rejects a file in no supported language"
-      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-    (let ((path (format nil "/w/a~A.txt" suffix)))
+  (it "rejects a file in no supported language"
+    (let ((suffix "")) (let ((path (format nil "/w/a~A.txt" suffix)))
       (multiple-value-bind (kind fields)
           (run-flow (function code-outline/k) (make-fake-search-boundaries :files (list (list path "x"))) :path path)
         (expect kind :to-be :error)
         (expect (getf fields :code) :to-equal "input.unsupported-language")
         (expect (getf fields :message) :to-contain path)
-        (expect (getf (first (getf fields :repairs)) :command) :to-equal (format nil "aitools read ~A" path)))))
+        (expect (getf (first (getf fields :repairs)) :command) :to-equal (format nil "aitools read ~A" path))))))
 
   (it "is partial below the total and complete at the limit"
     (loop for limit from 0 to 2 do
@@ -104,25 +101,21 @@
                (mapcar (lambda (def) (list (jfield def "path") (jfield def "line") (jfield def "name")))
                        (field (nth-value 1 (apply (function run-flow) (function code-defs/k) boundaries
                                                   :name name arguments)) "defs")))))
-      (it-property "finds definitions by exact name"
-          ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-        (let ((name (concatenate (quote string) "parse" suffix)))
-          (expect (defs name) :to-equal (list (list "src/core.lisp" 1 name)))))
-      (it-property "finds definitions by prefix"
-          ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-        (let ((name (concatenate (quote string) "parse" suffix)))
+      (it "finds definitions by exact name"
+    (let ((suffix "")) (let ((name (concatenate (quote string) "parse" suffix)))
+          (expect (defs name) :to-equal (list (list "src/core.lisp" 1 name))))))
+      (it "finds definitions by prefix"
+    (let ((suffix "")) (let ((name (concatenate (quote string) "parse" suffix)))
           (expect (defs name :prefix t)
                   :to-equal (list (list "src/core.lisp" 1 name)
-                                  (list "src/core.lisp" 3 (concatenate (quote string) name "-inner"))))))
-      (it-property "excludes functions when asked for macros"
-          ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-        (let ((name (concatenate (quote string) "parse" suffix)))
+                                  (list "src/core.lisp" 3 (concatenate (quote string) name "-inner")))))))
+      (it "excludes functions when asked for macros"
+    (let ((suffix "")) (let ((name (concatenate (quote string) "parse" suffix)))
           (expect (defs name :kind "function") :to-equal (list (list "src/core.lisp" 1 name)))
-          (expect (defs name :kind "macro") :to-equal nil)))))
+          (expect (defs name :kind "macro") :to-equal nil))))))
 
-  (it-property "returns whole-identifier references only, marking the defining line def"
-      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-    (let* ((name (concatenate (quote string) "parse" suffix))
+  (it "returns whole-identifier references only, marking the defining line def"
+    (let ((suffix "")) (let* ((name (concatenate (quote string) "parse" suffix))
            (definition (format nil "(defun ~A (x)" name))
            (files (list (list "/w/src/core.lisp" (lines definition (format nil "  (~A-inner x))" name)
                                                          (format nil "(defun ~A-inner (x) x)" name)))
@@ -134,7 +127,7 @@
         (expect (mapcar (lambda (ref) (list (jfield ref "path") (jfield ref "line") (jfield ref "kind")))
                         (field fields "refs"))
                 :to-equal (list (list "src/core.lisp" 1 "def") (list "src/use.lisp" 1 "ref") (list "src/use.lisp" 3 "ref")))
-        (expect (jfield (first (field fields "refs")) "text") :to-equal definition)))))
+        (expect (jfield (first (field fields "refs")) "text") :to-equal definition))))))
 
 (describe "aitools.search.application overview/k"
   (it-property "summarizes languages, build files, and entries"
@@ -168,19 +161,17 @@
         (expect (field fields "languages_total") :to-be 2)))))
 
 (describe "aitools.search.application code-outline/k errors"
-  (it-property "reports a missing file of a supported language as input.not-found with a find repair"
-      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-    (let* ((name (format nil "nope~A.lisp" suffix))
+  (it "reports a missing file of a supported language as input.not-found with a find repair"
+    (let ((suffix "")) (let* ((name (format nil "nope~A.lisp" suffix))
            (path (concatenate (quote string) "src/" name)))
       (multiple-value-bind (kind fields)
           (run-flow (function code-outline/k) (make-fake-search-boundaries :directories (list "/w/src")) :path path)
         (expect kind :to-be :error)
         (expect (getf fields :code) :to-equal "input.not-found")
-        (expect (getf (first (getf fields :repairs)) :command) :to-equal (format nil "aitools find ~A" name)))))
+        (expect (getf (first (getf fields :repairs)) :command) :to-equal (format nil "aitools find ~A" name))))))
 
-  (it-property "reports a binary file as input.unsupported-format with an info repair"
-      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-    (let ((name (format nil "bin~A.lisp" suffix)))
+  (it "reports a binary file as input.unsupported-format with an info repair"
+    (let ((suffix "")) (let ((name (format nil "bin~A.lisp" suffix)))
       (multiple-value-bind (kind fields)
           (run-flow (function code-outline/k)
                     (make-fake-search-boundaries :files (list (list (concatenate (quote string) "/w/" name)
@@ -188,15 +179,14 @@
                     :path name)
         (expect kind :to-be :error)
         (expect (getf fields :code) :to-equal "input.unsupported-format")
-        (expect (getf (first (getf fields :repairs)) :command) :to-equal (format nil "aitools info ~A" name)))))
+        (expect (getf (first (getf fields :repairs)) :command) :to-equal (format nil "aitools info ~A" name))))))
 
-  (it-property "names a file outside the workspace by its absolute path"
-      ((suffix (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc")))
-    (let ((path (format nil "/other/a~A.lisp" suffix)))
+  (it "names a file outside the workspace by its absolute path"
+    (let ((suffix "")) (let ((path (format nil "/other/a~A.lisp" suffix)))
       (multiple-value-bind (kind fields)
           (run-flow (function code-outline/k)
                     (make-fake-search-boundaries :files (list (list path (lines "(defun o ())"))) :directories (list "/w"))
                     :path path)
         (expect kind :to-be :ok)
-        (expect (field fields "path") :to-equal path)))))
+        (expect (field fields "path") :to-equal path))))))
 

@@ -47,10 +47,10 @@
         (expect (entry-depth start path) :to-be expected))))
   (cl-weave:it-property
  "counts generated descendants relative to their start path"
- ((start (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "src"))
-  (child (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "adepnst"))
+ ((start-depth (cl-weave:gen-integer :min 0 :max 5))
   (depth (cl-weave:gen-integer :min 1 :max 10)))
- (let* ((suffix (format nil "~{~A~^/~}" (make-list depth :initial-element child)))
-        (path (if (zerop (length start)) suffix (format nil "~A/~A" start suffix))))
+ (let* ((start (format nil "~{~A~^/~}" (make-list start-depth :initial-element "src")))
+        (suffix (format nil "~{~A~^/~}" (make-list depth :initial-element "part")))
+        (path (if (zerop start-depth) suffix (format nil "~A/~A" start suffix))))
    (expect (entry-depth start path) :to-be depth))))
 

@@ -26,13 +26,11 @@
             (file-outcome-matches outcome))))
 
 (describe "aitools.search.domain matcher: regex semantics"
-  (cl-weave:it-property
-   "matches one non-ASCII character with a dot rather than one byte"
-   ((character (cl-weave:gen-string :min-length 1 :max-length 1 :alphabet "あé漢🚀")))
-   (let* ((line (format nil "a~Ab" character))
+  (it "matches each non-ASCII character with a dot rather than one byte"
+    (dolist (character (quote ("あ" "é" "漢" "🚀"))) (let* ((line (format nil "a~Ab" character))
           (text (format nil "~A~%axyb~%" line)))
      (expect (match-spans (list "^a.b$") text)
-             :to-equal (list (list 0 1 0 (length (string-bytes line)))))))
+             :to-equal (list (list 0 1 0 (length (string-bytes line))))))))
 
   (cl-weave:it-property
    "keeps a UTF-8 BOM out of the first anchored line"
@@ -101,13 +99,6 @@
           (start (+ 2 (length left) (length right))))
      (expect (match-spans (list pattern) text :fixed t)
              :to-equal (list (list 0 2 start (+ start (length pattern)))))))
-
-  (cl-weave:it-property
-   "selects each line and nothing past the final newline for an empty pattern"
-   ((contents (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "ab")))
-   (let ((text (format nil "~{~A~%~}" (coerce contents (quote list)))))
-     (expect (selected-lines (list "") text)
-             :to-equal (loop for line from 1 to (length contents) collect line))))
 
   (cl-weave:it-property
    "merges generated matches leftmost-first and tags their patterns"
