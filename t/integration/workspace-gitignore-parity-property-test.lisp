@@ -109,7 +109,35 @@
           (setf *parity-fixture* worktree)))
       (funcall next))
     (it "reports the linked worktree metadata marker as a file" (unless (program-path "git") (skip "git is not on PATH; parity with git ls-files not checked")) (let* ((worktree *parity-fixture*) (boundaries (host-for worktree))) (expect (aitools.workspace.application:workspace-entry-kind (aitools.workspace.application:host-stat boundaries (aitools.workspace.domain:join-path worktree ".git"))) :to-be :file)))
-    (cl-weave:it-property "protects generated linked worktree metadata paths" ((name (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789-"))) (unless (program-path "git") (skip "git is not on PATH; parity with git ls-files not checked")) (let* ((worktree *parity-fixture*) (boundaries (host-for worktree)) (root (aitools.workspace.application:call-with-resolved-root/k boundaries :root worktree :on-resolved (function identity) :on-error (lambda (reason path) (error "root ~A ~A" reason path)))) (repository (aitools.workspace.application:workspace-root-repository root))) (flet ((verdict (target) (aitools.workspace.application:call-with-workspace-boundary/k boundaries root target :on-inside (lambda (path result) (declare (ignore path)) result) :on-outside (lambda (result lexical real) (declare (ignore lexical real)) result)))) (expect (verdict (format nil ".git/~A" name)) :to-be :git-directory) (expect (verdict (aitools.workspace.domain:join-path (aitools.workspace.application:git-repository-git-dir repository) (format nil "~A.lock" name))) :to-be :outside-root) (expect (verdict (aitools.workspace.domain:join-path (aitools.workspace.application:git-repository-common-dir repository) name)) :to-be :outside-root))))
+    (cl-weave:it-property "protects generated linked worktree metadata paths"
+      ((name (cl-weave:gen-string :min-length 1 :max-length 16
+                                  :alphabet "abcdefghijklmnopqrstuvwxyz0123456789-")))
+      (unless (program-path "git")
+        (skip "git is not on PATH; parity with git ls-files not checked"))
+      (let* ((worktree *parity-fixture*)
+             (boundaries (host-for worktree))
+             (root (aitools.workspace.application:call-with-resolved-root/k
+                    boundaries :root worktree :on-resolved (function identity)
+                    :on-error (lambda (reason path) (error "root ~A ~A" reason path))))
+             (repository (aitools.workspace.application:workspace-root-repository root))
+             (marker-relative (format nil ".git/~A" name))
+             (marker (aitools.workspace.domain:join-path worktree marker-relative))
+             (git-path (aitools.workspace.domain:join-path
+                        (aitools.workspace.application:git-repository-git-dir repository)
+                        (format nil "~A.lock" name)))
+             (common-path (aitools.workspace.domain:join-path
+                           (aitools.workspace.application:git-repository-common-dir repository)
+                           name)))
+        (flet ((verdict (target)
+                 (aitools.workspace.application:call-with-workspace-boundary/k
+                  boundaries root target
+                  :on-inside (lambda (path result) (list result path))
+                  :on-outside (lambda (result lexical real)
+                                (declare (ignore real))
+                                (list result lexical)))))
+          (expect (verdict marker-relative) :to-equal (list :git-directory marker))
+          (expect (verdict git-path) :to-equal (list :outside-root git-path))
+          (expect (verdict common-path) :to-equal (list :outside-root common-path)))))
     (cl-weave:it-property "matches generated common-dir excludes in a linked worktree" ((name (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789-"))) (unless (program-path "git") (skip "git is not on PATH; parity with git ls-files not checked")) (expect-generated-untracked-parity *parity-scratch* *parity-fixture* (list (list (format nil "~A.exclude" name) nil))))
     (cl-weave:it-property "matches git for generated names in a linked worktree"
       ((name (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))

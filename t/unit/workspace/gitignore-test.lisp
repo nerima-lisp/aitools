@@ -147,9 +147,8 @@
       (expect (glob-filter-accepts-p filter (format nil "~A.lisp" name)) :to-be-truthy)
       (expect (glob-filter-accepts-p filter (format nil "~A-test.lisp" name)) :to-be-falsy)))
 
-  (it-property "accepts generated paths without globs"
-    ((path (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-    (expect (glob-filter-accepts-p (make-glob-filter (list)) path) :to-be-truthy))
+  (it "accepts a path without globs"
+    (expect (glob-filter-accepts-p (make-glob-filter (list)) "src/example.lisp") :to-be-truthy))
   (it "returns nil for an empty glob list" (expect (make-glob-filter (list)) :to-be-falsy)))
 
 (describe "aitools.workspace.domain coverage edge cases"

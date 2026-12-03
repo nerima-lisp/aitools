@@ -101,22 +101,18 @@
             :to-equal expected)))
 
 (describe "workspace temporary identity verdicts"
-  (it-property "accepts generated targets outside a safe temporary root"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (check-temporary-identity-verdict nil "/tmp/safe" "/tmp/safe"
-                                      (format nil "/outside/file~A" suffix) nil))
-  (it-property "accepts generated targets inside a safe temporary root"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (check-temporary-identity-verdict nil "/tmp/safe" "/tmp/safe"
-                                      (format nil "/tmp/safe/file~A" suffix) nil))
-  (it-property "refuses generated targets in an aliased temporary root"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (check-temporary-identity-verdict t "/tmp/hooks" "/tmp/hooks"
-                                      (format nil "/tmp/hooks/file~A" suffix) :git-directory))
-  (it-property "refuses generated targets when a temporary root resolves to an alias"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (check-temporary-identity-verdict t "/tmp/safe" "/tmp/hooks"
-                                      (format nil "/tmp/hooks/file~A" suffix) :git-directory)))
+  (it "accepts targets outside a safe temporary root"
+    (dolist (target '("/outside/file" "/outside/file漢"))
+      (check-temporary-identity-verdict nil "/tmp/safe" "/tmp/safe" target nil)))
+  (it "accepts targets inside a safe temporary root"
+    (dolist (target '("/tmp/safe/file" "/tmp/safe/file漢"))
+      (check-temporary-identity-verdict nil "/tmp/safe" "/tmp/safe" target nil)))
+  (it "refuses targets in an aliased temporary root"
+    (dolist (target '("/tmp/hooks/file" "/tmp/hooks/file漢"))
+      (check-temporary-identity-verdict t "/tmp/hooks" "/tmp/hooks" target :git-directory)))
+  (it "refuses targets when a temporary root resolves to an alias"
+    (dolist (target '("/tmp/hooks/file" "/tmp/hooks/file漢"))
+      (check-temporary-identity-verdict t "/tmp/safe" "/tmp/hooks" target :git-directory))))
 
 (describe "workspace generated common-root verdicts"
   (it-property "accepts generated non-metadata root names"

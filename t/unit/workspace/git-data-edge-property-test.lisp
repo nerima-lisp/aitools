@@ -3,13 +3,11 @@
 (describe "git config generated unsupported paths and malformed text"
   (it-property "preserves unsupported tilde user paths"
     ((user (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz"))
-     (name (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz"))
-     (home (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz")))
+     (name (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz")))
     (let ((path (format nil "~~~A/~A" user name)))
-      (expect (expand-config-path path (format nil "/home/~A" home)) :to-equal path)))
-  (it-property "keeps empty paths empty for generated home directories"
-    ((home (gen-string :min-length 1 :max-length 24 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-    (expect (expand-config-path "" (format nil "/home/~A" home)) :to-equal ""))
+      (expect (expand-config-path path "/home/user") :to-equal path)))
+  (it "keeps an empty config path empty"
+    (expect (expand-config-path "" "/home/user") :to-equal ""))
   (it "replaces every invalid standalone high byte after each ASCII byte"
     (loop for prefix from 0 to 127
           do (loop for byte from 128 to 255

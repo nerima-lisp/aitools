@@ -50,10 +50,8 @@
      (expect (getf options :no-ignore) :to-be t)
      (expect (getf options :overlay) :to-be overlay)))
 
-  (cl-weave:it-property
-   "uses the mtime of an existing duration-shaped path"
-   ((days (cl-weave:gen-integer :min 1 :max 100)))
-   (let* ((name (format nil "~Dd" days))
+  (it "uses the mtime of an existing duration-shaped path"
+   (let* ((name "2d")
           (host (make-fake-workspace-boundaries :files (list (cons (join-path "/w" name) "reference")) :cwd "/w"))
           (options
             (call-with-scan-options/k

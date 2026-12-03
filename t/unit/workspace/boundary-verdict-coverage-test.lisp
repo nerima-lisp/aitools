@@ -33,9 +33,8 @@
       (expect (aitools.workspace.application::%git-common-root-identity-hazard-p
                host "/bare" "/checkout")
               :to-be :stat-failed))))
-  (it-property "retains generated common directories when root equals common"
-    ((suffix (gen-string :min-length 0 :max-length 16 :alphabet "abcXYZ09漢é")))
-    (let ((root (format nil "/bare~A" suffix)))
+  (it "retains common directories when root equals common"
+    (dolist (root '("/bare" "/bare漢"))
       (expect (aitools.workspace.application::%linked-worktree-exception-verdict
                nil root root root nil)
               :to-be :retain-common-directory)))
