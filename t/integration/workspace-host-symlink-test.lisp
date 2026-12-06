@@ -26,4 +26,3 @@
                (expect (scan (list linked)) :to-equal '("a.txt"))
                (expect (scan (list real (format nil "~A/sub" real-root)))
                        :to-equal '("a.txt" "sub/b.txt"))))))))))
-

@@ -74,4 +74,3 @@ by default the relative path `jj workspace add` writes."
     (make-symlink (format nil "../../worktrees/~A" name)
                   (concatenate 'string worktree "/meta"))
     (expect (%bare-checkout-verdict host root "meta/x") :to-be :symlink-escape)))
-

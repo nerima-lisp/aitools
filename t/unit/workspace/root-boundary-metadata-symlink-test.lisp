@@ -229,4 +229,3 @@
             do (let ((verdict (boundary-verdict host root target)))
                  (expect verdict :to-equal (boundary-verdict host root folded))
                  (expect (list target (eq verdict :inside)) :to-equal (list target nil)))))))
-

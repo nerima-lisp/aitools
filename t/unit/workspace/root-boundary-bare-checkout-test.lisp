@@ -79,4 +79,3 @@
       (expect (boundary-verdict host root ".worktrees/abc/src/new.txt")
               :to-be :git-directory)
       (expect (boundary-verdict host option-root "src/new.txt") :to-be :git-directory))))
-
