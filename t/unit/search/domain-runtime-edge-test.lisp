@@ -6,13 +6,13 @@
       (let* ((octets (%bytes (format nil "x ab~%ab")))
              (program (svref (matcher-programs (matcher '("ab"))) 0))
              (first (aitools.search.domain::%next-match program octets 0 nil))
-             (second (aitools.search.domain::%next-match program octets (aitools.search.domain::hit-end first) nil)))
-        (expect (aitools.search.domain::hit-start first) :to-be 2)
-        (expect (aitools.search.domain::hit-end first) :to-be 4)
-        (expect (aitools.search.domain::hit-start second) :to-be 5)
-        (expect (aitools.search.domain::hit-end second) :to-be 7)
+             (second (aitools.search.domain::%next-match program octets (funcall (symbol-function 'aitools.search.domain::hit-end) first) nil)))
+        (expect (funcall (symbol-function 'aitools.search.domain::hit-start) first) :to-be 2)
+        (expect (funcall (symbol-function 'aitools.search.domain::hit-end) first) :to-be 4)
+        (expect (funcall (symbol-function 'aitools.search.domain::hit-start) second) :to-be 5)
+        (expect (funcall (symbol-function 'aitools.search.domain::hit-end) second) :to-be 7)
         (let ((at-next (aitools.search.domain::%next-match program octets 5 nil)))
-          (expect (and at-next (aitools.search.domain::hit-start at-next)) :to-be 5))
+          (expect (and at-next (funcall (symbol-function 'aitools.search.domain::hit-start) at-next)) :to-be 5))
         (expect (aitools.search.domain::%next-match program octets 7 nil) :to-be nil)
         (expect (aitools.search.domain::%next-match program octets 8 nil) :to-be nil)))
     (it "finds one character without a literal"
@@ -20,21 +20,21 @@
         (let* ((octets (%bytes char))
                (program (svref (matcher-programs (matcher (list "."))) 0))
                (hit (aitools.search.domain::%next-match program octets 0 nil)))
-          (expect (aitools.search.domain::hit-start hit) :to-be 0)
-          (expect (aitools.search.domain::hit-end hit) :to-be (length octets)))))
+          (expect (funcall (symbol-function 'aitools.search.domain::hit-start) hit) :to-be 0)
+          (expect (funcall (symbol-function 'aitools.search.domain::hit-end) hit) :to-be (length octets)))))
     (it "finds one character without a literal in multiline mode"
       (dolist (char '("x" "é"))
         (let* ((octets (%bytes char))
                (program (svref (matcher-programs (matcher (list ".") :multiline t)) 0))
                (hit (aitools.search.domain::%next-match program octets 0 t)))
-          (expect (aitools.search.domain::hit-start hit) :to-be 0)
-          (expect (aitools.search.domain::hit-end hit) :to-be (length octets)))))
+          (expect (funcall (symbol-function 'aitools.search.domain::hit-start) hit) :to-be 0)
+          (expect (funcall (symbol-function 'aitools.search.domain::hit-end) hit) :to-be (length octets)))))
     (it "finds a multiline literal across a line end"
       (let* ((octets (%bytes (format nil "aa~%bb")))
              (program (svref (matcher-programs (matcher '("aa\\nbb") :multiline t)) 0))
              (hit (aitools.search.domain::%next-match program octets 0 t)))
-        (expect (aitools.search.domain::hit-start hit) :to-be 0)
-        (expect (aitools.search.domain::hit-end hit) :to-be (length octets)))))
+        (expect (funcall (symbol-function 'aitools.search.domain::hit-start) hit) :to-be 0)
+        (expect (funcall (symbol-function 'aitools.search.domain::hit-end) hit) :to-be (length octets)))))
 
   (describe "program metadata"
     (it "records direct literals and no captures"
@@ -69,9 +69,9 @@
             (expect (aitools.search.domain::program-fold program) :to-be nil)))))
     (it "recognizes disabled and expired regex deadlines"
       (let ((aitools.search.domain:*regex-run-deadline* nil))
-        (expect (aitools.search.domain::%regex-deadline-passed-p) :to-be nil))
+        (expect (funcall (symbol-function 'aitools.search.domain::%regex-deadline-passed-p)) :to-be nil))
       (let ((aitools.search.domain:*regex-run-deadline* -1))
-        (expect (aitools.search.domain::%regex-deadline-passed-p) :to-be t))))
+        (expect (funcall (symbol-function 'aitools.search.domain::%regex-deadline-passed-p)) :to-be t))))
 
   (describe "file outcome and found entry"
     (it "reports outcome variants for matching content"

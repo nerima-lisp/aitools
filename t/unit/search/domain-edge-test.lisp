@@ -4,16 +4,16 @@
   (describe "byte folding and line ends"
     (it "folds every octet according to the ASCII uppercase range"
       (dotimes (octet 256)
-        (expect (aitools.search.domain::%ascii-fold octet)
+        (expect (funcall (symbol-function 'aitools.search.domain::%ascii-fold) octet)
                 :to-be (if (<= 65 octet 90) (+ octet 32) octet))))
     (it "finds a mixed-case ASCII needle when folding"
       (expect (octets-find (%bytes "abc") (%bytes "XABC") 0 :fold t) :to-be 1))
     (it "finds content ends for LF, CR LF, and final lines"
       (let ((octets (%bytes (format nil "lf~%cr~C~%end" #\Return))))
-        (expect (aitools.search.domain::line-content-end octets 0) :to-be 2)
-        (expect (aitools.search.domain::line-content-end octets 3) :to-be 5)
-        (expect (aitools.search.domain::line-content-end octets 7) :to-be 10)
-        (expect (aitools.search.domain::line-content-end octets 6) :to-be 6))))
+        (expect (funcall (symbol-function 'aitools.search.domain::line-content-end) octets 0) :to-be 2)
+        (expect (funcall (symbol-function 'aitools.search.domain::line-content-end) octets 3) :to-be 5)
+        (expect (funcall (symbol-function 'aitools.search.domain::line-content-end) octets 7) :to-be 10)
+        (expect (funcall (symbol-function 'aitools.search.domain::line-content-end) octets 6) :to-be 6))))
 
   (describe "language index contracts"
     (it "builds an index for every registered language"

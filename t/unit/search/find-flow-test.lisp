@@ -68,12 +68,9 @@
                 :to-equal '("a")))))
 
   (describe "entry filters"
-    (it "selects empty files and directories"
-      (let ((boundaries (make-fake-search-boundaries
-                         :files (list (list "/w/src/deep/more.lisp" "")
-                                      (list "/w/src/main.lisp" "x"))
-                         :directories (list "/w/empty"))))
-        (expect (item-paths (nth-value 1 (run-flow #'find/k boundaries :empty t))) :to-equal '("empty" "src/deep/more.lisp"))))
+    (it "selects empty files and directories but not symlinks"
+      (expect (item-paths (nth-value 1 (find-in :empty t)))
+              :to-equal (quote ("empty" "src/deep/more.lisp"))))
     (it "selects executable files"
       (let ((boundaries (make-fake-search-boundaries
                          :files (list (list "/w/bin/run.sh" "x" :mode #o755)
