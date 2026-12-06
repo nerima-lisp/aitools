@@ -37,7 +37,7 @@
   "Write OCTETS to NAME and gzip it into bomb.gz with the reference gzip."
   (put workspace name octets)
   (oracle workspace '("gzip")
-          (format nil "gzip -c ~A > bomb.gz"
+          (format nil "gzip -n -c ~A > bomb.gz"
                   (aitools.protocol.domain:shell-quote name))
           nil))
 
@@ -52,7 +52,7 @@
     (let ((result (archive-failure-extract ws 4096)))
       (expect (aitools-exit-code result) :to-be 0)
       (expect (aitools-envelope result) :to-match-envelope "status" "ok" "command" "archive extract")
-      (expect (file-octets ws "out/at-limit.bin") :to-equalp content))))
+      (expect (file-octets ws "out/bomb") :to-equalp content))))
 
 (define-row-case (37 "archive extract rejects a gzip member one byte over --max-bytes without writing" :foreign ("gzip")) (ws)
   (archive-failure-make-gzip ws "over-limit.bin" (archive-failure-source 4097 97))
@@ -97,5 +97,5 @@
               (expect (tree-snapshot ws "out/")
                       :to-equalp
                       (sort (list (list existing-name :file #o644 (octets existing-content))
-                                  (list source :file #o644 expected))
+                                  (list "bomb" :file #o644 expected))
                             #'string< :key #'first))))))))
