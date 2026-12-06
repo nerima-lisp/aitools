@@ -1,188 +1,197 @@
 ;;;;
-;;;; Correspondence table rows 22-27: text transforms, normalization, encodings, and split.
+;;;; Correspondence table rows 22-23: line-oriented text transforms.  Every
+;;;; case writes content to a.txt (aitools) and o.txt (the shell command the
+;;;; row replaces), runs both, and compares the files; the expected value is
+;;;; always the reference tool's output, never a reimplementation of the
+;;;; transform.  Rows 24-27 live in transform-whitespace-cases.lisp and
+;;;; encoding-split-cases.lisp.
 (in-package #:aitools.e2e.test)
 
-;;; Row 22
+(defun transform-text-lines (lines)
+  "LINES as text, one newline after every line."
+  (format nil "~{~A~%~}" lines))
 
-(define-row-case (22 "LC_ALL=C sort is transform --op sort" :foreign ("sort")) (ws)
-  (expect-same-edit ws (format nil "b~%B~%a~%10~%9~%a b~%") '("sort")
-                    "sort o.txt" (format nil "10~%9~%B~%a~%a b~%b~%")
-                    '("transform" "a.txt" "--op" "sort")))
+(defun transform-text-without-final-newline (lines)
+  "LINES as text with no newline after the last line."
+  (format nil "~{~A~^~%~}" lines))
 
-(define-row-case (22 "sort -n is transform --op sort-numeric" :foreign ("sort")) (ws)
-  (expect-same-edit ws (format nil "10~%9~%-1~%2.5~%0~%") '("sort")
-                    "sort -n o.txt" (format nil "-1~%0~%2.5~%9~%10~%")
-                    '("transform" "a.txt" "--op" "sort-numeric")))
+(defun transform-lines-generator (&key (alphabet "abcXYZ 09é日")
+                                    (min-length 0) (max-length 12)
+                                    (min-lines 0) (max-lines 5))
+  "A generated line list; the alphabet carries the shapes a line may hold."
+  (cl-weave:gen-list (cl-weave:gen-string :min-length min-length :max-length max-length
+                                          :alphabet alphabet)
+                     :min-length min-lines :max-length max-lines))
 
-(define-row-case (22 "sort -k2 is transform --op sort --key 2" :foreign ("sort")) (ws)
-  (expect-same-edit ws (format nil "x 3~%y 1~%z 2~%") '("sort")
-                    "sort -k2 o.txt" (format nil "y 1~%z 2~%x 3~%")
-                    '("transform" "a.txt" "--op" "sort" "--key" "2")))
+(defun transform-increasing-numbers (start steps)
+  "START, then each of STEPS added in turn; strictly increasing, hence distinct."
+  (loop for step in (cons 0 steps)
+        for whole = start then (+ whole step)
+        collect whole))
 
-(define-row-case (22 "sort -V is transform --op sort-version" :foreign ("sort")) (ws)
-  (expect-same-edit ws (format nil "1.10~%1.9~%1.2~%1.2.1~%") '("sort")
-                    "sort -V o.txt" (format nil "1.2~%1.2.1~%1.9~%1.10~%")
-                    '("transform" "a.txt" "--op" "sort-version")
-                    :probe "echo 1 | sort -V"))
+;; The shell name of the row is `uniq`, which removes only adjacent duplicates,
+;; while `unique` removes every duplicate.  t/unit/edit/domain-test.lisp:117-118
+;; pins the set semantics of `unique`, so the generator keeps duplicates in
+;; runs, exactly the shape the old "uniq on runs of duplicates" example used.
+(defun transform-run-generator ()
+  "Run lengths of equal lines; the values differ between runs."
+  (cl-weave:gen-list (cl-weave:gen-integer :min 1 :max 3) :min-length 1 :max-length 5))
 
-(define-row-case (22 "sort -u is transform --op sort --op unique" :foreign ("sort")) (ws)
-  (expect-same-edit ws (format nil "b~%a~%b~%c~%a~%") '("sort")
-                    "sort -u o.txt" (format nil "a~%b~%c~%")
-                    '("transform" "a.txt" "--op" "sort" "--op" "unique")))
+(describe "aitools e2e rows 22-23 line transforms"
+  (cl-weave:around-each (next)
+    ;; A trial runs two processes: an aitools run and its shell oracle, or the
+    ;; two seeded shuffle runs, so the count is 6.
+    (let ((cl-weave:*property-test-count* 6))
+      (funcall next)))
 
-(define-row-case (22 "uniq on runs of duplicates is transform --op unique" :foreign ("uniq")) (ws)
-  (expect-same-edit ws (format nil "a~%a~%b~%c~%c~%c~%") '("uniq")
-                    "uniq o.txt" (format nil "a~%b~%c~%")
-                    '("transform" "a.txt" "--op" "unique")))
+  ;;; Row 22
 
-(define-row-case (22 "tac is transform --op reverse" :foreign ("tac")) (ws)
-  (expect-same-edit ws (format nil "a~%b~%c~%") '("tac")
-                    "tac o.txt" (format nil "c~%b~%a~%")
-                    '("transform" "a.txt" "--op" "reverse")))
+  (define-row-case (22 "sort is transform --op sort" :foreign ("sort")) (ws)
+    (dolist (content (list ""
+                           (format nil "b~%")
+                           (format nil "b~%B~%a~%10~%9~%a b~%")
+                           (format nil "é日~%~C~%abc~%0 9~%" #\Tab)
+                           (format nil "~A~%b~%" (make-string 60 :initial-element #\a))))
+      (expect-same-edit ws content '("sort") "sort o.txt" nil
+                        '("transform" "a.txt" "--op" "sort"))))
 
-(define-row-case (22 "shuf's permutation is transform --op shuffle, fixed by --seed" :foreign ("shuf")) (ws)
-  (let ((content (format nil "a~%b~%c~%d~%e~%f~%")))
-    (put ws "a.txt" content)
-    (put ws "b.txt" content)
-    (run-ok ws '("transform" "a.txt" "--op" "shuffle" "--seed" "7"))
-    (run-ok ws '("transform" "b.txt" "--op" "shuffle" "--seed" "7"))
-    (expect (file-text ws "a.txt") :to-equal (file-text ws "b.txt"))
-    (expect (format nil "~{~A~%~}" (sorted (text-lines (file-text ws "a.txt"))))
-            :to-equal (oracle ws '("sort") "sort b.txt" content))))
+  ;; Generated: a negative start and a zero fraction send %leading-number through its sign and no-dot branches.
+  (define-row-property (22 "sort -n is transform --op sort-numeric" :foreign ("sort")) (ws)
+    ((start (cl-weave:gen-integer :min -20 :max 40))
+     (steps (cl-weave:gen-list (cl-weave:gen-integer :min 1 :max 9) :min-length 1 :max-length 5))
+     (fractions (cl-weave:gen-list (cl-weave:gen-integer :min 0 :max 9) :min-length 6 :max-length 6)))
+    ;; Distinct whole parts keep GNU sort's last-resort whole-line comparison
+    ;; away from every generated line, so only the numeric keys decide.
+    (let ((lines (loop for whole in (transform-increasing-numbers start steps)
+                       for fraction in fractions
+                       collect (if (zerop fraction)
+                                   (format nil "~D" whole)
+                                   (format nil "~D.~D" whole fraction)))))
+      (expect-same-edit ws (transform-text-lines lines) '("sort") "sort -n o.txt" nil
+                        '("transform" "a.txt" "--op" "sort-numeric"))))
 
-;;; Row 23
+  (define-row-case (22 "sort -k2 is transform --op sort --key 2" :foreign ("sort")) (ws)
+    ;; The three field counts put the key in the first, second and third field;
+    ;; %field selects by position, so each boundary is its own case.
+    (dolist (fields '(1 2 3))
+      (let ((content (format nil "~{~A~%~}"
+                             (mapcar (lambda (key)
+                                       (format nil "~{~A~^ ~}"
+                                               (append (make-list (1- fields) :initial-element "x")
+                                                       (list key))))
+                                     '("b" "a" "d" "c")))))
+        (expect-same-edit ws content '("sort")
+                          (format nil "sort -k~D o.txt" fields) nil
+                          (list "transform" "a.txt" "--op" "sort" "--key" (format nil "~D" fields))))))
 
-(define-row-case (23 "tr a-z A-Z is transform --op upper" :foreign ("tr")) (ws)
-  (expect-same-edit ws (format nil "ab Cd~%xyz~%") '("tr")
-                    "tr a-z A-Z < o.txt" (format nil "AB CD~%XYZ~%")
-                    '("transform" "a.txt" "--op" "upper")))
+  ;; Generated: versions hold 2-4 numeric components, so version< compares digit
+  ;; runs and returns first at a prefix; non-numeric runs are not generated.
+  (define-row-property (22 "sort -V is transform --op sort-version" :foreign ("sort")) (ws)
+    ((version-count (cl-weave:gen-integer :min 2 :max 6))
+     (parts (cl-weave:gen-list
+             (cl-weave:gen-list (cl-weave:gen-integer :min 0 :max 99) :min-length 2 :max-length 4)
+             :min-length 6 :max-length 6)))
+    (let ((lines (loop for version in (subseq parts 0 version-count)
+                       collect (format nil "~{~D~^.~}" version))))
+      (expect-same-edit ws (transform-text-lines lines) '("sort") "sort -V o.txt" nil
+                        '("transform" "a.txt" "--op" "sort-version")
+                        :probe "echo 1 | sort -V")))
 
-(define-row-case (23 "dos2unix is transform --op eol-lf" :foreign ("dos2unix")) (ws)
-  (expect-same-edit ws (format nil "a~C~%b~C~%" #\Return #\Return) '("dos2unix")
-                    "dos2unix -q o.txt && cat o.txt" (format nil "a~%b~%")
-                    '("transform" "a.txt" "--op" "eol-lf")))
+  ;; Generated: a repeated line decides whether unique's seen-set drops it, so sort -u and the set agree.
+  (define-row-property (22 "sort -u is transform --op sort --op unique" :foreign ("sort")) (ws)
+    ((lines (transform-lines-generator :alphabet "abc 09 é日")))
+    (expect-same-edit ws (transform-text-lines lines) '("sort") "sort -u o.txt" nil
+                      '("transform" "a.txt" "--op" "sort" "--op" "unique")))
 
-(define-row-case (23 "expand is transform --op tabs-to-spaces" :foreign ("expand")) (ws)
-  (expect-same-edit ws (format nil "a~Cb~%~Cc~%" #\Tab #\Tab) '("expand")
-                    "expand o.txt" (format nil "a       b~%        c~%")
-                    '("transform" "a.txt" "--op" "tabs-to-spaces")))
+  ;; Generated: the duplicate runs decide whether unique's seen-set removes a line or keeps it.
+  (define-row-property (22 "uniq on runs of duplicates is transform --op unique" :foreign ("uniq")) (ws)
+    ((prefix (cl-weave:gen-string :min-length 1 :max-length 3 :alphabet "abc"))
+     (runs (transform-run-generator)))
+    (let ((lines (loop for length in runs
+                       for index from 0
+                       append (make-list length :initial-element (format nil "~A~D" prefix index)))))
+      (expect-same-edit ws (transform-text-lines lines) '("uniq") "uniq o.txt" nil
+                        '("transform" "a.txt" "--op" "unique"))))
 
-(define-row-case (23 "unexpand is transform --op spaces-to-tabs" :foreign ("unexpand")) (ws)
-  (expect-same-edit ws (format nil "        a  b~%    c~%") '("unexpand")
-                    "unexpand o.txt" (format nil "~Ca  b~%    c~%" #\Tab)
-                    '("transform" "a.txt" "--op" "spaces-to-tabs")))
+  (define-row-case (22 "tac is transform --op reverse" :foreign ("tac")) (ws)
+    (dolist (content (list ""
+                           (format nil "b~%")
+                           (format nil "a~%b~%c~%")
+                           (format nil "é日~%~C~%abc~%0 9~%" #\Tab)
+                           (format nil "~A~%b~%" (make-string 60 :initial-element #\a))))
+      (expect-same-edit ws content '("tac") "tac o.txt" nil
+                        '("transform" "a.txt" "--op" "reverse"))))
 
-(define-row-case (23 "fold -s -w 12, without the blank fold keeps at each break, is transform --op wrap" :foreign ("fold")) (ws)
-  (expect-same-edit ws (format nil "the quick brown fox jumps over the lazy dog~%short~%") '("fold" "sed")
-                    "fold -s -w 12 o.txt | sed 's/ *$//'"
-                    (format nil "the quick~%brown fox~%jumps over~%the lazy dog~%short~%")
-                    '("transform" "a.txt" "--op" "wrap" "--columns" "12")))
+  (define-row-case (22 "shuf's permutation is transform --op shuffle, fixed by --seed" :foreign ("shuf")) (ws)
+    (dolist (content (list (format nil "a~%")
+                           (format nil "a~%b~%c~%d~%é日~%")))
+      (let ((arguments (list "transform" "a.txt" "--op" "shuffle" "--seed" "7")))
+        (put ws "a.txt" content)
+        (put ws "b.txt" content)
+        (run-ok ws arguments)
+        (run-ok ws (substitute "b.txt" "a.txt" arguments :test #'string=))
+        ;; The order is the command's own choice; the permutation and the seed
+        ;; reproducibility are what the row promises.
+        (expect (file-text ws "a.txt") :to-equal (file-text ws "b.txt"))
+        (expect (sorted (text-lines (file-text ws "a.txt")))
+                :to-equal (sorted (text-lines content))))))
 
-;; GNU fmt aims for a goal width near 93% of -w and BSD fmt fills to the max,
-;; so the same paragraph often wraps differently between them. This fixture is
-;; chosen so both wrap it identically at -w 15 (`one two three` / `four`, blank
-;; kept, `five six seven` on one line), which is also what the greedy reflow in
-;; transform.lisp's %wrap-line produces, so the oracle holds on either platform.
-(define-row-case (23 "fmt -w 15 is transform --op reflow" :foreign ("fmt")) (ws)
-  (expect-same-edit ws (format nil "one two three four~%~%five six seven~%") '("fmt")
-                    "fmt -w 15 o.txt" (format nil "one two three~%four~%~%five six seven~%")
-                    '("transform" "a.txt" "--op" "reflow" "--columns" "15")))
+  ;;; Row 23
 
-;;; Row 24
+  (define-row-case (23 "tr a-z A-Z is transform --op upper" :foreign ("tr")) (ws)
+    (dolist (content (list ""
+                           (format nil "ab Cd~%")
+                           (format nil "ab Cd~%xyz~%")
+                           (format nil "ab~%cd~%XY~%z 09~%")
+                           (format nil "日~%~C~%Ab~%cD~%" #\Tab)))
+      (expect-same-edit ws content '("tr") "tr a-z A-Z < o.txt" nil
+                        '("transform" "a.txt" "--op" "upper"))))
 
-(define-row-case (24 "stripping trailing blanks with sed is transform --op strip-trailing" :foreign ("sed")) (ws)
-  (expect-same-edit ws (format nil "a  ~%b~C~%c~%" #\Tab) '("sed")
-                    "sed -E 's/[[:blank:]]+$//' o.txt" (format nil "a~%b~%c~%")
-                    '("transform" "a.txt" "--op" "strip-trailing")))
+  (define-row-case (23 "dos2unix is transform --op eol-lf" :foreign ("dos2unix")) (ws)
+    (dolist (content (list (format nil "a~%b~%c~%d~%e~%")
+                           (format nil "a~C~%b~C~%c~C~%d~C~%e~C~%" #\Return #\Return #\Return #\Return #\Return)
+                           (format nil "é日~C~%b~%c~C~%09~%e~C~%" #\Return #\Return #\Return)))
+      (expect-same-edit ws content '("dos2unix") "dos2unix -q o.txt && cat o.txt" nil
+                        '("transform" "a.txt" "--op" "eol-lf"))))
 
-(define-row-case (24 "deleting blank lines with grep -v is transform --op delete-blank" :foreign ("grep")) (ws)
-  (expect-same-edit ws (format nil "a~%~%  ~%b~%") '("grep")
-                    "grep -v '^[[:space:]]*$' o.txt" (format nil "a~%b~%")
-                    '("transform" "a.txt" "--op" "delete-blank")))
+  (define-row-case (23 "expand is transform --op tabs-to-spaces" :foreign ("expand")) (ws)
+    (dolist (content (list (format nil "a~Cb~%~C~Cc~%~C~C~Cd~%plain~%"
+                                   #\Tab #\Tab #\Tab #\Tab #\Tab #\Tab)
+                           ""))
+      (dolist (width '(3 11))
+        (expect-same-edit ws content '("expand")
+                          (format nil "expand -t ~D o.txt" width) nil
+                          (list "transform" "a.txt" "--op" "tabs-to-spaces"
+                                "--width" (format nil "~D" width))))))
 
-(define-row-case (24 "cat -s is transform --op squeeze-blank" :foreign ("cat")) (ws)
-  (expect-same-edit ws (format nil "a~%~%~%~%b~%~%c~%") '("cat")
-                    "cat -s o.txt" (format nil "a~%~%b~%~%c~%")
-                    '("transform" "a.txt" "--op" "squeeze-blank")))
+  (define-row-case (23 "unexpand is transform --op spaces-to-tabs" :foreign ("unexpand")) (ws)
+    ;; The default converts only the leading blanks, so internal blanks (the
+    ;; old fixture's "a  b") survive on both sides; the -t tab stops, whose BSD
+    ;; meaning differs inside a line, are enumerated in
+    ;; transform-whitespace-cases.lisp.
+    (dolist (content (list (format nil "        a~%    b~%")
+                           (format nil "~Ca~%~C~Cb~%" #\Tab #\Tab #\Tab)
+                           (format nil "a  b~%c~%")
+                           ;; A partial tab stop leaves the remainder as spaces.
+                           (format nil "  a~%         b~%      c~%")
+                           ;; A tab-mixed indent expands by columns, not blanks.
+                           (format nil "  ~Cd~% ~C e~%~C  f~%" #\Tab #\Tab #\Tab)))
+      (expect-same-edit ws content '("unexpand") "unexpand o.txt" nil
+                        '("transform" "a.txt" "--op" "spaces-to-tabs"))))
 
-(define-row-case (24 "adding a missing final newline with perl is transform --op final-newline" :foreign ("perl")) (ws)
-  (expect-same-edit ws (format nil "a~%b") '("perl")
-                    "perl -0pe 's/\\n?\\z/\\n/' o.txt" (format nil "a~%b~%")
-                    '("transform" "a.txt" "--op" "final-newline")))
+  (define-row-case (23 "fold -s is transform --op wrap" :foreign ("fold")) (ws)
+    (let ((content (format nil "aaa bbb ccc~%ddd~%eee fff ggg hhh iii jjj kkk lll mmm nnn~%")))
+      (dolist (columns '(9 17))
+        (expect-same-edit ws content '("fold" "sed")
+                          (format nil "fold -s -w ~D o.txt | sed 's/ *$//'" columns) nil
+                          (list "transform" "a.txt" "--op" "wrap"
+                                "--columns" (format nil "~D" columns))))))
 
-(define-row-case (24 "dropping a BOM with tail -c +4 is transform --op strip-bom" :foreign ("tail")) (ws)
-  (expect-same-edit ws (format nil "~Ca~%b~%" (code-char #xFEFF)) '("tail")
-                    "tail -c +4 o.txt" (format nil "a~%b~%")
-                    '("transform" "a.txt" "--op" "strip-bom")))
-
-;;; Row 25
-
-(define-row-case (25 "perl Unicode::Normalize NFC is transform --op nfc" :foreign ("perl")) (ws)
-  (expect-same-edit ws (format nil "e~C and A~C~%" (code-char #x301) (code-char #x30A)) '("perl")
-                    "perl -CSD -MUnicode::Normalize -pe '$_ = NFC($_)' o.txt"
-                    (format nil "~C and ~C~%" (code-char #xE9) (code-char #xC5))
-                    '("transform" "a.txt" "--op" "nfc")))
-
-(define-row-case (25 "full-width to half-width with perl NFKC is transform --op nfkc" :foreign ("perl")) (ws)
-  (expect-same-edit ws (format nil "~C~C~C ~C~%" (code-char #xFF21) (code-char #xFF11) (code-char #xFF71) (code-char #x2460)) '("perl")
-                    "perl -CSD -MUnicode::Normalize -pe '$_ = NFKC($_)' o.txt"
-                    (format nil "A1~C 1~%" (code-char #x30A2))
-                    '("transform" "a.txt" "--op" "nfkc")))
-
-;;; Row 26
-
-(defparameter +japanese+ (format nil "あいう漢字カナ~%"))
-(defparameter +japanese-sjis+
-  (coerce #(130 160 130 162 130 164 138 191 142 154 131 74 131 105 10) '(vector (unsigned-byte 8))))
-(defparameter +japanese-eucjp+
-  (coerce #(164 162 164 164 164 166 180 193 187 250 165 171 165 202 10) '(vector (unsigned-byte 8))))
-
-(define-row-case (26 "iconv -t SHIFT_JIS is transcode --to shift_jis" :foreign ("iconv")) (ws)
-  (put ws "a.txt" +japanese+)
-  (put ws "o.txt" +japanese+)
-  (let ((expected (oracle ws '("iconv") "iconv -f UTF-8 -t SHIFT_JIS o.txt" +japanese-sjis+ :octets t)))
-    (run-ok ws '("transcode" "a.txt" "--to" "shift_jis"))
-    (expect (file-octets ws "a.txt") :to-equalp expected)))
-
-(define-row-case (26 "iconv -t EUC-JP is transcode --to euc-jp" :foreign ("iconv")) (ws)
-  (put ws "a.txt" +japanese+)
-  (put ws "o.txt" +japanese+)
-  (let ((expected (oracle ws '("iconv") "iconv -f UTF-8 -t EUC-JP o.txt" +japanese-eucjp+ :octets t)))
-    (run-ok ws '("transcode" "a.txt" "--to" "euc-jp"))
-    (expect (file-octets ws "a.txt") :to-equalp expected)))
-
-(define-row-case (26 "nkf -s is transcode --to shift_jis" :foreign ("nkf")) (ws)
-  (put ws "a.txt" +japanese+)
-  (put ws "o.txt" +japanese+)
-  (let ((expected (oracle ws '("nkf") "nkf -s o.txt" +japanese-sjis+ :octets t)))
-    (run-ok ws '("transcode" "a.txt" "--to" "shift_jis"))
-    (expect (file-octets ws "a.txt") :to-equalp expected)))
-
-(define-row-case (26 "iconv -f SHIFT_JIS is read --encoding shift_jis" :foreign ("iconv")) (ws)
-  (put ws "s.txt" +japanese-sjis+)
-  (expect (lines-text (jget (run-ok ws (list "read" "s.txt" "--encoding" "shift_jis")) "lines"))
-          :to-equal (oracle ws (list "iconv") "iconv -f SHIFT_JIS -t UTF-8 s.txt" +japanese+)))
-
-;;; Row 27
-
-(defun pieces-text (workspace envelope)
-  "Each file SPLIT created, in order, followed by a # line."
-  (format nil "~{~A#~%~}"
-          (mapcar (lambda (change) (file-text workspace (jget change "path")))
-                  (jlist (jget envelope "changes")))))
-
-(define-row-case (27 "split -l 2 is split --lines 2" :foreign ("split")) (ws)
-  (put ws "a.txt" (format nil "1~%2~%3~%4~%5~%"))
-  (put ws "o.txt" (format nil "1~%2~%3~%4~%5~%"))
-  (let ((expected (oracle ws '("split") "split -l 2 o.txt p_ && for f in p_*; do cat \"$f\"; echo '#'; done"
-                          (format nil "1~%2~%#~%3~%4~%#~%5~%#~%"))))
-    (expect (pieces-text ws (run-ok ws '("split" "a.txt" "--lines" "2"))) :to-equal expected)))
-
-(define-row-case (27 "csplit at a pattern is split --at-match" :foreign ("csplit")) (ws)
-  (let ((content (format nil "intro~%## a~%x~%## b~%y~%")))
-    (put ws "a.txt" content)
-    (put ws "o.txt" content)
-    (let ((expected (oracle ws '("csplit") "csplit -s -f q_ o.txt '/^## /' '{1}' && for f in q_*; do cat \"$f\"; echo '#'; done"
-                            (format nil "intro~%#~%## a~%x~%#~%## b~%y~%#~%"))))
-      (expect (pieces-text ws (run-ok ws '("split" "a.txt" "--at-match" "^## "))) :to-equal expected))))
-
+  ;;; `fmt` stays a fixed case: GNU fmt aims for a goal width near 93% of -w
+  ;; while BSD fmt fills to the max, so generated paragraphs would disagree
+  ;;; between platforms.  This fixture wraps identically under both at -w 15
+  ;; (`one two three` / `four`, blank kept, `five six seven` on one line).
+  (define-row-case (23 "fmt -w 15 is transform --op reflow" :foreign ("fmt")) (ws)
+    (expect-same-edit ws (format nil "one two three four~%~%five six seven~%") '("fmt")
+                      "fmt -w 15 o.txt" (format nil "one two three~%four~%~%five six seven~%")
+                      '("transform" "a.txt" "--op" "reflow" "--columns" "15"))))

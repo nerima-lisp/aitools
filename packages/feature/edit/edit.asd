@@ -175,8 +175,11 @@
                    (:file "edit-cli-paths-test")))
      (:module "e2e" :pathname "e2e/" :serial t
       :components ((:file "edit-cases")
+                   (:file "edit-insert-write-cases")
                    (:file "edit-envelope-compatibility")
                    (:file "transform-file-cases")
+                   (:file "transform-whitespace-cases" :depends-on ("transform-file-cases"))
+                   (:file "encoding-split-cases" :depends-on ("transform-file-cases"))
                    (:file "file-operation-cases")
                    (:file "yaml-toml-write-cases")
                    (:file "yaml-toml-write-errors")
