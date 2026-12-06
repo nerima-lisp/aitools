@@ -1,7 +1,6 @@
 ;;;;
-;;;; Cases from git's t/t3070-wildmatch.sh. Each row is (pattern text
-;;;; with-pathname without-pathname); the gitignore parity integration test
-;;;; checks the same matcher against a real git.
+;;;; Cases from git's t/t3070-wildmatch.sh cover pathname and plain modes;
+;;;; the gitignore parity integration test checks the same matcher against a real git.
 (in-package #:aitools.workspace.test)
 
 (describe "aitools.workspace.domain wildmatch"
@@ -89,93 +88,83 @@
   (it "folds ASCII case only when asked"
     (expect (wildmatch "FOO" "foo" :pathname t) :to-be-falsy)
     (expect (wildmatch "FOO" "foo" :pathname t :casefold t) :to-be-truthy)
+    (expect (wildmatch "foo" "FOO" :pathname t) :to-be-falsy)
+    (expect (wildmatch "foo" "FOO" :pathname t :casefold t) :to-be-truthy)
     (expect (wildmatch "[A-Z]" "a" :casefold t) :to-be-truthy)
     (expect (wildmatch "[[:upper:]]" "a" :casefold t) :to-be-truthy))
-  (it "covers ASCII helpers and remaining character classes"
-    (let ((ascii-upper-p (symbol-function (find-symbol "%ASCII-UPPER-P" "AITOOLS.WORKSPACE.DOMAIN")))
-          (ascii-lower-p (symbol-function (find-symbol "%ASCII-LOWER-P" "AITOOLS.WORKSPACE.DOMAIN")))
-          (ascii-downcase (symbol-function (find-symbol "%ASCII-DOWNCASE" "AITOOLS.WORKSPACE.DOMAIN")))
-          (ascii-upcase (symbol-function (find-symbol "%ASCII-UPCASE" "AITOOLS.WORKSPACE.DOMAIN")))
-          (class-member-p (symbol-function (find-symbol "%ASCII-CLASS-MEMBER-P" "AITOOLS.WORKSPACE.DOMAIN"))))
-      (expect (wildmatch "FOO" "foo" :pathname t) :to-be-falsy)
-      (expect (wildmatch "FOO" "foo" :pathname t :casefold t) :to-be-truthy)
-      (expect (wildmatch "[A-Z]" "a" :casefold t) :to-be-truthy)
-      (expect (wildmatch "[[:upper:]]" "a" :casefold t) :to-be-truthy)
-      (expect (funcall ascii-upper-p #\A) :to-be-truthy)
-      (expect (funcall ascii-upper-p #\a) :to-be-falsy)
-      (expect (funcall ascii-lower-p #\a) :to-be-truthy)
-      (expect (funcall ascii-lower-p #\A) :to-be-falsy)
-      (expect (funcall ascii-downcase #\A) :to-equal #\a)
-      (expect (funcall ascii-downcase #\a) :to-equal #\a)
-      (expect (funcall ascii-upcase #\a) :to-equal #\A)
-      (expect (funcall ascii-upcase #\A) :to-equal #\A)
-      (expect (funcall class-member-p "alnum" #\A) :to-be-truthy)
-      (expect (funcall class-member-p "alnum" #\7) :to-be-truthy)
-      (expect (funcall class-member-p "alnum" #\!) :to-be-falsy)
-      (expect (funcall class-member-p "alpha" #\A) :to-be-truthy)
-      (expect (funcall class-member-p "alpha" #\7) :to-be-falsy)
-      (expect (funcall class-member-p "blank" #\Space) :to-be-truthy)
-      (expect (funcall class-member-p "blank" #\Tab) :to-be-truthy)
-      (expect (funcall class-member-p "blank" #\A) :to-be-falsy)
-      (expect (funcall class-member-p "cntrl" (code-char 10)) :to-be-truthy)
-      (expect (funcall class-member-p "cntrl" (code-char 127)) :to-be-truthy)
-      (expect (funcall class-member-p "cntrl" #\A) :to-be-falsy)
-      (expect (funcall class-member-p "digit" #\7) :to-be-truthy)
-      (expect (funcall class-member-p "digit" #\A) :to-be-falsy)
-      (expect (funcall class-member-p "graph" #\!) :to-be-truthy)
-      (expect (funcall class-member-p "graph" #\Space) :to-be-falsy)
-      (expect (funcall class-member-p "graph" (code-char 127)) :to-be-falsy)
-      (expect (funcall class-member-p "lower" #\a) :to-be-truthy)
-      (expect (funcall class-member-p "lower" #\A) :to-be-falsy)
-      (expect (funcall class-member-p "print" #\Space) :to-be-truthy)
-      (expect (funcall class-member-p "print" #\~) :to-be-truthy)
-      (expect (funcall class-member-p "print" (code-char 127)) :to-be-falsy)
-      (expect (funcall class-member-p "punct" #\!) :to-be-truthy)
-      (expect (funcall class-member-p "punct" #\A) :to-be-falsy)
-      (expect (funcall class-member-p "punct" #\7) :to-be-falsy)
-      (expect (funcall class-member-p "space" #\Space) :to-be-truthy)
-      (expect (funcall class-member-p "space" #\Tab) :to-be-truthy)
-      (expect (funcall class-member-p "space" #\Newline) :to-be-truthy)
-      (expect (funcall class-member-p "space" #\Return) :to-be-truthy)
-      (expect (funcall class-member-p "space" #\A) :to-be-falsy)
-      (expect (funcall class-member-p "upper" #\A) :to-be-truthy)
-      (expect (funcall class-member-p "upper" #\a) :to-be-falsy)
-      (expect (funcall class-member-p "xdigit" #\F) :to-be-truthy)
-      (expect (funcall class-member-p "xdigit" #\g) :to-be-falsy)
-      (expect (funcall class-member-p "bogus" #\A) :to-equal :malformed)
-      (expect (wildmatch "*z" "foo") :to-be-falsy)
-      (expect (wildmatch "foo*" "foo/bar" :pathname t) :to-be-falsy)
-      (expect (wildmatch "[a\\-]" "-" :pathname t) :to-be-truthy)
-      (expect (wildmatch "[a-\\z]" "y" :pathname t) :to-be-truthy)
-      (expect (wildmatch "[a" "a") :to-be-falsy)
-      (expect (wildmatch "[a\\" "a") :to-be-falsy)
-      (expect (wildmatch "[a-\\" "a") :to-be-falsy))))
+  (it "does not let a trailing star cross a path separator"
+    (expect (wildmatch "dir*" "dir/file") :to-be-truthy)
+    (expect (wildmatch "dir*" "dir/file" :pathname t) :to-be-falsy))
+  (it "requires a trailing literal after a star"
+    (expect (wildmatch "*z" "sample") :to-be-falsy)
+    (expect (wildmatch "*z" "samplez") :to-be-truthy))
+  (it "classifies every ASCII character in the supported POSIX classes"
+    (let ((upper (symbol-function (find-symbol "%ASCII-UPPER-P" "AITOOLS.WORKSPACE.DOMAIN")))
+          (lower (symbol-function (find-symbol "%ASCII-LOWER-P" "AITOOLS.WORKSPACE.DOMAIN")))
+          (downcase (symbol-function (find-symbol "%ASCII-DOWNCASE" "AITOOLS.WORKSPACE.DOMAIN")))
+          (upcase (symbol-function (find-symbol "%ASCII-UPCASE" "AITOOLS.WORKSPACE.DOMAIN")))
+          (class-member (symbol-function (find-symbol "%ASCII-CLASS-MEMBER-P" "AITOOLS.WORKSPACE.DOMAIN"))))
+      (loop for code from 0 to 127
+            for ch = (code-char code)
+            for alpha = (or (<= 65 code 90) (<= 97 code 122))
+            for digit = (<= 48 code 57)
+            for graph = (<= 33 code 126)
+            do (expect (not (null (funcall upper ch))) :to-be (<= 65 code 90))
+               (expect (not (null (funcall lower ch))) :to-be (<= 97 code 122))
+               (expect (funcall downcase ch) :to-equal (char-downcase ch))
+               (expect (funcall upcase ch) :to-equal (char-upcase ch))
+               (dolist (class (list (cons "alnum" (or alpha digit))
+                                    (cons "alpha" alpha)
+                                    (cons "blank" (member code (list 9 32)))
+                                    (cons "cntrl" (or (< code 32) (= code 127)))
+                                    (cons "digit" digit)
+                                    (cons "graph" graph)
+                                    (cons "lower" (<= 97 code 122))
+                                    (cons "print" (<= 32 code 126))
+                                    (cons "punct" (and graph (not alpha) (not digit)))
+                                    (cons "space" (member code (list 9 10 13 32)))
+                                    (cons "upper" (<= 65 code 90))
+                                    (cons "xdigit" (or digit (<= 65 code 70) (<= 97 code 102)))))
+                 (expect (not (null (funcall class-member (car class) ch)))
+                         :to-be (not (null (cdr class))))))
+      (expect (funcall class-member "bogus" #\A) :to-equal :malformed)
+      (loop for code from (char-code #\a) to (char-code #\z)
+            for ch = (code-char code)
+            do (expect (wildmatch (format nil "[~C\\-]" ch) "-" :pathname t) :to-be-truthy))
+      (loop for code from (char-code #\a) to (char-code #\y)
+            for ch = (code-char code)
+            do (expect (wildmatch (format nil "[~C-\\z]" ch) "y" :pathname t) :to-be-truthy))
+      (loop for code from (char-code #\a) to (char-code #\z)
+            for ch = (code-char code)
+            do (expect (wildmatch (format nil "[~C" ch) (string ch))
+                       :to-be-falsy))
+      (loop for code from (char-code #\a) to (char-code #\z)
+            for ch = (code-char code)
+            do (expect (wildmatch (format nil "[~C\\" ch) (string ch))
+                       :to-be-falsy))
+      (loop for code from (char-code #\a) to (char-code #\z)
+            for ch = (code-char code)
+            do (expect (wildmatch (format nil "[~C-\\" ch) (string ch))
+                       :to-be-falsy)))))
 
 (describe "wildmatch star and malformed class transitions"
   (it "collapses star runs and searches to the next literal"
     (expect (multiple-value-list
              (aitools.workspace.domain::%wildmatch-star
-              "***x" "abcx" 0 0 0 nil nil))
-            :to-equal '(:match nil nil)))
+              "***x" "samplex" 0 0 0 nil nil))
+            :to-equal (list :match nil nil)))
   (it "stops a single star at slash and fails when no slash follows"
-    (expect (aitools.workspace.domain::%wildmatch-star-search
-             "a*b" "a/x" 2 1 nil t nil)
+    (expect (aitools.workspace.domain::%wildmatch-star-search "a*b" "a/x" 2 1 nil t nil)
             :to-be :abort-to-starstar)
-    (expect (first
-             (multiple-value-list
-              (aitools.workspace.domain::%wildmatch-star
-               "*/x" "plain" 0 0 0 t nil)))
+    (expect (first (multiple-value-list
+                    (aitools.workspace.domain::%wildmatch-star "*/x" "plain" 0 0 0 t nil)))
             :to-be :abort-all))
   (it "handles starstar after a directory and an escaped slash"
-    (expect (first
-             (multiple-value-list
-              (aitools.workspace.domain::%wildmatch-star
-               "a/**/x" "a/b/x" 0 2 2 t nil)))
+    (expect (first (multiple-value-list
+                    (aitools.workspace.domain::%wildmatch-star "a/**/x" "a/sample/x" 0 2 2 t nil)))
             :to-be :match)
-    (expect (first
-             (multiple-value-list
-              (aitools.workspace.domain::%wildmatch-star
-               "a/**\\/x" "a/b/x" 0 2 2 t nil)))
+    (expect (first (multiple-value-list
+                    (aitools.workspace.domain::%wildmatch-star "a/**\\/x" "a/sample/x" 0 2 2 t nil)))
             :to-be :match))
   (it "aborts an unterminated POSIX class and treats malformed syntax literally"
     (expect (multiple-value-list
@@ -189,6 +178,5 @@
 
 (describe "wildmatch slash abort"
   (it "returns the starstar abort when a question mark fails at slash"
-    (expect (aitools.workspace.domain::%wildmatch-star-search
-             "a*?b" "a/x" 2 1 nil t nil)
+    (expect (aitools.workspace.domain::%wildmatch-star-search "a*?b" "a/x" 2 1 nil t nil)
             :to-be :abort-to-starstar)))

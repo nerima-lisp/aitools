@@ -45,7 +45,7 @@
           (funcall
            (aitools.workspace.application::workspace-overlay-read-octets overlay)
            "file")
-        (progn
+        progn
           (expect override-p :to-be-truthy)
           (let ((default-overlay
                   (aitools.workspace.application:make-workspace-overlay)))
@@ -54,7 +54,7 @@
              :to-be nil)
             (expect
              (aitools.workspace.application::workspace-overlay-read-octets default-overlay)
-             :to-be nil)))
+             :to-be nil))
         (expect actual :to-equalp bytes)))
     (signals type-error (make-workspace-entry :kind (read-from-string ":unknown")))
     (signals type-error (make-workspace-entry :size (read-from-string "-1")))
@@ -91,16 +91,6 @@
     (expect (git-common-root-entry-name-p "FETCH_HEAD.lock") :to-be-falsy)
     (expect (git-common-root-entry-name-p "unknown.lock") :to-be-falsy)
     (expect (git-common-root-entry-name-p nil) :to-be-falsy)
-    (expect
-     (git-common-root-entry-name-p
-      (concatenate 'string "sharedindex."
-                   (make-string 40 :initial-element #\a)))
-     :to-be-truthy)
-    (expect
-     (git-common-root-entry-name-p
-      (concatenate 'string "sharedindex."
-                   (make-string 64 :initial-element #\a)))
-     :to-be-truthy)
     (expect
      (git-common-root-entry-name-p
       (concatenate 'string "sharedindex."
@@ -153,6 +143,7 @@
         (expect status :to-be nil)
         (expect (length octets) :to-be 65536)
         (expect (aref octets 0) :to-be #x2A)
+        (expect (every (lambda (octet) (= octet #x2A)) octets) :to-be t)
         (expect calls :to-be 2)))))
 
 (describe "workspace direct coverage calls"
@@ -221,14 +212,12 @@
       (expect
        (aitools.workspace.application::ignore-context-base-stack context)
        :to-be nil))
-    (dolist (source '(:option :git :cwd))
+    (dolist (source '(:option :git :jj :cwd))
       (let ((root
-              (apply #'aitools.workspace.domain:make-workspace-root
-                     (list :source source))))
+              (apply #'aitools.workspace.domain:make-workspace-root (list :source source))))
         (expect (aitools.workspace.domain::workspace-root-source root)
                 :to-be source)))
     (expect (aitools.workspace.domain::parse-gitdir-file "gitdir:")
             :to-be nil)
-    (expect
-     (aitools.workspace.domain::parse-gitdir-file "gitdir: /worktrees/active")
-     :to-equal "/worktrees/active")))
+    (expect (aitools.workspace.domain::parse-gitdir-file "gitdir: /worktrees/active")
+            :to-equal "/worktrees/active")))

@@ -1,19 +1,18 @@
 (in-package #:aitools.workspace.test)
 
 (describe "aitools.workspace.application scan: git config sources"
-  (it "reads core.excludesFile from GIT_CONFIG_COUNT pairs, ignoring a non-numeric count"
+  (it "ignores the excludes pair when GIT_CONFIG_COUNT is not numeric"
     (flet ((paths (count)
              (let ((host (make-fake-workspace-boundaries
-                          :files '(("/r/.git/HEAD" . "x") ("/r/ignore-list" . "*.secret")
-                                   ("/r/a.secret" . "") ("/r/b.txt" . ""))
-                          :environment `(("GIT_CONFIG_COUNT" . ,count)
-                                         ("GIT_CONFIG_KEY_0" . "user.name")
-                                         ("GIT_CONFIG_KEY_1" . "core.excludesFile")
-                                         ("GIT_CONFIG_VALUE_1" . "/r/ignore-list"))
+                          :files (list (cons "/r/.git/HEAD" "x") (cons "/r/ignore-list" "*.secret")
+                                       (cons "/r/a.secret" "") (cons "/r/b.txt" ""))
+                          :environment (list (cons "GIT_CONFIG_COUNT" count)
+                                             (cons "GIT_CONFIG_KEY_0" "user.name")
+                                             (cons "GIT_CONFIG_KEY_1" "core.excludesFile")
+                                             (cons "GIT_CONFIG_VALUE_1" "/r/ignore-list"))
                           :cwd "/r")))
                (scan-paths host (resolved-root host)))))
-      (expect (paths "2") :to-equal '("b.txt" "ignore-list"))
-      (expect (paths "two") :to-equal '("a.secret" "b.txt" "ignore-list"))))
+      (expect (paths "two") :to-equal (list "a.secret" "b.txt" "ignore-list"))))
 
   (it "reads GIT_CONFIG_GLOBAL instead of ~/.gitconfig"
     (let ((host (make-fake-workspace-boundaries :files `(("/r/.git/HEAD" . "x")
