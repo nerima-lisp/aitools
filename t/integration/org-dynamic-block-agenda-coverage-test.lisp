@@ -119,6 +119,31 @@
              (expect (aitools.org.domain:org-failure-kind failure) :to-be :too-large)
              (expect (aitools.org.domain:org-failure-message failure)
                      :to-equal "task/a.org exceeds the Org input limit of 8 bytes")))))))
+  (it "accepts an agenda file exactly at the injected input limit"
+    (call-with-edit-workspace
+     (lambda ()
+       (put "task/a.org" (format nil "* Work~%~A~%" +dyn-clock+))
+       (let* ((boundaries (make-org-write-flow-boundaries))
+              (view (%dyn-disk-view))
+              (size (length (octets-of "task/a.org"))))
+         ;; The limit is injected, so the accept branch is exercised without
+         ;; allocating a 64 MiB document. Exactly at the limit is accepted;
+         ;; one byte less refuses the same file.
+         (let ((at-limit (cl-boundary-kit:boundary-context-with
+                          boundaries :org-max-input-bytes size)))
+           (multiple-value-bind (engine failure)
+               (aitools.org.application::%org-agenda-document at-limit view "task/a.org")
+             (expect failure :to-be nil)
+             (expect (org-kit:document-source-name engine) :to-equal "task/a.org")))
+         (let ((below (cl-boundary-kit:boundary-context-with
+                       boundaries :org-max-input-bytes (1- size))))
+           (multiple-value-bind (engine failure)
+               (aitools.org.application::%org-agenda-document below view "task/a.org")
+             (expect engine :to-be nil)
+             (expect (aitools.org.domain:org-failure-kind failure) :to-be :too-large)
+             (expect (aitools.org.domain:org-failure-message failure)
+                     :to-equal (format nil "task/a.org exceeds the Org input limit of ~D bytes"
+                                       (1- size)))))))))
   (it "carries the parse position of an agenda file failure"
     (call-with-edit-workspace
      (lambda ()
