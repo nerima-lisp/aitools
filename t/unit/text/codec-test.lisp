@@ -11,7 +11,9 @@
   (it "matches the catalogue check value and continues incrementally"
     (expect (crc32 (string-bytes "123456789")) :to-be #xCBF43926)
     (expect (crc32 (octets)) :to-be 0)
-    (expect (crc32 (string-bytes "6789") :crc (crc32 (string-bytes "12345"))) :to-be #xCBF43926)))
+    (expect (crc32 (string-bytes "6789") :crc (crc32 (string-bytes "12345"))) :to-be #xCBF43926)
+    (let ((bytes (join-octets (octets 0) (string-bytes "123456789") (octets 0))))
+      (expect (crc32 bytes :start 1 :end 10) :to-be #xCBF43926))))
 
 (describe "aitools.text.domain inflate"
   (it "decodes a stored block, a fixed block, and a dynamic block"
@@ -19,8 +21,17 @@
     (expect (inflate (hex-octets "cb48cdc9c90700")) :to-equalp (string-bytes "hello"))
     (expect (inflate (hex-octets *dynamic-vector*)) :to-equalp (dynamic-vector-input)))
 
-  (it "returns the index after the final block"
-    (expect (nth-value 1 (inflate (join-octets (hex-octets "cb48cdc9c90700") (octets 1 2 3)))) :to-be 7))
+  (it-property "returns the absolute index after a fixed DEFLATE block"
+    ((prefix (gen-map (lambda (bytes)
+                        (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
+                      (gen-vector (gen-integer :min 0 :max 255) :min-length 0 :max-length 64)))
+     (suffix (gen-map (lambda (bytes)
+                        (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
+                      (gen-vector (gen-integer :min 0 :max 255) :min-length 3 :max-length 3))))
+    (let ((stream (join-octets prefix (hex-octets "cb48cdc9c90700") suffix)))
+      (multiple-value-bind (output end) (inflate stream :start (length prefix))
+        (expect output :to-equalp (string-bytes "hello"))
+        (expect end :to-be (+ (length prefix) 7)))))
 
   (it "rejects malformed streams with ARCHIVE-ERROR"
     (signals archive-error (inflate (octets #x07)))
@@ -29,19 +40,21 @@
     ;; literal 'a' then a match at distance 5; zlib 1.2.12 reports "invalid distance too far back"
     (signals archive-error (inflate (hex-octets "4b041200"))))
 
-  (it "stops at MAX-OUTPUT instead of expanding a bomb"
-    (let ((bomb (deflate (make-array 100000 :element-type '(unsigned-byte 8) :initial-element 0))))
+  (it "enforces MAX-OUTPUT for repetitive input"
+    (let* ((source (make-array 100000 :element-type '(unsigned-byte 8) :initial-element 0))
+           (bomb (deflate source)))
       (expect (< (length bomb) 1000) :to-be-truthy)
       (signals archive-limit-exceeded (inflate bomb :max-output 4096))
-      (expect (length (inflate bomb :max-output 100000)) :to-be 100000)))
+      (expect (inflate bomb :max-output (length source)) :to-equalp source)))
 
-  (it "returns a tar-block prefix and no consumed index when TRUNCATE-AT is set"
-    (let* ((source (coerce (loop for index below 100000 collect (mod index 251))
+  (it-property "returns generated tar-block prefixes without a consumed index"
+    ((offset (gen-integer :min 0 :max 250)))
+    (let* ((source (coerce (loop for index below 100000 collect (mod (+ index offset) 251))
                            '(vector (unsigned-byte 8))))
-           (bomb (deflate source)))
+           (compressed (deflate source)))
       (multiple-value-bind (prefix consumed-index)
-          (inflate bomb :truncate-at aitools.text.domain::+tar-block+)
-        (expect (equalp prefix (subseq source 0 aitools.text.domain::+tar-block+)) :to-be-truthy)
+          (inflate compressed :truncate-at aitools.text.domain::+tar-block+)
+        (expect prefix :to-equalp (subseq source 0 aitools.text.domain::+tar-block+))
         (expect consumed-index :to-be-falsy))))
 
   (it "rejects every truncation and checks bit-flipped streams"
@@ -61,25 +74,18 @@
               :to-be-truthy))))
 
 (describe "aitools.text.domain deflate"
-  (it "round-trips through inflate for varied inputs"
-    (dolist (input (list (octets)
-                         (octets 7)
-                         (string-bytes "abcabcabcabcabcabc")
-                         (dynamic-vector-input)
-                         (pseudo-random-octets 70000 42)
-                         (let ((all (make-array 1024 :element-type '(unsigned-byte 8))))
-                           (dotimes (i 1024 all) (setf (aref all i) (mod i 256))))))
-      (expect (inflate (deflate input)) :to-equalp input)))
-  (it "compresses and decodes nonzero input and stream slices"
-    (let* ((input (octets #xAA 1 2 3 #xBB))
-           (compressed (deflate input :start 1 :end 4))
+  (it-property "compresses and decodes generated stream slices"
+    ((input (gen-map (lambda (bytes)
+                       (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
+                     (gen-vector (gen-integer :min 0 :max 255)
+                                 :min-length 0 :max-length 4096))))
+    (let* ((wrapped (join-octets (octets #xAA) input (octets #xBB)))
+           (compressed (deflate wrapped :start 1 :end (1+ (length input))))
            (prefix (octets #xCC #xDD))
            (stream (join-octets prefix compressed (octets #xEE)))
            (end (+ (length prefix) (length compressed))))
-      (expect (inflate stream :start (length prefix) :end end)
-              :to-equalp (octets 1 2 3))
-      (expect (nth-value 1 (inflate stream :start (length prefix) :end end))
-              :to-be end)
+      (expect (inflate stream :start (length prefix) :end end) :to-equalp input)
+      (expect (nth-value 1 (inflate stream :start (length prefix) :end end)) :to-be end)
       (signals archive-error
         (inflate stream :start (length prefix) :end (1- end)))))
   (it-property "round-trips generated octet vectors through raw DEFLATE"
@@ -91,7 +97,12 @@
     (expect (equalp (inflate (deflate input)) input) :to-be t))
 
   (it "compresses repetitive input"
-    (expect (< (length (deflate (dynamic-vector-input))) 600) :to-be-truthy))
+    (let* ((input (dynamic-vector-input)) (compressed (deflate input)))
+      (expect (< (length compressed) 600) :to-be-truthy)
+      (expect (inflate compressed) :to-equalp input)))
+  (it "round-trips a fixed repeated phrase through raw DEFLATE"
+    (let ((input (string-bytes "abcabcabcabcabcabc")))
+      (expect (inflate (deflate input)) :to-equalp input)))
   (it-each (("empty input" 0)
             ("one byte" 1)
             ("32 KiB minus one" 32767)
@@ -99,6 +110,7 @@
             ("32 KiB plus one" 32769)
             ("65,535 bytes" 65535)
             ("65,536 bytes" 65536)
+            ("70,000 bytes" 70000)
             ("1 MiB" 1048576))
     "round-trips ~A bytes through raw DEFLATE"
     (description size)
@@ -113,20 +125,23 @@
             (declare (ignore arguments))
             (error (quote deflate-kit:deflate-error) :message "codec failure"))))
       (signals archive-error (inflate (octets 0)))))
-  (it "checks CRC over an input slice"
-    (let ((bytes (join-octets (octets 0)
-                             (string-bytes "123456789")
-                             (octets 0))))
-      (expect (crc32 bytes :start 1 :end 10) :to-be #xCBF43926)))
-  (it "calls raw codec entry points dynamically"
-    (let ((crc (symbol-function (quote aitools.text.domain:crc32)))
-          (inflate-fn (symbol-function (quote aitools.text.domain:inflate)))
-          (deflate-fn (symbol-function (quote aitools.text.domain:deflate))))
-      (expect (funcall crc (string-bytes "123456789")) :to-be #xCBF43926)
-      (expect (funcall crc (string-bytes "6789")
-                       :crc (funcall crc (string-bytes "12345")))
-              :to-be #xCBF43926)
-      (let* ((payload (string-bytes "dynamic entry point"))
-             (encoded (funcall deflate-fn payload)))
-        (expect (funcall inflate-fn encoded) :to-equalp payload)))))
+  (it-property "computes CRC on a generated slice and incrementally"
+    ((input (gen-map (lambda (bytes)
+                       (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
+                     (gen-vector (gen-integer :min 0 :max 255)
+                                 :min-length 0 :max-length 4096))))
+    (let* ((split (floor (length input) 2))
+           (wrapped (join-octets (octets 0) input (octets 0)))
+           (whole (crc32 input)))
+      (expect (crc32 wrapped :start 1 :end (1+ (length input))) :to-be whole)
+      (expect (crc32 input :start split :crc (crc32 input :end split)) :to-be whole)))
+  (it "calls raw codec entry points dynamically on the CRC catalogue vector"
+    (let* ((payload (string-bytes "123456789"))
+           (crc (symbol-function 'aitools.text.domain:crc32))
+           (inflate-fn (symbol-function 'aitools.text.domain:inflate))
+           (deflate-fn (symbol-function 'aitools.text.domain:deflate))
+           (encoded (funcall deflate-fn payload)))
+      (expect (funcall crc payload) :to-be #xCBF43926)
+      (expect (funcall crc payload :start 5 :crc (funcall crc payload :end 5)) :to-be #xCBF43926)
+      (expect (funcall inflate-fn encoded) :to-equalp payload))))
 

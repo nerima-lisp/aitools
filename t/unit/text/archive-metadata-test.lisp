@@ -101,11 +101,7 @@
                 (signals archive-limit-exceeded
                          (aitools.text.domain::%archive-path-metadata-total
                           limit
-                          1))
-                (expect
-                 (aitools.text.domain::%archive-utf8-byte-length "aé日本")
-                 :to-be
-                 (length (string-bytes "aé日本")))))
+                          1))))
           (it
            "rejects ZIP metadata overflow before inflating the crossing target"
            (let ((archive (archive-metadata-test-zip-overrun)))
@@ -128,4 +124,14 @@
                 :to-equal (list :symlink #o7777 0)))
       (signals type-error (funcall make-member :kind invalid-kind))
       (signals type-error (funcall make-member :mode invalid-mode))
-      (signals type-error (funcall make-member :mtime invalid-mtime)))))
+      (signals type-error (funcall make-member :mtime invalid-mtime))))
+  (it "preserves a member mode and mtime"
+    (let ((member (make-archive-member :mode #o644 :mtime 123456)))
+      (expect (archive-member-mode member) :to-be #o644)
+      (expect (archive-member-mtime member) :to-be 123456))))
+(describe "archive UTF-8 path length"
+  (it "counts encoded bytes in a mixed ASCII and non-ASCII name"
+    (let ((name "helloé日本"))
+      (expect (aitools.text.domain::%archive-utf8-byte-length name)
+              :to-be (length (string-bytes name)))
+      (expect (aitools.text.domain::%archive-utf8-byte-length name) :to-be 13))))
