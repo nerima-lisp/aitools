@@ -91,7 +91,7 @@
     (dolist (case '(("scheduled" "<2026-10-19>" t)
                     ("scheduled" "<2026-10-19 09:00-10:00>" t)
                     ("closed" "[2026-10-19 09:00-10:00]" t)
-                    ("scheduled" "<2026-10-19 Mon>" nil)
+                    ("scheduled" "<2026-10-19 Mon>" t)
                     ("scheduled" "[2026-10-19 Mon>" nil)
                     ("closed" "<2026-10-19 Mon>" nil)
                     ("invalid" "<2026-10-19 Mon>" nil)

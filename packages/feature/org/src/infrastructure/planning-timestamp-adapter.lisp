@@ -35,8 +35,21 @@
            1
            0))))
 
+(defun %timestamp-day-name-p (token)
+  "True when TOKEN has the shape Org reads as the day name after a date."
+  (and (plusp (length token))
+       (notany (lambda (character) (find character "]+0123456789>-")) token)))
+
+(defun %timestamp-tokens-without-day-name (timestamp)
+  "The content tokens of TIMESTAMP without the day name after its date.
+Org ignores that name when it reads a date, so it carries no information."
+  (let ((tokens (%timestamp-content-tokens timestamp)))
+    (if (and (second tokens) (%timestamp-day-name-p (second tokens)))
+        (cons (first tokens) (cddr tokens))
+        tokens)))
+
 (defun %timestamp-ast-token-sequence-p (timestamp view)
-  (= (length (%timestamp-content-tokens timestamp)) (%timestamp-component-count view)))
+  (= (length (%timestamp-tokens-without-day-name timestamp)) (%timestamp-component-count view)))
 
 (defun %planning-timestamp-failure (message)
   (%failure :argument message))
@@ -109,17 +122,17 @@
           (values nil (%planning-timestamp-failure "--timestamp is not a valid timestamp for this command")))))))
 
 (defun canonical-planning-timestamp (timestamp view)
-  "TIMESTAMP with the weekday Org writes after its date, so the stored text
-matches what Emacs produces. VIEW is the validated view of TIMESTAMP, whose
-grammar admits no weekday token, so none is replaced."
-  (let* ((start (org-kit:org-timestamp-view-start view))
-         (date (first (%timestamp-content-tokens timestamp)))
-         (date-end (+ (search date timestamp) (length date))))
-    (concatenate 'string
-                 (subseq timestamp 0 date-end)
-                 " "
-                 (aitools.org.domain:org-weekday-abbreviation
-                  (org-kit:org-time-value-year start)
-                  (org-kit:org-time-value-month start)
-                  (org-kit:org-time-value-day start))
-                 (subseq timestamp date-end))))
+  "TIMESTAMP with the weekday of its date after the date, as Emacs writes it.
+A day name already in TIMESTAMP is replaced, right or wrong, as `org-deadline'
+does. VIEW is the validated view of TIMESTAMP."
+  (let ((start (org-kit:org-timestamp-view-start view))
+        (tokens (%timestamp-tokens-without-day-name timestamp)))
+    (format nil "~C~{~A~^ ~}~C"
+            (char timestamp 0)
+            (list* (first tokens)
+                   (aitools.org.domain:org-weekday-abbreviation
+                    (org-kit:org-time-value-year start)
+                    (org-kit:org-time-value-month start)
+                    (org-kit:org-time-value-day start))
+                   (rest tokens))
+            (char timestamp (1- (length timestamp))))))

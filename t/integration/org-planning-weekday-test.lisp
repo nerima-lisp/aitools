@@ -41,17 +41,32 @@
                     ("closed" "[2026-10-24]" "[2026-10-24 Sat]")))
       (expect (%planning-canonical (first case) (second case))
               :to-equal (third case))))
-  (it "keeps rejecting a weekday token, right or wrong"
-    (dolist (timestamp '("<2026-10-20 Tue>" "<2026-10-20 Fri>" "<2026-10-20 Tue 09:00>"))
+  (it "replaces a day name, right or wrong, with the weekday of the date"
+    ;; Expected strings from `org-deadline' of Org 9.8.13.
+    (dolist (case '(("deadline" "<2026-10-20 Tue>" "<2026-10-20 Tue>")
+                    ("deadline" "<2026-10-20 Fri>" "<2026-10-20 Tue>")
+                    ("deadline" "<2026-10-20 Tue 09:00>" "<2026-10-20 Tue 09:00>")
+                    ("deadline" "<2026-10-20 Fri 09:00 +1w>" "<2026-10-20 Tue 09:00 +1w>")
+                    ("deadline" "<2026-10-20 月>" "<2026-10-20 Tue>")
+                    ("deadline" "<2026-10-20  Fri  09:00>" "<2026-10-20 Tue 09:00>")
+                    ("deadline" "<2026-10-20 Fri ++1w>" "<2026-10-20 Tue ++1w>")
+                    ("deadline" "<2026-10-20 Fri .+1w>" "<2026-10-20 Tue .+1w>")
+                    ("deadline" "<2026-10-20 Fri 09:00-10:00>" "<2026-10-20 Tue 09:00-10:00>")
+                    ("closed" "[2026-10-24 Sat 10:00]" "[2026-10-24 Sat 10:00]")))
+      (expect (%planning-canonical (first case) (second case))
+              :to-equal (third case)))
+    (expect (%planning-canonical "deadline" (format nil "<2026-10-20~CFri~C09:00>" #\Tab #\Tab))
+            :to-equal "<2026-10-20 Tue 09:00>"))
+  (it "still rejects a token that is neither a day name nor a timestamp component"
+    (dolist (timestamp '("<2026-10-20 Tue Wed>" "<2026-10-20 09:00 x>"))
       (let ((failure (nth-value 1 (aitools.org.infrastructure::validate-planning-timestamp
                                    "scheduled" timestamp))))
-        (expect (aitools.org.domain:org-failure-kind failure) :to-be :argument)
-        (expect (aitools.org.domain:org-failure-message failure)
-                :to-equal "--timestamp contains an unsupported suffix"))))
+        (expect (aitools.org.domain:org-failure-kind failure) :to-be :argument))))
   (it "writes and reports the canonical timestamp"
     (dolist (case '(("scheduled" "<2026-10-20>" "SCHEDULED: <2026-10-20 Tue>")
                     ("deadline" "<2026-10-20 09:00 +1w>" "DEADLINE: <2026-10-20 Tue 09:00 +1w>")
-                    ("closed" "[2026-10-19 09:00]" "CLOSED: [2026-10-19 Mon 09:00]")))
+                    ("closed" "[2026-10-19 09:00]" "CLOSED: [2026-10-19 Mon 09:00]")
+                    ("deadline" "<2026-10-20 Fri>" "DEADLINE: <2026-10-20 Tue>")))
       (multiple-value-bind (text reported failure)
           (%planning-weekday-edit (first case) (second case))
         (expect failure :to-be nil)

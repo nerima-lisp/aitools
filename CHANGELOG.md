@@ -20,8 +20,10 @@
   reason, instead of a fixed sentence. Error codes are unchanged.
 
 - Make `org planning set` store the timestamp with the weekday, as Emacs does:
-  `<2026-10-20>` is written and reported as `<2026-10-20 Tue>`. Input that
-  already carries a weekday is still rejected.
+  `<2026-10-20>` is written and reported as `<2026-10-20 Tue>`. As in Org, a
+  day name after the date is ignored and replaced with the weekday of the date,
+  so `<2026-10-20 Fri>` is written as `<2026-10-20 Tue>`. Tabs and repeated
+  spaces between the parts become one space, as Emacs writes them.
 - Fix `org archive` failing with `internal.unexpected` on a DONE heading whose
   planning line starts with `CLOSED:`. Completing a heading that has `SCHEDULED:`
   now writes `CLOSED:` before it, and deleting the last planning keyword keeps

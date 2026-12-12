@@ -132,8 +132,7 @@
     (put ws "invalid-plan.org" (format nil "* TODO Release~%"))
     (let ((before (file-octets ws "invalid-plan.org")))
       (dolist (timestamp
-               (list "<2026-10-20 Tue>"
-                     "%%(diary-float t 4 2)"
+               (list "%%(diary-float t 4 2)"
                      "<2026-10-20>--<2026-10-22>"
                      "<2026-10-20 +1d +2w>"
                      "<2026-10-20 -1d --2d>"
