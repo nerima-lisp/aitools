@@ -10,6 +10,7 @@ let
     cl-codec-kit
     cl-parser-kit
     cl-markdown-kit
+    cl-text-similarity-kit
     cl-json-kit
     cl-boundary-kit
     cl-concurrent-kit
@@ -29,6 +30,12 @@ let
     cl-observability-kit
     cl-cli
     ;
+  similarityKit = ctx.cl.lispDerivation {
+    pname = "cl-text-similarity-kit";
+    version = ctx.cl.fromAsdSystem "${cl-text-similarity-kit}/cl-text-similarity-kit.asd";
+    src = cl-text-similarity-kit;
+    lispSystem = "cl-text-similarity-kit";
+  };
   dateKit = ctx.cl.lispDerivation {
     pname = "cl-date-kit";
     version = ctx.cl.fromAsdSystem "${cl-date-kit}/cl-date-kit.asd";
@@ -242,6 +249,7 @@ in
   tomlKit
   orgKit
   markdownKit
+  similarityKit
   observabilityKit
   (ctx.cl.lispDerivation {
     pname = "cl-cli";

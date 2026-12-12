@@ -90,7 +90,7 @@
                                                             (:file "org")
                                                             (:file "md")
                                                             (:file "store")
-                                                            (:file "text")))
+                                                            (:file "text") (:file "similarity")))
                                                           (:file "structure-source-scanner-reader" :depends-on ("structure-context-allowances"))
                                                           (:file "structure-source-scanner-reader-cache" :depends-on ("structure-source-scanner-reader"))
                                                           (:file "structure-dead-code-source" :depends-on ("structure-source-scanner" "structure-source-scanner-reader"))

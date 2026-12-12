@@ -18,6 +18,11 @@
       flake = false;
     };
 
+    cl-text-similarity-kit = {
+      url = "github:nerima-lisp/cl-text-similarity-kit/fd2ca2ce08ddd3b763a7d678698c4e6022badbe6";
+      flake = false;
+    };
+
     cl-regex-kit = {
       url = "github:nerima-lisp/cl-regex-kit/v2.2.0";
       flake = false;
@@ -155,6 +160,7 @@
       nixpkgs,
       cl-nix-forge,
       cl-cli,
+      cl-text-similarity-kit,
       cl-regex-kit,
       cl-json-kit,
       cl-codec-kit,

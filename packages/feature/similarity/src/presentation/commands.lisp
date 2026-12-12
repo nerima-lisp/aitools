@@ -1,0 +1,50 @@
+(in-package #:aitools.similarity.presentation)
+
+(defun %schema ()
+  (let ((entry (first aitools.data:*similarity-command-schemas*)))
+    (aitools.protocol.domain:make-command-schema
+     (getf entry :name) (getf entry :summary) :args (getf entry :args)
+     :output-fields (getf entry :output-fields) :error-codes (getf entry :error-codes))))
+
+(defun %value (name &rest args)
+  (apply #'make-option :name name :kind :value :description name args))
+
+(defun %pairs-command (boundaries)
+  (make-command
+   :name "pairs" :description "Find similar text in files."
+   :positionals (list (make-positional :key :paths :name "path" :rest-p t :required-p nil))
+   :options (list (%value "unit" :choices '("sentence" "paragraph" "section") :default "sentence")
+                  (%value "measure" :choices '("content" "trigram" "char5" "bm25") :default "content")
+                  (%value "min" :default "0.5")
+                  (%value "limit" :type :integer :min 1 :default 40)
+                  (%value "min-words" :type :integer :min 0 :default 6)
+                  (%value "scope" :choices '("across" "within" "all") :default "across")
+                  (%value "glob" :multiple-p t) (%value "lang")
+                  (make-option :name "no-ignore" :kind :flag :description "Include ignored files.")
+                  (%value "skip-larger-than") (%value "newer") (%value "tx"))
+   :handler
+   (lambda (invocation)
+     (aitools.protocol.application:call-with-command-result/k
+      (lambda (&rest continuations)
+        (let* ((*read-eval* nil)
+               (minimum (ignore-errors (multiple-value-bind (value end) (read-from-string (option-value invocation :min)) (when (= end (length (option-value invocation :min))) value)))))
+          (if (and (realp minimum) (<= 0 minimum 1))
+              (apply #'aitools.similarity.application:similar-pairs/k boundaries
+                     :paths (positional-value invocation :paths)
+                     :unit (intern (string-upcase (option-value invocation :unit)) :keyword)
+                     :measure (intern (string-upcase (option-value invocation :measure)) :keyword)
+                     :scope (intern (string-upcase (option-value invocation :scope)) :keyword)
+                     :minimum minimum :limit (option-value invocation :limit)
+                     :min-words (option-value invocation :min-words)
+                     :glob (option-value invocation :glob) :lang (option-value invocation :lang)
+                     :no-ignore (option-value invocation :no-ignore)
+                     :skip-larger-than (option-value invocation :skip-larger-than)
+                     :newer (option-value invocation :newer) :tx (option-value invocation :tx)
+                     :root (option-value invocation :root) continuations)
+              (funcall (getf continuations :on-error) "argument.invalid" "--min must be between 0 and 1"))))))))
+
+(defun register-similarity-commands (registry boundaries)
+  (aitools.protocol.application:register-command-declarations
+   registry (list (aitools.protocol.application:define-command "similar.pairs"
+                    (:group "similar" :command-builder #'%pairs-command :schema (%schema)))) boundaries)
+  registry)
