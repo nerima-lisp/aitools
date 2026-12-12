@@ -68,7 +68,7 @@
    (:file "presentation/md/command-schema-data")
    (:file "presentation/edit/command-schema-data")
    (:file "presentation/edit/doc-command-schema-data")
-   (:file "presentation/net/command-schema-data") (:file "presentation/similarity/command-schema-data") (:file "presentation/similarity/exports" :depends-on ("presentation/similarity/command-schema-data"))))
+   (:file "presentation/net/command-schema-data") (:file "presentation/similarity/command-schema-data") (:module "presentation/similarity" :depends-on ("presentation/similarity/command-schema-data") :serial t :components ((:file "more-schema-data") (:file "exports")))))
 
 (defsystem "aitools"
   :description "An AI-agent-oriented replacement for cat/grep/sed/find/jq/tar and friends: JSON-only output, crash-safe writes, and a built-in undo history."
