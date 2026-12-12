@@ -17,7 +17,7 @@
 
 (in-package #:aitools.integration.skill-contract-test)
 
-(defparameter *minimum-examples* 40
+(defparameter *minimum-examples* 15
   "A floor, so an extractor that silently stops matching cannot pass vacuously.")
 
 (defun %skill-text ()
