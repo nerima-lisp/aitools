@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.5.0
 
 - `time now` and ISO 8601 `time convert` return `input.syntax-error` when the
   formatted local year is outside 0000–9999.
