@@ -1,0 +1,21 @@
+(in-package #:aitools.data)
+(defparameter *similarity-command-schemas*
+  '((:name "similar.pairs"
+     :summary "Find similar text in files."
+     :args ((:name "path" :kind "positional" :type "string" :repeatable t :description "Files and directories to scan.")
+            (:name "--unit" :type "enum" :choices ("sentence" "paragraph" "section") :default "sentence" :description "Text unit.")
+            (:name "--measure" :type "enum" :choices ("content" "trigram" "char5" "bm25") :default "content" :description "Similarity measure.")
+            (:name "--min" :type "number" :default 0.5 :description "Minimum score.")
+            (:name "--limit" :type "integer" :default 40 :description "Maximum pairs.")
+            (:name "--min-words" :type "integer" :default 6 :description "Minimum words in a unit.")
+            (:name "--scope" :type "enum" :choices ("across" "within" "all") :default "across" :description "File scope.")
+            (:name "--glob" :type "string" :repeatable t :description "Filter paths.")
+            (:name "--lang" :type "string" :description "Filter languages.")
+            (:name "--no-ignore" :type "flag" :description "Include ignored files.")
+            (:name "--skip-larger-than" :type "size" :description "Skip large files.")
+            (:name "--newer" :type "string" :description "Filter by modification time.")
+            (:name "--tx" :type "string" :description "Read staged changes."))
+     :output-fields ((:name "pairs" :description "Matching pairs.") (:name "units" :description "Units searched.")
+                     (:name "files_scanned" :description "Files scanned.") (:name "skipped" :description "Skipped files.")
+                     (:name "truncated" :description "Whether results were limited."))
+     :error-codes ("argument.invalid" "input.not-found" "refusal.too-large"))))

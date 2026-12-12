@@ -1,0 +1,10 @@
+(in-package #:aitools.similarity.composition)
+(defun make-similarity-dependencies (&key workspace-host open-store &allow-other-keys)
+  (let ((boundaries (cl-boundary-kit:make-boundary-context)))
+    (dolist (capability (list (cons :similarity-workspace-host workspace-host)
+                              (cons :similarity-open-store open-store)
+                              (cons :similarity-universal-now #'get-universal-time)))
+      (setf boundaries (cl-boundary-kit:boundary-context-with boundaries (car capability) (cdr capability))))
+    boundaries))
+(aitools/cli:define-context-command-registration :similarity
+  #'aitools.similarity.presentation:register-similarity-commands #'make-similarity-dependencies)

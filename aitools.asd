@@ -68,7 +68,7 @@
    (:file "presentation/md/command-schema-data")
    (:file "presentation/edit/command-schema-data")
    (:file "presentation/edit/doc-command-schema-data")
-   (:file "presentation/net/command-schema-data")))
+   (:file "presentation/net/command-schema-data") (:file "presentation/similarity/command-schema-data") (:file "presentation/similarity/exports" :depends-on ("presentation/similarity/command-schema-data"))))
 
 (defsystem "aitools"
   :description "An AI-agent-oriented replacement for cat/grep/sed/find/jq/tar and friends: JSON-only output, crash-safe writes, and a built-in undo history."
@@ -94,7 +94,7 @@
                "aitools/feature/env"
                "aitools/feature/md"
                "aitools/feature/util"
-               "aitools/feature/net")
+               "aitools/feature/net" "aitools/feature/similarity")
   :pathname "."
   :around-compile (lambda (next)
                     (let ((*package* (or (find-package "AITOOLS") *package*)))
@@ -134,7 +134,7 @@
                "aitools/feature/env/presentation"
                "aitools/feature/md/presentation"
                "aitools/feature/util/presentation"
-               "aitools/feature/net/presentation")
+               "aitools/feature/net/presentation" "aitools/feature/similarity/presentation")
   :pathname "."
   :components ((:module "src"
                 :pathname "src/"

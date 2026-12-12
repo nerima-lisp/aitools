@@ -1,0 +1,43 @@
+(in-package #:aitools.similarity.application)
+
+(defun %unit-json (unit)
+  (destructuring-bind (path line end-line) (cl-text-similarity-kit:unit-location unit)
+    (aitools.protocol.domain:json-object-from-alist
+     (list (cons "path" path) (cons "line" line) (cons "end_line" end-line)
+           (cons "text" (cl-text-similarity-kit:unit-text unit))))))
+
+(aitools.kernel.domain:define-flow
+    (similar-pairs/k boundaries &key paths root tx (unit :sentence) (measure :content)
+      (minimum 0.5d0) (limit 40) (min-words 6) (scope :across)
+      glob lang no-ignore skip-larger-than newer on-ok on-partial on-error)
+  (%scan/k boundaries paths root tx unit min-words glob lang no-ignore skip-larger-than newer
+   :on-error (lambda (code message &key repairs)
+               (aitools.kernel.domain:flow-continue :on-error code message :repairs repairs))
+   :on-scanned
+   (lambda (units files skipped)
+     (flet ((too-large ()
+              (aitools.kernel.domain:flow-continue :on-error "refusal.too-large"
+               "The similarity search exceeds its work limit."
+               :repairs (list (aitools.protocol.domain:repair "narrow-search" "Narrow paths, raise --min-words, or choose another measure." (aitools.protocol.domain:command-line (append (list "aitools") (when root (list "--root" root)) (list "similar" "pairs" "--min-words" (princ-to-string (1+ min-words))) paths)))))))
+       (if (> (length units) 20000)
+           (too-large)
+           (multiple-value-bind (pairs capped)
+               (cl-text-similarity-kit:search-pairs units :measure measure :scope scope
+                                                   :threshold minimum :candidate-cap 10000000)
+             (if capped
+                 (too-large)
+                 (let* ((vector (coerce units 'vector))
+                        (truncated (> (length pairs) limit))
+                        (fields (list (cons "pairs"
+                                           (loop for pair in pairs repeat limit
+                                                 collect (aitools.protocol.domain:json-object-from-alist
+                                                          (list (cons "score" (float (cl-text-similarity-kit:pair-score pair) 1d0))
+                                                                (cons "a" (%unit-json (aref vector (cl-text-similarity-kit:pair-first pair))))
+                                                                (cons "b" (%unit-json (aref vector (cl-text-similarity-kit:pair-second pair))))))))
+                                      (cons "units" (length units)) (cons "files_scanned" files)
+                                      (cons "skipped" skipped)
+                                      (cons "truncated" (aitools.protocol.domain:json-boolean truncated)))))
+                   (if truncated
+                       (aitools.kernel.domain:flow-continue :on-partial
+                        (append fields (list (cons "next_commands" (list (aitools.protocol.domain:command-line (append (list "aitools") (when root (list "--root" root)) (list "similar" "pairs" "--unit" (string-downcase (symbol-name unit)) "--measure" (string-downcase (symbol-name measure)) "--min" (princ-to-string minimum) "--min-words" (princ-to-string min-words) "--scope" (string-downcase (symbol-name scope)) "--limit" (princ-to-string (length pairs))) (loop for pattern in glob append (list "--glob" pattern)) (when lang (list "--lang" lang)) (when no-ignore (list "--no-ignore")) (when skip-larger-than (list "--skip-larger-than" skip-larger-than)) (when newer (list "--newer" newer)) (when tx (list "--tx" tx)) paths)))))))
+                       (aitools.kernel.domain:flow-continue :on-ok fields))))))))))

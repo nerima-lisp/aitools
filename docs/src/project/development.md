@@ -22,8 +22,8 @@ checkouts below `$HOME/src/nerima-lisp`:
 
 - Direct dependencies: cl-cli, cl-weave, cl-json-kit, cl-regex-kit,
   cl-codec-kit, cl-host-kit, cl-boundary-kit, cl-concurrent-kit,
-  and cl-process-kit.
-- Transitive dependencies: cl-date-kit, cl-log-kit, and cl-parser-kit.
+  cl-process-kit, cl-markdown-kit, cl-parser-kit, and cl-text-similarity-kit.
+- Transitive dependencies: cl-date-kit and cl-log-kit.
 
 Use the versions pinned in `flake.nix`.
 
