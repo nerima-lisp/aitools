@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.5.2
+
+- The `aitools` agent skill is about 75% smaller. It no longer restates
+  per-command flags, examples, and host-inspection details that
+  `aitools schema <command>` returns. It keeps the exit codes, the error
+  envelope, guard and transaction rules, workspace and secret handling, and
+  which command to use for which job. It also no longer says that
+  `sys snapshot` has no overall deadline.
+
 ## v0.5.1
 
 - `time now` and ISO 8601 `time convert` return `input.syntax-error` when the

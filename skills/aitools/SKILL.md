@@ -2,7 +2,7 @@
 name: aitools
 description: Use when aitools is installed and a task reads, searches, edits, or transforms files, queries structured documents, inspects the host, makes HTTP or DNS requests, or runs programs.
 metadata:
-  version: 0.5.1
+  version: 0.5.2
 ---
 
 # aitools
