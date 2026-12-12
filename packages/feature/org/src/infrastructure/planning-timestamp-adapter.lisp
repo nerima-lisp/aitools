@@ -37,8 +37,7 @@
 
 (defun %timestamp-day-name-p (token)
   "True when TOKEN has the shape Org reads as the day name after a date."
-  (and (plusp (length token))
-       (notany (lambda (character) (find character "]+0123456789>-")) token)))
+  (notany (lambda (character) (find character "]+0123456789>-")) token))
 
 (defun %timestamp-tokens-without-day-name (timestamp)
   "The content tokens of TIMESTAMP without the day name after its date.
