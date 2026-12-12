@@ -1,0 +1,20 @@
+(in-package #:aitools.similarity.test)
+
+(describe "similar pool and eval through the CLI"
+  (it "pools, excludes judged IDs, and evaluates two label files"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (aitools.test.support:write-text (concatenate 'string root "/a.txt") "alpha beta gamma delta epsilon zeta eta red")
+      (aitools.test.support:write-text (concatenate 'string root "/b.txt") "alpha beta gamma delta epsilon zeta eta blue")
+      (let* ((pool (%run-ok root '("similar" "pool" "a.txt" "b.txt")))
+             (pairs (aitools.test.support:envelope-value pool "pairs"))
+             (id (aitools.test.support:envelope-value (aref pairs 0) "id"))
+             (label (format nil "{\"id\":\"~A\",\"label\":\"D\"}~%" id)))
+        (expect (length pairs) :to-equal 1)
+        (aitools.test.support:write-text (concatenate 'string root "/one.jsonl") label)
+        (aitools.test.support:write-text (concatenate 'string root "/two.jsonl") label)
+        (let ((excluded (%run-ok root '("similar" "pool" "a.txt" "b.txt" "--judged" "one.jsonl")))
+              (evaluation (%run-ok root '("similar" "eval" "a.txt" "b.txt" "--labels" "one.jsonl" "--labels" "two.jsonl"))))
+          (expect (length (aitools.test.support:envelope-value excluded "pairs")) :to-equal 0)
+          (expect (length (aitools.test.support:envelope-value evaluation "measures")) :to-equal 4)
+          (expect (length (aitools.test.support:envelope-value evaluation "kappa")) :to-equal 1))))))

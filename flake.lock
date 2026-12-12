@@ -365,17 +365,17 @@
     "cl-text-similarity-kit": {
       "flake": false,
       "locked": {
-        "lastModified": 1797109386,
-        "narHash": "sha256-KFIA3+mtSbj5SKzAZm5so/KTbzCMRitdG8EWKMGZEEE=",
+        "lastModified": 1797110981,
+        "narHash": "sha256-+UXMTx5RjVqyyqyFGz/vXgpEIZCOvoPM0eCqJ34eUyg=",
         "owner": "nerima-lisp",
         "repo": "cl-text-similarity-kit",
-        "rev": "fd2ca2ce08ddd3b763a7d678698c4e6022badbe6",
+        "rev": "11b9d10da2d40280d993e4b4b37211898b9718ed",
         "type": "github"
       },
       "original": {
         "owner": "nerima-lisp",
         "repo": "cl-text-similarity-kit",
-        "rev": "fd2ca2ce08ddd3b763a7d678698c4e6022badbe6",
+        "rev": "11b9d10da2d40280d993e4b4b37211898b9718ed",
         "type": "github"
       }
     },

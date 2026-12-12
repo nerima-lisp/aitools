@@ -70,11 +70,9 @@
                                                 ((aitools.text.domain:binary-octets-p octets) (push (aitools.protocol.domain:json-object-from-alist (list (cons "path" path) (cons "reason" "binary"))) skipped))
                                                 (t (incf files)
                                                    (let* ((text (aitools.text.domain:decode-utf8 octets))
-                                                          (found (if (%markdown-p path)
-                                                                     (aitools.similarity.domain:extract-markdown-units path text unit min-words)
-                                                                     (aitools.similarity.domain:extract-units path text unit min-words))))
+                                                          (found (if (eq unit :phrase) (aitools.similarity.domain:extract-phrase-units path text (%markdown-p path) min-words) (if (%markdown-p path) (aitools.similarity.domain:extract-markdown-units path text unit min-words) (aitools.similarity.domain:extract-units path text unit min-words)))))
                                                      (setf units (nconc units found)))))))
-                                      (and (> (length units) 20000) :stop))
+                                      (and (not (eq unit :phrase)) (> (length units) 20000) :stop))
                               :on-error (lambda (reason path)
                                           (aitools.kernel.domain:flow-continue :on-error
                                            (if (eq reason :not-found) "input.not-found" "argument.invalid")

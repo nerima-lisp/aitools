@@ -43,8 +43,4 @@
                      :root (option-value invocation :root) continuations)
               (funcall (getf continuations :on-error) "argument.invalid" "--min must be between 0 and 1"))))))))
 
-(defun register-similarity-commands (registry boundaries)
-  (aitools.protocol.application:register-command-declarations
-   registry (list (aitools.protocol.application:define-command "similar.pairs"
-                    (:group "similar" :command-builder #'%pairs-command :schema (%schema)))) boundaries)
-  registry)
+(defun register-similarity-commands (registry boundaries) (aitools.protocol.application:register-command-declarations registry (list (aitools.protocol.application:define-command "similar.pairs" (:group "similar" :command-builder (function %pairs-command) :schema (%schema))) (aitools.protocol.application:define-command "similar.phrases" (:group "similar" :command-builder (function %phrases-command) :schema (%named-schema "similar.phrases"))) (aitools.protocol.application:define-command "similar.pool" (:group "similar" :command-builder (function %pool-command) :schema (%named-schema "similar.pool"))) (aitools.protocol.application:define-command "similar.eval" (:group "similar" :command-builder (function %eval-command) :schema (%named-schema "similar.eval")))) boundaries) registry)

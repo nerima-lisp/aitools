@@ -1,0 +1,30 @@
+(in-package #:aitools.data)
+
+(let* ((existing (first *similarity-command-schemas*))
+       (args (getf existing :args))
+       (path (first args))
+       (scan (subseq args 7))
+       (unit (second args))
+       (min-words (sixth args))
+       (errors '("argument.invalid" "input.not-found" "refusal.too-large")))
+  (setf *similarity-command-schemas*
+        (append *similarity-command-schemas*
+                (list
+                 (list :name "similar.phrases" :summary "Find shared word sequences."
+                       :args (append (list path '(:name "--words" :type "integer" :default 8 :description "Minimum run length.")
+                                           '(:name "--limit" :type "integer" :default 40 :description "Maximum file pairs.")) scan)
+                       :output-fields '((:name "pairs" :description "File pairs and shared runs.")
+                                        (:name "files_scanned" :description "Files scanned.")
+                                        (:name "skipped" :description "Skipped files.")
+                                        (:name "truncated" :description "Whether results were limited.")) :error-codes errors)
+                 (list :name "similar.pool" :summary "Build a pool for annotation."
+                       :args (append (list path unit '(:name "--depth" :type "integer" :default 40 :description "Ranking depth.")
+                                           min-words '(:name "--judged" :type "string" :repeatable t :description "Previously judged labels.")) scan)
+                       :output-fields '((:name "pairs" :description "Unjudged pairs.") (:name "key" :description "Ranking key.")
+                                        (:name "files_scanned" :description "Files scanned.") (:name "skipped" :description "Skipped files.")) :error-codes errors)
+                 (list :name "similar.eval" :summary "Evaluate similarity rankings."
+                       :args (append (list path unit '(:name "--depth" :type "integer" :default 40 :description "Ranking depth.")
+                                           min-words '(:name "--labels" :type "string" :repeatable t :required t :description "Label file.")
+                                           '(:name "--reference" :type "enum" :choices ("content" "trigram" "char5" "bm25") :default "content" :description "Reference measure.")) scan)
+                       :output-fields '((:name "measures" :description "Evaluation metrics.") (:name "kappa" :description "Inter-rater agreement.")
+                                        (:name "files_scanned" :description "Files scanned.") (:name "skipped" :description "Skipped files.")) :error-codes errors)))))
