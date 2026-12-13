@@ -26,10 +26,17 @@
         (expect (third entry) :to-equal 2/5)
         (expect (fourth entry) :to-equal 1/2))))
   (it "compares the non-reference measure against the reference IDs"
-    (let ((label-table (make-hash-table :test #'equal)))
+    (let ((label-table (make-hash-table :test #'equal)) (forward nil))
       (dolist (id '("a" "b" "c")) (setf (gethash id label-table) :d))
       (multiple-value-bind (metrics kappas)
           (aitools.similarity.application::%evaluation
            '((:content) (:trigram ("a") ("b") ("c"))) (list label-table) 3 :content)
         (declare (ignore kappas))
-        (expect (seventh (second metrics)) :to-equal 1/4)))))
+        (setf forward (seventh (second metrics)))
+        (expect forward :to-equal 1/4))
+      (multiple-value-bind (metrics kappas)
+          (aitools.similarity.application::%evaluation
+           '((:content) (:trigram ("a") ("b") ("c"))) (list label-table) 3 :trigram)
+        (declare (ignore kappas))
+        (expect (seventh (first metrics)) :to-equal 1/4)
+        (expect (seventh (first metrics)) :to-equal forward)))))

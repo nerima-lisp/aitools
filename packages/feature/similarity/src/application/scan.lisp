@@ -15,7 +15,7 @@
                      (aitools.workspace.application:make-workspace-entry
                       :name name :kind kind
                       :size (if (eq kind :file) (length (or (aitools.store.application:view-read-file view path) #())) 0)
-                      :mtime (if old (aitools.workspace.application:workspace-entry-mtime old) now)
+                      :mtime (or (and state (aitools.store.domain:entry-state-mtime state)) (and old (aitools.workspace.application:workspace-entry-mtime old)) now)
                       :mode (or (and state (aitools.store.domain:entry-state-mode state))
                                 (and old (aitools.workspace.application:workspace-entry-mode old)) #o644)))))
              (aitools.store.application:view-directory-entries view relative)))

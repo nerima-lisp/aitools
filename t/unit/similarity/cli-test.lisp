@@ -69,3 +69,19 @@
              (skipped (aitools.test.support:envelope-value result "skipped")))
         (expect (length skipped) :to-equal 1)
         (expect (aitools.test.support:envelope-value (aref skipped 0) "reason") :to-equal "binary")))))
+
+(describe "staged modification time filtering"
+  (it "includes touched and new files and excludes untouched old files"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (dolist (name '("old.txt" "untouched.txt"))
+        (aitools.test.support:write-text (concatenate 'string root "/" name) "alpha bravo charlie delta epsilon zeta")
+        (%run-ok root (list "touch" name "--mtime" "@1000000000")))
+      (let* ((tx (aitools.test.support:envelope-value (%run-ok root '("tx" "begin")) "tx"))
+             (now (format nil "@~D" (aitools.kernel.domain:universal-time-to-unix-seconds (get-universal-time)))))
+        (%run-ok root (list "touch" "old.txt" "--mtime" now "--tx" tx))
+        (%run-ok root (list "write" "new.txt" "--content" "alpha bravo charlie delta epsilon zeta" "--tx" tx))
+        (dolist (case '(("old.txt" 1) ("new.txt" 1) ("untouched.txt" 0)))
+          (let ((result (%run-ok root (list "similar" "pairs" (first case) "--tx" tx "--newer" "1h" "--min" "0"))))
+            (expect (aitools.test.support:envelope-value result "files_scanned") :to-equal (second case))))
+        (%run-ok root (list "tx" "abort" tx))))))
