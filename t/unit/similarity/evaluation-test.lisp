@@ -113,3 +113,38 @@
                               :to-equal "alpha bravo charlie delta echo foxtrot golf hotel")))))
             (when (eq flow #'aitools.similarity.application:similar-pairs/k)
               (expect (cdr (assoc "units" fields :test #'equal)) :to-equal 2))))))))
+
+(describe "similarity default unit and measure"
+  (it "uses sentence units and content scoring when options are omitted"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (aitools.test.support:write-text
+       (concatenate 'string root "/a.txt")
+       (format nil "Alpha bravo charlie delta echo foxtrot golf hotel india. Red orange yellow green blue indigo violet bright sky.~%~%short."))
+      (aitools.test.support:write-text
+       (concatenate 'string root "/b.txt")
+       (format nil "Alpha bravo charlie delta echo foxtrot golf hotel juliet. Red orange yellow green blue indigo violet bright night.~%~%short."))
+      (let ((boundaries (aitools.similarity.composition::make-similarity-dependencies
+                         :workspace-host (aitools.workspace.infrastructure:make-host-workspace-boundaries))))
+        (flet ((pairs (&rest options)
+                 (apply #'aitools.similarity.application:similar-pairs/k boundaries
+                        :root root :on-ok #'identity
+                        :on-partial (lambda (&rest args) (error "Unexpected partial: ~S" args))
+                        :on-error (lambda (&rest args) (error "Unexpected error: ~S" args)) options)))
+          (let* ((defaults (pairs))
+                 (content (pairs :measure :content))
+                 (trigram (pairs :measure :trigram))
+                 (default-pair (first (cdr (assoc "pairs" defaults :test #'equal))))
+                 (content-pair (first (cdr (assoc "pairs" content :test #'equal))))
+                 (trigram-pair (first (cdr (assoc "pairs" trigram :test #'equal))))
+                 (default-score (cdr (assoc "score" (aitools.protocol.domain:json-object-members default-pair) :test #'equal)))
+                 (content-score (cdr (assoc "score" (aitools.protocol.domain:json-object-members content-pair) :test #'equal)))
+                 (trigram-score (cdr (assoc "score" (aitools.protocol.domain:json-object-members trigram-pair) :test #'equal))))
+            (expect (cdr (assoc "units" defaults :test #'equal)) :to-equal 4)
+            (expect (= default-score content-score) :to-be-truthy)
+            (expect (= default-score trigram-score) :to-be nil)))
+        (let ((pool (aitools.similarity.application:similar-pool-eval/k
+                     boundaries :root root :on-ok #'identity
+                     :on-partial (lambda (&rest args) (error "Unexpected partial: ~S" args))
+                     :on-error (lambda (&rest args) (error "Unexpected error: ~S" args)))))
+          (expect (> (length (cdr (assoc "pairs" pool :test #'equal))) 1) :to-be-truthy))))))
