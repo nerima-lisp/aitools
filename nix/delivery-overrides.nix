@@ -104,7 +104,7 @@ in
   # Run end-to-end specs against the delivered package with the
   # external tools and time-zone data they require.
   # Linux's checks.default runs the full suite. Darwin's checks.default
-  # validates delivery and schema; Darwin CI runs all specs via apps.test.
+  # validates delivery and schema; run all Darwin specs on the host via apps.test.
   checks.default =
     if ctx.pkgs.stdenv.hostPlatform.isDarwin then
       ctx.pkgs.runCommand "aitools-delivery-check" { nativeBuildInputs = [ ctx.pkgs.jq ]; } ''

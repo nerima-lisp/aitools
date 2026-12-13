@@ -71,9 +71,9 @@ nix build              # -> ./result/bin/aitools
 ./result/bin/aitools --version
 ```
 
-`flake.nix` declares `x86_64-linux` and `aarch64-darwin`. CI requires both
-platforms: the Linux Nix test suite and the Darwin delivery checks plus the
-full host test suite. See [development](https://nerima-lisp.github.io/aitools/project/development/)
+`flake.nix` declares `x86_64-linux` and `aarch64-darwin`. CI runs the Linux
+test suite and evaluates both systems. Run the Darwin checks locally. See
+[development](https://nerima-lisp.github.io/aitools/project/development/)
 for the commands. The package's `bin/` also holds
 `cl-process-kit-spawn`, the helper `bg start` uses to detach a process; aitools
 looks for it next to its own executable, so copy both together.
