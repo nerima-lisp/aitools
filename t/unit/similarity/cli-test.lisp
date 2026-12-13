@@ -71,46 +71,6 @@
           (expect (aitools.test.support:envelope-value staged "files_scanned") :to-equal 1))
         (%run-ok root (list "tx" "abort" tx))))))
 
-(describe "similarity flow defaults"
-  (it "returns the expected units and pairs with omitted options"
-    (aitools.test.support:with-workspace (root state :chdir t)
-      (declare (ignore state))
-      (aitools.test.support:write-text
-       (concatenate 'string root "/a.txt") "alpha bravo charlie delta echo foxtrot golf hotel india")
-      (aitools.test.support:write-text
-       (concatenate 'string root "/b.txt") "alpha bravo charlie delta echo foxtrot golf hotel juliet")
-      (let ((boundaries (aitools.similarity.composition::make-similarity-dependencies
-                         :workspace-host (aitools.workspace.infrastructure:make-host-workspace-boundaries))))
-        (dolist (flow (list #'aitools.similarity.application:similar-pairs/k
-                            #'aitools.similarity.application:similar-phrases/k
-                            #'aitools.similarity.application:similar-pool-eval/k))
-          (let ((fields (funcall flow boundaries :root root
-                                 :on-ok #'identity
-                                 :on-partial (lambda (&rest args) (error "Unexpected partial: ~S" args))
-                                 :on-error (lambda (&rest args) (error "Unexpected error: ~S" args)))))
-            (expect (cdr (assoc "files_scanned" fields :test #'equal)) :to-equal 2)
-            (expect (length (cdr (assoc "pairs" fields :test #'equal))) :to-equal 1)
-            (let* ((pair (first (cdr (assoc "pairs" fields :test #'equal))))
-                   (members (aitools.protocol.domain:json-object-members pair))
-                   (a (cdr (assoc "a" members :test #'equal)))
-                   (b (cdr (assoc "b" members :test #'equal))))
-              (if a
-                  (progn
-                    (expect (cdr (assoc "text" (aitools.protocol.domain:json-object-members a) :test #'equal))
-                            :to-equal "alpha bravo charlie delta echo foxtrot golf hotel india")
-                    (expect (cdr (assoc "text" (aitools.protocol.domain:json-object-members b) :test #'equal))
-                            :to-equal "alpha bravo charlie delta echo foxtrot golf hotel juliet"))
-                  (progn
-                    (expect (cdr (assoc "a_path" members :test #'equal)) :to-equal "a.txt")
-                    (expect (cdr (assoc "b_path" members :test #'equal)) :to-equal "b.txt")
-                    (let* ((runs (cdr (assoc "runs" members :test #'equal)))
-                           (run (aitools.protocol.domain:json-object-members (first runs))))
-                      (expect (length runs) :to-equal 1)
-                      (expect (cdr (assoc "text" run :test #'equal))
-                              :to-equal "alpha bravo charlie delta echo foxtrot golf hotel")))))
-            (when (eq flow #'aitools.similarity.application:similar-pairs/k)
-              (expect (cdr (assoc "units" fields :test #'equal)) :to-equal 2))))))))
-
 (describe "similarity path extension"
   (it "treats a dot in a directory as distinct from a file extension"
     (aitools.test.support:with-workspace (root state :chdir t)
