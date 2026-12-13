@@ -1,4 +1,24 @@
 (in-package #:aitools.similarity.test)
+(describe "similar phrases continuation filters"
+  (it "retains scan filters and transaction in the next command"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (dolist (name (list "a.lisp" "b.lisp" "c.lisp"))
+        (aitools.test.support:write-text (concatenate (quote string) root "/" name) "alpha bravo charlie delta"))
+      (let ((tx (aitools.test.support:envelope-value (%run-ok root (list "tx" "begin")) "tx")))
+        (multiple-value-bind (code envelope stream)
+            (aitools.test.support:run-aitools
+             root (list "similar" "phrases" "a.lisp" "b.lisp" "c.lisp" "--words" "4" "--limit" "1"
+                        "--glob" "*.lisp" "--lang" "common-lisp" "--no-ignore"
+                        "--skip-larger-than" "1MiB" "--newer" "1d" "--tx" tx))
+          (expect code :to-equal 3)
+          (expect stream :to-equal :stdout)
+          (let ((next (aitools.test.support:envelope-value envelope "next_commands" 0)))
+            (dolist (part (list "--words 4" "--limit 3" "--glob" "--lang common-lisp"
+                                "--no-ignore" "--skip-larger-than 1MiB" "--newer 1d" "--tx" tx
+                                "a.lisp" "b.lisp" "c.lisp"))
+              (expect (search part next) :to-be-truthy))))
+        (%run-ok root (list "tx" "abort" tx))))))
 
 (describe "similar phrases through the CLI"
   (it "reports repeated matching runs at their actual lines"

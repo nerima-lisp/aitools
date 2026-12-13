@@ -1,4 +1,37 @@
 (in-package #:aitools.similarity.test)
+(describe "consensus requires every rater"
+  (it "omits IDs absent from any label file"
+    (let ((first (make-hash-table :test (function equal)))
+          (second (make-hash-table :test (function equal))))
+      (setf (gethash "both" first) :d
+            (gethash "both" second) :d
+            (gethash "first-only" first) :d)
+      (let ((consensus (aitools.similarity.application::%consensus (list first second))))
+        (expect (gethash "both" consensus) :to-equal :d)
+        (expect (gethash "first-only" consensus) :to-be nil)
+        (expect (hash-table-count consensus) :to-equal 1)))))
+(describe "label input validation"
+  (it "accepts each label and rejects invalid or duplicate IDs"
+    (let ((id (make-string 64 :initial-element #\a)))
+      (dolist (label (list "D" "R" "U"))
+        (multiple-value-bind (table error-line)
+            (aitools.similarity.domain:parse-labels
+             (format nil "{~S:~S,~S:~S}" "id" id "label" label))
+          (expect error-line :to-be nil)
+          (expect (gethash id table) :to-equal (intern label :keyword))))
+      (dolist (invalid (list (make-string 63 :initial-element #\a)
+                             (make-string 64 :initial-element #\g)))
+        (multiple-value-bind (table error-line)
+            (aitools.similarity.domain:parse-labels
+             (format nil "{~S:~S,~S:~S}" "id" invalid "label" "D"))
+          (expect table :to-be nil)
+          (expect error-line :to-equal 1)))
+      (multiple-value-bind (table error-line)
+          (aitools.similarity.domain:parse-labels
+           (format nil "{~S:~S,~S:~S}~%{~S:~S,~S:~S}"
+                   "id" id "label" "D" "id" id "label" "R"))
+        (expect table :to-be nil)
+        (expect error-line :to-equal 2)))))
 
 (describe "similarity evaluation"
   (it "computes consensus, unjudged counts and inter-rater agreement"

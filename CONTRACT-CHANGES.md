@@ -72,6 +72,24 @@
   the generated table in `docs/src/guide/agents.md`, and
   `docs/src/reference/commands/index.md`.
 
+## Similarity coverage exclusions
+
+The similarity coverage baseline excludes only the fixed candidate cap and
+SB-COVER lambda-list default gaps. The `similarity flow defaults` test calls
+each flow without its defaulted options and checks the scan result.
+
+| Function | Candidate cap expressions | Default expressions |
+|---|---:|---:|
+| `SIMILAR-PAIRS/K` | 1 | 7 |
+| `SIMILAR-PHRASES/K` | 0 | 2 |
+| `SIMILAR-POOL-EVAL/K` | 22 | 3 |
+| `%RANKINGS` | 4 | 0 |
+
+The candidate cap is fixed at 10,000,000 and cannot be lowered by a test.
+SB-COVER reports the omitted lambda-list defaults as uncovered even when the
+flow test calls the function without those options. Each baseline exclusion
+requires its measured count to match the sum in the table.
+
 ## Verification obligations for v0.4.0 downstream contracts
 
 - Add an e2e or integration expectation for each v0.4.0 downstream contract

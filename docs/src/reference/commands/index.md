@@ -230,6 +230,10 @@ groups to the fixed output order.
 | [`net get`](net.md#net-get) | net | Fetch an HTTP resource with GET. |
 | [`net head`](net.md#net-head) | net | Fetch HTTP response headers with HEAD. |
 | [`net resolve`](net.md#net-resolve) | net | Resolve A and AAAA addresses with the operating system resolver. |
+| [`similar pairs`](similarity.md#similar-pairs) | similarity | Find similar text in files. |
+| [`similar phrases`](similarity.md#similar-phrases) | similarity | Find shared word sequences. |
+| [`similar pool`](similarity.md#similar-pool) | similarity | Build a pool for annotation. |
+| [`similar eval`](similarity.md#similar-eval) | similarity | Evaluate similarity rankings. |
 | [`schema`](#schema) | composition root | List implemented commands, or show one command's full schema. |
 | [`batch`](#batch) | composition root | Run several aitools invocations from one JSON input, optionally as one tx. |
 

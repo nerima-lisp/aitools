@@ -97,6 +97,9 @@ A write returns `changes[]` (`path`, `action`, `hash_before`, `hash_after`, `dif
 | read, head, tail, a symbol or range | `read` |
 | grep, rg | `search` (`--output files`, `count`, `matches`) |
 | ls, find, tree, du | `find`; `overview` for workspace layout |
+| similar sentences, paragraphs, or sections | `similar pairs` |
+| shared phrases | `similar phrases` |
+| pool and evaluate similarity measures | `similar pool`, `similar eval` |
 | definitions and references | `code outline`, `code defs`, `code refs` |
 | diff, cmp | `diff`; `doc diff` for structured documents |
 | one-off text change | `edit --old ... --new ...` |

@@ -1,4 +1,21 @@
 (in-package #:aitools.similarity.test)
+(describe "similarity extraction boundaries"
+  (it "keeps sentence locations and break markers in Markdown"
+    (let* ((text (format nil "# Title~%~%Alpha beta `hidden` gamma delta.~%Second sentence has four words.~%"))
+           (units (aitools.similarity.domain:extract-markdown-units "a.md" text :sentence 2)))
+      (expect (length units) :to-equal 2)
+      (expect (cl-text-similarity-kit:unit-location (first units)) :to-equal (list "a.md" 3 3))
+      (expect (cl-text-similarity-kit:unit-location (second units)) :to-equal (list "a.md" 4 4))
+      (expect (cl-text-similarity-kit:unit-tokens (first units)) :to-equal (list "alpha" "beta" :break "gamma" "delta"))))
+  (it "drops units below the minimum word count"
+    (dolist (minimum (list 2 3))
+      (let ((text (format nil "# Heading~%~%one~%~%one two~%")))
+        (expect (length (aitools.similarity.domain:extract-markdown-units "a.md" text :paragraph minimum))
+                :to-equal (if (= minimum 2) 1 0))
+        (expect (length (aitools.similarity.domain:extract-phrase-units "a.md" text t minimum))
+                :to-equal (if (= minimum 2) 1 0))
+        (expect (length (aitools.similarity.domain:extract-units "a.txt" (format nil "one~%~%one two") :paragraph minimum))
+                :to-equal (if (= minimum 2) 1 0))))))
 
 (describe "similarity units"
   (it "splits soft line breaks and retains source lines"
