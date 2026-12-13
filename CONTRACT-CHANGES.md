@@ -82,7 +82,7 @@ each flow without its defaulted options and checks the scan result.
 |---|---:|---:|
 | `SIMILAR-PAIRS/K` | 1 | 7 |
 | `SIMILAR-PHRASES/K` | 0 | 2 |
-| `SIMILAR-POOL-EVAL/K` | 22 | 3 |
+| `SIMILAR-POOL-EVAL/K` | 1 | 3 |
 | `%RANKINGS` | 4 | 0 |
 
 The candidate cap is fixed at 10,000,000 and cannot be lowered by a test.
