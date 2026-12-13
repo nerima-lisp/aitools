@@ -374,8 +374,8 @@
       },
       "original": {
         "owner": "nerima-lisp",
+        "ref": "v0.1.0",
         "repo": "cl-text-similarity-kit",
-        "rev": "11b9d10da2d40280d993e4b4b37211898b9718ed",
         "type": "github"
       }
     },

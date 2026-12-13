@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add `similar pairs`, `similar phrases`, `similar pool`, and `similar eval` to
+  compare text across files, find shared phrases, and evaluate similarity measures.
+
 ## v0.5.2
 
 - The `aitools` agent skill is about 75% smaller. It no longer restates

@@ -1,10 +1,154 @@
 (in-package #:aitools.similarity.test)
-
 (defun %run-ok (root arguments)
   (multiple-value-bind (code envelope stream) (aitools.test.support:run-aitools root arguments)
     (expect code :to-equal 0)
     (expect stream :to-equal :stdout)
     envelope))
+(describe "staged symlink replacement"
+  (it "skips a staged symlink while scanning the target file"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (dolist (name (list "target.txt" "old.txt"))
+        (aitools.test.support:write-text (concatenate (quote string) root "/" name)
+                                         "alpha bravo charlie delta"))
+      (let ((tx (aitools.test.support:envelope-value (%run-ok root (list "tx" "begin")) "tx")))
+        (%run-ok root (list "rm" "old.txt" "--tx" tx))
+        (%run-ok root (list "link" "target.txt" "old.txt" "--tx" tx))
+        (let ((result (%run-ok root (list "similar" "pairs" "--min-words" "1" "--tx" tx))))
+          (expect (aitools.test.support:envelope-value result "files_scanned") :to-equal 1)
+          (expect (aitools.test.support:envelope-value result "units") :to-equal 1))
+        (%run-ok root (list "tx" "abort" tx))))))
+(describe "similarity scans staged directories"
+  (it "finds a new nested file while walking the transaction view"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (let ((tx (aitools.test.support:envelope-value (%run-ok root (list "tx" "begin")) "tx")))
+        (%run-ok root (list "write" "new/nested/note.txt" "--content" "alpha bravo charlie delta" "--tx" tx))
+        (let ((disk (%run-ok root (list "similar" "pairs" "--min-words" "1")))
+              (staged (%run-ok root (list "similar" "pairs" "--min-words" "1" "--tx" tx))))
+          (expect (aitools.test.support:envelope-value disk "files_scanned") :to-equal 0)
+          (expect (aitools.test.support:envelope-value staged "files_scanned") :to-equal 1)
+          (expect (aitools.test.support:envelope-value staged "units") :to-equal 1))
+        (%run-ok root (list "tx" "abort" tx))))))
+(describe "similarity rejects a path outside the root"
+  (it "reports an invalid argument for each scan command"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (dolist (command (list "pairs" "phrases" "pool"))
+        (multiple-value-bind (code envelope stream)
+            (aitools.test.support:run-aitools root (list "similar" command "/"))
+          (expect code :to-equal 1)
+          (expect stream :to-equal :stderr)
+          (expect (aitools.test.support:envelope-value envelope "error" "code") :to-equal "argument.invalid"))))))
+(describe "similarity root outside the current directory"
+  (it "scans the requested root when no paths are supplied"
+    (aitools.test.support:with-workspace (root state)
+      (declare (ignore state))
+      (aitools.test.support:write-text (concatenate (quote string) root "/note.txt")
+                                       "alpha bravo charlie delta")
+      (let ((result (%run-ok root (list "similar" "pairs" "--min-words" "1"))))
+        (expect (aitools.test.support:envelope-value result "files_scanned") :to-equal 1)
+        (expect (aitools.test.support:envelope-value result "units") :to-equal 1)))))
+(describe "staged ignore rules in similarity scans"
+  (it "uses the staged ignore file when scanning the transaction view"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (let ((git-dir (concatenate (quote string) root "/.git/HEAD")))
+        (ensure-directories-exist git-dir)
+        (aitools.test.support:write-text git-dir "ref: refs/heads/main"))
+      (aitools.test.support:write-text (concatenate (quote string) root "/keep.txt") "alpha beta gamma delta")
+      (aitools.test.support:write-text (concatenate (quote string) root "/omit.txt") "alpha beta gamma echo")
+      (let ((tx (aitools.test.support:envelope-value (%run-ok root (list "tx" "begin")) "tx")))
+        (%run-ok root (list "write" ".gitignore" "--content" (format nil "omit.txt~%") "--tx" tx))
+        (let ((disk (%run-ok root (list "similar" "pairs" "--glob" "*.txt" "--min-words" "1")))
+              (staged (%run-ok root (list "similar" "pairs" "--glob" "*.txt" "--min-words" "1" "--tx" tx))))
+          (expect (aitools.test.support:envelope-value disk "files_scanned") :to-equal 2)
+          (expect (aitools.test.support:envelope-value staged "files_scanned") :to-equal 1))
+        (%run-ok root (list "tx" "abort" tx))))))
+(describe "similarity flow defaults"
+  (it "scans with omitted options in each flow"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (dolist (name (list "a.txt" "b.txt"))
+        (aitools.test.support:write-text (concatenate (quote string) root "/" name)
+                                         "alpha bravo charlie delta echo foxtrot golf hotel"))
+      (let ((boundaries (aitools.similarity.composition::make-similarity-dependencies
+                         :workspace-host (aitools.workspace.infrastructure:make-host-workspace-boundaries))))
+        (dolist (flow (list (function aitools.similarity.application:similar-pairs/k)
+                            (function aitools.similarity.application:similar-phrases/k)
+                            (function aitools.similarity.application:similar-pool-eval/k)))
+          (let ((fields (funcall flow boundaries :root root
+                                 :on-ok (function identity)
+                                 :on-partial (lambda (&rest args) (error "Unexpected partial: ~S" args))
+                                 :on-error (lambda (&rest args) (error "Unexpected error: ~S" args)))))
+            (expect (cdr (assoc "files_scanned" fields :test (function equal))) :to-equal 2)))))))
+(describe "similarity path extension"
+  (it "treats a dot in a directory as distinct from a file extension"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (let ((path (concatenate (quote string) root "/v1.2/note")))
+        (ensure-directories-exist path)
+        (aitools.test.support:write-text path "alpha beta gamma delta")
+        (let ((result (%run-ok root (list "similar" "pairs" "v1.2/note" "--min-words" "1"))))
+          (expect (aitools.test.support:envelope-value result "files_scanned") :to-equal 1)
+          (expect (aitools.test.support:envelope-value result "units") :to-equal 1))))))
+(describe "similarity workspace failures"
+  (it "reports a missing workspace root"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (dolist (command (list "pairs" "phrases" "pool"))
+        (multiple-value-bind (code envelope stream)
+            (aitools.test.support:run-aitools
+             (concatenate (quote string) root "/absent") (list "similar" command))
+          (expect code :to-equal 1)
+          (expect stream :to-equal :stderr)
+          (expect (aitools.test.support:envelope-value envelope "error" "code")
+                  :to-equal "input.not-found")))))
+  (it "skips a file that becomes unreadable after discovery"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (aitools.test.support:write-text (concatenate (quote string) root "/unreadable.txt") "alpha beta")
+      (let* ((real-host (aitools.workspace.infrastructure:make-host-workspace-boundaries))
+             (reader (cl-boundary-kit:boundary-context-require real-host :workspace-read-octets))
+             (host (cl-boundary-kit:boundary-context-with
+                    real-host :workspace-read-octets
+                    (lambda (path &rest args)
+                      (if (search "/unreadable.txt" path)
+                          nil
+                          (apply reader path args)))))
+             (boundaries (aitools.similarity.composition::make-similarity-dependencies :workspace-host host)))
+        (aitools.similarity.application::%scan/k
+         boundaries (list "unreadable.txt") root nil :sentence 1 nil nil nil nil nil
+         :on-error (lambda (&rest args) (error "Unexpected scan error: ~S" args))
+         :on-scanned
+         (lambda (units files skipped)
+           (expect units :to-be nil)
+           (expect files :to-equal 0)
+           (expect (length skipped) :to-equal 1)
+           (let ((members (aitools.protocol.domain:json-object-members (first skipped))))
+             (expect (cdr (assoc "path" members :test (function equal))) :to-equal "unreadable.txt")
+             (expect (cdr (assoc "reason" members :test (function equal))) :to-equal "unreadable"))))))))
+(describe "similarity scan errors"
+  (it "reports missing input paths for every scan command"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (aitools.test.support:write-text (concatenate (quote string) root "/labels.jsonl") "")
+      (dolist (args (list (list "pairs") (list "phrases") (list "pool")
+                          (list "eval" "--labels" "labels.jsonl")))
+        (multiple-value-bind (code envelope stream)
+            (aitools.test.support:run-aitools root (append (list "similar") args (list "missing.txt")))
+          (expect code :to-equal 1)
+          (expect stream :to-equal :stderr)
+          (expect (aitools.test.support:envelope-value envelope "error" "code") :to-equal "input.not-found")))))
+  (it "rejects an invalid scan language"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (dolist (command (list "pairs" "phrases" "pool"))
+        (multiple-value-bind (code envelope stream)
+            (aitools.test.support:run-aitools root (list "similar" command "--lang" "not-a-language"))
+          (expect code :to-equal 1)
+          (expect stream :to-equal :stderr)
+          (expect (aitools.test.support:envelope-value envelope "error" "code") :to-equal "argument.invalid"))))))
 
 (describe "similar pairs through the CLI"
   (it "reads staged file contents through a transaction"

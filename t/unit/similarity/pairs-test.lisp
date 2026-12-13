@@ -1,4 +1,20 @@
 (in-package #:aitools.similarity.test)
+(describe "similar pairs continuation language"
+  (it "retains the language filter in the next command"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (loop for name in (list "a.lisp" "b.lisp" "c.lisp")
+            for word in (list "red" "blue" "green")
+            do (aitools.test.support:write-text
+                (concatenate (quote string) root "/" name)
+                (format nil "alpha bravo charlie delta ~A" word)))
+      (multiple-value-bind (code envelope stream)
+          (aitools.test.support:run-aitools
+           root (list "similar" "pairs" "--lang" "common-lisp" "--min-words" "1" "--min" "0" "--limit" "1"))
+        (expect code :to-equal 3)
+        (expect stream :to-equal :stdout)
+        (expect (search "--lang common-lisp" (aitools.test.support:envelope-value envelope "next_commands" 0))
+                :to-be-truthy)))))
 
 (describe "similar pairs search"
   (it "ranks across files for each measure and preserves filters in next_commands"
@@ -43,13 +59,13 @@
             (aitools.test.support:run-aitools
              root (list "similar" "pairs" "a.txt" "b.txt" "c.txt" "--unit" "paragraph"
                         "--measure" "trigram" "--min" "0.0" "--min-words" "1" "--scope" "all"
-                        "--limit" "1" "--glob" "*.txt" "--no-ignore" "--newer" "1d" "--tx" tx))
+                        "--limit" "1" "--skip-larger-than" "1MiB" "--glob" "*.txt" "--no-ignore" "--newer" "1d" "--tx" tx))
           (expect code :to-equal 3)
           (expect stream :to-equal :stdout)
           (expect (aitools.test.support:envelope-value envelope "truncated") :to-be t)
           (let ((command (aitools.test.support:envelope-value envelope "next_commands" 0)))
             (dolist (part (list "--unit paragraph" "--measure trigram" "--min 0.0" "--min-words 1"
-                                "--scope all" "--limit 3" "--glob" "*.txt" "--no-ignore" "--newer 1d"
+                                "--skip-larger-than 1MiB" "--scope all" "--limit 3" "--glob" "*.txt" "--no-ignore" "--newer 1d"
                                 "--tx" tx "a.txt" "b.txt" "c.txt"))
               (expect (search part command) :to-be-truthy))))
         (%run-ok root (list "tx" "abort" tx))))))

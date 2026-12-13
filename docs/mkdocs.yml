@@ -52,6 +52,7 @@ nav:
       - Commands:
           - Overview: reference/commands/index.md
           - Search: reference/commands/search.md
+          - Similarity: reference/commands/similarity.md
           - Inspect: reference/commands/inspect.md
           - Edit: reference/commands/edit.md
           - Journal: reference/commands/journal.md

@@ -23,6 +23,17 @@ field, and the error codes the command declares. The
 Use the same `doc` commands for JSON, YAML, and TOML files; the path extension selects the format,
 and `--format` overrides it.
 
+## Compare text across files
+
+Use `similar pairs` to rank similar sentences, paragraphs, or Markdown sections.
+Use `similar phrases` to find shared word sequences, and `similar pool` and
+`similar eval` to prepare and evaluate labeled pairs. See the
+[similarity command reference](../reference/commands/similarity.md) for options.
+
+`similar phrases` has no work limit. Its work grows roughly with the square of
+its input unit count; restrict paths or scan filters for large trees. A run with
+10,000 units took about 17 seconds in a local measurement.
+
 ## Branch on the exit code first
 
 | Exit code | What to do |
