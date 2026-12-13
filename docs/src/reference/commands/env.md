@@ -252,4 +252,3 @@ Compute B minus A.
 | `human` | The same as days, hours, minutes, seconds, ms with zero parts omitted, e.g. 1h23m. |
 
 Errors: `argument.invalid`, `input.syntax-error`, `environment.unavailable`, `internal.unexpected`.
-

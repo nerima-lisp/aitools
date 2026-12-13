@@ -40,4 +40,3 @@
               (when (string= subcommand "eval")
                 (expect (search "--labels labels.jsonl" command) :to-be-truthy)))))
         (%run-ok root (list "tx" "abort" tx))))))
-

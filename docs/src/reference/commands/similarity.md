@@ -111,4 +111,3 @@ Evaluate similarity rankings.
 | `skipped` | Skipped files. |
 
 Errors: `argument.invalid`, `input.not-found`, `refusal.too-large`.
-

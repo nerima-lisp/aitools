@@ -166,4 +166,3 @@ Discard a tx without touching the working tree.
 | `discarded` | The paths the tx had staged, sorted. |
 
 Errors: `input.not-found`, `environment.busy`, `environment.io`.
-

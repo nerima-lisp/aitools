@@ -72,4 +72,3 @@ Requires --stdin and --expect-hash. Writes a complete replacement section throug
 | `line` | One-based source line of the selected heading. |
 
 Errors: `argument.invalid`, `input.not-found`, `input.not-utf8`, `input.unsupported-format`, `input.syntax-error`, `selection.no-match`, `refusal.not-a-file`, `refusal.outside-workspace`, `refusal.target-changed`, `refusal.redacted-input`, `refusal.too-large`, `environment.busy`, `environment.io`, `internal.unexpected`.
-

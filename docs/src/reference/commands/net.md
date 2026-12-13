@@ -64,4 +64,3 @@ It does not expose CNAME chains, other DNS record types, or DNS response codes.
 | `records` | Address results as [{name, type, value}]; type is A or AAAA. |
 
 Errors: `argument.invalid`, `environment.timeout`, `environment.io`, `environment.unavailable`, `internal.unexpected`.
-

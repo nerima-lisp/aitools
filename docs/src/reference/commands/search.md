@@ -171,4 +171,3 @@ Find the lines that mention a name as a whole identifier.
 | `approx_tokens` | ceil(characters of returned text / 4). |
 
 Errors: `argument.invalid`, `input.not-found`, `internal.unexpected`.
-
