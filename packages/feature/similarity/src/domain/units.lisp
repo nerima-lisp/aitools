@@ -1,7 +1,19 @@
 (in-package #:aitools.similarity.domain)
 
-(defun %line-at (text position)
-  (1+ (count #\Newline text :end position)))
+(defun %line-starts (text)
+  (let ((starts (make-array 1 :adjustable t :fill-pointer 1 :initial-element 0)))
+    (loop for character across text for index from 0
+          when (char= character #\Newline) do (vector-push-extend (1+ index) starts))
+    starts))
+
+(defun %line-at (starts position)
+  (let ((low 0) (high (length starts)))
+    (loop while (< low high)
+          do (let ((middle (floor (+ low high) 2)))
+               (if (<= (aref starts middle) position)
+                   (setf low (1+ middle))
+                   (setf high middle))))
+    low))
 
 (defun %paragraphs (text)
   (let ((start nil) (result nil))
@@ -16,13 +28,14 @@
     (when start (push (cons start (length text)) result))
     (nreverse result)))
 
-(defun %unit (path text start end tokens)
+(defun %unit (path text starts start end tokens)
   (cl-text-similarity-kit:make-unit
-   :group path :location (list path (%line-at text start) (%line-at text (max start (1- end))))
+   :group path :location (list path (%line-at starts start) (%line-at starts (max start (1- end))))
    :text (cl-text-similarity-kit:normalized (subseq text start end)) :tokens tokens))
 
 (defun extract-units (path text unit min-words)
-  (loop for (start . end) in (%paragraphs text)
+  (loop with starts = (%line-starts text)
+        for (start . end) in (%paragraphs text)
         append (case unit
                  (:sentence
                   (let* ((block (subseq text start end))
@@ -34,10 +47,10 @@
                           for tokens = (cl-text-similarity-kit:words sentence)
                           when (>= (length tokens) min-words)
                             collect (cl-text-similarity-kit:make-unit
-                                     :group path :location (list path (%line-at text (+ start offset))
-                                                                (%line-at text (+ start last)))
+                                     :group path :location (list path (%line-at starts (+ start offset))
+                                                                (%line-at starts (+ start last)))
                                      :text sentence :tokens tokens))))
                  (otherwise
                   (let ((tokens (cl-text-similarity-kit:words (subseq text start end))))
                     (when (>= (length tokens) min-words)
-                      (list (%unit path text start end tokens))))))))
+                      (list (%unit path text starts start end tokens))))))))

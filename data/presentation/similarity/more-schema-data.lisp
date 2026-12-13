@@ -26,5 +26,5 @@
                        :args (append (list path unit '(:name "--depth" :type "integer" :default 40 :description "Ranking depth.")
                                            min-words '(:name "--labels" :type "string" :repeatable t :required t :description "Label file.")
                                            '(:name "--reference" :type "enum" :choices ("content" "trigram" "char5" "bm25") :default "content" :description "Reference measure.")) scan)
-                       :output-fields '((:name "measures" :description "Evaluation metrics.") (:name "kappa" :description "Inter-rater agreement.")
+                       :output-fields '((:name "measures" :description "Evaluation metrics.") (:name "kappa" :description "Inter-rater agreement; first and second are zero-based label-file indices.")
                                         (:name "files_scanned" :description "Files scanned.") (:name "skipped" :description "Skipped files.")) :error-codes errors)))))

@@ -5,7 +5,7 @@
      :args ((:name "path" :kind "positional" :type "string" :repeatable t :description "Files and directories to scan.")
             (:name "--unit" :type "enum" :choices ("sentence" "paragraph" "section") :default "sentence" :description "Text unit.")
             (:name "--measure" :type "enum" :choices ("content" "trigram" "char5" "bm25") :default "content" :description "Similarity measure.")
-            (:name "--min" :type "number" :default 0.5 :description "Minimum score.")
+            (:name "--min" :type "number" :default 0.5 :description "Minimum score from 0 to 1 inclusive.")
             (:name "--limit" :type "integer" :default 40 :description "Maximum pairs.")
             (:name "--min-words" :type "integer" :default 6 :description "Minimum words in a unit.")
             (:name "--scope" :type "enum" :choices ("across" "within" "all") :default "across" :description "File scope.")

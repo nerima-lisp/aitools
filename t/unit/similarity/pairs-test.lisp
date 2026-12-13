@@ -14,3 +14,42 @@
           (expect stream :to-equal :stdout)
           (expect (length (aitools.test.support:envelope-value envelope "pairs")) :to-equal 1)
           (expect (search measure (aref (aitools.test.support:envelope-value envelope "next_commands") 0)) :to-be-truthy))))))
+
+(describe "measure score regression"
+  (it "reports the score of each distinct measure"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (aitools.test.support:write-text (concatenate 'string root "/a.txt") "alpha bravo charlie delta")
+      (aitools.test.support:write-text (concatenate 'string root "/b.txt") "alpha bravo charlie echo")
+      (dolist (sample '(("content" 0.6d0) ("trigram" 0.3333333333333333d0)
+                        ("char5" 0.64d0) ("bm25" 0.4410607559039684d0)))
+        (let* ((result (%run-ok root (list "similar" "pairs" "a.txt" "b.txt" "--min" "0"
+                                           "--min-words" "4" "--measure" (first sample))))
+               (pairs (aitools.test.support:envelope-value result "pairs"))
+               (score (aitools.test.support:envelope-value (aref pairs 0) "score")))
+          (expect (length pairs) :to-equal 1)
+          (expect (< (abs (- score (second sample))) 1d-6) :to-be-truthy))))))
+
+(describe "similar pairs partial results"
+  (it "preserves all options in the continuation command"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (loop for name in '("a.txt" "b.txt" "c.txt")
+            for color in '("red" "blue" "green")
+            do (aitools.test.support:write-text (concatenate 'string root "/" name)
+                                               (format nil "alpha beta gamma delta epsilon zeta eta ~A" color)))
+      (let ((tx (aitools.test.support:envelope-value (%run-ok root '("tx" "begin")) "tx")))
+        (multiple-value-bind (code envelope stream)
+            (aitools.test.support:run-aitools
+             root (list "similar" "pairs" "a.txt" "b.txt" "c.txt" "--unit" "paragraph"
+                        "--measure" "trigram" "--min" "0.0" "--min-words" "1" "--scope" "all"
+                        "--limit" "1" "--glob" "*.txt" "--no-ignore" "--newer" "1d" "--tx" tx))
+          (expect code :to-equal 3)
+          (expect stream :to-equal :stdout)
+          (expect (aitools.test.support:envelope-value envelope "truncated") :to-be t)
+          (let ((command (aitools.test.support:envelope-value envelope "next_commands" 0)))
+            (dolist (part (list "--unit paragraph" "--measure trigram" "--min 0.0" "--min-words 1"
+                                "--scope all" "--limit 3" "--glob" "*.txt" "--no-ignore" "--newer 1d"
+                                "--tx" tx "a.txt" "b.txt" "c.txt"))
+              (expect (search part command) :to-be-truthy))))
+        (%run-ok root (list "tx" "abort" tx))))))

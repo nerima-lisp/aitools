@@ -9,6 +9,18 @@
 (defun %value (name &rest args)
   (apply #'make-option :name name :kind :value :description name args))
 
+(defun %decimal-minimum (text)
+  (let ((numerator 0) (scale 1) (dot nil) (digits 0))
+    (loop for character across text
+          do (cond ((and (char<= #\0 character) (char<= character #\9))
+                    (incf digits)
+                    (setf numerator (+ (* numerator 10) (- (char-code character) (char-code #\0))))
+                    (when dot (setf scale (* scale 10))))
+                   ((and (char= character #\.) (not dot)) (setf dot t))
+                   (t (return-from %decimal-minimum nil))))
+    (when (and (plusp digits) (or (not dot) (not (char= (char text (1- (length text))) #\.))))
+      (/ numerator scale))))
+
 (defun %pairs-command (boundaries)
   (make-command
    :name "pairs" :description "Find similar text in files."
@@ -26,15 +38,14 @@
    (lambda (invocation)
      (aitools.protocol.application:call-with-command-result/k
       (lambda (&rest continuations)
-        (let* ((*read-eval* nil)
-               (minimum (ignore-errors (multiple-value-bind (value end) (read-from-string (option-value invocation :min)) (when (= end (length (option-value invocation :min))) value)))))
+        (let* ((minimum (%decimal-minimum (option-value invocation :min))))
           (if (and (realp minimum) (<= 0 minimum 1))
               (apply #'aitools.similarity.application:similar-pairs/k boundaries
                      :paths (positional-value invocation :paths)
                      :unit (intern (string-upcase (option-value invocation :unit)) :keyword)
                      :measure (intern (string-upcase (option-value invocation :measure)) :keyword)
                      :scope (intern (string-upcase (option-value invocation :scope)) :keyword)
-                     :minimum minimum :limit (option-value invocation :limit)
+                     :minimum minimum :minimum-text (option-value invocation :min) :limit (option-value invocation :limit)
                      :min-words (option-value invocation :min-words)
                      :glob (option-value invocation :glob) :lang (option-value invocation :lang)
                      :no-ignore (option-value invocation :no-ignore)

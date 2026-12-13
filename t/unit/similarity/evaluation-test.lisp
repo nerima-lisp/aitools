@@ -16,3 +16,20 @@
         (expect (fifth (first metrics)) :to-equal 1)
         (expect (third (first kappas)) :to-equal 1)
         (expect (fourth (first kappas)) :to-equal 1/3)))))
+
+(describe "agreement and reference comparisons"
+  (it "computes the hand-calculated binary and three-label kappas"
+    (let ((first (make-hash-table :test #'equal)) (second (make-hash-table :test #'equal)))
+      (setf (gethash "a" first) :d (gethash "b" first) :d (gethash "c" first) :r
+            (gethash "a" second) :d (gethash "b" second) :u (gethash "c" second) :r)
+      (let ((entry (first (aitools.similarity.application::%kappas (list first second)))))
+        (expect (third entry) :to-equal 2/5)
+        (expect (fourth entry) :to-equal 1/2))))
+  (it "compares the non-reference measure against the reference IDs"
+    (let ((label-table (make-hash-table :test #'equal)))
+      (dolist (id '("a" "b" "c")) (setf (gethash id label-table) :d))
+      (multiple-value-bind (metrics kappas)
+          (aitools.similarity.application::%evaluation
+           '((:content) (:trigram ("a") ("b") ("c"))) (list label-table) 3 :content)
+        (declare (ignore kappas))
+        (expect (seventh (second metrics)) :to-equal 1/4)))))
