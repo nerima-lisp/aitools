@@ -3,7 +3,7 @@
 (defun %named-schema (name)
   (let ((entry (find name aitools.data:*similarity-command-schemas* :key (lambda (item) (getf item :name)) :test #'string=)))
     (aitools.protocol.domain:make-command-schema
-     (getf entry :name) (getf entry :summary) :args (getf entry :args)
+     (getf entry :name) (getf entry :summary) :description (getf entry :description) :args (getf entry :args)
      :output-fields (getf entry :output-fields) :error-codes (getf entry :error-codes))))
 
 (defun %scan-options ()

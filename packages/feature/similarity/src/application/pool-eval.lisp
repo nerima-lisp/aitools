@@ -77,18 +77,20 @@
                      (aitools.kernel.domain:flow-continue :on-error error-code message :repairs repairs))
          :on-scanned
          (lambda (units files skipped)
-           (if (> (length units) 20000)
-               (aitools.kernel.domain:flow-continue :on-error "refusal.too-large" "The similarity search exceeds its work limit."
-                :repairs (list (aitools.protocol.domain:repair "narrow-search" "Narrow paths or raise --min-words."
-                                (%pool-command-line paths root tx unit depth (1+ min-words) glob lang no-ignore
-                                                    skip-larger-than newer label-paths reference))))
-               (multiple-value-bind (rankings capped) (%rankings units depth)
-                 (if capped
-                     (aitools.kernel.domain:flow-continue :on-error "refusal.too-large" "The similarity search exceeds its work limit."
-                :repairs (list (aitools.protocol.domain:repair "narrow-search" "Narrow paths or raise --min-words."
-                                (%pool-command-line paths root tx unit depth (1+ min-words) glob lang no-ignore
-                                                    skip-larger-than newer label-paths reference))))
-                     (aitools.kernel.domain:flow-continue
-                      :on-ok (if reference
-                                 (%evaluation-fields rankings label-files depth reference files skipped)
-                                 (%pool-fields rankings label-files files skipped)))))))))))
+           (flet ((too-large ()
+                    (aitools.kernel.domain:flow-continue
+                     :on-error "refusal.too-large" "The similarity search exceeds its work limit."
+                     :repairs (list (aitools.protocol.domain:repair
+                                     "narrow-search" "Narrow paths or raise --min-words."
+                                     (%pool-command-line paths root tx unit depth (1+ min-words)
+                                                         glob lang no-ignore skip-larger-than newer
+                                                         label-paths reference))))))
+             (if (> (length units) 20000)
+                 (too-large)
+                 (multiple-value-bind (rankings capped) (%rankings units depth)
+                   (if capped
+                       (too-large)
+                       (aitools.kernel.domain:flow-continue
+                        :on-ok (if reference
+                                   (%evaluation-fields rankings label-files depth reference files skipped)
+                                   (%pool-fields rankings label-files files skipped))))))))))))
