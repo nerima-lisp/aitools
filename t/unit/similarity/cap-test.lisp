@@ -40,3 +40,25 @@
               (when (string= subcommand "eval")
                 (expect (search "--labels labels.jsonl" command) :to-be-truthy)))))
         (%run-ok root (list "tx" "abort" tx))))))
+
+(defun %scrambled-word (index)
+  (let ((state (+ 12345 (* index 2654435761))))
+    (coerce (loop repeat 8
+                  do (setf state (mod (+ (* state 1103515245) 12345) 2147483648))
+                  collect (code-char (+ 97 (mod (ash state -8) 26))))
+            'string)))
+
+(describe "similarity work limit boundary"
+  (it "runs every command at exactly 20000 units"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (aitools.test.support:write-text
+       (concatenate 'string root "/exact.txt")
+       (with-output-to-string (out)
+         (dotimes (i 20000) (format out "~A~%~%" (%scrambled-word i)))))
+      (aitools.test.support:write-text (concatenate 'string root "/labels.jsonl") "")
+      (let ((pairs (%run-ok root '("similar" "pairs" "exact.txt" "--unit" "paragraph" "--min-words" "1"))))
+        (expect (aitools.test.support:envelope-value pairs "units") :to-equal 20000))
+      (%run-ok root '("similar" "pool" "exact.txt" "--unit" "paragraph" "--min-words" "1"))
+      (%run-ok root '("similar" "eval" "exact.txt" "--unit" "paragraph" "--min-words" "1"
+                      "--labels" "labels.jsonl")))))
