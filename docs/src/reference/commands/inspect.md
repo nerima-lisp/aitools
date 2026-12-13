@@ -403,4 +403,3 @@ A file counts as modified only when its size or mtime changed and its content ha
 | `truncated` | True when --limit cut a list (status partial, exit 3). |
 
 Errors: `input.not-found`, `environment.io`.
-

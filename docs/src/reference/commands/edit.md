@@ -699,4 +699,3 @@ Create a zip, tar, tar.gz or gz archive from workspace files (ignored files excl
 | `entries` | Entries written. |
 
 Errors: `argument.invalid`, `input.not-found`, `refusal.outside-workspace`, `refusal.redacted-input`, `refusal.exists`, `refusal.not-a-file`, `environment.busy`, `environment.io`, `internal.unexpected`.
-

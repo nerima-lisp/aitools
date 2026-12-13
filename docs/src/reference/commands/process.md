@@ -168,4 +168,3 @@ Stop a bg process: SIGTERM to its process group, SIGKILL if it outlives --grace.
 | `signal` | Ending signal (15 or 9 when stopped here), or null. |
 
 Errors: `argument.invalid`, `input.not-found`, `environment.unavailable`, `environment.io`.
-

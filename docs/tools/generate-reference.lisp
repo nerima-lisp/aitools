@@ -179,6 +179,7 @@ context, then a composition-root group for commands src/ registers."
 
 (progn
   (defun write-generated-page (relative-path text check-only)
+    (setf text (concatenate (quote string) (string-right-trim (list #\Newline) text) (string #\Newline)))
     (let ((path (merge-pathnames relative-path *root*)))
       (if check-only
           (unless (and (probe-file path)

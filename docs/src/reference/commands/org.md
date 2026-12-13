@@ -706,4 +706,3 @@ Select a block by its one-based document order. The clocktable :scope must be ni
 | `next_commands` | Command to read a full diff when changes.diff_truncated is true. |
 
 Errors: `argument.invalid`, `input.not-found`, `input.not-utf8`, `input.unsupported-format`, `input.syntax-error`, `refusal.not-a-file`, `refusal.outside-workspace`, `refusal.target-changed`, `refusal.redacted-input`, `refusal.too-large`, `environment.busy`, `environment.io`, `internal.unexpected`.
-
