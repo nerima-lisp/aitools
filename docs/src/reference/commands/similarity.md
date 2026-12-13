@@ -36,6 +36,8 @@ Errors: `argument.invalid`, `input.not-found`, `refusal.too-large`.
 
 Find shared word sequences.
 
+Work grows roughly with the square of the input unit count and has no work limit. Restrict paths or scan filters for large trees; a local run with 10,000 units took about 17 seconds.
+
 | Argument | Type | Default | Description |
 |---|---|---|---|
 | `path` (positional) | string, repeatable |  | Files and directories to scan. |
@@ -55,7 +57,7 @@ Find shared word sequences.
 | `skipped` | Skipped files. |
 | `truncated` | Whether results were limited. |
 
-Errors: `argument.invalid`, `input.not-found`, `refusal.too-large`.
+Errors: `argument.invalid`, `input.not-found`.
 
 ### `similar pool` {#similar-pool}
 
