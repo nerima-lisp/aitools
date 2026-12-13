@@ -3,7 +3,7 @@
 (defun %child (directory name)
   (if (zerop (length directory)) name (concatenate 'string directory "/" name)))
 
-(defun %overlay (view staged)
+(defun %overlay (view staged now)
   (aitools.workspace.application:make-workspace-overlay
    :list-directory
    (lambda (relative disk)
@@ -15,16 +15,17 @@
                      (aitools.workspace.application:make-workspace-entry
                       :name name :kind kind
                       :size (if (eq kind :file) (length (or (aitools.store.application:view-read-file view path) #())) 0)
-                      :mtime (or (and state (aitools.store.domain:entry-state-mtime state))
-                                 (and old (aitools.workspace.application:workspace-entry-mtime old)) 0)
+                      :mtime (if old (aitools.workspace.application:workspace-entry-mtime old) now)
                       :mode (or (and state (aitools.store.domain:entry-state-mode state))
                                 (and old (aitools.workspace.application:workspace-entry-mode old)) #o644)))))
              (aitools.store.application:view-directory-entries view relative)))
    :read-octets (lambda (relative) (values t (aitools.store.application:view-read-file view relative)))))
 
 (defun %markdown-p (path)
-  (let ((extension (pathname-type path)))
-    (and extension (member extension '("md" "markdown") :test #'string-equal))))
+  (let ((dot (position #\. path :from-end t))
+        (slash (position #\/ path :from-end t)))
+    (and dot (or (null slash) (> dot slash))
+         (member (subseq path (1+ dot)) '("md" "markdown") :test #'string-equal))))
 
 (aitools.kernel.domain:define-flow
     (%scan/k boundaries paths root tx unit min-words glob lang no-ignore skip-larger-than newer
@@ -46,7 +47,7 @@
                    :language-predicate #'aitools.text.domain:language-path-predicate
                    :language-names (aitools.text.domain:language-names)
                    :glob glob :lang lang :no-ignore no-ignore :skip-larger-than skip-larger-than :newer newer
-                   :overlay (and view (%overlay view staged))
+                   :overlay (and view (%overlay view staged (aitools.kernel.domain:universal-time-to-unix-seconds (funcall (cl-boundary-kit:boundary-context-require boundaries :similarity-universal-now)))))
                    :on-error (lambda (kind value names)
                                (declare (ignore names))
                                (aitools.kernel.domain:flow-continue :on-error "argument.invalid" (format nil "Invalid scan option ~A: ~A" kind value)))

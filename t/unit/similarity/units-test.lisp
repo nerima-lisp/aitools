@@ -19,3 +19,25 @@
       (expect (length units) :to-equal 3)
       (expect (member "beta" (remove :break (cl-text-similarity-kit:unit-tokens (first units))) :test (function string=)) :to-be-truthy)
       (expect (member "gamma" (remove :break (cl-text-similarity-kit:unit-tokens (first units))) :test #'string=) :to-be nil))))
+
+(describe "plain text line indexing"
+  (it "builds one line table per extraction and retains every source line"
+    (let ((*trace-output* (make-string-output-stream))
+          (text (with-output-to-string (out)
+                  (dotimes (index 24) (format out "word~D~%~%" index)))))
+      (unwind-protect
+           (progn
+             (trace aitools.similarity.domain::%line-starts)
+             (dolist (kind '(:sentence :paragraph :phrase))
+               (let* ((units (if (eq kind :phrase)
+                                 (aitools.similarity.domain:extract-phrase-units "a.txt" text nil 1)
+                                 (aitools.similarity.domain:extract-units "a.txt" text kind 1)))
+                      (trace (get-output-stream-string *trace-output*))
+                      (first (search "0: (" trace)))
+                 (expect first :to-be-truthy)
+                 (expect (search "0: (" trace :start2 (1+ first)) :to-be nil)
+                 (expect (length units) :to-equal 24)
+                 (loop for unit in units for index from 0
+                       do (expect (second (cl-text-similarity-kit:unit-location unit))
+                                  :to-equal (1+ (* 2 index)))))))
+        (untrace aitools.similarity.domain::%line-starts)))))

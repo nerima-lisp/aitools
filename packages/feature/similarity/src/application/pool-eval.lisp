@@ -6,7 +6,7 @@
     (dolist (path paths)
       (let ((bytes (aitools.workspace.application:host-read-octets
                     host (aitools.workspace.application:user-path-absolute host path))))
-        (unless bytes (return-from %load-label-files (values nil "input.not-found" path)))
+        (unless bytes (return-from %load-label-files (values nil "input.not-found" (format nil "Label file ~A is unavailable" path))))
         (multiple-value-bind (label-table invalid-line)
             (aitools.similarity.domain:parse-labels (aitools.text.domain:decode-utf8 bytes))
           (when invalid-line
@@ -35,6 +35,19 @@
 
 (defun %metric-number (value)
   (if value (float value 1d0) (aitools.protocol.domain:json-null)))
+
+(defun %pool-command-line (paths root tx unit depth min-words glob lang no-ignore
+                           skip-larger-than newer label-paths reference)
+  (aitools.protocol.domain:command-line
+   (append (list "aitools") (when root (list "--root" root))
+           (list "similar" (if reference "eval" "pool") "--unit" (string-downcase (symbol-name unit))
+                 "--depth" (princ-to-string depth) "--min-words" (princ-to-string min-words))
+           (loop for path in label-paths append (list (if reference "--labels" "--judged") path))
+           (when reference (list "--reference" (string-downcase (symbol-name reference))))
+           (loop for pattern in glob append (list "--glob" pattern))
+           (when lang (list "--lang" lang)) (when no-ignore (list "--no-ignore"))
+           (when skip-larger-than (list "--skip-larger-than" skip-larger-than))
+           (when newer (list "--newer" newer)) (when tx (list "--tx" tx)) paths)))
 
 (defun %evaluation-fields (rankings label-tables depth reference files skipped)
   (multiple-value-bind (metrics kappas) (%evaluation rankings label-tables depth reference)
@@ -65,10 +78,16 @@
          :on-scanned
          (lambda (units files skipped)
            (if (> (length units) 20000)
-               (aitools.kernel.domain:flow-continue :on-error "refusal.too-large" "The similarity search exceeds its work limit.")
+               (aitools.kernel.domain:flow-continue :on-error "refusal.too-large" "The similarity search exceeds its work limit."
+                :repairs (list (aitools.protocol.domain:repair "narrow-search" "Narrow paths or raise --min-words."
+                                (%pool-command-line paths root tx unit depth (1+ min-words) glob lang no-ignore
+                                                    skip-larger-than newer label-paths reference))))
                (multiple-value-bind (rankings capped) (%rankings units depth)
                  (if capped
-                     (aitools.kernel.domain:flow-continue :on-error "refusal.too-large" "The similarity search exceeds its work limit.")
+                     (aitools.kernel.domain:flow-continue :on-error "refusal.too-large" "The similarity search exceeds its work limit."
+                :repairs (list (aitools.protocol.domain:repair "narrow-search" "Narrow paths or raise --min-words."
+                                (%pool-command-line paths root tx unit depth (1+ min-words) glob lang no-ignore
+                                                    skip-larger-than newer label-paths reference))))
                      (aitools.kernel.domain:flow-continue
                       :on-ok (if reference
                                  (%evaluation-fields rankings label-files depth reference files skipped)

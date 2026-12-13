@@ -19,3 +19,53 @@
               (view (%run-ok root (list "similar" "pairs" "--min" "0.5" "--tx" tx))))
           (expect (length (aitools.test.support:envelope-value disk "pairs")) :to-equal 0)
           (expect (length (aitools.test.support:envelope-value view "pairs")) :to-equal 1))))))
+
+(describe "similar pairs regression cases"
+  (it "uses exact decimal boundaries and rejects other numeric syntax"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (aitools.test.support:write-text (concatenate 'string root "/a.txt") "alpha bravo charlie delta")
+      (aitools.test.support:write-text (concatenate 'string root "/b.txt") "alpha bravo charlie echo")
+      (dolist (minimum '("0.5" "0.6" ".6" "0.6000"))
+        (let ((result (%run-ok root (list "similar" "pairs" "a.txt" "b.txt" "--min-words" "4" "--min" minimum))))
+          (expect (length (aitools.test.support:envelope-value result "pairs")) :to-equal 1)))
+      (dolist (minimum '("" "." "1." "-0.1" "1.01" "3/5" "6e-1" "#.(+ 1 1)"))
+        (multiple-value-bind (code envelope stream)
+            (aitools.test.support:run-aitools root (list "similar" "pairs" "--min" minimum))
+          (expect code :to-equal 1)
+          (expect stream :to-equal :stderr)
+          (expect (aitools.test.support:envelope-value envelope "error" "code") :to-equal "argument.invalid")))))
+  (it "accepts a bracket in markdown paths for both commands"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (aitools.test.support:write-text (concatenate 'string root "/a[.md") "alpha bravo charlie delta")
+      (dolist (command '("pairs" "phrases"))
+        (let ((result (%run-ok root (list "similar" command "a[.md"))))
+          (expect (aitools.test.support:envelope-value result "files_scanned") :to-equal 1)))))
+  (it "includes newly staged files with newer"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (let ((tx (aitools.test.support:envelope-value (%run-ok root '("tx" "begin")) "tx")))
+        (%run-ok root (list "write" "sub/new.txt" "--content" "alpha bravo charlie delta" "--tx" tx))
+        (let ((result (%run-ok root (list "similar" "pairs" "--tx" tx "--newer" "1h" "--min" "0"))))
+          (expect (aitools.test.support:envelope-value result "files_scanned") :to-equal 1))
+        (%run-ok root (list "tx" "abort" tx)))))
+  (it "reports a missing transaction"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (multiple-value-bind (code envelope stream)
+          (aitools.test.support:run-aitools root '("similar" "pairs" "--tx" "tx-does-not-exist"))
+        (expect code :to-equal 1)
+        (expect stream :to-equal :stderr)
+        (expect (aitools.test.support:envelope-value envelope "error" "code") :to-equal "input.not-found")))))
+
+(describe "binary scan input"
+  (it "reports binary files as skipped"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (aitools.test.support:write-bytes (concatenate 'string root "/data.bin")
+                                        (make-array 4 :element-type '(unsigned-byte 8) :initial-contents '(0 1 2 3)))
+      (let* ((result (%run-ok root '("similar" "pairs" "data.bin")))
+             (skipped (aitools.test.support:envelope-value result "skipped")))
+        (expect (length skipped) :to-equal 1)
+        (expect (aitools.test.support:envelope-value (aref skipped 0) "reason") :to-equal "binary")))))
