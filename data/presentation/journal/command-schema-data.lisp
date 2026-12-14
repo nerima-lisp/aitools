@@ -1,6 +1,6 @@
 ;;;;
 ;;;; Schema text for `history`, `undo` and the `tx` group
-;;;; (docs/src/reference/transactions.md), one entry per command. AITOOLS.JOURNAL.PRESENTATION
+;;;; (docs/src/reference/transactions.org), one entry per command. AITOOLS.JOURNAL.PRESENTATION
 ;;;; builds each COMMAND-SCHEMA from this table; the cl-cli option
 ;;;; definitions live beside the handlers.
 (in-package #:aitools.data)

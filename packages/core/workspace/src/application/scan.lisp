@@ -6,7 +6,7 @@
 ;;;; boundary context's ordered mapper in batches, and results are still delivered in
 ;;;; path order, so parallelism never changes the output.
 ;;;;
-;;;; A tx overlay (docs/src/reference/transactions.md) plugs in through WORKSPACE-OVERLAY: it
+;;;; A tx overlay (docs/src/reference/transactions.org) plugs in through WORKSPACE-OVERLAY: it
 ;;;; can add, remove, or replace directory entries and override the bytes of
 ;;;; any file the walk reads itself (.gitignore), so staged .gitignore edits
 ;;;; take effect in scans.

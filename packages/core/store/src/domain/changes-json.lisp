@@ -1,5 +1,5 @@
 ;;;;
-;;;; The write output (docs/src/reference/json-schema.md), shared by every write command, `undo`, `tx
+;;;; The write output (docs/src/reference/json-schema.org), shared by every write command, `undo`, `tx
 ;;;; diff` and `tx commit`: CHANGE-RESULTs rendered as `changes[]` with a
 ;;;; per-change unified diff cut at `--max-diff-lines`, and the fields that
 ;;;; accompany them (`op_id`, or `tx`/`tx_op`, or `dry_run`, and

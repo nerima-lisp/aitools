@@ -1,0 +1,33 @@
+#+TITLE: aitools
+#+DESCRIPTION: An AI-agent-oriented replacement for cat/grep/sed/find/jq/tar and friends.
+#+SITE_URL: https://nerima-lisp.github.io/aitools/
+#+REPO_URL: https://github.com/nerima-lisp/aitools
+
+- [[file:src/index.org][Home]]
+- [[file:src/getting-started.org][Getting started]]
+- Guide
+  - [[file:src/guide/agents.org][Using aitools from an agent]]
+  - [[file:src/guide/state-inspection.org][State inspection]]
+  - [[file:src/guide/session-migration.org][Migrating session commands]]
+- Reference
+  - Commands
+    - [[file:src/reference/commands/index.org][Overview]]
+    - [[file:src/reference/commands/search.org][Search]]
+    - [[file:src/reference/commands/similarity.org][Similarity]]
+    - [[file:src/reference/commands/inspect.org][Inspect]]
+    - [[file:src/reference/commands/edit.org][Edit]]
+    - [[file:src/reference/commands/journal.org][Journal]]
+    - [[file:src/reference/commands/process.org][Process]]
+    - [[file:src/reference/commands/net.org][Net]]
+    - [[file:src/reference/commands/org.org][Org]]
+    - [[file:src/reference/commands/env.org][Environment]]
+    - [[file:src/reference/commands/md.org][Markdown]]
+    - [[file:src/reference/commands/util.org][Utilities]]
+  - [[file:src/reference/json-schema.org][JSON output]]
+  - [[file:src/reference/errors.org][Errors and exit codes]]
+  - [[file:src/reference/transactions.org][Transactions]]
+  - [[file:src/reference/architecture.org][Architecture]]
+  - [[file:src/reference/benchmarks.org][Benchmarks]]
+- Project
+  - [[file:src/project/development.org][Development]]
+  - [[file:src/project/inspect-api.org][Inspect APIs]]

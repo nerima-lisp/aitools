@@ -2,9 +2,9 @@
 ;;;; Locating and reading the file a command names. Reads are not bound by
 ;;;; the workspace, so a path resolves against the working
 ;;;; directory and may lie anywhere; only a path inside the root can be seen
-;;;; through a tx or join a tx's read set (docs/src/reference/transactions.md).
+;;;; through a tx or join a tx's read set (docs/src/reference/transactions.org).
 ;;;; A missing path comes back with the nearest workspace paths as
-;;;; `candidates` (docs/src/reference/errors.md).
+;;;; `candidates` (docs/src/reference/errors.org).
 (in-package #:aitools.inspect.application)
 
 (defstruct (file-target (:constructor %make-file-target) (:copier nil) (:predicate nil))

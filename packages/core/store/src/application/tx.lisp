@@ -1,5 +1,5 @@
 ;;;;
-;;;; Tx directories (docs/src/reference/transactions.md): `tx/<tx-id>/` holding meta.json, index.json,
+;;;; Tx directories (docs/src/reference/transactions.org): `tx/<tx-id>/` holding meta.json, index.json,
 ;;;; the ops file (ops.jsonl, or ops.<n>.jsonl after a rebase), reads.json
 ;;;; and the tx lock file. This file covers the lifecycle and read side:
 ;;;; begin, list/status (drift and stale reads), overlay views, read-set

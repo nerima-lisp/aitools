@@ -1,5 +1,5 @@
 ;;;;
-;;;; The `tx` group (docs/src/reference/transactions.md) through the
+;;;; The `tx` group (docs/src/reference/transactions.org) through the
 ;;;; journal flows against a real temporary workspace and store. Writes into
 ;;;; the tx go through the store's TX-STAGE/K exactly as a `--tx` write
 ;;;; command does; "append" is this file's content-based test command, with

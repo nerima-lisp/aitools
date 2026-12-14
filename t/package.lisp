@@ -2,7 +2,7 @@
 ;;;; The root test package. Every unit-test package (AITOOLS.<CONTEXT>.TEST)
 ;;;; re-exports these same cl-weave imports rather than importing cl-weave
 ;;;; directly a second time, so `describe`/`it`/`expect` mean one thing
-;;;; everywhere in the suite. See docs/src/project/development.md ("Test
+;;;; everywhere in the suite. See docs/src/project/development.org ("Test
 ;;;; layout", "The component lists") for where each context's tests live
 ;;;; and how they load.
 (in-package #:cl-user)

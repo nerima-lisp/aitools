@@ -1,4 +1,4 @@
-;;;; Set AITOOLS_TEST_CONTEXT=<context> to run one context; see docs/src/project/development.md.
+;;;; Set AITOOLS_TEST_CONTEXT=<context> to run one context; see docs/src/project/development.org.
 (require :asdf)
 (defun script-directory ()
   (make-pathname :name nil

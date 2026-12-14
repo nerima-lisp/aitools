@@ -1,6 +1,6 @@
 ;;;;
 ;;;; Ranking for `candidates` (a missing file, entry, or selector match comes
-;;;; back with its nearest neighbours; see docs/src/reference/errors.md).
+;;;; back with its nearest neighbours; see docs/src/reference/errors.org).
 ;;;; cl-cli's Levenshtein is not exported, so this is a bounded
 ;;;; one: inputs longer than +SIMILARITY-MAX-CHARS+ are compared by their
 ;;;; prefix, keeping the cost per comparison fixed.

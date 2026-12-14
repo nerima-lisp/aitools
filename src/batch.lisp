@@ -8,7 +8,7 @@
 ;;;; each envelope to a string stream. Batch parses them without changing
 ;;;; JSON member order and returns them in element order in `results[]`.
 ;;;;
-;;;; `--atomic` is transaction sugar (docs/src/reference/transactions.md).
+;;;; `--atomic` is transaction sugar (docs/src/reference/transactions.org).
 ;;;; Batch begins a tx, dispatches each element with `--tx <tx>`, and commits
 ;;;; at the end. A failed element triggers `tx abort`. If abort fails, staged
 ;;;; changes may remain and batch adds a `tx status` repair while keeping the

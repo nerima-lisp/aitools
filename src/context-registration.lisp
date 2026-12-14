@@ -20,7 +20,7 @@
 
 (defun register-all-context-commands (registry)
   "Register commands for every feature context using runtime dependencies, in
-  context order (docs/src/reference/architecture.md). Returns REGISTRY."
+  context order (docs/src/reference/architecture.org). Returns REGISTRY."
   (let ((arguments (%context-dependency-arguments)))
     (flet ((register (register-function make-dependencies)
              (funcall register-function registry (apply make-dependencies arguments))))

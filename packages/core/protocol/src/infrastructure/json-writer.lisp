@@ -4,7 +4,7 @@
 ;;;; STREAM rather than going through cl-boundary-kit's string-oriented
 ;;;; console port (CONSOLE-WRITE takes a whole string, which is exactly the
 ;;;; "build it, then print it" shape this rules out) -- see
-;;;; docs/src/reference/architecture.md (Placement decisions) for why the
+;;;; docs/src/reference/architecture.org (Placement decisions) for why the
 ;;;; infrastructure layer may call json-kit here.
 ;;;;
 ;;;; STREAM defaults to *STANDARD-OUTPUT*/*ERROR-OUTPUT* so a caller never has

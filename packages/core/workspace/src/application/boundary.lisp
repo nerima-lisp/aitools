@@ -1,6 +1,6 @@
 ;;;;
 ;;;; The write boundary as a two-exit flow (inside, outside; see the CPS
-;;;; audit in docs/src/reference/architecture.md). Reads are never checked; only callers about to write
+;;;; audit in docs/src/reference/architecture.org). Reads are never checked; only callers about to write
 ;;;; call this. The verdict is recomputed from the host on every call rather
 ;;;; than trusted from an earlier resolution, because the write protocol runs this after
 ;;;; taking the workspace lock.

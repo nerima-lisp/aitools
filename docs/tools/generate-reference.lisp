@@ -7,14 +7,14 @@
 ;;;; with CL_SOURCE_REGISTRY naming every sibling dependency, as for
 ;;;; run-tests.lisp. It rewrites marked regions and generated context pages.
 ;;;;
-;;;;   commands        docs/src/reference/commands/index.md and one page per
+;;;;   commands        docs/src/reference/commands/index.org and one page per
 ;;;;                   context, from the COMMAND-SCHEMA values each context
 ;;;;                   registers (what `aitools schema --all` prints).
-;;;;   correspondence  docs/src/guide/agents.md, from the shell names in
+;;;;   correspondence  docs/src/guide/agents.org, from the shell names in
 ;;;;                   AITOOLS.DATA:*CORRESPONDENCE-TABLE*.
-;;;;   retired-document-commands  docs/src/guide/agents.md, from the retired
+;;;;   retired-document-commands  docs/src/guide/agents.org, from the retired
 ;;;;                   names and current repairs in the same table.
-;;;;   errors          docs/src/reference/errors.md, from
+;;;;   errors          docs/src/reference/errors.org, from
 ;;;;                   AITOOLS.DATA:*PROTOCOL-ERROR-CODES* and each command
 ;;;;                   schema's declared error codes.
 
@@ -27,6 +27,7 @@
 
 (let ((*error-output* (make-broadcast-stream))) (asdf:load-system "aitools/cli"))
 
+(load (merge-pathnames "generate-reference-org.lisp" *load-truename*))
 (load (merge-pathnames "generate-reference-correspondence.lisp" *load-truename*))
 (defun display-name (schema)
   (substitute #\Space #\. (aitools.protocol.domain:command-schema-name schema)))
@@ -34,53 +35,43 @@
 (defun anchor (name)
   (string-downcase (substitute #\- #\Space name)))
 
-(defun replace-substring (source target replacement)
-  (let ((match (search target source)))
-    (if match
-        (concatenate 'string
-                     (subseq source 0 match)
-                     replacement
-                     (replace-substring (subseq source (+ match (length target)))
-                                        target replacement))
-        source)))
-
 (defun argument-label (arg)
-  (let ((name (getf arg :name)))
+  (let ((name (org-code (getf arg :name))))
     (if (equal (getf arg :kind) "positional")
-        (format nil "`~A` (positional~:[~;, required~])" name (getf arg :required))
-        (format nil "`~A`~:[~;, required~]" name (getf arg :required)))))
+        (format nil "~A (positional~:[~;, required~])" name (getf arg :required))
+        (format nil "~A~:[~;, required~]" name (getf arg :required)))))
 
 (defun argument-type (arg)
-  (format nil "~A~@[: ~{`~A`~^, ~}~]~:[~;, repeatable~]~@[, ~D values~]"
-          (getf arg :type) (getf arg :choices)
+  (format nil "~A~@[: ~{~A~^, ~}~]~:[~;, repeatable~]~@[, ~D values~]"
+          (cell (getf arg :type)) (mapcar (function org-code) (getf arg :choices))
           (or (getf arg :repeatable) (getf arg :multiple)) (getf arg :value-count)))
 
 (defun write-command (schema out)
   (let* ((name (display-name schema))
          (summary (aitools.protocol.domain:command-schema-summary schema))
-         (description (let ((text (aitools.protocol.domain:command-schema-description schema)))
-                        (and text (replace-substring text "errors.md#" "../errors.md#"))))
+         (description (aitools.protocol.domain:command-schema-description schema))
          (args (aitools.protocol.domain:command-schema-args schema))
          (fields (aitools.protocol.domain:command-schema-output-fields schema))
          (codes (aitools.protocol.domain:command-schema-error-codes schema)))
-    (format out "### `~A` {#~A}~%~%~A~%~%" name (anchor name) summary)
+    (format out "** ~A~%:PROPERTIES:~%:CUSTOM_ID: ~A~%:END:~%~A~%~%"
+            (org-code name) (anchor name) (org-prose summary))
     (when (and description (string/= description summary))
-      (format out "~A~%~%" description))
+      (format out "~A~%~%" (org-prose description)))
     (when args
-      (format out "| Argument | Type | Default | Description |~%|---|---|---|---|~%")
+      (format out "| Argument | Type | Default | Description |~%~A~%" (org-table-rule 4))
       (dolist (arg args)
-        (format out "| ~A | ~A | ~@[`~A`~] | ~A |~%"
-                (argument-label arg) (cell (argument-type arg))
-                (let ((default (getf arg :default))) (and default (cell default)))
+        (format out "| ~A | ~A | ~A | ~A |~%"
+                (argument-label arg) (argument-type arg)
+                (let ((default (getf arg :default))) (if default (let ((*in-table-cell* t)) (org-code default)) ""))
                 (cell (or (getf arg :description) ""))))
       (terpri out))
     (when fields
-      (format out "| Output field | Description |~%|---|---|~%")
+      (format out "| Output field | Description |~%~A~%" (org-table-rule 2))
       (dolist (field fields)
-        (format out "| `~A` | ~A |~%" (getf field :name) (cell (or (getf field :description) ""))))
+        (format out "| ~A | ~A |~%" (org-code (getf field :name)) (cell (or (getf field :description) ""))))
       (terpri out))
     (when codes
-      (format out "Errors: ~{`~A`~^, ~}.~%~%" codes))))
+      (format out "Errors: ~{~A~^, ~}.~%~%" (mapcar (function org-code) codes)))))
 
 (defun doc-context-registrations ()
   "((CONTEXT REGISTER-FUNCTION DEPENDENCY-FUNCTION) ...) in feature order."
@@ -115,33 +106,33 @@ context, then a composition-root group for commands src/ registers."
   (let ((groups (context-schemas)))
     (values
      (with-output-to-string (out)
-       (format out "| Command | Context | Summary |~%|---|---|---|~%")
+       (format out "| Command | Context | Summary |~%~A~%" (org-table-rule 3))
        (loop for (context . schemas) in groups
              do (dolist (schema schemas)
                   (let* ((name (display-name schema))
                          (target (if (string= context "composition root")
                                      (format nil "#~A" (anchor name))
-                                     (format nil "~A.md#~A" context (anchor name)))))
-                    (format out "| [`~A`](~A) | ~A | ~A |~%"
-                            name target context
+                                     (format nil "file:~A.org::#~A" context (anchor name)))))
+                    (format out "| [[~A][~A]] | ~A | ~A |~%"
+                            target (org-code name) context
                             (cell (aitools.protocol.domain:command-schema-summary schema))))))
        (dolist (group groups)
          (when (string= (car group) "composition root")
-           (format out "~%## Composition root~%~%")
+           (format out "~%* Composition root~%")
            (dolist (schema (cdr group))
              (write-command schema out)))))
      (loop for (context . schemas) in groups
            unless (string= context "composition root")
              collect (cons context
                      (with-output-to-string (out)
-                       (format out "# The ~A context~%~%[Command index](index.md#command-index).~%~%" context)
+                       (format out "#+TITLE: The ~A context~%[[file:index.org::*Command index][Command index]].~%~%" context)
                        (dolist (schema schemas)
                          (write-command schema out))))))))
 
 (defun errors-section ()
   (let ((groups (context-schemas)))
     (with-output-to-string (out)
-      (format out "| error.code | Exit code | Declared by |~%|---|---|---|~%")
+      (format out "| error.code | Exit code | Declared by |~%~A~%" (org-table-rule 3))
       (dolist (entry aitools.data:*protocol-error-codes*)
         (let* ((code (getf entry :code))
                (users (loop for (context . schemas) in groups append
@@ -149,20 +140,20 @@ context, then a composition-root group for commands src/ registers."
                               when (member code (aitools.protocol.domain:command-schema-error-codes schema)
                                            :test #'string=)
                                 collect (let ((name (display-name schema)))
-                                          (format nil "[`~A`](commands/~A.md#~A)"
-                                                  name
+                                          (format nil "[[file:commands/~A.org::#~A][~A]]"
                                                   (if (string= context "composition root") "index" context)
-                                                  (anchor name)))))))
-          (format out "| `~A` | ~D | ~A |~%"
-                  code
+                                                  (anchor name)
+                                                  (org-code name)))))))
+          (format out "| ~A | ~D | ~A |~%"
+                  (org-code code)
                   (getf entry :exit-code)
                   (if users (format nil "~{~A~^, ~}" users) "none")))))))
 
 (defun replace-region (relative-path name text check-only)
   (let* ((path (merge-pathnames relative-path *root*))
          (content (uiop:read-file-string path))
-         (begin-marker (format nil "<!-- BEGIN GENERATED: ~A -->" name))
-         (end-marker (format nil "<!-- END GENERATED: ~A -->" name))
+         (begin-marker (format nil "# BEGIN GENERATED: ~A" name))
+         (end-marker (format nil "# END GENERATED: ~A" name))
          (begin (search begin-marker content))
          (end (and begin (search end-marker content :start2 begin))))
     (unless (and begin end)
@@ -194,18 +185,18 @@ context, then a composition-root group for commands src/ registers."
     (handler-case
         (progn
           (multiple-value-bind (index pages) (commands-section)
-            (replace-region "docs/src/reference/commands/index.md" "commands" index check-only)
+            (replace-region "docs/src/reference/commands/index.org" "commands" index check-only)
             (dolist (page pages)
               (let ((context (car page))
                     (text (cdr page)))
                 (write-generated-page
-                 (format nil "docs/src/reference/commands/~A.md" context)
+                 (format nil "docs/src/reference/commands/~A.org" context)
                  text check-only))))
-          (replace-region "docs/src/guide/agents.md" "correspondence"
+          (replace-region "docs/src/guide/agents.org" "correspondence"
                           (correspondence-section) check-only)
-          (replace-region "docs/src/guide/agents.md" "retired-document-commands"
+          (replace-region "docs/src/guide/agents.org" "retired-document-commands"
                           (retired-document-section) check-only)
-          (replace-region "docs/src/reference/errors.md" "errors"
+          (replace-region "docs/src/reference/errors.org" "errors"
                           (errors-section) check-only)
           (uiop:quit 0))
       (error (condition)

@@ -1,5 +1,5 @@
 ;;;;
-;;;; The command handler contract (docs/src/reference/architecture.md,
+;;;; The command handler contract (docs/src/reference/architecture.org,
 ;;;; "Command handler contract"): a flow calls exactly one of three continuations
 ;;;; (on-ok / on-partial / on-error) instead of returning a value or writing
 ;;;; output itself. CALL-WITH-COMMAND-RESULT/K is the seam between that CPS

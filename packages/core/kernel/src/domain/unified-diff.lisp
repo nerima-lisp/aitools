@@ -3,7 +3,7 @@
 ;;;; so `diff` and `apply` both build on this file. The LCS
 ;;;; step is a classic Wagner-Fischer dynamic-programming table (a
 ;;;; value-returning computation with no continuation-passing boundary; see
-;;;; the CPS audit in docs/src/reference/architecture.md), bounded by a cap on
+;;;; the CPS audit in docs/src/reference/architecture.org), bounded by a cap on
 ;;;; the table's cell count -- the same shape paredit-cli's diff.rs uses to
 ;;;; keep a diff over an unrelated pair of large files cheap: past the limit,
 ;;;; GENERATE-DIFF-HUNKS falls back to one hunk that replaces the whole file

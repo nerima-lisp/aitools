@@ -1,6 +1,6 @@
 ;;;;
 ;;;; Schema text shared across the edit context's commands
-;;;; (see docs/src/reference/json-schema.md): the output fields every write command
+;;;; (see docs/src/reference/json-schema.org): the output fields every write command
 ;;;; (and every --expect-count command) adds, and the error codes every edit command may return.
 ;;;; AITOOLS.EDIT.PRESENTATION appends these to each command's own schema
 ;;;; fields; the per-command specs live in

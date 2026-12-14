@@ -1,6 +1,6 @@
 ;;;;
 ;;;; The end-to-end suite: every row of the correspondence table
-;;;; (docs/src/guide/agents.md) runs the real aitools executable in a fresh workspace and compares
+;;;; (docs/src/guide/agents.org) runs the real aitools executable in a fresh workspace and compares
 ;;;; its JSON result with the shell command the row replaces.
 (in-package #:cl-user)
 

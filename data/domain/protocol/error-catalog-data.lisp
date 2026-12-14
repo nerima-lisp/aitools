@@ -1,5 +1,5 @@
 ;;;;
-;;;; The error.code table (docs/src/reference/errors.md). AITOOLS.PROTOCOL.
+;;;; The error.code table (docs/src/reference/errors.org). AITOOLS.PROTOCOL.
 ;;;; DOMAIN:ERROR-CODE-EXIT-CODE reads this list as the canonical mapping
 ;;;; between documented codes and exit codes.
 (in-package #:aitools.data)

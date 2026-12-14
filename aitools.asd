@@ -1,6 +1,6 @@
 ;;;; This form must precede defsystem: ASDF binds *package* to ASDF-USER
 ;;;; only when it reads this file itself. Other readers use the current
-;;;; package, so unqualified defsystem can fail; see docs/src/reference/architecture.md.
+;;;; package, so unqualified defsystem can fail; see docs/src/reference/architecture.org.
 (in-package #:asdf-user)
 ;; Slash-qualified context system names use "aitools" as their ASDF primary.
 ;; ASDF finds their definitions through this primary system file, so preload

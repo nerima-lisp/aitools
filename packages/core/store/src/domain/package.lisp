@@ -1,6 +1,6 @@
 ;;;;
 ;;;; Pure models for the store context (the write protocol, journal, state layout, and
-;;;; docs/src/reference/transactions.md): entry states, change requests and their planned results,
+;;;; docs/src/reference/transactions.org): entry states, change requests and their planned results,
 ;;;; the intent record, journal entries with retention, the state directory
 ;;;; layout, and the tx index/ops/reads records. Nothing here performs I/O;
 ;;;; the planner takes lookup functions that the application layer backs with

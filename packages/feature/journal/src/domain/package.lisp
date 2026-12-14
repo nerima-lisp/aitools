@@ -1,7 +1,7 @@
 ;;;;
 ;;;; Pure rendering for `history`, `undo` and the `tx` group: journal entries
-;;;; and tx states as the JSON shapes of docs/src/reference/commands/journal.md and
-;;;; docs/src/reference/transactions.md, the
+;;;; and tx states as the JSON shapes of docs/src/reference/commands/journal.org and
+;;;; docs/src/reference/transactions.org, the
 ;;;; command lines placed in `repairs[].command` and `next_commands`, and the
 ;;;; commit-conflict repairs. The store context owns every record read here.
 (in-package #:cl-user)

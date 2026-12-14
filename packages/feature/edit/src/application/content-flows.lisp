@@ -1,6 +1,6 @@
 ;;;;
 ;;;; `write` and `split` handle whole-file bytes, which the
-;;;; UTF-8 text-edit rule in docs/src/reference/commands/edit.md exempts.
+;;;; UTF-8 text-edit rule in docs/src/reference/commands/edit.org exempts.
 (in-package #:aitools.edit.application)
 
 (defun %concatenate-octets (parts separator)

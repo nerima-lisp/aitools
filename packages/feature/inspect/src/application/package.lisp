@@ -1,7 +1,7 @@
 ;;;;
 ;;;; The inspect context's command flows and public API for edit.
-;;;; Selector rules are in docs/src/reference/commands/index.md; API contracts are
-;;;; in docs/src/project/inspect-api.md.
+;;;; Selector rules are in docs/src/reference/commands/index.org; API contracts are
+;;;; in docs/src/project/inspect-api.org.
 (in-package #:cl-user)
 
 (defpackage #:aitools.inspect.application
@@ -41,7 +41,7 @@
   (:import-from #:aitools.kernel.domain #:parse-size #:size-bytes)
   (:import-from #:aitools.text.domain #:language-path-predicate)
   (:export
-   ;; selector.lisp (public API for edit, see inspect-api.md)
+   ;; selector.lisp (public API for edit, see inspect-api.org)
    #:parse-selector-options/k
    #:resolve-selector/k
    ;; read-flow.lisp

@@ -5,7 +5,7 @@
 ;;;; output" -- is fixed by construction instead of depending on a
 ;;;; hash-table's unspecified iteration order. json-kit is a pure kit, so
 ;;;; this stays within what the layer table allows a domain layer to depend
-;;;; on (docs/src/reference/architecture.md).
+;;;; on (docs/src/reference/architecture.org).
 (in-package #:aitools.protocol.domain)
 
 (defun json-object-from-alist (alist)
@@ -13,7 +13,7 @@
 VALUE) conses), preserving ALIST's order. One of three seams (with
 JSON-OBJECT-P and JSON-OBJECT-MEMBERS below) through which
 AITOOLS.PROTOCOL.APPLICATION -- which may not depend on json-kit directly,
-per the layer table in docs/src/reference/architecture.md -- builds and
+per the layer table in docs/src/reference/architecture.org -- builds and
 walks a JSON object."
   (json-kit:alist->json-object alist :duplicate-key-policy :preserve))
 
@@ -76,7 +76,7 @@ payload fields."
 (defun make-error-envelope (command code message &key repairs candidates diagnostics conflicts recovered meta)
   "Build a schema version 2 error envelope for error.code CODE. REPAIRS is
 required and non-empty; every error carries at least one
-`repairs[].command` (docs/src/reference/errors.md), as a list of
+`repairs[].command` (docs/src/reference/errors.org), as a list of
 (:ACTION :DETAIL :COMMAND) plists. CANDIDATES, DIAGNOSTICS, and CONFLICTS are
 command-specific JSON values included only when given. RECOVERED and META
 follow the error payload when present."

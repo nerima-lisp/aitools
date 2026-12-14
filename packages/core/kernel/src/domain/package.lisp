@@ -1,6 +1,6 @@
 ;;;;
 ;;;; kernel is the only context with no application/infrastructure layer
-;;;; (docs/src/reference/architecture.md): every value type here is a pure computation over
+;;;; (docs/src/reference/architecture.org): every value type here is a pure computation over
 ;;;; already-read bytes or strings, shared by every other context's domain
 ;;;; layer. Nothing in this package performs I/O.
 (in-package #:cl-user)

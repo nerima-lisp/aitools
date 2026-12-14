@@ -7,7 +7,13 @@
     # cl-nix-forge supports asdf:program-op on Darwin, so aitools can use the
     # same delivery path on both platforms.
     cl-nix-forge = {
-      url = "github:nerima-lisp/cl-nix-forge/v0.7.4";
+      url = "github:nerima-lisp/cl-nix-forge/v0.8.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.orgsite.follows = "orgsite";
+    };
+
+    orgsite = {
+      url = "github:nerima-lisp/orgsite/v0.1.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -159,6 +165,7 @@
       self,
       nixpkgs,
       cl-nix-forge,
+      orgsite,
       cl-cli,
       cl-text-similarity-kit,
       cl-regex-kit,
@@ -264,7 +271,9 @@
       # Give the Linux checks.default full-suite derivation 1800 seconds.
       timeoutSeconds = 1800;
 
+      # orgsite validates links and navigation in the checks.docs gate.
       docs.root = ./docs;
+      docs.orgsite = orgsite;
 
       # The shared treefmt evaluation drives both `nix fmt` and
       # `checks.formatting`.

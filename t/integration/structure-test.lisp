@@ -1,5 +1,5 @@
 ;;;;
-;;;; The dependency-direction check (docs/src/reference/architecture.md):
+;;;; The dependency-direction check (docs/src/reference/architecture.org):
 ;;;; scans every context's source for the
 ;;;; packages it depends on and fails on one the layer table does not allow.
 ;;;; A dependency is a package-qualified symbol in code, or a package
@@ -68,7 +68,7 @@
 
 (defun allowed-package-names (context layer core-or-feature)
   "The packages a file at CONTEXT/LAYER may depend on, per the layer table in
-docs/src/reference/architecture.md. CORE-OR-FEATURE is :CORE or :FEATURE, the file's own placement
+docs/src/reference/architecture.org. CORE-OR-FEATURE is :CORE or :FEATURE, the file's own placement
 under packages/core/ or packages/feature/ (a fixture's made-up context name
 is in neither context list)."
   (let ((own (context-package-name context layer))

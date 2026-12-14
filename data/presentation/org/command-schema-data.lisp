@@ -24,7 +24,7 @@
                                 "Syntax diagnostics appear in `error.diagnostics` when available. "
                                 "Source positions use one-based `line` and `col` fields. Errors include "
                                 "at least one repair; "
-                                "see [the error envelope](errors.md#the-error-envelope) for repair fields and "
+                                "see [the error envelope](errors.org#the-error-envelope) for repair fields and "
                                 "how to use the suggested command. Failed parses return no entries.")
      :args ((:name "path" :kind "positional" :type "string" :required t
              :description "Org file, relative to the working directory.")
@@ -49,7 +49,7 @@
                                 "Match syntax errors appear in `error.diagnostics`. "
                                 "Source positions use one-based `line` and `col` fields and include a `message`. "
                                 "Every error includes at least one repair; see "
-                                "[the error envelope](errors.md#the-error-envelope) for its fields and "
+                                "[the error envelope](errors.org#the-error-envelope) for its fields and "
                                 "how to use the suggested command. "
                                 *org-paths-description*)
      :args (,*org-paths-arg*
@@ -103,7 +103,7 @@
                                 "Unknown, repeated, or value-less `:exports` declarations fail with "
                                 "`input.unsupported-format`. "
                                 "Errors include at least one repair; see "
-                                "[the error envelope](errors.md#the-error-envelope) for its fields and "
+                                "[the error envelope](errors.org#the-error-envelope) for its fields and "
                                 "how to use the suggested command. "
                                 "Exporter syntax errors include a source location when provided.")
      :args ((:name "path" :kind "positional" :type "string" :required t

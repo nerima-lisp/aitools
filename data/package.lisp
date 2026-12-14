@@ -2,7 +2,7 @@
 ;;;; Data is kept separate from logic: every `data/**/*-data.lisp` file
 ;;;; interns its constants into this one shared package rather than each
 ;;;; context's own domain package, because a :DATA component is loaded
-;;;; before its context's :LIBRARY (docs/src/project/development.md, "The
+;;;; before its context's :LIBRARY (docs/src/project/development.org, "The
 ;;;; component lists") -- before that context's own
 ;;;; DOMAIN/PACKAGE.LISP has run, so there is no context-specific package yet
 ;;;; to intern into.

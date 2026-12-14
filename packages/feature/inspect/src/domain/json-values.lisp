@@ -3,7 +3,7 @@
 ;;;; parsed documents share one representation, the one json-kit writes:
 ;;;; ordered JSON-OBJECTs, vectors for arrays, strings, numbers, T for true,
 ;;;; and json-kit's opaque false and null. The application layer may not
-;;;; name json-kit (docs/src/reference/architecture.md), so these wrappers are its only way to
+;;;; name json-kit (docs/src/reference/architecture.org), so these wrappers are its only way to
 ;;;; build or inspect such values.
 (in-package #:aitools.inspect.domain)
 

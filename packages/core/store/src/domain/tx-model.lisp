@@ -1,5 +1,5 @@
 ;;;;
-;;;; The tx records (docs/src/reference/transactions.md). `index.json` holds, per path, `base` (the disk
+;;;; The tx records (docs/src/reference/transactions.org). `index.json` holds, per path, `base` (the disk
 ;;;; state when the tx first touched it) and `staged` (the state inside the
 ;;;; tx), plus LAST-TX-OP: `ops.jsonl` entries beyond it belong to an op
 ;;;; whose index replacement never happened and are ignored, which is what
