@@ -16,6 +16,7 @@
          (list "--noinform" "--no-sysinit" "--no-userinit" "--script"
                "t/integration/fixtures/runner-failure-report.lisp")
          :search-path (%runner-search-path)
+         :environment (list (cons "CL_WEAVE_CANARY" nil) (cons "CL_WEAVE_EVENTS_FILE" nil))
          :merge-error-output-p t)
       (values status
               (sb-ext:octets-to-string stdout :external-format :utf-8)
@@ -28,6 +29,7 @@
          (list "--noinform" "--no-sysinit" "--no-userinit" "--script"
                "t/integration/fixtures/runner-timeout.lisp")
          :search-path (%runner-search-path)
+         :environment (list (cons "CL_WEAVE_CANARY" nil) (cons "CL_WEAVE_EVENTS_FILE" nil))
          :merge-error-output-p t)
       (values status
               (sb-ext:octets-to-string stdout :external-format :utf-8)
@@ -40,7 +42,7 @@
          (list "--noinform" "--no-sysinit" "--no-userinit" "--load"
                "run-host-tests.lisp")
          :search-path (%runner-search-path)
-         :environment (list (cons "AITOOLS_HOST_CACHE_DIR" "/dev/null"))
+         :environment (list (cons "AITOOLS_HOST_CACHE_DIR" "/dev/null") (cons "CL_WEAVE_CANARY" nil) (cons "CL_WEAVE_EVENTS_FILE" nil))
          :merge-error-output-p t)
       (values status
               (sb-ext:octets-to-string stdout :external-format :utf-8)

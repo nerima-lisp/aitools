@@ -151,9 +151,9 @@ names the path, while TO is what blocks the rename. The detail names FROM."
        (handler-case
            (resilience-kit:call-with-retry
             policy thunk
-            :clock clock
+            :clock (lambda () (cl-boundary-kit:clock-monotonic clock))
             :monotonic-units-per-second internal-time-units-per-second
-            :sleeper sleeper)
+            :sleeper (lambda (seconds) (cl-boundary-kit:sleeper-sleep sleeper seconds)))
          (resilience-kit:retry-exhausted () nil)))
      :random-hex #'%random-hex)))
 

@@ -49,7 +49,7 @@ signals when PROGRAM is not found on SEARCH-PATH."
                (or search-path (sb-posix:getenv "PATH")))
               (error "~A is not on PATH" program)))
          (overridden (mapcar #'car environment))
-         (env (append (loop for (name . value) in environment collect (format nil "~A=~A" name value))
+         (env (append (loop for (name . value) in environment when value collect (format nil "~A=~A" name value))
                       (remove-if (lambda (entry)
                                    (let ((equals (position #\= entry)))
                                      (and equals (member (subseq entry 0 equals) overridden :test #'string=))))
