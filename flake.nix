@@ -55,7 +55,7 @@
     };
 
     cl-concurrent-kit = {
-      url = "github:nerima-lisp/cl-concurrent-kit/v0.6.1";
+      url = "github:nerima-lisp/cl-concurrent-kit/v0.8.0";
       flake = false;
     };
 
@@ -103,7 +103,7 @@
     };
 
     cl-http-kit = {
-      url = "github:nerima-lisp/cl-http-kit/v0.5.0";
+      url = "github:nerima-lisp/cl-http-kit/v0.6.0";
       flake = false;
     };
 
@@ -150,7 +150,7 @@
     # Consumed for its `lib` output (`mkLintCheck`), which a `flake = false`
     # source tree cannot provide.
     paredit-cli = {
-      url = "github:nerima-lisp/paredit-cli/v1.7.1";
+      url = "github:nerima-lisp/paredit-cli/v1.7.5";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
