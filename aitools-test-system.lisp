@@ -154,14 +154,3 @@
                                                          (:file "net-cases")
                                                          (:file "net-http-cases")
                                                          (:file "retired-command-cases") (:file "meta-test"))))))))
-(defsystem "aitools/test"
-           :description "Run shared tests or dynamically discovered context tests."
-           :depends-on ("aitools/test/base")
-           :pathname "."
-           :perform (test-op (op system)
-                             (declare (ignore op system))
-                             (%load-aitools-test-systems)
-                             (unless (uiop:symbol-call
-                                      :aitools/test :%call-with-test-runner-reporting
-                                      (lambda () (uiop:symbol-call :aitools/test :run-tests)))
-                               (error "aitools self test suite failed."))))
