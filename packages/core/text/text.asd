@@ -16,7 +16,7 @@
                                   (:file "codec-gzip") (:file "codec-zip")
                                   (:file "codec-zip-write") (:file "codec-tar-pax")
                                   (:file "codec-tar") (:file "codec-tar-write")
-                                  (:file "archive-data") (:file "archive-format")))
+                                  (:file "archive-data") (:file "archive-format") (:file "lisp-scan") (:file "code-extent-common") (:file "code-extents")))
             (:module "application"
                      :components ((:file "package") (:file "source")))
             (:module "infrastructure" :components ((:file "package") (:file "host-source")))))

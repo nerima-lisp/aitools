@@ -20,12 +20,18 @@
 
 (defparameter +spawn-trampoline-name+ "cl-process-kit-spawn")
 
-(defparameter +supervisor-script+
-  "\"$@\"
-status=$?
+(defparameter +supervisor-script+ "trap : TERM
+\"$@\" &
+child=$!
+while :; do
+  wait \"$child\"
+  status=$?
+  kill -0 \"$child\" 2>/dev/null || break
+done
+umask 077
+set -C
 printf '%s\\n' \"$status\" > \"$0\"
-"
-  "Run as `sh -c SCRIPT EXIT-PATH PROGRAM ARG...`.")
+" "Run as `sh -c SCRIPT EXIT-PATH PROGRAM ARG...`.")
 
 (defun %executable-file-p (pathname)
   (let ((native (uiop:native-namestring pathname)))

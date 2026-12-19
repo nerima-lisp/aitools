@@ -18,7 +18,7 @@ search)."
   (let (directories (start 0))
     (loop for colon = (position #\: path-value :start start)
           do (let ((entry (subseq path-value start colon)))
-               (when (plusp (length entry)) (push entry directories)))
+               (when (and (plusp (length entry)) (char= (char entry 0) #\/)) (push entry directories)))
              (if colon (setf start (1+ colon)) (return)))
     (remove-duplicates (nreverse directories) :test #'string= :from-end t)))
 

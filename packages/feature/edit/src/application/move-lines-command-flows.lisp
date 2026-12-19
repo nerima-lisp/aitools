@@ -35,11 +35,7 @@
                                                (list (make-write-target source) (make-write-target destination))
                                                :guard-requirements
                                                (append
-                                                (and positional
-                                                     (if same
-                                                         (list (list :expect-hash source))
-                                                         (list (list :expect-hash source)
-                                                               (list :expect-hash destination))))
+                                                (and (eq (aitools.kernel.domain:selector-basis selector) :position) (list (list :expect-hash source)))
                                                 (and (eq (aitools.kernel.domain:selector-kind selector) :match)
                                                      (list (list :expect-count))))
                                                :expect-hashes

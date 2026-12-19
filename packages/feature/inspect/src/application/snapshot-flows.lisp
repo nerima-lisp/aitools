@@ -18,12 +18,7 @@
     (store-state-directory (context-store context)))
    "snapshots"))
 
-(defun %ensure-directory (store path)
-  (unless (eq (funcall (%store-io store :lstat) path) :directory)
-    (let ((parent (subseq path 0 (or (position #\/ path :from-end t) 0))))
-      (when (plusp (length parent))
-        (%ensure-directory store parent)))
-    (funcall (%store-io store :mkdir) path)))
+(defun %ensure-directory (store path) (aitools.store.application::%ensure-directory store path))
 
 (defun %snapshot-path (context id)
   (join-path (%snapshot-directory context) (concatenate 'string id ".json")))

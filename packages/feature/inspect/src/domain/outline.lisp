@@ -37,17 +37,8 @@ startup does no regex work.")
 (defun %blank-line-p (line)
   (every (lambda (char) (member char '(#\Space #\Tab #\Return))) line))
 
-(defun %indent-end (lines start)
-  "Last line of the block opened at START: up to the line before the next
-non-blank line indented no deeper than START, trailing blank lines left out."
-  (let ((indent (%leading-width (svref lines start)))
-        (last start))
-    (loop for index from (1+ start) below (length lines)
-          for line = (svref lines index)
-          do (unless (%blank-line-p line)
-               (when (<= (%leading-width line) indent) (return))
-               (setf last index)))
-    last))
+(defun %indent-end (lines start) "Last line of the block opened at START: up to the line before the next
+non-blank line indented no deeper than START, trailing blank lines left out." (let ((indent (%leading-width (svref lines start))) (last start) (strings (aitools.text.domain:python-triple-string-lines lines))) (loop for index from (1+ start) below (length lines) for line = (svref lines index) do (cond ((aref strings index) (setf last index)) ((not (%blank-line-p line)) (when (<= (%leading-width line) indent) (return)) (setf last index)))) last))
 
 (defun %heading-level (line)
   (let ((hashes (or (position #\# line :test-not #'char=) (length line))))
@@ -55,94 +46,17 @@ non-blank line indented no deeper than START, trailing blank lines left out."
          (or (= hashes (length line)) (member (char line hashes) '(#\Space #\Tab)))
          hashes)))
 
-(defun %fence-line-p (line)
-  (let ((trimmed (string-left-trim '(#\Space #\Tab) line)))
-    (or (eql 0 (search "```" trimmed)) (eql 0 (search "~~~" trimmed)))))
-
-(defun %heading-end (lines start)
-  "Line before the next heading of the same or a higher level outside code
-fences, or the last line."
-  (let ((level (or (%heading-level (svref lines start)) 1))
-        (in-fence nil))
-    (loop for index from (1+ start) below (length lines)
-          for line = (svref lines index)
-          do (cond ((%fence-line-p line) (setf in-fence (not in-fence)))
-                   ((and (not in-fence) (%heading-level line) (<= (%heading-level line) level))
-                    (return-from %heading-end (1- index)))))
-    (1- (length lines))))
-
-(defconstant +brace-search-lines+ 50
-  "How far past a brace-language definition line to look for its `{`
-before treating the definition as a one-liner.")
-
-(defun %brace-end (lines start language)
-  "Close of the first `{` block at or after START, skipping strings and
-comments; a `;` at bracket depth 0 before any `{` ends a bodiless
-definition there."
-  (let ((line-comment (language-line-comment language))
-        (block-open (first (language-block-comment language)))
-        (block-close (second (language-block-comment language)))
-        (quotes (if (string= (language-name language) "rust") "\"" "\"'`"))
-        (depth 0) (parens 0) (opened nil) (quote nil) (in-block nil))
-    (flet ((at (line col text) (and text (string= text line :start2 col :end2 (min (length line) (+ col (length text)))))))
-      (loop for index from start below (length lines)
-            for line = (svref lines index)
-            do (when (and (not opened) (> index (+ start +brace-search-lines+)))
-                 (return-from %brace-end start))
-               (let ((col 0) (length (length line)))
-                 (loop while (< col length)
-                       do (let ((char (char line col)))
-                            (cond
-                              (in-block
-                               (if (at line col block-close)
-                                   (progn (setf in-block nil) (incf col (length block-close)))
-                                   (incf col)))
-                              (quote
-                               (cond ((char= char #\\) (incf col 2))
-                                     ((char= char quote) (setf quote nil) (incf col))
-                                     (t (incf col))))
-                              ((and line-comment (at line col line-comment)) (setf col length))
-                              ((and block-open (at line col block-open))
-                               (setf in-block t) (incf col (length block-open)))
-                              ((find char quotes) (setf quote char) (incf col))
-                              ((char= char #\{) (incf depth) (setf opened t) (incf col))
-                              ((char= char #\})
-                               (decf depth)
-                               (when (and opened (<= depth 0)) (return-from %brace-end index))
-                               (incf col))
-                              ((char= char #\() (incf parens) (incf col))
-                              ((char= char #\)) (decf parens) (incf col))
-                              ((and (char= char #\;) (not opened) (<= depth 0) (<= parens 0))
-                               (return-from %brace-end index))
-                              (t (incf col)))))
-                 ;; A line comment or unterminated quote does not carry
-                 ;; over; only block comments span lines.
-                 (setf quote nil)))
-      (if opened (1- (length lines)) start))))
+(defun %heading-end (lines start) "Line before the next heading of the same or a higher level outside code
+fences, or the last line." (let ((level (or (%heading-level (svref lines start)) 1)) (opening nil)) (loop for index from (1+ start) below (length lines) for line = (svref lines index) do (multiple-value-bind (next fenced) (aitools.text.domain:markdown-fence-step line opening) (setf opening next) (when (and (not fenced) (%heading-level line) (<= (%heading-level line) level)) (return-from %heading-end (1- index))))) (1- (length lines))))
 
 (defun definition-end-index (lines start language)
   "The 0-based last line of the definition starting at 0-based START."
   (ecase (language-extent language)
     (:sexp (sexp-end-line lines start (or (lisp-dialect-for-language (language-name language)) :common-lisp)))
-    (:brace (%brace-end lines start language))
+    (:brace (let* ((octets (aitools.text.domain:encode-utf8 (format nil "~{~A~^~%~}" (coerce lines (quote list))))) (offset (loop for index below start sum (1+ (length (aitools.text.domain:encode-utf8 (svref lines index)))))) (end (aitools.text.domain:%brace-end octets offset (language-line-comment language) (language-block-comment language) (language-name language)))) (min (1- (length lines)) (count 10 octets :end (min (length octets) (1+ end))))))
     (:indent (%indent-end lines start))
     (:heading (%heading-end lines start))))
 
-(defun find-definitions (lines language)
-  "Every definition in LINES recognised by LANGUAGE's patterns, in line
+(defun find-definitions (lines language) "Every definition in LINES recognised by LANGUAGE's patterns, in line
 order. The first pattern (in table order) matching a line names it. Markdown
-headings inside code fences are not definitions."
-  (let ((patterns (%language-patterns language))
-        (fenced (eq (language-extent language) :heading))
-        (in-fence nil))
-    (loop for index from 0 below (length lines)
-          for line = (svref lines index)
-          for fence = (and fenced (%fence-line-p line))
-          for inside = (if fence (setf in-fence (not in-fence)) in-fence)
-          for hit = (and (not fence) (not inside)
-                         (loop for (kind . regex) in patterns
-                          for name = (pattern-group-string regex line "name")
-                          when name return (cons kind name)))
-          when hit
-            collect (make-definition (1+ index) (1+ (definition-end-index lines index language))
-                                     (car hit) (cdr hit)))))
+headings inside code fences are not definitions." (let ((patterns (%language-patterns language)) (markdown (eq (language-extent language) :heading)) (opening nil)) (loop for index from 0 below (length lines) for line = (svref lines index) for fenced = (and markdown (multiple-value-bind (next inside) (aitools.text.domain:markdown-fence-step line opening) (setf opening next) inside)) for hit = (and (not fenced) (loop for (kind . regex) in patterns for name = (pattern-group-string regex line "name") when name return (cons kind name))) when hit collect (make-definition (1+ index) (1+ (definition-end-index lines index language)) (car hit) (cdr hit)))))

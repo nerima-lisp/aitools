@@ -20,7 +20,7 @@
              :repairs repairs)))
         (aitools.kernel.domain:flow-continue
          :on-ok
-         (list (cons "results" results))))))
+         (list (cons "results" (or results #())))))))
 
 (aitools.kernel.domain:define-flow
     (%batch-flow app registry invocation &key on-ok on-error)

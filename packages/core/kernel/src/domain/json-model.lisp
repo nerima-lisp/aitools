@@ -120,7 +120,7 @@
             (let* ((elements (%json-model-array-elements model container))
                    (index (json-pointer-array-index token (length elements) :allow-end t)))
               (unless index
-                (%json-model-missing (list token)))
+                (%json-model-missing tokens))
               (if (and (eq array-mode :replace)
                        (< index (length elements))
                        (string/= token "-"))
@@ -129,7 +129,7 @@
                           (elt elements index) new)
                     (%json-model-array-from-elements model elements))
                   (%json-model-array-insert model container index new))))
-           (t (%json-model-missing (list token))))))))
+           (t (%json-model-missing tokens)))))))
 
 (defun json-model-remove (model value tokens)
   (when (null tokens)
@@ -143,15 +143,15 @@
             (%json-model-object-get model container token)
           (declare (ignore ignored))
           (unless present
-            (%json-model-missing (list token)))
+            (%json-model-missing tokens))
           (%json-model-object-remove model container token)))
        ((funcall (json-value-model-array-p model) container)
         (let* ((elements (%json-model-array-elements model container))
                (index (json-pointer-array-index token (length elements))))
           (unless index
-            (%json-model-missing (list token)))
+            (%json-model-missing tokens))
           (%json-model-array-remove model container index)))
-       (t (%json-model-missing (list token)))))))
+       (t (%json-model-missing tokens))))))
 
 (defun json-model-replace (model value tokens new)
   (json-model-pointer-get model value tokens)
@@ -169,7 +169,7 @@
               (setf elements (copy-seq elements)
                     (elt elements index) new)
               (%json-model-array-from-elements model elements)))
-           (t (%json-model-missing (list token))))))))
+           (t (%json-model-missing tokens)))))))
 
 (defun json-model-equal (model left right)
   (funcall (json-value-model-equal model) left right))

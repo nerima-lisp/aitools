@@ -64,12 +64,7 @@ parse error when the element runs)."
 (defun %element-problem (app argv index atomic)
   "The reason element INDEX (0-based) cannot run inside a batch, or NIL."
   (let ((invocation (%element-invocation app argv)))
-    (cond
-    ((and invocation (equal (%full-command-name invocation) "batch"))
-     (format nil "element ~D is a batch; batches do not nest" index))
-    ((and atomic invocation (option-value invocation :tx))
-     (format nil "element ~D has --tx; batch --atomic runs every element in its own tx" index))
-    ((and invocation (option-value invocation :stdin))
+    (cond ((and invocation (equal (%full-command-name invocation) "batch")) (format nil "element ~D is a batch; batches do not nest" index)) ((and atomic invocation (option-value invocation :tx)) (format nil "element ~D has --tx; batch --atomic runs every element in its own tx" index)) ((and atomic invocation (notany (lambda (option) (member "tx" (cl-cli:option-names option) :test (function string=))) (cl-cli:command-options (invocation-command invocation)))) (format nil "element ~D (~{~A~^ ~}) does not support --tx under batch --atomic" index (mapcar (function command-name) (invocation-command-path invocation)))) ((and invocation (option-value invocation :stdin))
      (format nil "element ~D reads --stdin, which batch has consumed; pass the input inline (--content, --stdin-data)"
              index)))))
 
@@ -87,9 +82,7 @@ parse error when the element runs)."
                    ((and (plusp (length token)) (char= (char token 0) #\-))
                     ;; Before the leaf, only global value options consume a token.
                     (when (and (not (find #\= token))
-                               (find (string-left-trim "-" token) (cl-cli:app-global-options app)
-                                     :test (lambda (name option)
-                                             (member name (cl-cli:option-names option) :test #'string=))))
+                               (find-if (lambda (option) (and (eq (cl-cli:option-kind option) :value) (member (string-left-trim "-" token) (cl-cli:option-names option) :test (function string=)))) (cl-cli:app-global-options app)))
                       (setf tail (cdr tail))
                       (incf position)))
                    ((member token (cons (command-name (first remaining))

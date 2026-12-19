@@ -43,7 +43,7 @@
        (list :rejected "refusal.not-a-file" "Org target is not a regular file"
              nil nil path))
       (t
-       (let ((octets (aitools.store.application:view-read-file view path)))
+       (let ((octets (aitools.store.application:view-read-file view path :max-bytes (cl-boundary-kit:boundary-context-require boundaries :org-max-input-bytes))))
          (if octets
              (if (find 0 octets)
                  (%org-reject-write-failure

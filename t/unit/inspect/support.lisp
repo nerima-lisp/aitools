@@ -94,7 +94,7 @@ succeeds) but its bytes cannot be read (EACCES), so the source reports
          (if octets
              (subseq octets 0 (min count (length octets)))
              (values nil problem))))
-     :text-read-octets (function file)
+     :text-read-octets (lambda (path &key max-bytes) (multiple-value-bind (octets problem) (file path) (if (and octets max-bytes (> (length octets) max-bytes)) (values nil :too-large) (values octets problem))))
      :text-call-with-chunks
      (lambda (path size function)
        (multiple-value-bind (octets problem) (file path)

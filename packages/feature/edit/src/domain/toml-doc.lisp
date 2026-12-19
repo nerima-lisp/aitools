@@ -2,9 +2,7 @@
 (in-package #:aitools.edit.domain)
 
 (defun %toml-write-refusal (reason pointer)
-  (refuse "input.unsupported-value"
-          (format nil "TOML value at JSON Pointer ~A uses unsupported ~A."
-                  (or pointer "") reason)))
+  (refuse "input.unsupported-value" "TOML value at JSON Pointer ~A uses unsupported ~A." (or pointer "") reason))
 
 (defun %toml-null-pointer (value tokens)
   (cond

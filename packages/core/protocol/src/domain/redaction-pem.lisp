@@ -38,29 +38,7 @@ counts each block once however many strings it spans."
         (pending '()))
     (labels ((mask (index start end)
              (push (cons start end) (aref spans index)))
-           (visit-line (index text start end)
-             (let ((dashes (search "-----" text :start2 start :end2 end)))
-               (multiple-value-bind (begin-start begin-end)
-                   (and dashes (%find-pem-private-key-marker "BEGIN" text dashes end))
-                 (cond
-                   (begin-start
-                    (incf blocks)
-                    (setf pending '()
-                          open (not (%find-pem-private-key-marker "END" text begin-end end)))
-                    (mask index begin-start end))
-                   (open
-                    (cond ((and dashes (%find-pem-private-key-marker "END" text dashes end))
-                           (mask index start end)
-                           (setf open nil))
-                          ((or (%pem-body-line-p text start end) (%pem-header-line-p text start end))
-                           (mask index start end))))
-                   ((and dashes (%find-pem-private-key-marker "END" text dashes end))
-                    (incf blocks)
-                    (dolist (line pending) (apply #'mask line))
-                    (setf pending '())
-                    (mask index start end))
-                   ((%pem-body-line-p text start end) (push (list index start end) pending))
-                   (t (setf pending '())))))))
+           (visit-line (index text start end) (when (and (= start end) (not open)) (setf pending (quote ()))) (loop with position = start while (< position end) do (let ((dashes (search "-----" text :start2 position :end2 end))) (multiple-value-bind (begin-start begin-end) (and dashes (%find-pem-private-key-marker "BEGIN" text dashes end)) (multiple-value-bind (end-start end-end) (and dashes (%find-pem-private-key-marker "END" text dashes end)) (cond (open (if end-start (progn (mask index position end-end) (setf open nil position end-end)) (progn (when (or (%pem-body-line-p text position end) (%pem-header-line-p text position end)) (mask index position end)) (setf position end)))) ((and begin-start (or (null end-start) (< begin-start end-start))) (incf blocks) (setf pending (quote ())) (multiple-value-bind (close-start close-end) (%find-pem-private-key-marker "END" text begin-end end) (mask index begin-start (or close-end end)) (setf open (not close-start) position (or close-end end)))) (end-start (incf blocks) (dolist (line pending) (apply (function mask) line)) (setf pending (quote ())) (mask index position end-end) (setf position end-end)) (t (if (and (%pem-body-line-p text position end) (>= (length (string-trim (quote (#\Space #\Tab #\Return)) (subseq text position end))) 16)) (push (list index position end) pending) (setf pending (quote ()))) (setf position end)))))))))
       (loop for text across texts
             for index from 0
             do (loop with start = 0

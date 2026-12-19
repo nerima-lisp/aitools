@@ -197,3 +197,5 @@ so a whole-file walk holds one chunk at a time. Returns the byte size, or
                                                                          target)))
                                                                  :tx
                                                                  :none))))))
+
+(defun read-target-octets-limited (context target limit) (if (%through-view-p context target) (handler-case (values (view-read-file (inspect-context-view context) (file-target-relative target) :max-bytes limit) nil) (aitools.store.application:store-byte-limit-error () (values nil :too-large))) (funcall (cl-boundary-kit:boundary-context-require (context-text-context context) :text-read-octets) (file-target-real target) :max-bytes limit)))

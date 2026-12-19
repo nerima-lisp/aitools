@@ -17,8 +17,7 @@
 (defun %name-char-p (char)
   (or (%ascii-digit-p char) (char<= #\a char #\z) (char<= #\A char #\Z) (char= char #\_)))
 
-(defun %designator (token)
-  (if (every #'%ascii-digit-p token)
+(defun %designator (token) (when (zerop (length token)) (%template-fail "empty replacement group")) (if (every #'%ascii-digit-p token)
       (parse-integer token)
       token))
 
@@ -68,8 +67,7 @@ filters). Signals EDIT-REFUSAL for an unknown filter."
                             (incf position))
                           (let* ((body (subseq template (+ position 2) close))
                                  (fields (%split-on #\: body)))
-                            (when (plusp (length body))
-                              (flush)
+                            (progn (when (zerop (length body)) (%template-fail "empty replacement group")) (flush)
                               (push (list :group (%designator (first fields)) (mapcar #'%check-filter (rest fields)))
                                     parts))
                             (setf position (1+ close))))))

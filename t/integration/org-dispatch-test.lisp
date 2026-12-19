@@ -128,13 +128,8 @@
          outline-path
          (format nil "#+TODO: TODO | DONE~%* Parent~%** First~%** TODO Second~%* TODO Other~%"))
         (let ((before (aitools.test.support:read-bytes outline-path)))
-          (multiple-value-bind (code envelope stream)
-              (aitools.test.support:run-aitools root
-                                                (list "org" "outline" "outline.org" "--limit" "2"))
-            (let* ((result (%expect-ok-envelope code envelope stream "org outline"))
-                   (entries (coerce (aitools.test.support:envelope-value result "entries")
-                                    (quote list))))
-              (expect (aitools.test.support:envelope-value result "total") :to-be 4)
+          (multiple-value-bind (code envelope stream) (aitools.test.support:run-aitools root (list "org" "outline" "outline.org" "--limit" "2")) (let* ((result (progn (expect code :to-be 3) (expect stream :to-be :stdout) (expect envelope :to-match-envelope "command" "org outline" "status" "partial") (expect (plusp (length (aitools.test.support:envelope-value envelope "next_commands"))) :to-be t) envelope)) (entries (coerce (aitools.test.support:envelope-value result "entries")
+                                    (quote list)))) (expect (aitools.test.support:envelope-value result "total") :to-be 4)
               (expect (aitools.test.support:envelope-value result "truncated")
                       :to-be t)
               (expect (mapcar (lambda (entry)

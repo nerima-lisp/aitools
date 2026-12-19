@@ -117,6 +117,7 @@ Creates the destination file and heading when absent. Archive metadata records t
 | =--dst-policy= | enum: =compatible=, =earlier=, =later=, =strict= | =compatible= | DST gap and overlap policy for local timestamps. |
 | =--to=, required | string |  | Destination Org file. |
 | =--target-heading=, required | string |  | Destination heading title. |
+| =--expect-hash= | string, repeatable |  | Guard an existing destination with ~PATH=HASH~. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
 

@@ -99,18 +99,7 @@
             t)))
       (expect (aitools.process.infrastructure::%group-alive-p pid) :to-be t)
       (expect session-probed :to-be t))))
-  (it "keeps a live group after the leader probe reports ESRCH"
-  (let ((pid 812346) (session-probed nil))
-    (cl-weave:with-mocked-functions
-        (((symbol-function 'aitools.process.infrastructure::%kill-probe-p)
-          (lambda (target) (= target (- pid))))
-         ((symbol-function 'aitools.process.infrastructure::%session-leader-p)
-          (lambda (target)
-            (declare (ignore target))
-            (setf session-probed t)
-            nil)))
-      (expect (aitools.process.infrastructure::%group-alive-p pid) :to-be t)
-      (expect session-probed :to-be nil))))
+  (it "treats a missing leader as stopped" (let ((pid 812346) (session-probed nil)) (cl-weave:with-mocked-functions (((symbol-function (quote aitools.process.infrastructure::%kill-probe-p)) (lambda (target) (= target (- pid)))) ((symbol-function (quote aitools.process.infrastructure::%session-leader-p)) (lambda (target) (declare (ignore target)) (setf session-probed t) nil))) (expect (aitools.process.infrastructure::%group-alive-p pid) :to-be nil) (expect session-probed :to-be nil))))
   (it "reports a vanished group when its group probe returns ESRCH"
   (let ((pid 812347) (session-probed nil))
     (cl-weave:with-mocked-functions
@@ -129,7 +118,7 @@
     (expect (aitools.process.infrastructure::%kill-probe-p 2147483647) :to-be nil)
     (expect (aitools.process.infrastructure::%session-leader-p pid)
             :to-be (= (sb-posix:getsid pid) pid))
-    (expect (aitools.process.infrastructure::%session-leader-p -1) :to-be t)))
+    (expect (aitools.process.infrastructure::%session-leader-p -1) :to-be nil)))
   (it "treats ESRCH as a vanished group and wraps other signal failures"
   (let ((pgid (sb-posix:getpgid 0)))
     (cl-weave:with-mocked-functions

@@ -11,7 +11,7 @@
         (let ((directory (merge-pathnames "bg/" (uiop:ensure-directory-pathname
                                                  (funcall state-directory-function)))))
           (%process-boundary-io ("creating ~A" directory)
-            (ensure-directories-exist directory))
+            (%ensure-private-directory directory))
           directory))))
 
 (defun %temporary-directory-function (state-directory-function)
@@ -65,3 +65,4 @@
           (cons :process-temporary-directory
                 (%temporary-directory-function state-directory-function)))))
 
+(defun %ensure-private-directory (directory) (unless (uiop:directory-exists-p directory) (let ((parent (uiop:pathname-parent-directory-pathname directory))) (unless (equal parent directory) (%ensure-private-directory parent))) (handler-case (sb-posix:mkdir (uiop:native-namestring directory) #o700) (sb-posix:syscall-error (condition) (unless (uiop:directory-exists-p directory) (error condition))))))

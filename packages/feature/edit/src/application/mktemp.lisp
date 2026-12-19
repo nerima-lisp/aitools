@@ -14,15 +14,7 @@
     key)
    arguments))
 
-(defun %ensure-directory (store path)
-  (unless (eq (%io store :lstat path) :directory)
-    (let ((parent (aitools.workspace.domain:path-parent path)))
-      (when parent
-        (%ensure-directory store parent)))
-    (handler-case (%io store :mkdir path)
-      (aitools.store.application:store-io-error (condition)
-        (unless (eq (%io store :lstat path) :directory)
-          (error condition))))))
+(defun %ensure-directory (store path) (aitools.store.application::%ensure-directory store path))
 
 (defun %remove-tree (store path)
   (handler-case (case (%io store :lstat path)
@@ -47,7 +39,7 @@
     when (eq (%io store :lstat path) :absent)
       do (if directory
              (progn
-               (%io store :mkdir path)
+               (%io store :mkdir path :mode #o700)
                (return (list (cons "path" path))))
              (let ((empty (make-array 0 :element-type '(unsigned-byte 8))))
                (%io store :create-file path empty)

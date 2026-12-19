@@ -25,7 +25,7 @@
         (targets (write-plan-targets write-plan))
         (command (write-plan-command write-plan)))
    (aitools.kernel.domain:flow-call
-    (%resolve-targets host workspace-root targets temporary-root)
+    (%resolve-targets host workspace-root targets temporary-root (aitools.store.application:workspace-state-root (aitools.store.application:store-state-directory workspace-store)))
     (:on-resolved (resolved-paths area)
       (cond
         ((and tx (eq area :temporary))

@@ -145,8 +145,8 @@
        (getf (gethash pid (fake-world-processes world)) :alive))
      :process-signal-group (lambda (pid signal) (%fake-signal world pid signal))
      :process-list-pids #'missing-capability
-     :process-process-info #'missing-capability
-     :process-safe-target-p #'missing-capability
+     :process-process-info (lambda (pid) (when (gethash pid (fake-world-processes world)) (aitools.process.domain:make-process-identity :pid pid :ppid 1 :pgid pid :uid 1 :ruid 1 :start pid :command-line "fixture")))
+     :process-safe-target-p (lambda (identity) (not (null identity)))
      :process-signal-process #'missing-capability
      :process-tcp-connectable-p
      (lambda (port) (member port (fake-world-open-ports world)))

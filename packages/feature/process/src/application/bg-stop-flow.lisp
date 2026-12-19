@@ -29,7 +29,7 @@ supervisor dies with its group and can never report the signal itself."
     (process-boundary-call boundaries :process-replace-file (%bg-path directory (aitools.process.domain:bg-record-file-name
                                   (aitools.process.domain:bg-record-id record)))
              (aitools.process.domain:serialize-bg-record updated))
-    (process-boundary-call boundaries :process-signal-group (aitools.process.domain:bg-record-pid record) signal)
+    (when (nth-value 0 (%bg-state boundaries directory record)) (process-boundary-call boundaries :process-signal-group (aitools.process.domain:bg-record-pid record) signal))
     updated))
 
 (defun %stop-fields (boundaries directory record stopped)

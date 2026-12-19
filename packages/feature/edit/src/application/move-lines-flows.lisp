@@ -216,21 +216,14 @@
                                  ""
                                  :eol
                                  (text-document-eol document)))
-                             (aitools.kernel.domain:flow-call
-                               (read-document/k context destination)
-                               (:on-error
-                                 (code message &key candidates diagnostics conflicts repairs
-                                       ((:path ignored-path)))
-                                 (declare (ignore ignored-path))
+                             (aitools.kernel.domain:flow-call (read-document/k context destination) (:on-error (code message &key candidates diagnostics conflicts repairs
+                                       ((:path ignored-path))) (declare (ignore ignored-path))
                                  (funcall on-rejected
                                           code message
                                           :candidates candidates
                                           :diagnostics diagnostics
                                           :conflicts conflicts
-                                          :repairs repairs))
-                               (:on-document (document)
-                                 (funcall #'write-both document))
-                               (:on-filtered ())))))
+                                          :repairs repairs)) (:on-document (document) (aitools.kernel.domain:flow-call (require-expect-hash/k context destination) (:on-rejected (code message &key candidates diagnostics conflicts repairs path) (declare (ignore path)) (funcall on-rejected code message :candidates candidates :diagnostics diagnostics :conflicts conflicts :repairs repairs)) (:on-ok () (funcall #'write-both document)))) (:on-filtered ())))))
               )))
             )
             ))))))

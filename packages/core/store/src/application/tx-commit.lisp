@@ -47,15 +47,15 @@
    :key
    #'tx-path-path))
 
+(defun %tx-link-target-for-check (store path target) (if (and (stringp target) (plusp (length target)) (char= (char target 0) #\/)) (let* ((real (%real-path store target)) (root (store-root store))) (unless (and real (%absolute-inside-p root real) (not (git-metadata-path-p target))) (%tx-commit-symlink-refuse path)) (let ((relative (aitools.kernel.domain:path-relative-to root real))) (when (and (plusp (length relative)) (%path-violation store relative)) (%tx-commit-symlink-refuse path)) (format nil "~{~A~}~A" (loop repeat (length (%tx-commit-symlink-components (parent-relative-path path))) collect "../") (if (zerop (length relative)) "." relative)))) target))
+
 (defun %recheck-tx-symlink-targets (store index)
   (let* ((view (%make-store-view store index))
          (checker
           (make-archive-symlink-prefix-checker view "" nil :deletions-visible t)))
     (unwind-protect
         (dolist (entry (%tx-commit-symlink-entries index))
-          (%recheck-tx-symlink-path checker
-                                    (tx-path-path entry)
-                                    (entry-state-target (tx-path-staged entry))))
+          (%recheck-tx-symlink-path checker (tx-path-path entry) (%tx-link-target-for-check store (tx-path-path entry) (entry-state-target (tx-path-staged entry)))))
       (funcall checker :finish))))
 
 (aitools.kernel.domain:define-flow

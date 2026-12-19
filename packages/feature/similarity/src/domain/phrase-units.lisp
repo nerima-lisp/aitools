@@ -21,7 +21,7 @@
 
 (defun extract-phrase-units (path text markdown-p minimum)
   (if markdown-p
-      (loop for (level start end pieces) in (%markdown-blocks (cl-markdown-kit:parse-string text :gfm t))
+      (loop for (level start end pieces) in (%markdown-blocks (cl-markdown-kit:parse-string text :gfm t :front-matter t))
             for unit = (and (null level) (%phrase-unit path pieces start end minimum))
             when unit collect unit)
       (loop with starts = (%line-starts text)

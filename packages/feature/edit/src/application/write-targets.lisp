@@ -13,13 +13,7 @@ count the plan selected, the value a real run passes as --expect-count."
          (list (cons "expect_count" count)))))
 
 (aitools.kernel.domain:define-flow
- (%resolve-targets host
-                   workspace-root
-                   targets
-                   temporary-root
-                   &key
-                   on-resolved
-                   on-error)
+ (%resolve-targets host workspace-root targets temporary-root state-root &key on-resolved on-error)
  "Resolve the targets to relative paths and their shared area."
  (let ((aitools.workspace.application:*realpath-cache*
         (make-hash-table :test 'equal))
@@ -31,14 +25,10 @@ count the plan selected, the value a real run passes as --expect-count."
    (dolist (target targets)
      (unless failure-code
        (aitools.kernel.domain:flow-call
-        (%boundary/k host
-                     workspace-root
-                     (%target-absolute host
+        (%boundary/k host workspace-root (%target-absolute host
                                        workspace-root
                                        (write-target-path target)
-                                       (write-target-base target))
-                     temporary-root
-                     (write-target-follow target))
+                                       (write-target-base target)) temporary-root state-root (write-target-follow target))
         (:on-inside (real relative verdict)
                     (declare (ignore real))
                     (push relative paths)
@@ -65,18 +55,9 @@ count the plan selected, the value a real run passes as --expect-count."
                                            (or (first areas) :inside))))))
 
 (aitools.kernel.domain:define-flow
- (%resolve-unmatched-hash-path host
-                               workspace-root
-                               path
-                               temporary-root
-                               &key
-                               on-resolved)
+ (%resolve-unmatched-hash-path host workspace-root path temporary-root state-root &key on-resolved)
  (aitools.kernel.domain:flow-call
-  (%boundary/k host
-               workspace-root
-               (aitools.workspace.application:user-path-absolute host path)
-               temporary-root
-               t)
+  (%boundary/k host workspace-root (aitools.workspace.application:user-path-absolute host path) temporary-root state-root t)
   (:on-inside (real relative verdict)
               (aitools.kernel.domain:flow-continue :on-resolved
                                                    (if (eq verdict :temporary)
@@ -91,13 +72,7 @@ count the plan selected, the value a real run passes as --expect-count."
                (declare (ignore verdict lexical real))
                (aitools.kernel.domain:flow-continue :on-resolved path nil))))
 
-(defun %resolve-hash-path (entry targets
-                                 paths
-                                 area
-                                 host
-                                 workspace-root
-                                 temporary-root)
-  "Resolve ENTRY against the already-resolved TARGETS. A bare --expect-hash names
+(defun %resolve-hash-path (entry targets paths area host workspace-root temporary-root state-root) "Resolve ENTRY against the already-resolved TARGETS. A bare --expect-hash names
 its first target. A path naming a target uses its resolved path, so a symlink
 remains the write target. Other paths are resolved as ordinary writes."
   (let* ((path (aitools.kernel.domain:expect-hash-entry-path entry))
@@ -111,7 +86,7 @@ remains the write target. Other paths are resolved as ordinary writes."
        (let ((resolved-path nil)
              (resolved-area nil))
          (aitools.kernel.domain:flow-call
-          (%resolve-unmatched-hash-path host workspace-root path temporary-root)
+          (%resolve-unmatched-hash-path host workspace-root path temporary-root state-root)
           (:on-resolved (resolved resolved-in)
                         (setf resolved-path resolved
                               resolved-area resolved-in)))

@@ -144,11 +144,8 @@
               (list (list :name "org.archive"
                           :summary "Move one heading subtree to an archive file."
                           :description "Creates the destination file and heading when absent. Archive metadata records the source path relative to the destination."
-                          :args (append '((:name "path" :kind "positional" :type "string" :required t :description "Source Org file."))
-                                        *org-selector-time-args*
-                                        '((:name "--to" :type "string" :required t :description "Destination Org file.")
-                                          (:name "--target-heading" :type "string" :required t :description "Destination heading title."))
-                                        *org-write-control-args*)
+                          :args (append '((:name "path" :kind "positional" :type "string" :required t :description "Source Org file.")) *org-selector-time-args* '((:name "--to" :type "string" :required t :description "Destination Org file.")
+                                          (:name "--target-heading" :type "string" :required t :description "Destination heading title.")) '((:name "--expect-hash" :type "string, repeatable" :description "Guard an existing destination with PATH=HASH.")) *org-write-control-args*)
                           :output-fields (append '((:name "changed" :description "True when the subtree was moved.")) *org-write-output-fields*)
                           :error-codes (append *org-common-write-error-codes* *org-selection-error-codes*)))))
 

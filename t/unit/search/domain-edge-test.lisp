@@ -44,7 +44,7 @@
               :to-be t)))
 
   (it "returns the requested start when an S-expression opener is absent"
-    (expect (aitools.search.domain::%sexp-end (%bytes "text") 2 nil)
+    (expect (aitools.text.domain:%sexp-end (%bytes "text") 2 nil)
             :to-be 2))
 
   (it-each (("r\"plain\"")
@@ -55,14 +55,14 @@
       "finds a Rust raw-string delimiter or returns the final byte for ~S"
       (literal)
     (let ((octets (%bytes literal)))
-      (expect (aitools.search.domain::%rust-raw-string-end octets 0)
+      (expect (aitools.text.domain:%rust-raw-string-end octets 0)
               :to-be (1- (length octets)))))
   (it "rejects incomplete Rust prefixes and a near-EOF delimiter with too few hashes"
     (dolist (literal '("b" "bx" "r" "r#" "r##x"))
-      (expect (aitools.search.domain::%rust-raw-string-end (%bytes literal) 0)
+      (expect (aitools.text.domain:%rust-raw-string-end (%bytes literal) 0)
               :to-be nil))
     (let ((octets (%bytes "r##\"x\"#")))
-      (expect (aitools.search.domain::%rust-raw-string-end octets 0)
+      (expect (aitools.text.domain:%rust-raw-string-end octets 0)
               :to-be (1- (length octets)))))
   (it "skips Rust raw and byte strings with matching delimiters"
     (expect (outline-of "/w/a.rs"

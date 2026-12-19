@@ -20,10 +20,9 @@ the matching error through ON-ERROR."
  (declare (type function on-archive on-error))
  (let ((path (file-target-argument target))
        (absolute (file-target-absolute target)))
-   (multiple-value-bind (octets problem) (read-target-octets context target)
+   (multiple-value-bind (octets problem) (read-target-octets-limited context target aitools.text.domain:+archive-max-input-bytes+)
      (if (null octets)
-         (if (eq problem :unreadable)
-             (aitools.kernel.domain:flow-continue :on-error
+         (if (eq problem :too-large) (aitools.kernel.domain:flow-continue :on-error "refusal.too-large" (format nil "~A exceeds archive reader limit" path) :repairs (list (repair "describe" "Inspect the file." (command-line context (list "info" path))))) (if (eq problem :unreadable) (aitools.kernel.domain:flow-continue :on-error
                                                   "environment.io"
                                                   (format nil
                                                           "file ~A cannot be read: permission denied"
@@ -37,8 +36,7 @@ the matching error through ON-ERROR."
                                                                           "info"
                                                                           path)
                                                                          :tx
-                                                                         :none))))
-           (aitools.kernel.domain:flow-continue :on-error
+                                                                         :none)))) (aitools.kernel.domain:flow-continue :on-error
                                                 "input.not-found"
                                                 (format nil
                                                         "file ~A does not exist"
@@ -57,7 +55,7 @@ the matching error through ON-ERROR."
                                                                         (path-basename
                                                                          absolute))
                                                                        :tx
-                                                                       :none)))))
+                                                                       :none))))))
        (aitools.kernel.domain:flow-call
         (open-archive/k octets absolute :max-gzip-output max-gzip-output)
         (:on-archive (archive)

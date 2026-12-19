@@ -184,13 +184,7 @@ tool creates would be a privilege-escalation surface)."
                           ((or (null mtime) (minusp mtime))
                            (flow-continue :on-error
                                           "argument.invalid"
-                                          (format nil
-                                                  (format nil
-                                                          (concatenate (quote string)
-                                                          "--mtime ~S is not Unix seconds, @seconds, "
-                                                          "or ISO 8601 at or after 1970")
-                                                          (getf options :mtime))
-                                                  (getf options :mtime))))
+                                          (format nil "--mtime ~S is not Unix seconds, @seconds, or ISO 8601 at or after 1970" (getf options :mtime))))
                           (t
                            (flow-continue :on-plan
                                           (make-write-plan :command

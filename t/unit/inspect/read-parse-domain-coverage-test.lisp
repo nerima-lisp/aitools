@@ -57,7 +57,7 @@
 (describe "Lisp delimiter scanner stop callback"
   (it "stops immediately after the delimiter requested by the callback"
     (let ((events nil))
-      (expect (scan-lisp-delimiters
+      (expect (aitools.text.domain:scan-lisp-delimiters
                (vector "(a)") :common-lisp
                (lambda (kind char line column)
                  (push (list kind char line column) events)

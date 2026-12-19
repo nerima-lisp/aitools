@@ -72,26 +72,9 @@ against the ID grammar before using it in a path."
     (if (null text)
         (values nil nil nil)
         (multiple-value-bind (exit-code signal) (aitools.process.domain:parse-exit-status text)
-          (values (or exit-code signal) exit-code signal)))))
+          (values t exit-code signal)))))
 
-(defun %bg-state (boundaries directory record)
-  "(VALUES RUNNING EXIT-CODE SIGNAL) for RECORD. A surviving process group is
-reported as running even when the supervisor has already written its exit
-file, because a target may leave descendants in that group. Once the group is
-gone, the exit file is authoritative; it is read again after a negative probe
-because the supervisor may have written it in between. A group that is gone
-without an exit file was killed by a signal together with its supervisor, so
-the signal `bg stop` recorded is the best available answer (NIL when something
-else killed it)."
-  (let ((id (aitools.process.domain:bg-record-id record)))
-    (if (process-boundary-call boundaries :process-group-alive-p (aitools.process.domain:bg-record-pid record))
-        (values t nil nil)
-        (multiple-value-bind (found exit-code signal) (%read-exit-status boundaries directory id)
-          (cond (found (values nil exit-code signal))
-                (t (multiple-value-bind (found exit-code signal) (%read-exit-status boundaries directory id)
-                     (if found
-                         (values nil exit-code signal)
-                         (values nil nil (aitools.process.domain:bg-record-stop-signal record))))))))))
+(defun %bg-state (boundaries directory record) "Return whether RECORD is running and its recorded exit status." (let ((id (aitools.process.domain:bg-record-id record))) (multiple-value-bind (found exit-code signal) (%read-exit-status boundaries directory id) (cond (found (values nil exit-code signal)) ((and (aitools.process.domain:bg-record-start-time record) (let ((identity (process-boundary-call boundaries :process-process-info (aitools.process.domain:bg-record-pid record)))) (and identity (equal (aitools.process.domain:bg-record-start-time record) (aitools.process.domain:process-identity-start identity)) (process-boundary-call boundaries :process-safe-target-p identity) (process-boundary-call boundaries :process-group-alive-p (aitools.process.domain:bg-record-pid record))))) (values t nil nil)) (t (multiple-value-bind (found-again exit-again signal-again) (%read-exit-status boundaries directory id) (if found-again (values nil exit-again signal-again) (values nil nil (aitools.process.domain:bg-record-stop-signal record)))))))))
 
 ;;; ------------------------------------------------------------ bg start
 
@@ -120,8 +103,7 @@ LOG-PATH), or NIL when every attempt lost a race."
   ;; The record's argv is display-only (bg status shows it, nothing re-runs it),
   ;; so persist a redacted copy: a secret passed on the command line must not
   ;; live on disk in bg/<id>.json.
-  (let ((record (aitools.process.domain:make-bg-record
-                 :id id :name name
+  (let ((record (aitools.process.domain:make-bg-record :start-time (let ((identity (process-boundary-call boundaries :process-process-info pid))) (and identity (aitools.process.domain:process-identity-start identity))) :id id :name name
                  :argv (aitools.protocol.domain:redact-secret-sequence argv)
                  :pid pid
                  :started (aitools.process.domain:format-utc-timestamp

@@ -136,7 +136,7 @@
                         (aitools.kernel.domain:flow-continue
                          :on-ok
                          (append
-                          (list (cons "results" results) (cons "tx" tx))
+                          (list (cons "results" (or results #())) (cons "tx" tx))
                           (loop for key in (list "changes" "op_id" "next_commands")
                                 for value = (%member committed key)
                                 when value collect (cons key value)))))))))))))

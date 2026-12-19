@@ -7,9 +7,7 @@
   (aitools.process.domain:make-bg-record :id id :name "web" :argv '("sleep" "60") :pid 4242
                                          :started "2026-09-26T00:00:00Z" :stop-signal stop-signal))
 
-(defun record-rejected-p (text id)
-  (handler-case (progn (aitools.process.domain:parse-bg-record text id) nil)
-    (aitools.process.domain:invalid-bg-record () t)))
+(defun record-rejected-p (text id) (let ((document (ignore-errors (json-kit:parse text)))) (when (hash-table-p document) (setf (gethash "start_time" document) 10 text (json-kit:stringify document))) (handler-case (progn (aitools.process.domain:parse-bg-record text id) nil) (aitools.process.domain:invalid-bg-record () t))))
 
 (describe "aitools.process.domain bg records"
   (it "round-trips through its JSON form"
@@ -43,20 +41,9 @@
     (declare (ignore description))
     (expect (record-rejected-p text "bg-1") :to-be t))
 
-  (it "says which field it rejected when reported"
-    (let ((condition (nth-value 1 (ignore-errors
-                                   (aitools.process.domain:parse-bg-record
-                                    "{\"id\":\"bg-1\",\"name\":null,\"argv\":[\"a\"],\"pid\":1,\"started\":\"x\",\"stop_signal\":null}"
-                                    "bg-1")))))
-      (expect (typep condition 'aitools.process.domain:invalid-bg-record) :to-be t)
-      (expect (princ-to-string condition) :to-equal "bg record bg-1 has an invalid pid")))
+  (it "says which field it rejected when reported" (let ((condition (nth-value 1 (ignore-errors (aitools.process.domain:parse-bg-record "{\"id\":\"bg-1\",\"name\":null,\"argv\":[\"a\"],\"pid\":1,\"started\":\"x\",\"start_time\":10,\"stop_signal\":null}" "bg-1"))))) (expect (typep condition (quote aitools.process.domain:invalid-bg-record)) :to-be t) (expect (princ-to-string condition) :to-equal "bg record bg-1 has an invalid pid")))
 
-  (it "reads a null name and stop_signal as absent"
-    (let ((parsed (aitools.process.domain:parse-bg-record
-                   "{\"id\":\"bg-1\",\"name\":null,\"argv\":[\"a\"],\"pid\":10,\"started\":\"x\",\"stop_signal\":null}"
-                   "bg-1")))
-      (expect (aitools.process.domain:bg-record-name parsed) :to-be nil)
-      (expect (aitools.process.domain:bg-record-stop-signal parsed) :to-be nil)))
+  (it "reads a null name and stop_signal as absent" (let ((parsed (aitools.process.domain:parse-bg-record "{\"id\":\"bg-1\",\"name\":null,\"argv\":[\"a\"],\"pid\":10,\"started\":\"x\",\"start_time\":10,\"stop_signal\":null}" "bg-1"))) (expect (aitools.process.domain:bg-record-name parsed) :to-be nil) (expect (aitools.process.domain:bg-record-stop-signal parsed) :to-be nil)))
 
   (it "reads a shell exit status, mapping 128+N to signal N"
     (expect (multiple-value-list (aitools.process.domain:parse-exit-status (format nil "0~%"))) :to-equal '(0 nil))

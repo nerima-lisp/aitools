@@ -151,6 +151,6 @@ GIT-METADATA-NAME-P, repeated here because the store may not depend on the
 workspace context; recovery applies it to intent records it did not write."
   (loop with start = 0
         for slash = (position #\/ path :start start)
-        thereis (string-equal ".git" path :start2 start :end2 (or slash (length path)))
+        thereis (some (lambda (name) (string-equal name path :start2 start :end2 (or slash (length path)))) aitools.data:*vcs-metadata-names*)
         while slash
         do (setf start (1+ slash))))

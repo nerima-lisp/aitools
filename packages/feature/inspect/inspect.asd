@@ -29,7 +29,6 @@
                                   (:file "lines")
                                   (:file "pattern")
                                   (:file "similarity")
-                                  (:file "lisp-scan")
                                   (:file "outline")
                                   (:file "selection")
                                   (:file "selection-symbol-flow")

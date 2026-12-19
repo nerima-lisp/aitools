@@ -9,7 +9,7 @@
 
 (aitools.kernel.domain:define-flow
     (org-outline/k boundaries &key path limit root on-ok on-partial on-error)
-  (declare (ignore on-partial) (type function on-ok on-error))
+  (declare (type function on-ok on-partial on-error))
   (if (and limit (not (typep limit '(integer 0 *))))
       (aitools.kernel.domain:flow-continue
        :on-error "argument.invalid" "outline limit must be a non-negative integer"
@@ -29,12 +29,11 @@
                         (aitools.kernel.domain:flow-continue
                          :on-error code message :diagnostics diagnostics :repairs repairs))
                       (let ((entries (getf result :entries)))
-                        (aitools.kernel.domain:flow-continue
-                         :on-ok (list (cons "entries" (mapcar #'%outline-entry-json entries))
+                        (let ((fields (list (cons "entries" (mapcar #'%outline-entry-json entries))
                                       (cons "total" (getf result :total))
                                       (cons "truncated"
                                             (aitools.protocol.domain:json-boolean
-                                             (getf result :truncated)))))))))))
+                                             (getf result :truncated)))))) (if (getf result :truncated) (aitools.kernel.domain:flow-continue :on-partial (append fields (list (cons "next_commands" (list (aitools.protocol.domain:command-line (append (list "aitools") (when root (list "--root" root)) (list "org" "outline" path "--limit" (princ-to-string (getf result :total)))))))))) (aitools.kernel.domain:flow-continue :on-ok fields)))))))))
         (:on-error (code message &key repairs diagnostics)
           (aitools.kernel.domain:flow-continue :on-error code message
                                                :repairs repairs :diagnostics diagnostics))))

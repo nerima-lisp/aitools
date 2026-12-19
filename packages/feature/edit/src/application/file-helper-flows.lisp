@@ -117,20 +117,11 @@ source is not a directory; anything else is refusal.exists."
 (aitools.kernel.domain:define-flow
   (%rm-boundary-failure/k host root absolute context kind &key on-result)
   (aitools.kernel.domain:flow-call
-    (%boundary/k host
-                 root
-                 absolute
-                 (write-context-temporary-root context)
-                 (eq kind :directory))
+    (%boundary/k host root absolute (write-context-temporary-root context) (%write-context-state-root context) (eq kind :directory))
     (:on-inside (real relative verdict)
       (declare (ignore real relative verdict))
       (flow-continue :on-result nil))
-    (:on-outside (verdict lexical real)
-      (declare (ignore lexical real))
-      (flow-continue
-        :on-result
-        (list "refusal.outside-workspace"
-              (format nil "rm refuses a protected target (~A)" verdict))))))
+    (:on-outside (verdict lexical real) (declare (ignore real)) (flow-continue :on-result (list "refusal.outside-workspace" (%outside-message verdict lexical))))))
 
 (aitools.kernel.domain:define-flow
   (%rm-absence-failure/k context path &key on-result)

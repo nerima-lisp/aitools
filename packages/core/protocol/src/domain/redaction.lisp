@@ -28,8 +28,7 @@ each replaced by the literal string \"[REDACTED_SECRET]\"."
   "True when NAME contains one of the redacted secret key names as a whole word,
 case-insensitively; `_` and other non-alphanumerics separate words, so
 GITHUB_TOKEN and DB_PASSWORD match and TOKENIZER_PATH does not."
-  (loop for key in aitools.data:*redaction-secret-key-names*
-        thereis (and (plusp (length key))
+  (loop for key in (append aitools.data:*redaction-secret-key-names* aitools.data:*redaction-extra-key-names*) thereis (and (plusp (length key))
                      (loop with start = 0
                            for found = (search key name :start2 start :test #'char-equal)
                            while found

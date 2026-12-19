@@ -143,7 +143,7 @@ lstat. Either way PATH is checked by %REFUSE-SHARED-INODE first."
                                                          :require-file require-file)
                                    (funcall on-fd fd stat))
                                (sb-posix:close fd))
-                           (let ((stat (%syscall ("lstat" path) (sb-posix:lstat path))))
+                           (let ((stat (%stat-entry-at dirfd name path)))
                              (%refuse-shared-inode operation path (sb-posix:stat-mode stat) (sb-posix:stat-nlink stat)
                                                    :require-file require-file)
                              (funcall on-name dirfd name stat)))))))
@@ -177,10 +177,8 @@ lstat. Either way PATH is checked by %REFUSE-SHARED-INODE first."
                     (%syscall ("chmod" path) (sb-posix:fchmod fd mode)))
                   (lambda (dirfd name stat)
                     (declare (ignore stat))
-                    (%alien-call ("chmod" path) "fchmodat"
-                                 (function sb-alien:int sb-alien:int sb-alien:c-string sb-alien:unsigned-int
-                                           sb-alien:int)
-                                 dirfd name mode 0))))
+                    (%alien-call ("chmod" path) "fchmodat" (function sb-alien:int sb-alien:int sb-alien:c-string sb-alien:unsigned-int
+                                           sb-alien:int) dirfd name mode #+darwin #x20 #-darwin #x100))))
 
 (defun %set-mtime (root path unix-seconds)
   "Set the regular file PATH's modification time, keeping its access time."
@@ -201,6 +199,6 @@ lstat. Either way PATH is checked by %REFUSE-SHARED-INODE first."
                                    (%alien-call ("utimes" path) "futimes"
                                                 (function sb-alien:int sb-alien:int (* (array sb-alien:long 4)))
                                                 fd times))))
-                    (lambda (dirfd name stat)
-                      (declare (ignore dirfd name))
-                      (%syscall ("utimes" path) (sb-posix:utimes path (sb-posix:stat-atime stat) unix-seconds))))))
+                    (lambda (dirfd name stat) (set-times (sb-posix:stat-atime stat) (lambda (times) (%alien-call ("utimes" path) "utimensat" (function sb-alien:int sb-alien:int sb-alien:c-string (* (array sb-alien:long 4)) sb-alien:int) dirfd name times #+darwin #x20 #-darwin #x100)))))))
+
+(defun %stat-entry-at (dirfd name path) (let ((fd (%openat dirfd name (logior +o-cloexec+ sb-posix:o-nofollow #+linux +o-path+ #+darwin +o-symlink+ #+darwin +o-evtonly+) path))) (unwind-protect (%syscall ("fstat" path) (sb-posix:fstat fd)) (sb-posix:close fd))))

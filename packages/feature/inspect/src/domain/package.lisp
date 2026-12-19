@@ -18,12 +18,11 @@
                 #:generate-diff-hunks #:make-diff-hunk #:make-diff-line
                 #:diff-hunk-old-start #:diff-hunk-old-count #:diff-hunk-new-start #:diff-hunk-new-count
                 #:diff-hunk-lines #:diff-line-op #:diff-line-no-newline)
-  (:import-from #:aitools.text.domain
-                #:decode-utf8 #:utf8-bom-length #:decode-octets/k
+  (:import-from #:aitools.text.domain #:decode-utf8 #:utf8-bom-length #:decode-octets/k
                 #:split-text-lines #:decode-text-lines
                 #:line-index-bounds
                 #:language-name #:language-extent #:language-definitions
-                #:language-line-comment #:language-block-comment #:language-for-path)
+                #:language-line-comment #:language-block-comment #:language-for-path #:lisp-dialect-for-language #:lisp-balance-diagnostics #:sexp-end-line)
   ;; archive.lisp
   (:import-from #:aitools.text.domain
                 #:read-zip-entries #:read-tar-entries #:gzip-decompress #:gzip-member-header
@@ -75,7 +74,6 @@
    #:shell-quote
    ;; lisp-scan.lisp
    #:lisp-dialect-for-language
-   #:scan-lisp-delimiters
    #:lisp-balance-diagnostics
    #:sexp-end-line
    ;; outline.lisp

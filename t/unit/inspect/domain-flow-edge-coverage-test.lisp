@@ -57,7 +57,7 @@
 
 (describe "Lisp scanner callback boundary"
   (it "stops at an opening delimiter when requested"
-    (expect (aitools.inspect.domain:scan-lisp-delimiters
+    (expect (aitools.text.domain:scan-lisp-delimiters
              #("(ignored)") :common-lisp
              (lambda (kind char line column)
                (declare (ignore char line column))

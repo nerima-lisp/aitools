@@ -8,8 +8,7 @@
 
 (defparameter *process-bg-file-suffixes* '(".json" ".log" ".exit"))
 
-(defparameter *process-bg-record-keys*
-  '("id" "name" "argv" "pid" "started" "stop_signal"))
+(defparameter *process-bg-record-keys* (quote ("id" "name" "argv" "pid" "started" "start_time" "stop_signal")))
 
 (export '(*process-signal-numbers*
           *process-bg-file-suffixes*

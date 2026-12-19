@@ -126,7 +126,7 @@ splits every line fully, awk-style."
            :on-error message line))
         (:on-records (records)
           (aitools.kernel.domain:flow-call
-              (%text-table/k :csv (remove '("") records :test #'equal)
+              (%text-table/k :csv records
                              no-header)
             (:on-error (message line)
               (aitools.kernel.domain:flow-continue
@@ -134,19 +134,7 @@ splits every line fully, awk-style."
             (:on-table (table)
               (aitools.kernel.domain:flow-continue
                :on-table table))))))
-     (:tsv
-      (aitools.kernel.domain:flow-call
-          (%text-table/k :tsv
-                         (mapcar (lambda (line)
-                                   (%split-on line (string #\Tab)))
-                                 rows)
-                         no-header)
-        (:on-error (message line)
-          (aitools.kernel.domain:flow-continue
-           :on-error message line))
-        (:on-table (table)
-          (aitools.kernel.domain:flow-continue
-           :on-table table))))
+     (:tsv (aitools.kernel.domain:flow-call (%csv-records/k (format nil "~{~A~^~%~}" (coerce lines (quote list))) #\Tab) (:on-error (message line) (aitools.kernel.domain:flow-continue :on-error message line)) (:on-records (records) (aitools.kernel.domain:flow-call (%text-table/k :tsv records no-header) (:on-error (message line) (aitools.kernel.domain:flow-continue :on-error message line)) (:on-table (table) (aitools.kernel.domain:flow-continue :on-table table))))))
      (:sep
       (aitools.kernel.domain:flow-call
           (%text-table/k :sep

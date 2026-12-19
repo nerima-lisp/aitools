@@ -81,11 +81,9 @@
    :name "archive" :description (%summary "org.archive")
    :positionals (list (%path-positional))
    :options (append (%org-selector-time-options)
-                    (list (%value-option "to" "PATH" "Destination Org file." :required-p t)
-                          (%value-option "target-heading" "TITLE" "Destination heading title." :required-p t))
+                    (list (%value-option "to" "PATH" "Destination Org file." :required-p t) (%value-option "target-heading" "TITLE" "Destination heading title." :required-p t) (make-option :key :expect-hash :name "expect-hash" :kind :value :multiple-p t :description "Guard the existing destination with PATH=HASH."))
                     (%org-write-options))
    :handler (lambda (invocation)
               (%org-run-selector-write
                #'aitools.org.application:org-archive/k boundaries invocation
-               (list :to (option-value invocation :to)
-                     :target-heading (option-value invocation :target-heading))))))
+               (list :to (option-value invocation :to) :target-heading (option-value invocation :target-heading) :expect-hash (option-value invocation :expect-hash))))))

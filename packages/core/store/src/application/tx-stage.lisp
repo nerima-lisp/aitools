@@ -69,6 +69,8 @@
                   (eq (entry-state-kind (change-result-after result)) :directory)))
            results))
 
+(defun %tx-results-path-violation (store results) (loop for result in results thereis (loop for path in (remove nil (list (change-result-path result) (change-result-from result))) for problem = (%path-violation store path) when problem return (format nil "~A ~A" path problem))))
+
 (aitools.kernel.domain:define-flow
     (tx-stage/k store tx-id argv validate &key replayable (lock-timeout-ms +default-lock-timeout-ms+)
                                               on-staged on-rejected on-not-found on-busy)
@@ -86,25 +88,18 @@ repairs path); ON-NOT-FOUND and ON-BUSY receive no arguments."
        (lambda ()
          (multiple-value-bind (meta index ops) (%load-tx store tx-id)
            (declare (ignore meta))
-           (let ((view (%make-store-view store index)) (outcome nil))
-             (funcall validate view
+           (let ((view (%make-store-view store index)) (outcome nil) (violation nil)) (funcall validate view
                       (lambda (requests)
                         (setf outcome
                               (aitools.kernel.domain:flow-call
                                   (%view-plan/k view requests)
                                 (:on-planned (results)
-                                  (cond
-                                    ((null results)
-                                     (lambda ()
-                                       (aitools.kernel.domain:flow-continue :on-staged nil '())))
-                                    ((%reject-directory-moves results)
-                                     (lambda ()
+                                  (cond ((null results) (lambda ()
+                                       (aitools.kernel.domain:flow-continue :on-staged nil '()))) ((setf violation (%tx-results-path-violation store results)) (lambda () (aitools.kernel.domain:flow-continue :on-rejected "refusal.outside-workspace" violation))) ((%reject-directory-moves results) (lambda ()
                                        (aitools.kernel.domain:flow-continue
                                          :on-rejected
                                          "argument.invalid"
-                                         "directory moves in tx must be staged per path")))
-                                    (t
-                                     (let ((tx-op (1+ (tx-index-last-tx-op index))))
+                                         "directory moves in tx must be staged per path"))) (t (let ((tx-op (1+ (tx-index-last-tx-op index))))
                                        (multiple-value-bind (previous after) (%stage-results store index results)
                                          (fault-point :tx-after-blobs tx-id tx-op)
                                          (setf (tx-index-last-tx-op index) tx-op)

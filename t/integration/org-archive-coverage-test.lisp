@@ -11,10 +11,7 @@
 (defun %archive-cov-run (boundaries &rest arguments)
   "Run ORG-ARCHIVE/K; ARGUMENTS come first so they override the defaults."
   (apply #'run-org-flow #'aitools.org.application:org-archive/k boundaries
-         (append arguments
-                 (list :target-heading "Archived" :match "/DONE"
-                       :at "2026-10-19T09:00:00" :tz "UTC"
-                       :dst-policy "compatible" :root *root*))))
+         (append arguments (let ((destination (getf arguments :to))) (when (and destination (eq (kind destination) :file)) (list :expect-hash (list (format nil "~A=~A" destination (hash destination)))))) (list :target-heading "Archived" :match "/DONE" :at "2026-10-19T09:00:00" :tz "UTC" :dst-policy "compatible" :root *root*))))
 
 (defun %archive-cov-ok (boundaries &rest arguments)
   (multiple-value-bind (kind fields) (apply #'%archive-cov-run boundaries arguments)

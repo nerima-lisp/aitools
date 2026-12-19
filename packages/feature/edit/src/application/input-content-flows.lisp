@@ -6,46 +6,7 @@
 workspace allowed: reads are not bounded by the workspace boundary) as bytes."
   (let ((source (cl-boundary-kit:boundary-context-require boundaries :edit-text-source))
         (absolute (%absolute-input-path boundaries path)))
-    (multiple-value-bind (size problem) (funcall (cl-boundary-kit:boundary-context-require source :text-file-size) absolute)
-      (cond
-        ((eq problem :unreadable)
-         (aitools.kernel.domain:flow-continue
-           :on-error
-           "environment.io"
-           (format
-             nil
-             "cannot read ~A"
-             path)))
-        ((null size)
-         (aitools.kernel.domain:flow-continue
-           :on-error
-           "input.not-found"
-           (format
-             nil
-             "--content-file ~A does not exist"
-             path)))
-        ((> size +max-input-bytes+)
-         (aitools.kernel.domain:flow-continue
-           :on-error
-           "refusal.too-large"
-           (format
-             nil
-             "--content-file ~A exceeds ~D bytes"
-             path
-             +max-input-bytes+)))
-        (t
-         (let ((octets (funcall (cl-boundary-kit:boundary-context-require source :text-read-octets) absolute)))
-           (if octets
-               (aitools.kernel.domain:flow-continue
-                 :on-octets
-                 (coerce octets 'octets))
-               (aitools.kernel.domain:flow-continue
-                 :on-error
-                 "environment.io"
-                 (format
-                   nil
-                   "cannot read ~A"
-                   path)))))))))
+    (multiple-value-bind (octets problem) (funcall (cl-boundary-kit:boundary-context-require source :text-read-octets) absolute :max-bytes +max-input-bytes+) (cond ((eq problem :too-large) (aitools.kernel.domain:flow-continue :on-error "refusal.too-large" (format nil "--content-file ~A exceeds ~D bytes" path +max-input-bytes+))) ((eq problem :unreadable) (aitools.kernel.domain:flow-continue :on-error "environment.io" (format nil "cannot read ~A" path))) ((null octets) (aitools.kernel.domain:flow-continue :on-error "input.not-found" (format nil "--content-file ~A does not exist" path))) (t (aitools.kernel.domain:flow-continue :on-octets (coerce octets (quote octets))))))))
 
 (aitools.kernel.domain:define-flow
   (read-content/k boundaries options &key on-content on-error)

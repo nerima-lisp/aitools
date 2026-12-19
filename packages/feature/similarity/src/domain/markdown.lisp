@@ -82,7 +82,7 @@
                        :text sentence :tokens tokens)))))
 
 (defun extract-markdown-units (path text unit min-words)
-  (let ((blocks (%markdown-blocks (cl-markdown-kit:parse-string text :gfm t))))
+  (let ((blocks (%markdown-blocks (cl-markdown-kit:parse-string text :gfm t :front-matter t))))
     (case unit
       (:sentence (loop for (level start end pieces) in blocks
                        unless level append (%markdown-sentences path pieces min-words)))

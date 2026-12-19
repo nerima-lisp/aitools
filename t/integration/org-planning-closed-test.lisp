@@ -53,8 +53,7 @@
        (dolist (source (list +closed-source+ +closed-scheduled-source+))
          (put "source.org" source)
          (put "archive.org" (format nil "* Archived Tasks~%"))
-         (%closed-run "org" "archive" "source.org" "--to" "archive.org"
-                      "--target-heading" "Archived Tasks" "--match" "ITEM=\"one\"")
+         (%closed-run "org" "archive" "source.org" "--to" "archive.org" "--target-heading" "Archived Tasks" "--match" "ITEM=\"one\"" "--expect-hash" (format nil "archive.org=~A" (hash "archive.org")))
          (expect (text "source.org") :to-equal (format nil "#+TODO: TODO | DONE~%* Cat~%"))
          (expect (search (format nil "** DONE one~%CLOSED: [2026-11-20 Fri 10:00]")
                          (text "archive.org"))

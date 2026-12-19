@@ -43,10 +43,8 @@
                                                             (format nil "malformed diff: ~A" parse-error))
                                            (let ((patches
                                                   (%prepare-apply-patches file-patches strip reverse)))
-                                             (if (null patches)
-                                                 (flow-continue :on-error "input.syntax-error"
-                                                                "--stdin holds no unified diff hunks")
-                                               (flow-continue :on-plan (make-write-plan
+                                             (cond ((some (lambda (patch) (and (equal (aitools.kernel.domain:file-patch-old-path patch) "/dev/null") (equal (aitools.kernel.domain:file-patch-new-path patch) "/dev/null"))) file-patches) (flow-continue :on-error "argument.invalid" "a patch cannot have both paths equal to /dev/null")) ((null patches) (flow-continue :on-error "input.syntax-error"
+                                                                "--stdin holds no unified diff hunks")) (t (flow-continue :on-plan (make-write-plan
                                                                         :command "apply"
                                                                         ;; Resolve diff paths from the workspace root.
                                                                         :targets
@@ -61,7 +59,7 @@
                                                                                fuzz reverse)
                                                                         :record-options
                                                                         (inline-stdin-options options text)
-                                                                        :record-positionals (constantly '())))))))))
+                                                                        :record-positionals (constantly '()))))))))))
                             ))))))
 
 (defun %prepare-apply-patches (file-patches strip reverse) (loop for file-patch in file-patches
@@ -91,10 +89,7 @@
   (loop for patch in patches
         append
         (list
-         (make-write-target
-          (or (%file-patch-source patch)
-              (%file-patch-target patch))
-          :base :root)
+         (make-write-target (or (%file-patch-source patch) (%file-patch-target patch)) :base :root :follow (not (null (%file-patch-target patch))))
          (make-write-target
           (or (%file-patch-target patch)
               (%file-patch-source patch))

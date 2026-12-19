@@ -35,7 +35,7 @@
   (it "maps a bg-log read port error to environment.io"
     (let* ((world (world-with-log "line"))
            (base (make-fake-process-boundaries world))
-           (boundaries (make-test-process-boundaries :process-bg-directory (cl-boundary-kit:boundary-context-require base :process-bg-directory)
+           (boundaries (let ((context (make-test-process-boundaries :process-bg-directory (cl-boundary-kit:boundary-context-require base :process-bg-directory)
                    :process-list-directory (cl-boundary-kit:boundary-context-require base :process-list-directory)
                    :process-read-file-text (cl-boundary-kit:boundary-context-require base :process-read-file-text)
                    :process-read-file-octets
@@ -43,7 +43,7 @@
                      (declare (ignore arguments))
                      (error 'aitools.process.application:process-port-error :message "read failed"))
                    :process-file-size (cl-boundary-kit:boundary-context-require base :process-file-size)
-                   :process-group-alive-p (cl-boundary-kit:boundary-context-require base :process-group-alive-p))))
+                   :process-group-alive-p (cl-boundary-kit:boundary-context-require base :process-group-alive-p)))) (setf context (cl-boundary-kit:boundary-context-with context :process-process-info (lambda (pid) (aitools.process.domain:make-process-identity :pid pid :start pid)))) (cl-boundary-kit:boundary-context-with context :process-safe-target-p (constantly t)))))
       (multiple-value-bind (kind fields)
           (run-flow #'aitools.process.application:bg-logs/k boundaries "bg-1")
         (expect kind :to-be :error)
@@ -92,14 +92,13 @@
           (exit-reads 0))
       (bg-start world)
       (let ((boundaries
-              (make-test-process-boundaries
-               :process-bg-directory (lambda () #p"/state/ws/bg/")
+              (let ((context (make-test-process-boundaries :process-bg-directory (lambda () #p"/state/ws/bg/")
                :process-read-file-text
                (lambda (path)
                  (if (string= (file-namestring path) "bg-1.exit")
                      (if (= (incf exit-reads) 1) nil (format nil "7~%"))
                      (fake-file world path)))
-               :process-group-alive-p (lambda (pid) (declare (ignore pid)) nil))))
+               :process-group-alive-p (lambda (pid) (declare (ignore pid)) nil)))) (setf context (cl-boundary-kit:boundary-context-with context :process-process-info (lambda (pid) (aitools.process.domain:make-process-identity :pid pid :start pid)))) (cl-boundary-kit:boundary-context-with context :process-safe-target-p (constantly t)))))
         (multiple-value-bind (kind fields)
             (run-flow (function aitools.process.application:bg-status/k) boundaries "bg-1")
           (expect kind :to-be :ok)

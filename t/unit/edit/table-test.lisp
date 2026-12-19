@@ -33,9 +33,8 @@
         (expect result :to-equal (expand expected))
         (expect old :to-equal previous))))
 
-  (it "replaces a malformed or unterminated quoted field whole, leaving the rest"
-    (expect (table-set-cell (format nil "a,b~%\"q\"x,2~%") #\, 1 "a" "z") :to-equal (format nil "a,b~%z,2~%"))
-    (expect (table-set-cell (format nil "a~%\"open") #\, 1 "a" "z") :to-equal (format nil "a~%z")))
+  (it "replaces malformed closed fields and refuses unterminated fields" (expect (table-set-cell (format nil "a,b~%\"q\"x,2~%") #\, 1 "a" "z") :to-equal (format nil "a,b~%z,2~%"))
+    (expect (refusal-code (lambda () (table-set-cell (format nil "a~%\"open") #\, 1 "a" "z"))) :to-equal "input.syntax-error"))
 
   (it-each (("row 0" 0 "a") ("a column index past the header" 1 "3") ("a column index of 0" 1 "0")
             ("a short row" 2 "b"))

@@ -1,5 +1,7 @@
 (in-package #:aitools.inspect.application)
 
+(defun %redact-string-items (items) (multiple-value-bind (texts count) (aitools.protocol.domain:redact-secret-sequence (mapcar (lambda (item) (json-object-get item "text")) items)) (values (mapcar (lambda (item text) (aitools.protocol.domain:json-object-from-alist (mapcar (lambda (entry) (if (string= (car entry) "text") (cons "text" text) entry)) (aitools.protocol.domain:json-object-members item)))) items texts) count)))
+
 (aitools.kernel.domain:define-flow
  (%strings-view context
                 target
@@ -73,9 +75,7 @@
                                (- position (length carry))
                                :final
                                t)
-           (let* ((truncated (or (> total max-lines) first-cut))
-                  (items (nreverse items))
-                  (texts
+           (let* ((truncated (or (> total max-lines) first-cut)) (redacted (multiple-value-list (%redact-string-items (nreverse items)))) (items (first redacted)) (texts
                    (mapcar
                     (lambda (item)
                       (json-object-get item "text"))
@@ -107,16 +107,11 @@
                                                    (min size
                                                         (+ first-cut 256)))))))))
                   (fields
-                   (append
-                    (list (cons "mode" "strings")
-                          (cons "path" (target-display-path target))
+                   (append (list (cons "mode" "strings") (cons "path" (target-display-path target))
                           (cons "size" size)
                           (cons "strings" items)
                           (cons "total" total)
                           (cons "truncated" (json-bool truncated))
-                          (cons "approx_tokens" (%text-approx-tokens texts)))
-                    (when next
-                      (list (cons "next_commands" next))))))
-             (if truncated
+                          (cons "approx_tokens" (%text-approx-tokens texts))) (when (plusp (second redacted)) (list (cons "redactions" (second redacted)))) (when next (list (cons "next_commands" next)))))) (if truncated
                  (aitools.kernel.domain:flow-continue :on-partial fields)
                  (aitools.kernel.domain:flow-continue :on-ok fields))))))))

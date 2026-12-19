@@ -40,7 +40,7 @@ or :INVALID when the value is not a duration."
           (aitools.kernel.domain:invalid-duration-error () :invalid)))))
 (defun %open-invocation-store (root &key (environment (cl-boundary-kit:make-environment)) boundaries)
   (let* ((base-boundaries
-           (or boundaries (aitools.store.infrastructure:make-posix-store-io :root root)))
+           (or boundaries (aitools.store.infrastructure:make-posix-store-io :root root :state-home (aitools.store.domain:state-home (cl-boundary-kit:environment-get environment "XDG_STATE_HOME") (cl-boundary-kit:environment-get environment "HOME")))))
          (store-boundaries
            (if *trace-session*
                (%trace-store-io base-boundaries)

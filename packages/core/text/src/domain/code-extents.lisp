@@ -1,4 +1,4 @@
-(in-package #:aitools.search.domain)
+(in-package #:aitools.text.domain)
 
 (defun %skip-quoted-literal (octets start quote escapes-p newline-ends-p
                              &optional line-comment block-comment language)
@@ -134,19 +134,13 @@ closing brace, or a semicolon or line end before any opening brace."
                    ((%starts-with-p octets i (first block-comment))
                     (setf i (%block-comment-end octets i block-comment rust-p)))
                    ((= byte 123) (setf opened t) (incf depth))
-                   ((= byte 125)
-                    (decf depth)
-                    (when (and opened (<= depth 0)) (return-from %brace-end i)))
+                   ((= byte 125) (when opened (decf depth) (when (<= depth 0) (return-from %brace-end i))))
                    ((member byte '(40 91)) (incf brackets))
                    ((member byte '(41 93)) (decf brackets))
                    ((and (not opened) (= byte 59) (<= brackets 0))
                     (return-from %brace-end i))
                    ((and (not opened) (= byte 10) (<= brackets 0))
-                    (let ((next (loop for pos = (1+ i) then (next-line-start octets pos)
-                                      while (< pos length)
-                                      unless (%blank-line-p octets pos (line-content-end octets pos))
-                                        return (%first-content-byte octets pos (line-content-end octets pos)))))
-                      (unless (eql next 123) (return-from %brace-end (max start (1- i))))))))
+                    (let ((next (loop for pos = (1+ i) then (next-line-start octets pos) while (< pos length) unless (or (%blank-line-p octets pos (line-content-end octets pos)) (eql 125 (%first-content-byte octets pos (line-content-end octets pos)))) return (%first-content-byte octets pos (line-content-end octets pos))))) (unless (eql next 123) (return-from %brace-end (max start (1- i))))))))
               (incf i))
       (max start (1- length)))))
 
@@ -155,53 +149,10 @@ closing brace, or a semicolon or line end before any opening brace."
         while (member (aref octets i) '(32 9))
         count t))
 
-(defun %indent-end-line (octets line line-start)
-  "The last non-blank line of the block that LINE (starting at LINE-START)
-opens: lines after it until one indented no deeper than LINE."
-  (let ((indent (%indentation octets line-start (line-content-end octets line-start)))
-        (last line) (number line) (pos (next-line-start octets line-start)) (length (length octets)))
-    (loop while (< pos length)
-          do (incf number)
-             (let ((end (line-content-end octets pos)))
-               (unless (%blank-line-p octets pos end)
-                 (when (<= (%indentation octets pos end) indent) (return))
-                 (setf last number))
-               (setf pos (next-line-start octets pos))))
-    last))
+(defvar *indent-string-lines* nil)
 
-(defun %fence-lines (octets)
-  "Line numbers inside Markdown fenced code blocks (``` or ~~~), fences
-included: headings there are not headings."
-  (let* ((lines (make-hash-table))
-         (opening nil)
-         (number 0)
-         (pos 0)
-         (length (length octets)))
-    (loop while (< pos length)
-          do (incf number)
-             (let* ((end (line-content-end octets pos))
-                    (indent (loop for i from pos below end while (= (aref octets i) 32) count t))
-                    (content (+ pos indent))
-                    (marker (and (< content end) (aref octets content)))
-                    (marker-p (member marker '(96 126)))
-                    (run (and marker-p
-                              (loop for i from content below end
-                                    while (= (aref octets i) marker)
-                                    count t)))
-                    (fence-p (and run (>= run 3) (<= indent 3)
-                                  (or (/= marker 96)
-                                      (loop for i from (+ content run) below end
-                                            never (= (aref octets i) 96)))))
-                    (closing-p
-                      (and opening fence-p
-                           (= marker (car opening))
-                           (>= run (cdr opening))
-                           (loop for i from (+ content run) below end
-                                 always (member (aref octets i) '(32 9))))))
-               (when (or opening fence-p)
-                 (setf (gethash number lines) t))
-               (cond
-                 (opening (when closing-p (setf opening nil)))
-                 (fence-p (setf opening (cons marker run))))
-               (setf pos (next-line-start octets pos))))
-    lines))
+(defun %fence-lines (octets) "Line numbers inside Markdown fenced code blocks (``` or ~~~), fences
+included: headings there are not headings." (let ((lines (make-hash-table)) (opening nil) (number 0) (pos 0) (length (length octets))) (loop while (< pos length) do (incf number) (let ((end (line-content-end octets pos))) (multiple-value-bind (next fenced) (aitools.text.domain:markdown-fence-step (map (quote string) (function code-char) (subseq octets pos end)) opening) (setf opening next) (when fenced (setf (gethash number lines) t))) (setf pos (next-line-start octets pos)))) lines))
+
+(defun %indent-end-line (octets line line-start) "The last non-blank line of the block that LINE (starting at LINE-START)
+opens: lines after it until one indented no deeper than LINE." (let ((indent (%indentation octets line-start (line-content-end octets line-start))) (last line) (number line) (pos (next-line-start octets line-start)) (length (length octets)) (strings (or *indent-string-lines* (aitools.text.domain:python-triple-string-lines (aitools.text.domain:decode-text-lines octets))))) (loop while (< pos length) do (incf number) (let ((end (line-content-end octets pos))) (cond ((and (<= number (length strings)) (aref strings (1- number))) (setf last number)) ((not (%blank-line-p octets pos end)) (when (<= (%indentation octets pos end) indent) (return)) (setf last number))) (setf pos (next-line-start octets pos)))) last))

@@ -31,5 +31,8 @@ stem (`xox`) with a variable 4th character, not one fixed string.")
 (case-insensitively) is immediately followed by `=` or `:` and a value, the
 value is masked regardless of its own shape.")
 
-(export '(*redaction-literal-prefixes* *redaction-aws-key-prefixes* *redaction-aws-key-body-length*
-          *redaction-slack-prefixes* *redaction-secret-key-names*))
+(defparameter *redaction-extra-prefixes* (quote ("ghs_" "ghu_" "ghr_" "AGE-SECRET-KEY-1" "glpat-" "glrt-" "npm_" "pypi-" "whsec_" "sk_live_" "rk_live_" "AIza" "hf_" "xapp-" "xoxe-")))
+
+(defparameter *redaction-extra-key-names* (quote ("api-key" "access-key" "auth-token" "client-secret" "secret-key" "private-key")))
+
+(export '(*redaction-literal-prefixes* *redaction-aws-key-prefixes* *redaction-aws-key-body-length* *redaction-slack-prefixes* *redaction-secret-key-names* *redaction-extra-prefixes* *redaction-extra-key-names*))

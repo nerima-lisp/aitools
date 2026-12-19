@@ -188,3 +188,16 @@ argv[0] preserves the command name for multi-call executables."
       (expect code :to-be 0)
       (expect (>= (value envelope "elapsed_ms") 200) :to-be t))))
 
+(describe "run stdout state boundary"
+  (it "rejects another workspace temporary directory inside the workspace"
+    (call-with-process-workspace
+     (lambda (root unused-state)
+       (declare (ignore unused-state))
+       (let* ((state (merge-pathnames "aitools/current/" root))
+              (sibling (merge-pathnames "aitools/other/tmp/out.txt" root)))
+         (ensure-directories-exist (merge-pathnames "tmp/" state))
+         (ensure-directories-exist sibling)
+         (multiple-value-bind (code envelope) (stdout-to root state (namestring sibling) "printf" "x")
+           (expect code :to-be 1)
+           (expect (value envelope "error" "code") :to-equal "refusal.outside-workspace"))
+         (expect (probe-file sibling) :to-be nil))))))

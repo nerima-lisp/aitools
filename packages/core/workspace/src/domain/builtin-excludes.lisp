@@ -21,4 +21,4 @@
   "True for a `.git` entry. Compared case-insensitively: on a case-insensitive
 filesystem `.GIT` names the same directory, and treating it as `.git`
 everywhere only ever refuses more."
-  (string-equal name ".git"))
+  (not (null (member name aitools.data:*vcs-metadata-names* :test (function string-equal)))))

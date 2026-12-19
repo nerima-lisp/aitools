@@ -76,9 +76,7 @@ a condition known to turn true at that moment."
      (lambda (elapsed)
        (declare (ignore elapsed))
        (multiple-value-bind (running exit-code signal) (%bg-state boundaries directory record)
-         (and (not running)
-              (list (cons "exit_code" (aitools.process.domain:json-or-null exit-code))
-                    (cons "signal" (aitools.process.domain:json-or-null signal)))))))
+         (and (not running) (or exit-code signal) (list (cons "exit_code" (aitools.process.domain:json-or-null exit-code)) (cons "signal" (aitools.process.domain:json-or-null signal)))))))
     (:duration
      (let ((duration-ms (aitools.process.domain:wait-condition-duration-ms condition)))
        (lambda (elapsed)

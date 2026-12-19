@@ -25,11 +25,10 @@
                                               :limit depth :candidate-cap 10000000)
         (when capped (return-from %rankings (values nil capped)))
         (push (cons measure
-                    (loop for pair in pairs for rank from 1
-                          collect (multiple-value-bind (id a b)
+                    (let ((unique (make-hash-table :test (function equal))) (ordered nil)) (loop for pair in pairs for rank from 1 for item = (multiple-value-bind (id a b)
                                       (%pair-id (aref vector (cl-text-similarity-kit:pair-first pair))
                                                 (aref vector (cl-text-similarity-kit:pair-second pair)))
-                                    (list id a b rank (cl-text-similarity-kit:pair-score pair)))))
+                                    (list id a b rank (cl-text-similarity-kit:pair-score pair))) do (let ((old (gethash (first item) unique))) (when (or (null old) (> (fifth item) (fifth old))) (setf (gethash (first item) unique) item)))) (maphash (lambda (id item) (declare (ignore id)) (push item ordered)) unique) (setf ordered (sort ordered (lambda (a b) (or (> (fifth a) (fifth b)) (and (= (fifth a) (fifth b)) (< (fourth a) (fourth b))))))) (loop for item in ordered for rank from 1 do (setf (fourth item) rank)) ordered))
               rankings)))
     (values (nreverse rankings) nil)))
 

@@ -10,7 +10,7 @@
 ;;;;   scheme       as common-lisp, plus [ ] and { }.
 ;;;;   clojure      `\x` characters; ( ) [ ] { }.
 ;;;;   emacs-lisp   `?x` and `?\x` characters; ( ) [ ].
-(in-package #:aitools.inspect.domain)
+(in-package #:aitools.text.domain)
 
 (defun lisp-dialect-for-language (name)
   "The scanner dialect keyword for a text-context language NAME, or NIL
@@ -64,15 +64,11 @@ when NAME is not a Lisp family language."
             (char= char #\#) (< (1+ col) length)
             (char= (char line (1+ col)) #\\))
        (+ col 3))
-      ((and (eq dialect :clojure) (char= char #\\))
+      ((and (member dialect (quote (:common-lisp :scheme :clojure))) (char= char #\\))
        (+ col 2))
       ((and (eq dialect :emacs-lisp) (char= char #\?)
             (%token-start-p line col))
-       (+ col
-          (if (and (< (1+ col) length)
-                   (char= (char line (1+ col)) #\\))
-              3
-              2)))
+       (let ((index (1+ col))) (loop while (< index length) do (cond ((and (< (+ index 2) length) (char= (char line index) #\\) (find (char line (1+ index)) "CMSAHs") (char= (char line (+ index 2)) #\-)) (incf index 3)) ((char= (char line index) #\\) (incf index 2) (return)) (t (incf index) (return)))) index))
       ((find char openers)
        (if (eq (funcall emit :open char line-index col) :stop)
            :stop

@@ -10,7 +10,7 @@
                (let ((object (handler-case
                                  (json-kit:parse line :object-type :alist :array-type :vector
                                                       :duplicate-key-policy :last)
-                               (json-kit:json-parse-error () :invalid))))
+                               (json-kit:json-kit-error () :invalid))))
                  (unless (listp object) (return-from parse-labels (values nil number)))
                  (let ((id (cdr (assoc "id" object :test #'equal)))
                        (label (cdr (assoc "label" object :test #'equal))))

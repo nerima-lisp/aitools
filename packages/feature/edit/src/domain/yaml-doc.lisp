@@ -7,8 +7,7 @@
                (loop for character across text
                      until (find character "eE")
                      thereis (find character "123456789"))))
-      (handler-case
-          (let ((*read-eval* nil)
+      (progn (let ((exponent (position-if (lambda (character) (find character "eE")) text))) (when exponent (let* ((start (1+ exponent)) (digits (if (and (< start (length text)) (find (char text start) "+-")) (1+ start) start)) (significant (string-left-trim "0" (subseq text digits)))) (when (> (length significant) 3) (unless (and (not (mantissa-nonzero-p)) (< digits (length text)) (every (lambda (character) (digit-char-p character 10)) (subseq text digits))) (refuse "argument.invalid" "JSON number cannot be represented.")) (let ((*read-eval* nil) (*read-default-float-format* (quote double-float)) (safe (concatenate (quote string) (subseq text 0 (1+ exponent)) "0"))) (handler-case (multiple-value-bind (number end) (read-from-string safe nil nil) (unless (and (floatp number) (zerop number) (= end (length safe))) (refuse "argument.invalid" "JSON number cannot be represented.")) (return-from edit-json-number number)) (reader-error () (refuse "argument.invalid" "JSON number cannot be represented.")) (arithmetic-error () (refuse "argument.invalid" "JSON number cannot be represented.")))))))) (handler-case (let ((*read-eval* nil)
                 (*read-default-float-format* 'double-float))
             (multiple-value-bind (number end)
                 (read-from-string text nil nil)
@@ -26,7 +25,7 @@
         (reader-error ()
           (refuse "argument.invalid" "JSON number cannot be represented."))
         (arithmetic-error ()
-          (refuse "argument.invalid" "JSON number cannot be represented."))))))
+          (refuse "argument.invalid" "JSON number cannot be represented.")))))))
 
 (defun validate-yaml-write-value (value)
   (labels ((validate (item)

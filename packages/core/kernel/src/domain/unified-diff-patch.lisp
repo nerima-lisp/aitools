@@ -51,7 +51,7 @@ trailing empty line when TEXT itself ends in a newline."
   (let ((lines nil) (start 0) (length (length text)))
     (loop for newline = (position #\Newline text :start start)
           while newline
-          do (push (subseq text start newline) lines) (setf start (1+ newline)))
+          do (push (subseq text start (if (and (> newline start) (char= (char text (1- newline)) #\Return)) (1- newline) newline)) lines) (setf start (1+ newline)))
     (when (< start length) (push (subseq text start) lines))
     (nreverse lines)))
 
@@ -65,8 +65,7 @@ keep paths verbatim."
         (old-path nil) (new-path nil) (hunks nil) (pending-lines nil)
         (old-start 0) (old-count 0) (new-start 0) (new-count 0)
         (in-hunk nil) (remaining-old 0) (remaining-new 0))
-    (labels ((flush-hunk ()
-               (when pending-lines
+    (labels ((flush-hunk () (when (or (plusp remaining-old) (plusp remaining-new)) (error "truncated hunk")) (when pending-lines
                  (push (make-diff-hunk old-start old-count new-start new-count (nreverse pending-lines))
                        hunks)
                  (setf pending-lines nil)))
@@ -81,15 +80,14 @@ keep paths verbatim."
                ;; file header again while an in-hunk `--- ...` stays content.
                (when consumes-old (decf remaining-old))
                (when consumes-new (decf remaining-new))
-               (when (and (<= remaining-old 0) (<= remaining-new 0))
-                 (setf in-hunk nil))))
+               (progn (when (or (minusp remaining-old) (minusp remaining-new)) (error "hunk line count exceeded")) (when (and (zerop remaining-old) (zerop remaining-new)) (setf in-hunk nil)))))
       (dolist (line raw-lines)
         (cond
           ((and (not in-hunk) (>= (length line) 4) (string= line "--- " :end1 4))
            (flush-file)
-           (setf old-path (strip-path-components (string-trim '(#\Space #\Tab) (subseq line 4)) strip)))
+           (setf old-path (strip-path-components (string-trim '(#\Space #\Tab) (subseq line 4 (position #\Tab line :start 4))) strip)))
           ((and (not in-hunk) (>= (length line) 4) (string= line "+++ " :end1 4))
-           (setf new-path (strip-path-components (string-trim '(#\Space #\Tab) (subseq line 4)) strip)))
+           (setf new-path (strip-path-components (string-trim '(#\Space #\Tab) (subseq line 4 (position #\Tab line :start 4))) strip)))
           ((and (>= (length line) 2) (string= line "@@" :end1 2))
            (flush-hunk)
            (multiple-value-setq (old-start old-count new-start new-count) (%parse-hunk-header line))
@@ -139,21 +137,9 @@ keep paths verbatim."
        (loop for i from 0 below (length expected)
              always (string= (nth i expected) (aref lines-vector (+ index i))))))
 
-(defun %find-hunk-position (lines-vector hunk fuzz)
-  "Search for HUNK's old-side lines in LINES-VECTOR, trying its recorded
+(defun %find-hunk-position (lines-vector hunk fuzz delta minimum) "Search for HUNK's old-side lines in LINES-VECTOR, trying its recorded
 position first and then +/-1..FUZZ lines away (nearest offsets first),
-returning the 0-based index or NIL."
-  (let* ((expected (%hunk-old-lines hunk))
-         (anchor (max 0 (1- (diff-hunk-old-start hunk)))))
-    (if (null expected)
-        anchor
-        (loop for offset from 0 to fuzz
-              do (dolist (candidate (if (zerop offset)
-                                         (list anchor)
-                                         (list (- anchor offset) (+ anchor offset))))
-                   (when (and (>= candidate 0) (%lines-match-at lines-vector candidate expected))
-                     (return-from %find-hunk-position candidate)))
-              finally (return nil)))))
+returning the 0-based index or NIL." (let* ((expected (%hunk-old-lines hunk)) (anchor (+ delta (if (zerop (diff-hunk-old-count hunk)) (diff-hunk-old-start hunk) (1- (diff-hunk-old-start hunk)))))) (if (null expected) (and (<= minimum anchor (length lines-vector)) anchor) (loop for offset from 0 to fuzz do (dolist (candidate (if (zerop offset) (list anchor) (list (- anchor offset) (+ anchor offset)))) (when (and (>= candidate minimum) (<= candidate (length lines-vector)) (%lines-match-at lines-vector candidate expected)) (return-from %find-hunk-position candidate))) finally (return nil)))))
 
 (define-flow
  (apply-hunks/k lines hunks &key (fuzz 0) reverse on-applied on-conflict)
@@ -166,17 +152,13 @@ hunk placed. Otherwise calls (FUNCALL ON-CONFLICT hunk-index hunk
 nearby-lines) for the first hunk that could not be placed and returns that
 call's value; nearby-lines is the current content around the hunk's expected
 position, for the caller to offer as SELECTION.NO-MATCH candidates."
- (let ((hunks (if reverse (mapcar #'reverse-hunk hunks) hunks))
-       (result (coerce lines 'list))
-       (final-newline t)
-       (conflict nil))
-   (loop for hunk in hunks
+ (let ((hunks (if reverse (mapcar #'reverse-hunk hunks) hunks)) (result (coerce lines 'list)) (final-newline t) (conflict nil) (delta 0) (minimum 0)) (loop for hunk in hunks
          for hunk-index from 0
          do (let* ((vector-lines (coerce result 'simple-vector))
-                   (position (%find-hunk-position vector-lines hunk fuzz)))
+                   (position (%find-hunk-position vector-lines hunk fuzz delta minimum)))
               (unless position
-                (let* ((anchor (max 0 (1- (diff-hunk-old-start hunk))))
-                       (window-start (max 0 (- anchor fuzz 2)))
+                (let* ((anchor (max 0 (+ delta (if (zerop (diff-hunk-old-count hunk)) (diff-hunk-old-start hunk) (1- (diff-hunk-old-start hunk))))))
+                       (window-start (min (length vector-lines) (max 0 (- anchor fuzz 2))))
                        (window-end (min (length vector-lines)
                                         (+ anchor
                                            (length (%hunk-old-lines hunk))
@@ -190,7 +172,7 @@ position, for the caller to offer as SELECTION.NO-MATCH candidates."
                      (new-lines (%hunk-new-lines hunk))
                      (before (subseq result 0 position))
                      (after (subseq result (+ position old-length))))
-                (setf result (append before new-lines after))
+                (progn (setf result (append before new-lines after) minimum (+ position (length new-lines))) (incf delta (- (length new-lines) old-length)))
                 (let ((last-line (car (last (diff-hunk-lines hunk)))))
                   (when (and last-line
                              (diff-line-no-newline last-line)

@@ -77,10 +77,7 @@ sequence so a PEM key spanning them is caught."
                  (push (cons pos (or newline wide-end)) ranges)
                  (setf pos (if newline (1+ newline) wide-end))))
       (setf ranges (nreverse ranges))
-      (let* ((strings (mapcar (lambda (range) (%latin1-line octets (car range) (cdr range))) ranges))
-             (redacted (aitools.protocol.domain:redact-secret-sequence strings))
-             (copy nil))
-        (loop for (line-start . nil) in ranges
+      (let* ((strings (mapcar (lambda (range) (%latin1-line octets (car range) (cdr range))) ranges)) (result (multiple-value-list (aitools.protocol.domain:redact-secret-sequence strings))) (redacted (first result)) (copy nil)) (loop for (line-start . nil) in ranges
               for original in strings
               for masked in redacted
               do (multiple-value-bind (span-start span-end) (%redacted-span original masked)
@@ -88,7 +85,7 @@ sequence so a PEM key spanning them is caught."
                      (unless copy (setf copy (copy-seq octets)))
                      (loop for index from (+ line-start span-start) below (+ line-start span-end)
                            do (setf (aref copy index) +hex-mask-byte+)))))
-        (or copy octets)))))
+        (values (or copy octets) (second result))))))
 
 (defun hex-rows (octets start end &key (base 0))
   "OCTETS[START,END) as {offset,hex} objects of 16 bytes each, HEX being

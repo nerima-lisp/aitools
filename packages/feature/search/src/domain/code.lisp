@@ -75,12 +75,10 @@
   "Every definition in OCTETS (a whole file, BOM included or not) as
 DEFINITIONs in line order."
   (declare (type octets octets))
-  (let* ((octets (strip-bom octets))
-         (language (language-index-language index))
+  (let* ((octets (strip-bom octets)) (language (language-index-language index))
          (extent (language-extent language))
          (fences (and (eq extent :heading) (%fence-lines octets)))
-         (found '()))
-    (flet ((on-match (pattern result line line-start)
+         (found '()) (aitools.text.domain:*indent-string-lines* (and (eq extent :indent) (aitools.text.domain:python-triple-string-lines (aitools.text.domain:decode-text-lines octets)))) (lisp-lines (and (eq extent :sexp) (aitools.text.domain:decode-text-lines octets)))) (flet ((on-match (pattern result line line-start)
              (unless (and fences (gethash line fences))
                (push (list line line-start pattern result) found))
              nil))
@@ -91,8 +89,7 @@ DEFINITIONs in line order."
           collect (%make-definition
                    line
                    (ecase extent
-                     (:sexp (%line-of octets (%sexp-end octets (hit-start result)
-                                                        (aitools.text.domain:language-block-comment language))))
+                     (:sexp (1+ (aitools.text.domain:sexp-end-line lisp-lines (1- line) (or (aitools.text.domain:lisp-dialect-for-language (language-name language)) :common-lisp))))
                      (:brace (%line-of octets (%brace-end octets line-start
                                                           (aitools.text.domain:language-line-comment language)
                                                           (aitools.text.domain:language-block-comment language)

@@ -24,7 +24,7 @@
          (failure-message nil)
          (failure-conflicts nil))
     (labels ((hash-path (entry)
-               (%resolve-hash-path entry targets paths area host workspace-root temporary-root))
+               (%resolve-hash-path entry targets paths area host workspace-root temporary-root (aitools.store.application:workspace-state-root (aitools.store.application:store-state-directory workspace-store))))
              (hash-view (entry-area)
                (if (or (null entry-area) (eq entry-area area))
                    view
@@ -33,7 +33,7 @@
                         (funcall (cl-boundary-kit:boundary-context-require boundaries :edit-open-store) temporary-root)
                         workspace-store)))))
       (aitools.kernel.domain:flow-call
-        (%resolve-targets host workspace-root targets temporary-root)
+        (%resolve-targets host workspace-root targets temporary-root (aitools.store.application:workspace-state-root (aitools.store.application:store-state-directory workspace-store)))
         (:on-resolved (recheck recheck-area)
                       (declare (ignore recheck-area))
                       (when (and (eq area :inside) (not (equal recheck paths)))
@@ -43,9 +43,7 @@
                    (declare (ignore path))
                    (setf failure-code code
                          failure-message message)))
-      (unless failure-code
-        (handler-case
-            (loop for entry in hash-entries
+      (unless failure-code (handler-case (progn (when (and (string= command "move-lines") (find :expect-hash (write-plan-guard-requirements write-plan) :key (function first)) (second paths) (not (equal (first paths) (second paths))) (not (aitools.store.domain:entry-state-absent-p (aitools.store.application:view-path-state view (second paths) :max-bytes (write-plan-max-target-bytes write-plan)))) (not (member (second paths) (mapcar (function hash-path) hash-entries) :test (function equal)))) (setf failure-code "argument.invalid" failure-message (format nil "this write needs --expect-hash ~A=<hash>" (second paths)))) (unless failure-code (handler-case (loop for entry in hash-entries
                   while (null failure-code)
                   do (multiple-value-bind (path entry-area) (hash-path entry)
                        (let* ((expected (aitools.kernel.domain:expect-hash-entry-hash entry))
@@ -67,7 +65,7 @@
                   failure-message (format nil
                                           "~A target exceeds the ~D-byte read limit"
                                           command
-                                          (write-plan-max-target-bytes write-plan))))))
+                                          (write-plan-max-target-bytes write-plan))))))) (aitools.store.application:store-byte-limit-error () (setf failure-code "refusal.too-large" failure-message (format nil "~A target exceeds the ~D-byte read limit" command (write-plan-max-target-bytes write-plan))))))
       (if failure-code
           (if failure-conflicts
               (aitools.kernel.domain:flow-continue

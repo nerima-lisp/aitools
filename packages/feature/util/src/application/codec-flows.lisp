@@ -16,9 +16,7 @@
          (declare (ignore text))
          (aitools.kernel.domain:flow-continue
           :on-ok
-          (list
-           (cons "output"
-                 (aitools.util.domain:encode-octets scheme octets)))))
+          (%codec-output-fields octets (aitools.util.domain:encode-octets scheme octets) "output")))
        (:on-error (code message &key repairs)
          (aitools.kernel.domain:flow-continue
           :on-error code message :repairs repairs))))))
@@ -80,11 +78,7 @@ ROOT and LOCK-TIMEOUT are global options; DRY-RUN and TX apply only with TO."
                      (declare (ignore offset))
                      (aitools.kernel.domain:flow-continue
                       :on-ok
-                      (list
-                       (cons "binary" t)
-                       (cons "bytes" (length decoded))
-                       (cons "output_hex"
-                             (aitools.util.domain:octets->hex decoded))))))))
+                      (append (list (cons "binary" t) (cons "bytes" (length decoded))) (%codec-output-fields decoded (aitools.util.domain:octets->hex decoded) "output_hex")))))))
            (:on-invalid (offset reason)
              (aitools.kernel.domain:flow-continue
               :on-error "input.syntax-error"
@@ -121,3 +115,5 @@ ROOT and LOCK-TIMEOUT are global options; DRY-RUN and TX apply only with TO."
     (:on-error (code message &key repairs)
       (aitools.kernel.domain:flow-continue
        :on-error code message :repairs repairs))))
+
+(defun %codec-output-fields (octets output key) (multiple-value-bind (masked count) (aitools.protocol.domain:redact-secrets (map (quote string) (function code-char) octets)) (declare (ignore masked)) (if (plusp count) (list (cons key "[REDACTED_SECRET]") (cons "redactions" count)) (list (cons key output)))))

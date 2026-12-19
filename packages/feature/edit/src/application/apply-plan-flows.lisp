@@ -57,6 +57,8 @@ marker when the last hunk reaches the end of the file, else DEFAULT."
   ;; TARGET: where the result goes (NIL: deleted)
   source target hunks)
 
+(aitools.kernel.domain:define-flow (%read-apply-document/k context path deleting &key on-error on-document on-filtered) (if (and deleting (eq :symlink (aitools.store.domain:entry-state-kind (aitools.store.application:view-path-kind (write-context-view context) path)))) (aitools.kernel.domain:flow-call (resolve-extra-path/k context path) (:on-inside (resolved) (read-document/k context resolved :on-error on-error :on-document on-document :on-filtered on-filtered)) (:on-outside (message) (aitools.kernel.domain:flow-continue :on-error "refusal.outside-workspace" message))) (read-document/k context path :on-error on-error :on-document on-document :on-filtered on-filtered)))
+
 (defun %apply-plan (patches fuzz reverse)
   (lambda (context &key on-committed on-rejected)
     (let ((requests '())
@@ -113,7 +115,7 @@ marker when the last hunk reaches the end of the file, else DEFAULT."
                                      "the patch creates ~A, which exists"
                                      target-path))))
                      (aitools.kernel.domain:flow-call
-                       (read-document/k context source-path)
+                       (%read-apply-document/k context source-path (null target-path))
                        (:on-error (code message &key candidates diagnostics conflicts repairs ((:path ignored-path)))
                          (declare (ignore ignored-path))
                          (setf failure (list code

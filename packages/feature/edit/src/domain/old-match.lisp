@@ -230,7 +230,7 @@ FIND-OLD/K."
                            (new-lines
                             (reindent-lines (content-lines new)
                                             (first-indent old-lines)
-                                            (leading-whitespace (document-line document start)))))
+                                            (first-indent (loop for index from start below end collect (document-line document index))))))
                       (aitools.kernel.domain:flow-continue
                         :on-edited
                         (document-replace-lines document start end new-lines)

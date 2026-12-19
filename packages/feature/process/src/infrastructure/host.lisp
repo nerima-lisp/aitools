@@ -24,15 +24,14 @@
 
 (defun %read-input-sequence (sequence stream) (read-sequence sequence stream))
 
-(defun %open-input-file (path &key (if-does-not-exist :error))
-  (open path :element-type '(unsigned-byte 8) :if-does-not-exist if-does-not-exist))
+(defun %open-input-file (path &key (if-does-not-exist :error)) (let ((fd (handler-case (sb-posix:open (if (pathnamep path) (uiop:native-namestring path) path) (logior sb-posix:o-rdonly sb-posix:o-nonblock)) (sb-posix:syscall-error (condition) (if (and (null if-does-not-exist) (member (sb-posix:syscall-errno condition) (list sb-posix:enoent sb-posix:enotdir))) (return-from %open-input-file nil) (error condition)))))) (handler-case (if (sb-posix:s-isreg (sb-posix:stat-mode (sb-posix:fstat fd))) (sb-sys:make-fd-stream fd :input t :element-type (quote (unsigned-byte 8)) :auto-close t) (error "Input is not a regular file.")) (error (condition) (sb-posix:close fd) (error condition)))))
 
 (defun %read-octets (path start end)
   (%process-boundary-io ("reading ~A" path)
     (with-open-stream (in (%open-input-file path))
-      (let* ((end (min end (file-length in)))
+      (let* ((end (min end (sb-posix:stat-size (sb-posix:fstat (sb-sys:fd-stream-fd in)))))
              (octets (make-array (max 0 (- end start)) :element-type '(unsigned-byte 8))))
-        (file-position in start)
+        (sb-posix:lseek (sb-sys:fd-stream-fd in) start sb-posix:seek-set)
         (%read-input-sequence octets in)
         octets))))
 
@@ -41,7 +40,7 @@
     (let ((stream (%open-input-file path :if-does-not-exist nil)))
       (when stream
         (with-open-stream (in stream)
-          (file-length in))))))
+          (sb-posix:stat-size (sb-posix:fstat (sb-sys:fd-stream-fd in))))))))
 
 (defun %read-file-text (path)
   (%process-boundary-io ("reading ~A" path)
@@ -49,7 +48,7 @@
       (when stream
         (with-open-stream (in stream)
           ;; Keep the same descriptor if the pathname disappears or is replaced.
-          (let* ((octets (make-array (file-length in) :element-type '(unsigned-byte 8)))
+          (let* ((octets (make-array (sb-posix:stat-size (sb-posix:fstat (sb-sys:fd-stream-fd in))) :element-type '(unsigned-byte 8)))
                  (count (%read-input-sequence octets in)))
             (aitools.process.domain:decode-output-octets
              (if (= count (length octets)) octets (subseq octets 0 count)))))))))
@@ -157,28 +156,13 @@ is not guaranteed to have run by then."
 (defun %kill-probe-p (pid)
   (handler-case (progn (sb-posix:kill pid 0) t)
     (sb-posix:syscall-error () nil)))
-(defun %session-leader-p (pid)
-  (handler-case (= (sb-posix:getsid pid) pid)
-    (sb-posix:syscall-error () t)))
-(defun %group-alive-p (pid)
-  "True while process group PID still has a member this user may signal.
-PID must be an integer of at least 2; invalid PIDs are reported as not alive.
-The supervisor can exit after its target while a descendant remains in the
-supervisor's process group, so this probe must not require the supervisor PID
-itself to remain a session leader. A PID reused by an unrelated process after
-the whole group ended can still create a residual window because aitools has
-no portable process start time to compare; the recorded process group is the
-only identity available after the supervisor exits. A failed getsid falls
-back to true: on Darwin a zombie leader still answers kill(pid, 0) while
-getsid answers ESRCH, so nil would report a group with surviving descendants
-as gone."
-  (when (and (integerp pid) (>= pid 2))
+(defun %session-leader-p (pid) (handler-case (= (sb-posix:getsid pid) pid) (sb-posix:syscall-error () nil)))
+(defun %group-alive-p (pid) "True only while the group and its session leader are alive." (when (and (integerp pid) (>= pid 2))
     (%reap-launched-supervisor pid)
     (let* ((group-alive (%kill-probe-p (- pid)))
            (leader-alive (%kill-probe-p pid))
            (alive (and group-alive
-                       (or (not leader-alive)
-                           (%session-leader-p pid)))))
+                       (and leader-alive (%session-leader-p pid)))))
       ;; Darwin already answers EPERM for a group whose last member is exiting
       ;; or a zombie, so the supervisor may still be unreaped after a "gone"
       ;; answer; reap it now if it is already waitable, else on a later probe.

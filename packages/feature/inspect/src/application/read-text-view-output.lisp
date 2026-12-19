@@ -1,5 +1,9 @@
 (in-package #:aitools.inspect.application)
 
+(defvar *text-view-pem-count* 0)
+
+(defvar *text-view-pem-lines* nil)
+
 (defun %text-view-present (lines escape)
   (if escape
       (map 'list #'escape-invisible lines)
@@ -40,7 +44,7 @@
                   on-ok
                   on-partial)
  (declare (type function on-ok on-partial))
- (let* ((texts (%text-view-present shown escape))
+ (let* ((texts (%text-view-present (if *text-view-pem-lines* (map (quote vector) (lambda (number original) (let ((masked (svref *text-view-pem-lines* (1- number)))) (if masked (subseq masked 0 (min (length masked) +max-line-bytes+)) original))) (or line-numbers (loop for number from first repeat (length shown) collect number)) shown) shown) escape))
         (hex-words (text-view-options-hex-words options))
         (offset (cdr (first cuts)))
         (truncated (or truncated (and cuts t)))
@@ -50,8 +54,7 @@
                    (list
                     (command-line context
                                   (funcall hex-words offset (+ offset 256)))))))
-        (fields
-         (%text-view-fields first texts line-numbers cuts total hash truncated errors options next)))
+        (fields (append (%text-view-fields first texts line-numbers cuts total hash truncated errors options next) (when (and *text-view-pem-lines* (some (lambda (number) (svref *text-view-pem-lines* (1- number))) (or line-numbers (loop for number from first repeat (length shown) collect number)))) (list (cons "redactions" *text-view-pem-count*))))))
    (if truncated
        (aitools.kernel.domain:flow-continue :on-partial fields)
      (aitools.kernel.domain:flow-continue :on-ok fields))))

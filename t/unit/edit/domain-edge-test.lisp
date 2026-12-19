@@ -54,7 +54,6 @@
     (it-each (("a trailing $" "a$" "a$")
               ("an unclosed ${" "${1" "${1")
               ("$ before a non-name character" "$-x" "$-x")
-              ("an empty ${}" "a${}b" "ab")
               ("a group that did not participate" "[$3]" "[]"))
         "keeps ~A literal"
         (name template expected)
@@ -74,8 +73,7 @@
       (declare (ignore name))
       (expect (apply-filter filter value) :to-equal expected))
 
-    (it "refuses inc on an empty value and an unknown filter name"
-      (expect (refusal-code (lambda () (apply-filter "inc" ""))) :to-equal "argument.invalid")
+    (it "refuses empty replacement groups and invalid filters" (expect (refusal-code (lambda () (parse-replacement-template "a${}b"))) :to-equal "argument.invalid") (expect (refusal-code (lambda () (apply-filter "inc" ""))) :to-equal "argument.invalid")
       (expect (refusal-code (lambda () (apply-filter "dec" "-"))) :to-equal "argument.invalid")
       (expect (refusal-code (lambda () (apply-filter "shout" "x"))) :to-equal "argument.invalid")))
 

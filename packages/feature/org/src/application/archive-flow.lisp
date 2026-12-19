@@ -30,11 +30,11 @@
             (not (eq (aitools.store.domain:entry-state-kind target-state) :file)))
        (list :rejected "refusal.not-a-file" "Org destination is not a regular file" nil nil target))
       (t
-       (let* ((source-bytes (aitools.store.application:view-read-file view source))
+       (let* ((source-bytes (aitools.store.application:view-read-file view source :max-bytes (cl-boundary-kit:boundary-context-require boundaries :org-max-input-bytes)))
               (target-bytes (if same source-bytes
                                 (if (aitools.store.domain:entry-state-absent-p target-state)
                                     (make-array 0 :element-type '(unsigned-byte 8))
-                                    (aitools.store.application:view-read-file view target))))
+                                    (aitools.store.application:view-read-file view target :max-bytes (cl-boundary-kit:boundary-context-require boundaries :org-max-input-bytes)))))
               (parse (cl-boundary-kit:boundary-context-require boundaries :org-parse))
               (write (cl-boundary-kit:boundary-context-require boundaries :org-write)))
          (when (or (find 0 source-bytes) (find 0 target-bytes))
@@ -59,28 +59,22 @@
                                    (aitools.store.domain:write-file-request target target-output)))
                          (list (cons "changed" (aitools.protocol.domain:json-boolean t))))))))))))))
 
+(defun %guarded-archive-plan (boundaries context options on-committed on-rejected) (let* ((source (aitools.edit.application:context-path context 0)) (destination (aitools.edit.application:context-path context 1)) (state (aitools.store.application:view-path-state (aitools.edit.application:write-context-view context) destination))) (flet ((run () (let ((result (%archive-plan boundaries context options))) (ecase (first result) (:committed (funcall on-committed (second result) (third result))) (:rejected (destructuring-bind (tag code message diagnostics repairs rejected-path) result (declare (ignore tag)) (funcall on-rejected code message :diagnostics diagnostics :repairs repairs :path rejected-path))))))) (if (and (not (string= source destination)) (eq (aitools.store.domain:entry-state-kind state) :file)) (aitools.kernel.domain:flow-call (aitools.edit.application:require-expect-hash/k context destination) (:on-ok () (run)) (:on-rejected (code message &key candidates diagnostics conflicts repairs path) (funcall on-rejected code message :candidates candidates :diagnostics diagnostics :conflicts conflicts :repairs repairs :path path))) (run)))))
+
 (aitools.kernel.domain:define-flow
  (org-archive/k boundaries &key path to target-heading match heading-path at tz dst-policy root lock-timeout dry-run tx display-argv expect-count expect-hash on-ok on-error on-partial)
- (declare (ignore expect-count expect-hash on-partial))
+ (declare (ignore expect-count on-partial))
  (if (or (zerop (length target-heading))
          (find-if (lambda (character) (find character '(#\Newline #\Return))) target-heading))
      (aitools.kernel.domain:flow-continue
       :on-error "argument.invalid" "--target-heading must be a nonempty single-line title"
       :repairs (%schema-repair "org archive" "Pass a nonempty single-line heading title."))
      (let* ((options (list :to to :target-heading target-heading :match match :heading-path heading-path :at at :tz tz :dst-policy dst-policy))
-            (plan (aitools.edit.application:make-write-plan
-                   :command "org.archive"
-                   :targets (list (aitools.edit.application:make-write-target path) (aitools.edit.application:make-write-target to))
+            (plan (aitools.edit.application:make-write-plan :command "org.archive" :expect-hashes expect-hash :targets (list (aitools.edit.application:make-write-target path) (aitools.edit.application:make-write-target to))
                    :inputs (%org-write-inputs options) :replayable nil
                    :record-options (lambda (paths) (let ((copy (copy-list options))) (setf (getf copy :to) (second paths)) copy))
                    :record-positionals (lambda (paths) (list (first paths)))
-                   :plan (lambda (context &key on-committed on-rejected)
-                           (let ((result (%archive-plan boundaries context options)))
-                             (ecase (first result)
-                               (:committed (funcall on-committed (second result) (third result)))
-                               (:rejected (destructuring-bind (tag code message diagnostics repairs rejected-path) result
-                                            (declare (ignore tag))
-                                            (funcall on-rejected code message :diagnostics diagnostics :repairs repairs :path rejected-path))))))))
+                   :plan (lambda (context &key on-committed on-rejected) (%guarded-archive-plan boundaries context options on-committed on-rejected))))
             (outcome nil))
        (aitools.edit.application:run-write-command/k
         (aitools.edit.application:make-edit-write-boundaries (cl-boundary-kit:boundary-context-require boundaries :org-workspace-host) (cl-boundary-kit:boundary-context-require boundaries :org-open-store))

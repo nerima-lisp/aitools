@@ -31,7 +31,7 @@
             :to-equal nil))
 
   (it "skips lines before the requested scanner start"
-    (expect (aitools.inspect.domain:scan-lisp-delimiters
+    (expect (aitools.text.domain:scan-lisp-delimiters
              #("(ignored)") :common-lisp
              (lambda (kind char line column)
                (declare (ignore kind char line column))

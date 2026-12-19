@@ -61,7 +61,7 @@
 
 (describe "Lisp scanner final states and character forms"
   (it "reports unmatched delimiters and caps default diagnostics"
-    (expect (aitools.inspect.domain:scan-lisp-delimiters
+    (expect (aitools.text.domain:scan-lisp-delimiters
              #("\"open") :common-lisp (lambda (kind char line column)
                                           (declare (ignore kind char line column))
                                           nil))

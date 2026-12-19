@@ -5,16 +5,7 @@
 ;;;; as it was.
 (in-package #:aitools.edit.domain)
 
-(defun %quoted-field-end (text position length)
-  (loop while (< position length)
-        do (if (char= (char text position) #\")
-               (if (and (< (1+ position) length) (char= (char text (1+ position)) #\"))
-                   (incf position 2)
-                   (progn
-                     (incf position)
-                     (return)))
-               (incf position)))
-  position)
+(defun %quoted-field-end (text position length) (loop while (< position length) do (if (char= (char text position) #\") (if (and (< (1+ position) length) (char= (char text (1+ position)) #\")) (incf position 2) (return-from %quoted-field-end (1+ position))) (incf position))) (refuse "input.syntax-error" "unterminated quoted field"))
 
 (defun %field-end (text start delimiter length)
   (let ((position

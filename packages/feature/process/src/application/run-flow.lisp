@@ -78,12 +78,7 @@ relative `--stdout-to` means."
             :repairs (list (%schema-repair "run"))))
          :on-resolved
          (lambda (resolved-root)
-           (aitools.workspace.application:call-with-workspace-boundary/k
-            host
-            resolved-root
-            (%absolute-target host target)
-            :temporary-root (process-boundary-call boundaries :process-temporary-directory)
-            :on-inside
+           (let* ((temporary-root (process-boundary-call boundaries :process-temporary-directory)) (state-root (and temporary-root (let ((workspace-state (aitools.workspace.domain:path-parent temporary-root))) (and workspace-state (aitools.workspace.domain:path-parent workspace-state)))))) (if state-root (aitools.workspace.application:call-with-workspace-boundary/k host resolved-root (%absolute-target host target) :temporary-root temporary-root :state-root state-root :on-inside
             (lambda (path verdict)
               (declare (ignore verdict))
               (aitools.kernel.domain:flow-continue
@@ -101,7 +96,7 @@ relative `--stdout-to` means."
                :repairs
                (list (repair "use-temporary-file"
                              "Create a file in the temporary area and write there."
-                             "aitools mktemp"))))))))))
+                             "aitools mktemp"))))) (aitools.kernel.domain:flow-continue :on-error "environment.unavailable" "run --stdout-to needs the workspace state boundary"))))))))
 
 (aitools.kernel.domain:define-flow
     (%run-program boundaries request pattern timeout-ms stdout-real stdout-reported

@@ -58,14 +58,12 @@ handles, not as an SBCL stream condition."
 
 ;;; Parent pinning.
 
-(defun %relative-below (root path)
-  "PATH relative to ROOT when PATH is strictly below it, else NIL."
-  (let ((length (length root)))
+(defun %relative-below (root path) "PATH relative to ROOT when PATH is strictly below it, else NIL." (if (string= root "/") (and (> (length path) 1) (char= (char path 0) #\/) (subseq path 1)) (progn (let ((length (length root)))
     (and root
          (> (length path) (1+ length))
          (string= root path :end2 length)
          (char= (char path length) #\/)
-         (subseq path (1+ length)))))
+         (subseq path (1+ length)))))))
 
 (progn
   (defun %open-directory-at (dirfd name path &key (follow nil))
@@ -164,11 +162,8 @@ handles, not as an SBCL stream condition."
   (defun %close-search-directory (fd)
     (sb-posix:close fd)))
 
-(defun %call-with-parent (root path function)
-  "Call FUNCTION with a pinned parent descriptor for PATH. Writes refuse a missing, invalid or unresolved workspace root."
-  (declare (type function function))
-  (unless (and (stringp root)
-               (> (length root) 1)
+(defun %call-with-parent (root path function) "Call FUNCTION with a pinned parent descriptor for PATH. Writes refuse a missing, invalid or unresolved workspace root." (declare (type function function)) (let ((state-home (and (consp root) (cdr root)))) (when (consp root) (setf root (car root))) (unless (and (stringp root)
+               (plusp (length root))
                (char= (char root 0) #\/)
                (stringp path)
                (plusp (length path))
@@ -177,8 +172,7 @@ handles, not as an SBCL stream condition."
            :operation "open"
            :path (or path "")
            :detail "workspace root is missing or invalid"))
-  (let ((fd (%open-search-root root)))
-    (unwind-protect
+  (let* ((slash (and (stringp state-home) (position #\/ state-home :from-end t))) (base (and slash (plusp slash) (subseq state-home 0 slash))) (inside (and base (or (string= state-home path) (%relative-below state-home path)))) (real (and inside (%real-directory base)))) (if real (%call-with-parent real (concatenate (quote string) real "/" (%relative-below base path)) function) (let ((fd (%open-search-root root))) (unwind-protect
          (let ((relative (%relative-below root path)))
            (cond ((string= root path)
                   (funcall function fd "."))
@@ -207,7 +201,6 @@ handles, not as an SBCL stream condition."
                         (setf fd next
                               walked (format nil "~A/~A" walked component))))
                     (funcall function fd (car (last components)))))
-                 (t
-                  (funcall function fd path))))
-      (sb-posix:close fd))))
+                 (t (%call-with-parent "/" path function))))
+      (sb-posix:close fd)))))))
 

@@ -125,6 +125,8 @@ unbounded child must not exhaust aitools's heap; past this the result says
              :message (format nil "running ~A failed: ~A"
                               (first argv) condition)))))
 
+(defun %open-exclusive-output (path) (handler-case (%open-private-output-fd path (logior sb-posix:o-creat sb-posix:o-excl)) (sb-posix:syscall-error (condition) (if (= (sb-posix:syscall-errno condition) sb-posix:eexist) nil (error condition)))))
+
 (defun %run-program-with-input (argv timeout-ms input cwd environment stdout-path)
   (labels ((finish (result stdout-bytes)
              (let ((outcome (%outcome-from-result result stdout-bytes)))
@@ -142,15 +144,14 @@ unbounded child must not exhaust aitools's heap; past this the result says
         ;; final-component symlink alike, so the check and the create are one
         ;; step.
         (let ((stream (%process-boundary-io ("creating ~A" stdout-path)
-                        (open stdout-path :direction :output :element-type '(unsigned-byte 8)
-                                          :if-exists nil :if-does-not-exist :create))))
+                        (%open-exclusive-output stdout-path))))
           (if (null stream)
               (values :exists)
               (let ((status nil) (result nil) (program nil) (bytes 0))
                 (unwind-protect
                      (multiple-value-setq (status result program)
                        (%run-with-output argv timeout-ms stream input cwd environment))
-                  (setf bytes (file-length stream))
+                  (setf bytes (sb-posix:stat-size (sb-posix:fstat (sb-sys:fd-stream-fd stream))))
                   (close stream)
                   (unless (eq status :result)
                     (%remove-file stdout-path)))

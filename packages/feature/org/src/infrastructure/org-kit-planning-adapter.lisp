@@ -124,10 +124,7 @@ at REFERENCE time. Return (values heading nil), or (values nil failure)."
                    while (member (char source position) '(#\Space #\Tab))
                    finally (return position))))
       (unless (and (<= (+ line-start (length marker)) line-end)
-                   (string-equal marker
-                                 source
-                                 :start2 line-start
-                                 :end2 (+ line-start (length marker))))
+                   (some (lambda (candidate) (and (<= (+ line-start (length candidate)) line-end) (string-equal candidate source :start2 line-start :end2 (+ line-start (length candidate))))) (list "SCHEDULED:" "DEADLINE:" "CLOSED:")))
         (return-from %planning-marker-count 0))
       (loop with position = line-start
             for found = (search marker source

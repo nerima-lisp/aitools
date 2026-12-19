@@ -11,8 +11,7 @@
   (:import-from #:aitools.protocol.domain
                 #:json-object #:json-object-from-alist #:json-boolean #:json-or-null)
   (:import-from #:aitools.text.domain #:decode-utf8)
-  (:export
-   #:json-or-null
+  (:export #:bg-record-start-time #:json-or-null
    ;; line-pattern.lisp
    #:invalid-line-pattern
    #:invalid-line-pattern-message

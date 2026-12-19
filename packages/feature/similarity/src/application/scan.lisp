@@ -53,8 +53,7 @@
                                (aitools.kernel.domain:flow-continue :on-error "argument.invalid" (format nil "Invalid scan option ~A: ~A" kind value)))
                    :on-options
                    (lambda (options)
-                     (let ((units nil) (files 0) (skipped nil))
-                       (apply #'aitools.workspace.application:call-with-workspace-scan/k
+                     (let ((units nil) (files 0) (skipped nil) (token-count 0)) (apply #'aitools.workspace.application:call-with-workspace-scan/k
                               host resolved
                               :paths (mapcar (lambda (path) (aitools.workspace.application:user-path-absolute host path)) (or paths (let ((cwd (aitools.workspace.application:host-current-directory host))) (when (aitools.workspace.application:workspace-relative-path host resolved cwd) (list cwd)))))
                               :on-skip (lambda (entry reason)
@@ -70,17 +69,17 @@
                                           (cond ((null octets) (push (aitools.protocol.domain:json-object-from-alist (list (cons "path" path) (cons "reason" "unreadable"))) skipped))
                                                 ((aitools.text.domain:binary-octets-p octets) (push (aitools.protocol.domain:json-object-from-alist (list (cons "path" path) (cons "reason" "binary"))) skipped))
                                                 (t (incf files)
-                                                   (let* ((text (aitools.text.domain:decode-utf8 octets))
-                                                          (found (if (eq unit :phrase) (aitools.similarity.domain:extract-phrase-units path text (%markdown-p path) min-words) (if (%markdown-p path) (aitools.similarity.domain:extract-markdown-units path text unit min-words) (aitools.similarity.domain:extract-units path text unit min-words)))))
+                                                   (let* ((text (let ((decoded (aitools.text.domain:decode-utf8 octets))) (when (eq unit :phrase) (loop with inside = nil for char across decoded for word = (cl-text-similarity-kit:word-char-p char) do (when (and word (not inside)) (incf token-count)) (setf inside word))) decoded))
+                                                          (found (unless (and (eq unit :phrase) (> token-count 200000)) (handler-case (if (eq unit :phrase) (aitools.similarity.domain:extract-phrase-units path text (%markdown-p path) min-words) (if (%markdown-p path) (aitools.similarity.domain:extract-markdown-units path text unit min-words) (aitools.similarity.domain:extract-units path text unit min-words))) (cl-markdown-kit:markdown-resource-limit-error () (push (aitools.protocol.domain:json-object-from-alist (list (cons "path" path) (cons "reason" "too-large"))) skipped) nil)))))
                                                      (setf units (nconc units found)))))))
-                                      (and (not (eq unit :phrase)) (> (length units) 20000) :stop))
+                                      (and (if (eq unit :phrase) (> token-count 200000) (> (length units) 20000)) :stop))
                               :on-error (lambda (reason path)
                                           (aitools.kernel.domain:flow-continue :on-error
                                            (if (eq reason :not-found) "input.not-found" "argument.invalid")
                                            (format nil "Cannot scan ~A" path)))
                               :on-complete (lambda (source stopped)
                                              (declare (ignore source stopped))
-                                             (aitools.kernel.domain:flow-continue :on-scanned units files (nreverse skipped)))
+                                             (if (and (eq unit :phrase) (> token-count 200000)) (aitools.kernel.domain:flow-continue :on-error "refusal.too-large" "The phrase search exceeds its token limit.") (aitools.kernel.domain:flow-continue :on-scanned units files (nreverse skipped))))
                               options)))))) (if tx
  (let ((store (funcall (cl-boundary-kit:boundary-context-require boundaries :similarity-open-store) (aitools.workspace.application:workspace-root-real resolved)))
        (staged (make-hash-table :test (function equal))))

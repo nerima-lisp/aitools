@@ -59,28 +59,20 @@
                     :path *root* :real *root* :source :cwd))
              (temporary-root (disk "tmp")))
         (multiple-value-bind (path area)
-            (aitools.edit.application::%resolve-hash-path
-             (aitools.kernel.domain:parse-expect-hash-argument "00")
-             targets paths :inside host root temporary-root)
+            (aitools.edit.application::%resolve-hash-path (aitools.kernel.domain:parse-expect-hash-argument "00") targets paths :inside host root temporary-root nil)
           (expect path :to-equal "a.txt")
           (expect area :to-be :inside))
         (multiple-value-bind (path area)
-            (aitools.edit.application::%resolve-hash-path
-             (aitools.kernel.domain:parse-expect-hash-argument "a.txt=00")
-             targets paths :inside host root temporary-root)
+            (aitools.edit.application::%resolve-hash-path (aitools.kernel.domain:parse-expect-hash-argument "a.txt=00") targets paths :inside host root temporary-root nil)
           (expect path :to-equal "a.txt")
           (expect area :to-be :inside))
         (multiple-value-bind (path area)
-            (aitools.edit.application::%resolve-hash-path
-             (aitools.kernel.domain:parse-expect-hash-argument "other=00")
-             targets paths :inside host root temporary-root)
+            (aitools.edit.application::%resolve-hash-path (aitools.kernel.domain:parse-expect-hash-argument "other=00") targets paths :inside host root temporary-root nil)
           (expect path :to-equal "other")
           (expect area :to-be :inside))
         (multiple-value-bind (path area)
-            (aitools.edit.application::%resolve-hash-path
-             (aitools.kernel.domain:parse-expect-hash-argument
-              (format nil "~A=00" (disk "tmp/other")))
-             targets paths :inside host root temporary-root)
+            (aitools.edit.application::%resolve-hash-path (aitools.kernel.domain:parse-expect-hash-argument
+              (format nil "~A=00" (disk "tmp/other"))) targets paths :inside host root temporary-root nil)
           (expect path :to-equal "other")
           (expect area :to-be :temporary))))))
   (it "keeps write-plan defaults and dry-run operands stable"
@@ -125,8 +117,7 @@
                  :path *root* :real *root* :source :cwd))
               (temporary-root (disk "tmp"))
               (context
-                (aitools.edit.application::make-write-context
-                 :host host :root root :temporary-root temporary-root))
+                (aitools.edit.application::make-write-context :host host :root root :temporary-root temporary-root :view (aitools.store.application:disk-view (open-store *root*))))
               (outside (aitools.workspace.domain:path-parent *root*))
               (result nil))
          (aitools.kernel.domain:flow-call

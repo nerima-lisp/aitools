@@ -47,4 +47,6 @@
               "NOTES_MERGE_REF"
               "MERGE_AUTOSTASH"))
 
-(export '*git-common-root-metadata-names*)
+(defparameter *vcs-metadata-names* '(".git" ".jj"))
+
+(export '(*git-common-root-metadata-names* *vcs-metadata-names*))

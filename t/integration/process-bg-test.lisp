@@ -176,26 +176,7 @@ child reads aitools's package-qualified symbols only after loading them."
           (kill-group polite-pid)
           (kill-group stubborn-pid)))) :prefix "aitools-process"))
 
-  (it "stops a descendant after its target exits but leaves the group alive"
-    (aitools.test.support:call-with-temporary-directory (lambda (root)
-      (let* ((envelope (start-bg root "sh" "-c" "sleep 30 & exit 0"))
-             (id (value envelope "id"))
-             (pid (value envelope "pid"))
-             (exit-path (merge-pathnames (format nil "bg/~A.exit" id)
-                                         (state-directory root))))
-        (unwind-protect
-             (progn
-               (expect (loop repeat 500
-                             when (probe-file exit-path) return t
-                             do (sleep 0.02))
-                       :to-be t)
-               (multiple-value-bind (code stopped)
-                   (invoke (list "bg" "stop" id "--grace" "100ms")
-                           :state-directory (state-directory root))
-                 (expect code :to-be 0)
-                 (expect (value stopped "stopped") :to-be t))
-               (expect (wait-for-group-gone pid) :to-be t))
-          (kill-group pid)))) :prefix "aitools-process"))
+  (it "does not signal a group after the exit file is written" (aitools.test.support:call-with-temporary-directory (lambda (root) (let* ((envelope (start-bg root "sh" "-c" "sleep 30 & exit 0")) (id (value envelope "id")) (pid (value envelope "pid")) (exit-path (merge-pathnames (format nil "bg/~A.exit" id) (state-directory root)))) (unwind-protect (progn (expect (loop repeat 500 when (probe-file exit-path) return t do (sleep 0.02)) :to-be t) (multiple-value-bind (code stopped) (invoke (list "bg" "stop" id "--grace" "100ms") :state-directory (state-directory root)) (expect code :to-be 0) (expect (value stopped "stopped") :to-be json-kit:+json-false+)) (expect (handler-case (progn (sb-posix:kill (- pid) 0) t) (sb-posix:syscall-error () nil)) :to-be t)) (kill-group pid)))) :prefix "aitools-process"))
 
   (it "reports a bg exit to wait --exit and bg status"
     (aitools.test.support:call-with-temporary-directory (lambda (root)

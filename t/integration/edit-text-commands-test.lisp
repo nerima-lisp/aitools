@@ -228,7 +228,7 @@
       (put "b.txt" (format nil "x~%"))
       (expect (run "move-lines" '("a.txt") :range "1" :to-position "after:3" :expect-hash (list (hash "a.txt"))) :to-be :ok)
       (expect (text "a.txt") :to-equal (format nil "2~%3~%1~%4~%"))
-      (expect (run "move-lines" '("a.txt") :match "^4$" :expect-count "1" :to "b.txt" :to-position "start") :to-be :ok)
+      (expect (run "move-lines" '("a.txt") :match "^4$" :expect-count "1" :to "b.txt" :to-position "start" :expect-hash (list (format nil "b.txt=~A" (hash "b.txt")))) :to-be :ok)
       (expect (text "a.txt") :to-equal (format nil "2~%3~%1~%"))
       (expect (text "b.txt") :to-equal (format nil "4~%x~%")))))
 

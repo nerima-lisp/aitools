@@ -5,9 +5,7 @@
 ;;;; unanchored, so it applies at any depth below the workspace root.
 (in-package #:aitools.data)
 
-(defparameter *workspace-builtin-exclude-patterns*
-  '(".git"
-    ".hg"
+(defparameter *workspace-builtin-exclude-patterns* '(".git" ".jj" ".hg"
     ".svn"
     ".direnv"
     ".venv"
@@ -19,8 +17,7 @@
     "target/"
     "dist/"
     "result"
-    "result-*")
-  "Gitignore lines for the builtin exclude list. `result` and
+    "result-*") "Gitignore lines for the builtin exclude list. `result` and
 `result-*` are not directory-only because nix-build leaves them as symlinks.")
 
 (export '*workspace-builtin-exclude-patterns*)

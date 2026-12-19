@@ -6,8 +6,7 @@
 ;;;; on every later read, so parsing rejects anything it did not write.
 (in-package #:aitools.process.domain)
 
-(defstruct (bg-record (:copier nil))
-  (id nil :type string :read-only t)
+(defstruct (bg-record (:copier nil)) (start-time nil :type (or null integer string) :read-only t) (id nil :type string :read-only t)
   (name nil :type (or null string) :read-only t)
   (argv nil :type list :read-only t)
   (pid nil :type (integer 1) :read-only t)
@@ -17,7 +16,7 @@
   (stop-signal nil :type (or null (integer 1)) :read-only t))
 
 (defun copy-bg-record-with-stop-signal (record signal)
-  (make-bg-record :id (bg-record-id record) :name (bg-record-name record)
+  (make-bg-record :start-time (bg-record-start-time record) :id (bg-record-id record) :name (bg-record-name record)
                   :argv (bg-record-argv record) :pid (bg-record-pid record)
                   :started (bg-record-started record) :stop-signal signal))
 
@@ -84,14 +83,7 @@ taken once any of them exists, even before its record is written."
 
 (defparameter +bg-record-keys+ aitools.data:*process-bg-record-keys*)
 
-(defun serialize-bg-record (record)
-  (json-kit:stringify
-   (json-object "id" (bg-record-id record)
-                "name" (json-or-null (bg-record-name record))
-                "argv" (bg-record-argv record)
-                "pid" (bg-record-pid record)
-                "started" (bg-record-started record)
-                "stop_signal" (json-or-null (bg-record-stop-signal record)))))
+(defun serialize-bg-record (record) (json-kit:stringify (json-object "id" (bg-record-id record) "name" (json-or-null (bg-record-name record)) "argv" (bg-record-argv record) "pid" (bg-record-pid record) "started" (bg-record-started record) "start_time" (json-or-null (bg-record-start-time record)) "stop_signal" (json-or-null (bg-record-stop-signal record)))))
 
 (defun %invalid-record (format-control &rest arguments)
   (error 'invalid-bg-record :message (apply #'format nil format-control arguments)))
@@ -110,9 +102,8 @@ that differs from EXPECTED-ID (the file it was read from)."
                    (every (lambda (key) (member key +bg-record-keys+ :test #'string=)) keys))
         (%invalid-record "bg record ~A must have exactly the keys ~{~A~^, ~}" expected-id +bg-record-keys+)))
     (flet ((field (key) (gethash key table)))
-      (let ((id (field "id")) (name (field "name")) (argv (field "argv"))
-            (pid (field "pid")) (started (field "started")) (stop-signal (field "stop_signal")))
-        (unless (and (stringp id) (string= id expected-id))
+      (let ((start-time (field "start_time")) (id (field "id")) (name (field "name")) (argv (field "argv"))
+            (pid (field "pid")) (started (field "started")) (stop-signal (field "stop_signal"))) (unless (and (stringp id) (string= id expected-id))
           (%invalid-record "bg record ~A has a mismatched id" expected-id))
         (unless (or (json-kit:json-null-p name) (stringp name))
           (%invalid-record "bg record ~A has a non-string name" expected-id))
@@ -120,12 +111,10 @@ that differs from EXPECTED-ID (the file it was read from)."
           (%invalid-record "bg record ~A has an invalid argv" expected-id))
         (unless (typep pid '(integer 2 2147483647))
           (%invalid-record "bg record ~A has an invalid pid" expected-id))
-        (unless (stringp started)
-          (%invalid-record "bg record ~A has an invalid start time" expected-id))
+        (progn (unless (or (json-kit:json-null-p start-time) (stringp start-time) (and (integerp start-time) (plusp start-time))) (%invalid-record "bg record ~A has an invalid process start time" expected-id)) (unless (stringp started) (%invalid-record "bg record ~A has an invalid start time" expected-id)))
         (unless (or (json-kit:json-null-p stop-signal) (typep stop-signal '(integer 1 64)))
           (%invalid-record "bg record ~A has an invalid stop_signal" expected-id))
-        (make-bg-record :id id
-                        :name (if (json-kit:json-null-p name) nil name)
+        (make-bg-record :start-time (if (json-kit:json-null-p start-time) nil start-time) :id id :name (if (json-kit:json-null-p name) nil name)
                         :argv (coerce argv 'list)
                         :pid pid
                         :started started

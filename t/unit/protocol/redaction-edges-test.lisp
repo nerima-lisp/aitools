@@ -64,11 +64,7 @@
       (expect count :to-be 1)
       (expect text :to-equal (format nil "head~%[REDACTED_SECRET]"))))
 
-  (it "masks a whole BEGIN/END private key pair written on one line"
-    (multiple-value-bind (text count)
-        (redact-secrets "-----BEGIN RSA PRIVATE KEY----- MIIEow -----END RSA PRIVATE KEY----- after")
-      (expect count :to-be 1)
-      (expect text :to-equal "[REDACTED_SECRET]")))
+  (it "masks a whole BEGIN/END private key pair written on one line" (multiple-value-bind (text count) (redact-secrets "-----BEGIN RSA PRIVATE KEY----- MIIEow -----END RSA PRIVATE KEY----- after") (expect count :to-be 1) (expect text :to-equal "[REDACTED_SECRET] after")))
 
   (it "leaves a BEGIN line whose label is not a private key alone"
     (multiple-value-bind (text count) (redact-secrets "-----BEGIN KEY-----")

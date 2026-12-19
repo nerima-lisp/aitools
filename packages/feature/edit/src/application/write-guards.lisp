@@ -56,7 +56,7 @@ bytes already there (an absent file counts as having none)."
           (values nil nil)))))
 
 (aitools.kernel.domain:define-flow
-  (%boundary/k host root target temporary-root follow &key on-inside on-outside)
+  (%boundary/k host root target temporary-root state-root follow &key on-inside on-outside)
   "Check whether absolute TARGET is inside the workspace. ON-INSIDE receives
 (real-path relative-path verdict), matching CALL-WITH-WORKSPACE-BOUNDARY/K.
 With FOLLOW NIL, the last component is not resolved, so a symlink itself is
@@ -68,10 +68,7 @@ the write target."
          (parent (aitools.workspace.domain:path-parent lexical)))
     (cond
       ((or follow (null parent) (member base (quote ("" "." "..")) :test (function string=)))
-       (aitools.workspace.application:call-with-workspace-boundary/k host
-                                                                     root
-                                                                     target
-                                                                     :temporary-root
+       (aitools.workspace.application:call-with-workspace-boundary/k host root target :state-root state-root :temporary-root
                                                                      temporary-root
                                                                      :on-inside
                                                                      (lambda (path verdict)
@@ -89,18 +86,9 @@ the write target."
                                                                          verdict
                                                                          outside-lexical
                                                                          real))))
-      ((and temporary-root (equal (aitools.workspace.application:resolve-real-path host parent) temporary-root))
-       (let ((real (aitools.workspace.domain:join-path temporary-root base)))
-         (aitools.kernel.domain:flow-continue
-           :on-inside
-           real
-           real
-           :temporary)))
+      ((and temporary-root (equal (aitools.workspace.application:resolve-real-path host parent) temporary-root)) (aitools.kernel.domain:flow-call (%boundary/k host root (aitools.workspace.application:workspace-root-path root) temporary-root state-root t) (:on-inside (root-real root-relative root-verdict) (declare (ignore root-real root-relative root-verdict)) (if (or (aitools.workspace.domain:git-metadata-name-p base) (aitools.workspace.domain:git-path-has-dot-git-component-p temporary-root)) (aitools.kernel.domain:flow-continue :on-outside :git-directory lexical nil) (let ((real (aitools.workspace.domain:join-path temporary-root base))) (aitools.kernel.domain:flow-continue :on-inside real real :temporary)))) (:on-outside (verdict outside-lexical real) (aitools.kernel.domain:flow-continue :on-outside verdict outside-lexical real))))
       (t
-       (aitools.workspace.application:call-with-workspace-boundary/k host
-                                                                     root
-                                                                     parent
-                                                                     :temporary-root
+       (aitools.workspace.application:call-with-workspace-boundary/k host root parent :state-root state-root :temporary-root
                                                                      temporary-root
                                                                      :on-inside
                                                                      (lambda (path verdict)
@@ -139,15 +127,9 @@ the write target."
                                                                          outside-lexical
                                                                          real)))))))
 
-(defun %outside-message (verdict target)
-  (format nil
-          "~A is outside the workspace (~A)"
-          target
-          (ecase verdict
-            (:outside-root "outside the root")
-            (:symlink-escape "a symlink leads outside the root")
-            (:git-directory "inside .git")
-            (:unresolvable "a symlink loop"))))
+(defun %outside-message (verdict target) (format nil (if (eq verdict :state-directory) "~A is ~A" "~A is outside the workspace (~A)") target (ecase verdict (:outside-root "outside the root") (:symlink-escape "a symlink leads outside the root") (:git-directory "inside .git") (:state-directory "inside the aitools state directory") (:unresolvable "a symlink loop"))))
+
+(defun %write-context-state-root (context) (aitools.store.application:workspace-state-root (aitools.store.application:store-state-directory (aitools.store.application:store-view-store (write-context-view context)))))
 
 (aitools.kernel.domain:define-flow
   (resolve-extra-path/k context path &key (follow t) (base :root) on-inside on-outside)
@@ -157,11 +139,7 @@ MAKE-WRITE-TARGET, :ROOT by default; :CWD for a path the user typed (an
 archive to read, split's --prefix). Only live runs call it: none of the
 commands a `tx rebase` replays (+REPLAYABLE-COMMANDS+) discovers paths."
   (aitools.kernel.domain:flow-call
-    (%boundary/k (write-context-host context)
-                 (write-context-root context)
-                 (%target-absolute (write-context-host context) (write-context-root context) path base)
-                 (write-context-temporary-root context)
-                 follow)
+    (%boundary/k (write-context-host context) (write-context-root context) (%target-absolute (write-context-host context) (write-context-root context) path base) (write-context-temporary-root context) (%write-context-state-root context) follow)
     (:on-inside (real relative verdict)
                 (declare (ignore real))
                 (if (eq verdict :inside)

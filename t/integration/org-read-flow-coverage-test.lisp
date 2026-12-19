@@ -7,9 +7,7 @@
          (put "read.org"
               (format nil "#+TODO: TODO | DONE~%* TODO Parent :work:~%** TODO Child~%"))
          (let ((outline
-                 (org-flow-ok
-                  (function aitools.org.application:org-outline/k) boundaries
-                  :path "read.org" :root *root* :limit 1)))
+                 (multiple-value-bind (kind fields) (run-org-flow (function aitools.org.application:org-outline/k) boundaries :path "read.org" :root *root* :limit 1) (expect kind :to-be :partial) (expect (plusp (length (field fields "next_commands"))) :to-be t) fields)))
            (expect (> (field outline "total") 1) :to-be t)
            (expect (length (field outline "entries")) :to-be 1)
            (expect (field outline "truncated") :to-be t))

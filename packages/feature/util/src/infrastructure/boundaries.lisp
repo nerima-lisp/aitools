@@ -24,9 +24,7 @@
   "Read PATH literally, relative to the process's current directory."
   (let ((outcome
           (handler-case
-              (let ((stream (open (uiop:parse-native-namestring path)
-                                  :element-type '(unsigned-byte 8)
-                                  :if-does-not-exist nil)))
+              (let ((stream (%open-regular-input (uiop:parse-native-namestring path))))
                 (if stream
                     (unwind-protect
                          (multiple-value-list (%read-bounded stream limit))
@@ -68,3 +66,5 @@
              (lambda () (cl-boundary-kit:clock-now clock))))
      (cons :util-read-file-octets #'read-file-octets)
      (cons :util-read-stdin-octets #'read-stdin-octets))))
+
+(defun %open-regular-input (path) (let ((fd (handler-case (sb-posix:open path (logior sb-posix:o-rdonly sb-posix:o-nonblock)) (sb-posix:syscall-error (condition) (if (member (sb-posix:syscall-errno condition) (list sb-posix:enoent sb-posix:enotdir)) (return-from %open-regular-input nil) (error condition)))))) (handler-case (if (sb-posix:s-isreg (sb-posix:stat-mode (sb-posix:fstat fd))) (sb-sys:make-fd-stream fd :input t :element-type (quote (unsigned-byte 8)) :auto-close t) (error "Input is not a regular file.")) (error (condition) (sb-posix:close fd) (error condition)))))

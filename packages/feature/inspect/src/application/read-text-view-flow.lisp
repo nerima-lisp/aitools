@@ -13,12 +13,10 @@
 ON-OK or ON-PARTIAL with the fields after mode/path, or ON-ERROR when
 selection fails."
  (declare (type function on-ok on-partial on-error))
- (let ((selector (text-view-options-selector options))
-       (max-lines (text-view-options-max-lines options))
+ (multiple-value-bind (*text-view-pem-lines* *text-view-pem-count*) (%text-view-pem-context octets options) (let ((selector (text-view-options-selector options)) (max-lines (text-view-options-max-lines options))
        (escape (text-view-options-escape-invisible options))
        (path (text-view-options-path options))
-       (hash (content-hash octets)))
-   (labels ((emit (first shown truncated total errors next &key line-numbers cuts)
+       (hash (content-hash octets))) (labels ((emit (first shown truncated total errors next &key line-numbers cuts)
               (aitools.kernel.domain:flow-continue
                :on-ok
                (%text-view-fields first
@@ -179,4 +177,6 @@ selection fails."
                       :conflicts conflicts
                       :repairs repairs)))
                 (window index total start end nil)))))))
-)))
+))))
+
+(defun %text-view-pem-context (octets options) (if (or (text-view-options-encoding options) (find 0 octets) (search (map (quote vector) (function char-code) "-----BEGIN") octets) (search (map (quote vector) (function char-code) "-----END") octets)) (aitools.kernel.domain:flow-call (%decode-all/k octets options) (:on-decoded (lines errors) (declare (ignore errors)) (multiple-value-bind (redacted count) (aitools.protocol.domain:redact-secret-sequence (coerce lines (quote list))) (values (map (quote vector) (lambda (original masked) (unless (string= original masked) masked)) lines redacted) count)))) (values nil 0)))

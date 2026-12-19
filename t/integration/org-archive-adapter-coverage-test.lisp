@@ -13,10 +13,8 @@
                 (multiple-value-bind (code envelope stream)
                     (aitools.test.support:run-aitools
                      *root*
-                     (append (list "org" "archive" "source.org" "--to" "archive.org"
-                                   "--target-heading" "Archived" "--match" "/DONE"
-                                   "--at" "2026-10-19T09:00:00" "--tz" "UTC")
-                             arguments))
+                     (append (list "org" "archive" "source.org" "--to" "archive.org" "--target-heading" "Archived" "--match" "/DONE"
+                                   "--at" "2026-10-19T09:00:00" "--tz" "UTC" "--expect-hash" (format nil "archive.org=~A" (hash "archive.org"))) arguments))
                   (values code envelope stream))))
          (multiple-value-bind (code envelope stream) (run "--dry-run")
            (expect code :to-be 0)
@@ -43,10 +41,8 @@
      (lambda ()
        (put "archive.org" (format nil "* Archived~%"))
        (multiple-value-bind (code envelope stream)
-           (aitools.test.support:run-aitools
-            *root* '("org" "archive" "missing.org" "--to" "archive.org"
-                     "--target-heading" "Archived" "--match" "/DONE"
-                     "--at" "2026-10-19T09:00:00" "--tz" "UTC"))
+           (aitools.test.support:run-aitools *root* (list "org" "archive" "missing.org" "--to" "archive.org" "--target-heading" "Archived" "--match" "/DONE"
+                     "--at" "2026-10-19T09:00:00" "--tz" "UTC" "--expect-hash" (format nil "archive.org=~A" (hash "archive.org"))))
          (expect code :to-be (aitools.protocol.domain:error-code-exit-code "input.not-found"))
          (expect stream :to-be :stderr)
          (expect (aitools.test.support:envelope-value envelope "error" "code")

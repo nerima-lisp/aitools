@@ -57,15 +57,13 @@ character by character under TEST."
     (flet ((mark (character kind)
              (setf (gethash character table)
                    (logior (gethash character table 0) kind))))
-      (dolist (prefix (append aitools.data:*redaction-literal-prefixes*
-                              aitools.data:*redaction-slack-prefixes*))
+      (dolist (prefix (append aitools.data:*redaction-literal-prefixes* aitools.data:*redaction-slack-prefixes* aitools.data:*redaction-extra-prefixes*))
         (when (plusp (length prefix))
           (mark (char prefix 0) +literal-candidate+)))
       (dolist (prefix aitools.data:*redaction-aws-key-prefixes*)
         (when (plusp (length prefix))
           (mark (char prefix 0) +aws-candidate+)))
-      (dolist (name aitools.data:*redaction-secret-key-names*)
-        (when (plusp (length name))
+      (dolist (name (append aitools.data:*redaction-secret-key-names* aitools.data:*redaction-extra-key-names*)) (when (plusp (length name))
           (mark (char-upcase (char name 0)) +assignment-candidate+)
           (mark (char-downcase (char name 0)) +assignment-candidate+)))
       (mark #\b +bearer-candidate+)
@@ -79,11 +77,10 @@ return the extended SPANS list."
   (declare (type simple-string text))
   (let ((n (length text))
         (table (%redaction-candidate-table))
-        (literals (append aitools.data:*redaction-literal-prefixes*
-                          aitools.data:*redaction-slack-prefixes*))
+        (literals (append aitools.data:*redaction-literal-prefixes* aitools.data:*redaction-slack-prefixes* aitools.data:*redaction-extra-prefixes*))
         (aws-prefixes aitools.data:*redaction-aws-key-prefixes*)
         (aws-body aitools.data:*redaction-aws-key-body-length*)
-        (key-names aitools.data:*redaction-secret-key-names*))
+        (key-names (append aitools.data:*redaction-secret-key-names* aitools.data:*redaction-extra-key-names*)))
     (declare (type fixnum n aws-body) (type hash-table table))
     (labels ((try-literal (j)
                (dolist (prefix literals)
@@ -120,11 +117,11 @@ return the extended SPANS list."
                             (%word-boundary-match-p text j (length key-name)))
                    (let ((index (+ j (length key-name))))
                      ;; Skip whitespace/quotes, require `=` or `:`, skip spaces/tabs.
-                     (loop while (and (< index n) (member (schar text index) '(#\Space #\Tab #\" #\')))
+                     (loop while (and (< index n) (or (char= (schar text index) #\\) (member (schar text index) '(#\Space #\Tab #\" #\'))))
                            do (incf index))
                      (when (and (< index n) (find (schar text index) "=:"))
                        (incf index)
-                       (loop while (and (< index n) (member (schar text index) '(#\Space #\Tab)))
+                       (loop while (and (< index n) (or (char= (schar text index) #\\) (member (schar text index) '(#\Space #\Tab))))
                              do (incf index))
                        (multiple-value-bind (value-start value-end) (%assignment-value-bounds text index)
                          (when (and (> value-end value-start)
@@ -141,11 +138,9 @@ return the extended SPANS list."
                  (incf i))))
     spans))
 
-(defun %assignment-value-bounds (text index)
-  "Return the value bounds at INDEX. Quoted values end at the first matching
+(defun %assignment-value-bounds (text index) "Return the value bounds at INDEX. Quoted values end at the first matching
 quote or newline; backslash escapes are not interpreted. Unquoted values end
-at whitespace or the end of line."
-  (let ((quote-char (and (< index (length text)) (find (char text index) "\"'"))))
+at whitespace or the end of line." (if (and (> index 0) (< index (length text)) (char= (char text index) #\") (char= (char text (1- index)) #\\)) (%escaped-value-bounds text index) (progn (let ((quote-char (and (< index (length text)) (find (char text index) "\"'"))))
     (if quote-char
         (let ((start (1+ index)))
           (values start (or (position-if (lambda (char) (or (char= char quote-char) (char= char #\Newline)))
@@ -153,7 +148,7 @@ at whitespace or the end of line."
                             (length text))))
         (values index (or (position-if (lambda (char) (member char '(#\Space #\Tab #\Return #\Newline)))
                                        text :start index)
-                          (length text))))))
+                          (length text))))))))
 
 (defun %marker-at-p (text start end)
   "True when TEXT[START,END) is the redaction marker from an earlier call."
@@ -183,7 +178,7 @@ happens to satisfy two matchers (e.g. a `sk-...` token assigned to
 (defun %redact-patterns (text)
   ;; Coerce once so the token scan can use SCHAR.
   (let* ((simple (coerce text 'simple-string))
-         (spans (%merge-spans (%collect-token-spans simple nil))))
+         (spans (%merge-spans (%extra-token-spans simple (%collect-token-spans simple nil)))))
     (if (null spans)
         (values text 0)
         (values (%replace-spans simple spans) (length spans)))))
@@ -205,3 +200,7 @@ TEXT[START,END), KIND being \"BEGIN\" or \"END\", or NIL."
             (when (and close (or (label-ends-with-p "PRIVATE KEY") (label-ends-with-p "PRIVATE KEY BLOCK")))
               (return (values found (+ close 5)))))
           (setf from (1+ found)))))))
+
+(defun %extra-token-spans (text spans) (let ((length (length text))) (loop for pos = (search "://" text) then (search "://" text :start2 (+ pos 3)) while pos do (let* ((start (+ pos 3)) (end (or (position-if (lambda (c) (or (find c "/?#") (member c (list #\Space #\Tab #\Return #\Newline)))) text :start start) length)) (at (position #\@ text :start start :end end :from-end t)) (colon (and at (position #\: text :start start :end at)))) (when (and colon (< (1+ colon) at)) (push (cons (1+ colon) at) spans)))) (loop for pos = (search "Authorization: Basic " text :test (function char-equal)) then (search "Authorization: Basic " text :start2 (1+ pos) :test (function char-equal)) while pos do (let* ((start (+ pos 21)) (end (%scan-token-run-end text start))) (when (> end start) (push (cons start end) spans)))) spans))
+
+(defun %escaped-value-bounds (text index) (let ((start (1+ index))) (values start (loop for quote = (position #\" text :start start) then (position #\" text :start (1+ quote)) while quote do (let ((slash-start (loop for i downfrom (1- quote) to start while (char= (char text i) #\\) finally (return (1+ i))))) (when (= (- quote slash-start) 1) (return slash-start))) finally (return (length text))))))

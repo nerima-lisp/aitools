@@ -2,7 +2,7 @@
 
 (defsystem "aitools/feature/util"
   :description "Utility codecs, calculations, UUIDs, and random strings."
-  :depends-on ("cl-codec-kit" "cl-host-kit" "cl-boundary-kit")
+  :depends-on ("sb-posix" "cl-codec-kit" "cl-host-kit" "cl-boundary-kit")
   :pathname "src/"
   :components
   ((:module "domain" :serial t

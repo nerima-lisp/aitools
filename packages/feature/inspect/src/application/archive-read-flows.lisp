@@ -78,27 +78,22 @@
 (aitools.kernel.domain:define-flow
  (%archive-hex context path entry content max-lines &key on-ok on-partial)
  (declare (type function on-ok on-partial))
- (let* ((end (min (length content) (* 16 max-lines)))
-        (truncated (< end (length content))))
-   (if truncated
+ (let* ((end (min (length content) (* 16 max-lines))) (truncated (< end (length content))) (masked-result (multiple-value-list (redact-hex-octets content 0 end))) (masked (first masked-result)) (redactions (second masked-result))) (if truncated
        (aitools.kernel.domain:flow-continue :on-partial
                                             (append
-                                             (list (cons "mode" "hex")
-                                                   (cons "path" path)
+                                             (append (when (plusp redactions) (list (cons "redactions" redactions))) (list (cons "mode" "hex") (cons "path" path)
                                                    (cons "entry" entry)
                                                    (cons "size"
                                                          (length content))
                                                    (cons "start" 0)
                                                    (cons "end" end)
                                                    (cons "rows"
-                                                         (hex-rows content
-                                                                   0
-                                                                   end))
+                                                         (hex-rows masked 0 end))
                                                    (cons "truncated"
                                                          (json-bool truncated))
                                                    (cons "approx_tokens"
                                                          (approx-token-count
-                                                          (* 3 end))))
+                                                          (* 3 end)))))
                                              (list
                                               (cons "next_commands"
                                                     (list
@@ -118,19 +113,18 @@
                                                                                content)
                                                                               16))))))))))
        (aitools.kernel.domain:flow-continue :on-ok
-                                            (list (cons "mode" "hex")
-                                                  (cons "path" path)
+                                            (append (when (plusp redactions) (list (cons "redactions" redactions))) (list (cons "mode" "hex") (cons "path" path)
                                                   (cons "entry" entry)
                                                   (cons "size" (length content))
                                                   (cons "start" 0)
                                                   (cons "end" end)
                                                   (cons "rows"
-                                                        (hex-rows content 0 end))
+                                                        (hex-rows masked 0 end))
                                                   (cons "truncated"
                                                         (json-bool truncated))
                                                   (cons "approx_tokens"
                                                         (approx-token-count
-                                                         (* 3 end))))))))
+                                                         (* 3 end)))))))))
 
 (aitools.kernel.domain:define-flow
  (%archive-text context path entry content selector max-lines &key on-ok on-partial on-error)

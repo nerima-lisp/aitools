@@ -66,7 +66,7 @@ afterwards. The temporary tree is removed on exit."
   (call-with-temporary-directory
    (lambda (directory)
      (let ((root (merge-pathnames "ws/" directory))
-           (state (merge-pathnames "state/" directory)))
+           (state (merge-pathnames "state/aitools/current/" directory)))
        (ensure-directories-exist root)
        (ensure-directories-exist (merge-pathnames "tmp/" state))
        (funcall function root state)))

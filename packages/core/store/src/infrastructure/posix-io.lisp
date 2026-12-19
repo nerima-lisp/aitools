@@ -101,10 +101,9 @@ names the path, while TO is what blocks the rename. The detail names FROM."
                                                          :detail (format nil "~A (renaming ~A)" (sb-int:strerror errno) from))))
                                               result))))))
 
-(defun make-posix-store-io (&key root (clock (cl-boundary-kit:make-clock)) (sleeper (cl-boundary-kit:make-sleeper)))
+(defun make-posix-store-io (&key root (clock (cl-boundary-kit:make-clock)) (sleeper (cl-boundary-kit:make-sleeper)) state-home)
   "The POSIX Store boundary context. Writes require ROOT to resolve to an absolute directory. Changes below ROOT use pinned parent directories; see this file's header. The context carries CLOCK and SLEEPER for Store construction and retry."
-  (let ((root (and root (%strip-trailing-slash root))))
-    (cl-boundary-kit:make-boundary-context
+  (let ((root (cons (and root (%strip-trailing-slash root)) state-home))) (cl-boundary-kit:make-boundary-context
      :clock clock
      :sleeper sleeper
      :lstat #'%lstat
@@ -183,5 +182,5 @@ is a temporary one (MAKE-STORE's TEMPORARY): its writes are not journaled."
   (let ((root (%strip-trailing-slash root))
         (home (state-home (cl-boundary-kit:environment-get environment "XDG_STATE_HOME")
                           (cl-boundary-kit:environment-get environment "HOME"))))
-    (make-store (or boundaries (make-posix-store-io :root root)) root home
+    (make-store (or boundaries (make-posix-store-io :root root :state-home home)) root home
                 :temporary (%temporary-area-p root home))))
