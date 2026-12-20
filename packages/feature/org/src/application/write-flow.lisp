@@ -2,6 +2,8 @@
 (defun %org-write-inputs (options)
   (loop for (key value) on options by #'cddr
         when (stringp value) collect value))
+(defun %org-clock-warning-json (entry) (destructuring-bind (path line source) entry (json-object "code" "org.clock-ignored" "message" "A CLOCK line that could not be parsed was left out of the totals." "path" path "line" line "source" source)))
+(defun %org-write-warning-fields (operation fields) (if (eq operation :dynamic-block-update) (mapcar (lambda (field) (if (string= (car field) "warnings") (cons "warnings" (map (quote vector) (function %org-clock-warning-json) (cdr field))) field)) fields) fields))
 (defun %org-reject-write-failure (failure command path)
   (multiple-value-bind (code message diagnostics repairs)
       (%failure-response failure command)
@@ -27,9 +29,7 @@
                                 (list (aitools.store.domain:write-file-request
                                        path output))
                                 '())
-                            (append fields
-                                    (list (cons "changed"
-                                                (aitools.protocol.domain:json-boolean
+                            (append (%org-write-warning-fields operation fields) (list (cons "changed" (aitools.protocol.domain:json-boolean
                                                  changed)))))))))))))
 (defun %org-plan-write (boundaries context operation options command prepare-options)
   (let* ((view (aitools.edit.application:write-context-view context))
@@ -91,7 +91,7 @@
      (aitools.kernel.domain:flow-continue
       :on-error "argument.invalid" "an Org file path is required"
       :repairs (%schema-repair command "Pass an Org file path.")))
-    ((or (null (cl-boundary-kit:boundary-context-require boundaries :org-open-store))
+    ((or (null (cl-boundary-kit:boundary-context-require boundaries :open-store))
          (null (cl-boundary-kit:boundary-context-require boundaries :org-edit))
          (null (cl-boundary-kit:boundary-context-require boundaries :org-write)))
      (aitools.kernel.domain:flow-continue
@@ -100,7 +100,7 @@
     (t
      (let ((outcome nil))
        (aitools.edit.application:run-write-command/k
-        (aitools.edit.application:make-edit-write-boundaries (cl-boundary-kit:boundary-context-require boundaries :org-workspace-host) (cl-boundary-kit:boundary-context-require boundaries :org-open-store))
+        boundaries
         (%org-write-plan boundaries path command operation options prepare-options)
         :root root :lock-timeout lock-timeout :dry-run dry-run :tx tx
         :display-argv display-argv

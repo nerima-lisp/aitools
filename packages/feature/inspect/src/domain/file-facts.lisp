@@ -61,7 +61,7 @@ on bytes exactly as SPLIT-TEXT-LINES + LINE-TEXT-LENGTH run on characters."
   (declare (type octet-vector octets) (type fixnum start))
   (let ((end (length octets)) (i start)
         (line-count 0) (words 0) (max-chars 0) (characters 0)
-        (cur-len 0) (cr-run 0) (in-word nil))
+        (cur-len 0) (cr-run 0) (in-word nil) (lf 0) (crlf 0))
     (declare (type fixnum end i line-count words max-chars characters cur-len cr-run))
     (macrolet ((invalid () '(return-from %valid-utf8-text-counts (values 0 0 0 0 nil))))
       (labels ((cont-p (j) (and (< j end) (<= #x80 (aref octets j) #xBF)))
@@ -83,6 +83,7 @@ on bytes exactly as SPLIT-TEXT-LINES + LINE-TEXT-LENGTH run on characters."
               ((< b #x80)
                (cond
                  ((= b #x0A)
+                  (if (plusp cr-run) (incf crlf) (incf lf))
                   (let* ((chars-len (- cur-len (if (>= cr-run 1) 1 0)))
                          (max-len (- chars-len (if (>= cr-run 2) 1 0))))
                     (end-line chars-len max-len))
@@ -115,7 +116,25 @@ on bytes exactly as SPLIT-TEXT-LINES + LINE-TEXT-LENGTH run on characters."
               (t (invalid)))))
         (when (> cur-len 0)
           (end-line cur-len (- cur-len (if (>= cr-run 1) 1 0))))
-        (values line-count words max-chars (+ characters (max 0 (1- line-count))) t)))))
+        (values line-count words max-chars (+ characters (max 0 (1- line-count))) t
+                (cond ((and (zerop lf) (zerop crlf)) :none)
+                      ((zerop lf) :crlf)
+                      ((zerop crlf) :lf)
+                      (t :mixed)))))))
+
+(defun text-content-facts (octets &key (counts t))
+  "Return text counts, UTF-8 validity, line ending, final newline, and BOM."
+  (let ((start (utf8-bom-length octets)))
+    (multiple-value-bind (lines words max-chars characters valid ending)
+        (%valid-utf8-text-counts octets start)
+      (unless valid
+        (when counts
+          (multiple-value-setq (lines words max-chars characters)
+            (%decoded-text-counts octets start)))
+        (setf ending (aitools.text.domain:line-ending-style octets :start start)))
+      (values lines words max-chars characters valid ending
+              (aitools.text.domain:final-newline-p octets :start start)
+              (plusp start)))))
 
 (defun text-content-counts (octets)
   "(VALUES lines words max-line-chars characters) for OCTETS as a whole UTF-8

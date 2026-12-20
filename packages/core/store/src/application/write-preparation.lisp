@@ -78,7 +78,7 @@ The probe reuses a recorded temp path so precommit cleanup and recovery can remo
                (created nil))
           (unwind-protect
                (progn
-                 (%io store create-file temp-path (empty-octets) :mode #o600)
+                 (%create-file store temp-path (empty-octets) :mode #o600)
                  (setf created t)
                  (when (eq (nth-value 0 (%io store lstat variant-path)) :file)
                    (error 'store-refusal
@@ -139,7 +139,7 @@ return resumes the caller after preparation."
           do (let ((temp (%workspace-path store (intent-step-temp step))))
                (ecase (intent-step-kind step)
                  (:file
-                  (%io store create-file temp
+                  (%create-file store temp
                        (change-result-after-content (gethash (intent-step-path step) by-path))
                        :mode (intent-step-mode step) :sync t)
                   (when (intent-step-mtime step)

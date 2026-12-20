@@ -116,7 +116,7 @@
       (declare (ignore state))
       (let* ((boundaries (%md-read-boundaries root))
              (source (cl-boundary-kit:boundary-context-require boundaries :md-text-context))
-             (host (cl-boundary-kit:boundary-context-require boundaries :md-workspace-host))
+             (host (cl-boundary-kit:boundary-context-require boundaries :workspace-host))
              (parser (cl-boundary-kit:boundary-context-require boundaries :md-parse-markdown)))
         (dolist (path (list nil ""))
           (expect (getf (aitools.protocol.application:command-result-fields

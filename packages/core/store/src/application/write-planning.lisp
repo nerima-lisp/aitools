@@ -11,14 +11,10 @@
       (plan-changes/k requests
                       :lookup-state
                       (lambda (path)
-                        (workspace-state
-                         store path
-                         :max-bytes (%request-byte-limit requests path)))
+                        (view-path-state (disk-view store) path :max-bytes (%request-byte-limit requests path)))
                       :lookup-content
                       (lambda (path)
-                        (%read-bounded
-                         store (%workspace-path store path)
-                         (%request-byte-limit requests path)))
+                        (view-read-file (disk-view store) path :max-bytes (%request-byte-limit requests path)))
                       :list-children (lambda (path) (%list-children store path))
                       :lookup-mtime (lambda (path) (workspace-mtime store path)))
     (:on-planned (results)
@@ -90,9 +86,9 @@ with the workspace lock held. Returns the new op id."
       (dolist (result results)
         ;; A mode change keeps the content, so it has no before-content to keep.
         (when (change-result-before-content result)
-          (write-blob store (change-result-before-content result))))
+          (write-blob store (change-result-before-content result) :known-hash (entry-state-hash (change-result-before result)))))
       (fault-point :after-blobs op-id)
-      (%io store create-file intent-path (string-octets (format nil "~A~%" header)) :sync t)
+      (%create-file store intent-path (string-octets (format nil "~A~%" header)) :sync t)
       (fault-point :after-intent-header op-id)
       (progn (%refuse-case-collisions store steps) (%prepare-temps store op-id steps by-path))
       (fault-point :after-prepare op-id)

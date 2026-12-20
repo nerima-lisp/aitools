@@ -7,9 +7,7 @@
           (lines (content-lines text)))
       (aitools.kernel.domain:flow-call
         (read-document/k context path)
-        (:on-error (code message &key candidates diagnostics conflicts repairs ((:path ignored-path)))
-          (declare (ignore ignored-path))
-          (funcall on-rejected
+        (:on-error (code message &key candidates diagnostics conflicts repairs &allow-other-keys) (funcall on-rejected
                    code
                    message
                    :candidates

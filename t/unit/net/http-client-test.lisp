@@ -1,4 +1,6 @@
 (in-package #:aitools.net.test)
+(defvar *http-test-send-function* (function http-kit/client:http-client-send))
+(defun http-test-make-requester (resolver) (make-http-requester resolver (lambda (&rest arguments) (apply *http-test-send-function* arguments))))
 
 (defun http-test-public-address ()
   (make-net-address :type "A"
@@ -28,6 +30,20 @@
       (progn (funcall thunk) nil)
     (net-error (condition)
       (list (net-error-code condition) (net-error-detail condition)))))
+(describe "injected HTTP senders"
+  (it "keeps the sender independent for each requester"
+    (let* ((resolver (http-test-resolver (http-test-public-address)))
+           (first (make-http-requester resolver
+                    (lambda (&rest args)
+                      (declare (ignore args))
+                      (http-test-response 201))))
+           (second (make-http-requester resolver
+                     (lambda (&rest args)
+                       (declare (ignore args))
+                       (http-test-response 202)))))
+      (expect (getf (funcall first "GET" "http://origin.test/" 5d0) :status) :to-equal 201)
+      (expect (getf (funcall second "GET" "http://origin.test/" 5d0) :status) :to-equal 202)
+      (expect (getf (funcall first "GET" "http://origin.test/" 5d0) :status) :to-equal 201))))
 
 (describe "aitools.net.infrastructure HTTP request contract"
   (cl-weave:it-property "uses one finite deadline and bounded, unauthenticated decoding"
@@ -49,9 +65,8 @@
               (http-test-public-address)
               (lambda (resolved-host remaining deadline)
                 (setf resolver-observation (list resolved-host remaining deadline)))))
-           (requester (make-http-requester resolver)))
-      (let ((aitools.net.infrastructure::*http-client-send-function*
-              (lambda (client method uri &key deadline &allow-other-keys)
+           (requester (http-test-make-requester resolver)))
+      (let ((*http-test-send-function* (lambda (client method uri &key deadline &allow-other-keys)
                 (declare (ignore uri))
                 (incf send-count)
                 (setf sender-observation
@@ -94,10 +109,8 @@
     (dolist (case (list (cons "GET" "GET") (cons "get" "GET") (cons :get "GET")
                         (cons "HEAD" "HEAD") (cons "head" "HEAD") (cons :head "HEAD")))
       (let ((methods nil)
-            (requester (make-http-requester
-                        (http-test-resolver (http-test-public-address)))))
-        (let ((aitools.net.infrastructure::*http-client-send-function*
-                (lambda (client method uri &rest arguments)
+            (requester (http-test-make-requester (http-test-resolver (http-test-public-address)))))
+        (let ((*http-test-send-function* (lambda (client method uri &rest arguments)
                   (declare (ignore client uri arguments))
                   (push method methods)
                   (http-test-response 200))))
@@ -116,14 +129,12 @@
            (lookup-count 0)
            (send-count 0)
            (requester
-             (make-http-requester
-              (http-test-resolver
+             (http-test-make-requester (http-test-resolver
                (http-test-public-address)
                (lambda (host timeout deadline)
                  (declare (ignore host timeout deadline))
                  (incf lookup-count))))))
-      (let ((aitools.net.infrastructure::*http-client-send-function*
-              (lambda (&rest arguments)
+      (let ((*http-test-send-function* (lambda (&rest arguments)
                 (declare (ignore arguments))
                 (incf send-count)
                 (http-test-response 200))))
@@ -145,14 +156,12 @@
       (let ((lookup-count 0)
           (send-count 0))
       (let ((requester
-              (make-http-requester
-               (http-test-resolver
+              (http-test-make-requester (http-test-resolver
                 (http-test-public-address)
                 (lambda (host timeout deadline)
                   (declare (ignore host timeout deadline))
                   (incf lookup-count))))))
-        (let ((aitools.net.infrastructure::*http-client-send-function*
-                (lambda (&rest arguments)
+        (let ((*http-test-send-function* (lambda (&rest arguments)
                   (declare (ignore arguments))
                   (incf send-count)
                   (http-test-response 200))))
@@ -165,12 +174,10 @@
             (expect send-count :to-be (if (plusp timeout) 1 0))))))))
   (cl-weave:it-property "does not expose raw transport exceptions"
       ((suffix (cl-weave:gen-string :min-length 0 :max-length 24 :alphabet "abc123漢")))
-    (let ((requester (make-http-requester
-                      (http-test-resolver (http-test-public-address))))
+    (let ((requester (http-test-make-requester (http-test-resolver (http-test-public-address))))
           (message (concatenate (quote string) "SENSITIVE-" suffix))
           (failure nil))
-      (let ((aitools.net.infrastructure::*http-client-send-function*
-              (lambda (&rest arguments)
+      (let ((*http-test-send-function* (lambda (&rest arguments)
                 (declare (ignore arguments))
                 (error "~A" message))))
         (setf failure
@@ -181,8 +188,7 @@
       (expect (search message (second failure)) :to-equal nil)))
   (it "maps proxy errors unless their cause is internal.unexpected"
     (let ((requester
-            (make-http-requester
-             (http-test-resolver (http-test-public-address)))))
+            (http-test-make-requester (http-test-resolver (http-test-public-address)))))
       (dolist (case
                 (list
                  (cons :proxy-failure
@@ -199,8 +205,7 @@
                   '("internal.unexpected" "internal detail"))))
         (let* ((cause (car case))
                (expected (cdr case))
-               (aitools.net.infrastructure::*http-client-send-function*
-                 (lambda (&rest arguments)
+               (*http-test-send-function* (lambda (&rest arguments)
                    (declare (ignore arguments))
                    (error
                     (make-condition
@@ -216,14 +221,12 @@
     (dolist (url '("https://@origin.test/" "https://user@origin.test/"))
       (let* ((lookup-count 0)
              (send-count 0)
-             (requester (make-http-requester
-                         (http-test-resolver
+             (requester (http-test-make-requester (http-test-resolver
                           (http-test-public-address)
                           (lambda (host timeout deadline)
                             (declare (ignore host timeout deadline))
                             (incf lookup-count))))))
-        (let ((aitools.net.infrastructure::*http-client-send-function*
-                (lambda (&rest arguments)
+        (let ((*http-test-send-function* (lambda (&rest arguments)
                   (declare (ignore arguments))
                   (incf send-count)
                   (http-test-response 200))))

@@ -1,5 +1,6 @@
 (in-package #:aitools.search.test)
 
+(progn
 (describe "aitools.search.domain edge contracts"
   (it "folds ASCII bytes and finds LF, CR LF, and final line ends"
     (let ((octets (%bytes (format nil "lf~%crlf~C~%tail" #\Return))))
@@ -220,4 +221,26 @@
                      (error 'cl-regex-kit:cl-regex-kit-error)))
         (expect literal :to-be nil)
         (expect fold :to-be nil)))))
+(describe "ASCII identifier classification"
+  (it "matches every language identifier regex for every ASCII byte"
+    (let ((byte (make-array 1 :element-type (quote (unsigned-byte 8)))))
+      (dolist (index aitools.search.domain::*language-indexes*)
+        (dotimes (value 128)
+          (setf (aref byte 0) value)
+          (expect (not (null (aitools.search.domain::%identifier-char-p index byte 0 1)))
+                  :to-be
+                  (not (null (cl-regex-kit:full-match-p
+                              (aitools.search.domain::language-index-identifier index) byte))))))))))
+
+(describe "search count after output limit"
+  (it "keeps match counts distinct from selected-line counts without retaining bytes"
+    (let* ((search-matcher (matcher '("needle")))
+           (input (%bytes (format nil "needle needle~%needle~%")))
+           (matches (search-file search-matcher input :matches 20))
+           (counted (search-file search-matcher input :count 0 :count-matches t))
+           (lines (search-file search-matcher input :count 0)))
+      (expect (file-outcome-match-count counted) :to-be (file-outcome-match-count matches))
+      (expect (file-outcome-match-count counted) :to-be 3)
+      (expect (file-outcome-selected-count lines) :to-be 2)
+      (expect (file-outcome-octets counted) :to-be nil))))
 

@@ -11,9 +11,7 @@
                "cl-http-kit/tls")
   :pathname "src/"
   :components
-  ((:module "domain" :serial t
-    :components ((:file "package")
-                 (:file "model")))
+  ((:module "domain" :serial t :components ((:file "package") (:file "model") (:file "address-policy")))
    (:module "application" :depends-on ("domain") :serial t
     :components ((:file "package")
                  (:file "http-url-redaction")

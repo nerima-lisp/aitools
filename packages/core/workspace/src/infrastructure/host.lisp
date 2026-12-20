@@ -26,6 +26,7 @@
 (defun %lstat-entry (path)
   (handler-case (%entry-from-stat (%basename path) (sb-posix:lstat path))
     (error () nil)))
+(defun workspace-marker-root (&key check-deadline) (let* ((start (namestring (uiop:getcwd))) (normalized (aitools.workspace.domain:normalize-path start)) (found (aitools.workspace.domain:find-ancestor normalized (lambda (directory) (handler-case (progn (sb-posix:stat (aitools.workspace.domain:join-path directory ".git")) t) (sb-posix:syscall-error () nil))) :check-deadline check-deadline))) (if found (if (string= found "/") found (concatenate (quote string) found "/")) start)))
 
 (defun %open-directory (path)
   (handler-case (sb-posix:opendir path)
@@ -117,34 +118,43 @@
 (defun read-regular-file-octets (path &key max-bytes)
   "PATH bytes when regular, else NIL. Returns NIL and :TOO-LARGE when MAX-BYTES is exceeded."
   (check-type max-bytes (or null (integer 0)))
-  (labels ((read-open-fd (fd)
-             (let ((stream nil))
-               (unwind-protect
-                    (handler-case
-                        (let* ((stat (sb-posix:fstat fd))
-                               (mode (sb-posix:stat-mode stat))
-                               (size (max 0 (sb-posix:stat-size stat))))
-                          (when (sb-posix:s-isreg mode)
-                            (if (and max-bytes (> size max-bytes))
-                                (values nil :too-large)
-                                (progn
-                                  (setf stream
-                                        (sb-sys:make-fd-stream fd :input t
-                                                                 :element-type (quote (unsigned-byte 8))
-                                                                 :buffering :full
-                                                                 :auto-close nil))
-                                  (%read-stream-octets stream size max-bytes)))))
-                      (error () nil))
-                 ;; Closing the fd-stream closes FD itself; closing both would
-                 ;; close a descriptor number another thread may already have reused.
-                 (if stream
-                     (close stream)
-                     (sb-posix:close fd))))))
-    (let ((fd
-            (handler-case
-                (sb-posix:open path (logior sb-posix:o-rdonly sb-posix:o-nonblock))
+  (let ((fd (handler-case (sb-posix:open path (logior sb-posix:o-rdonly sb-posix:o-nonblock))
               (error () nil))))
-      (when fd (read-open-fd fd)))))
+    (when fd
+      (unwind-protect
+           (handler-case
+               (let* ((stat (sb-posix:fstat fd))
+                      (size (max 0 (sb-posix:stat-size stat))))
+                 (when (sb-posix:s-isreg (sb-posix:stat-mode stat))
+                   (when (and max-bytes (> size max-bytes))
+                     (return-from read-regular-file-octets (values nil :too-large)))
+                   (let ((buffer (make-array size :element-type '(unsigned-byte 8))) (used 0))
+                     (labels ((read-into (vector start count)
+                                (sb-sys:with-pinned-objects (vector)
+                                  (loop
+                                    (handler-case
+                                        (return (sb-posix:read fd (sb-sys:sap+ (sb-sys:vector-sap vector) start) count))
+                                      (sb-posix:syscall-error (condition)
+                                        (unless (= (sb-posix:syscall-errno condition) sb-posix:eintr)
+                                          (error condition))))))))
+                       (loop
+                         (loop while (< used (length buffer))
+                               for count = (read-into buffer used (- (length buffer) used))
+                               do (when (zerop count)
+                                    (return-from read-regular-file-octets (subseq buffer 0 used)))
+                                  (incf used count))
+                         (let ((probe (make-array 1 :element-type '(unsigned-byte 8))))
+                           (when (zerop (read-into probe 0 1)) (return buffer))
+                           (when (and max-bytes (>= used max-bytes))
+                             (return-from read-regular-file-octets (values nil :too-large)))
+                           (let* ((capacity (max (1+ used) (* 2 (max 1 used))))
+                                  (capacity (if max-bytes (min capacity max-bytes) capacity))
+                                  (next (make-array capacity :element-type '(unsigned-byte 8))))
+                             (replace next buffer)
+                             (setf (aref next used) (aref probe 0) buffer next)
+                             (incf used))))))))
+             (error () nil))
+        (sb-posix:close fd)))))
 
 (defun %home-directory ()
   (string-right-trim "/" (sb-ext:native-namestring (host-kit:user-home-directory))))

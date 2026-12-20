@@ -21,8 +21,7 @@
                 #:text-layout-final-newline-p #:utf8-valid-p #:guess-encoding #:guess-mime
                 #:find-encoding #:encoding-name #:*supported-encodings* #:language-for-path
                 #:decode-utf8-strict/k)
-  (:import-from #:aitools.workspace.application
-                #:workspace-root-path #:workspace-root-real #:workspace-entry-kind #:workspace-entry-size
+  (:import-from #:aitools.workspace.application #:call-with-current-root/k #:workspace-root-path #:workspace-root-real #:workspace-entry-kind #:workspace-entry-size
                 #:workspace-entry-mtime #:workspace-entry-mode #:workspace-entry-name
                 #:host-stat #:host-list-directory #:resolve-real-path
                 #:call-with-resolved-root/k #:user-path-absolute #:call-with-workspace-scan/k #:workspace-path-ignored-p

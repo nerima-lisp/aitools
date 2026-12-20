@@ -9,7 +9,7 @@
 (let ((registry (aitools.protocol.application:make-command-registry))
       (checks 0))
   (aitools.env.presentation:register-env-commands
-   registry (aitools.env.infrastructure:make-production-env-boundaries))
+   registry (aitools.env.infrastructure:make-production-env-boundaries :workspace-root (function aitools.workspace.infrastructure:workspace-marker-root)))
   (let ((app (cl-cli:make-app :name "aitools" :commands (aitools/cli:finalize-app-commands registry)))
         (stdout (make-string-output-stream))
         (stderr (make-string-output-stream)))

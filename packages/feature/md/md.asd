@@ -9,7 +9,7 @@
                                      "cl-markdown-kit"
                                      "cl-parser-kit")
   :pathname "src/"
-  :components ((:module "domain" :serial t :components ((:file "package") (:file "document")))
+  :components ((:module "domain" :serial t :components ((:file "package") (:file "document") (:file "markdown-parser")))
                (:module "application"
                         :depends-on
                         ("domain")
@@ -19,14 +19,7 @@
                         ((:file "package") (:file "read-document")
                          (:file "read-flow")
                          (:file "replace-plan")
-                         (:file "replace-flow")))
-               (:module "infrastructure"
-                        :depends-on
-                        ("application")
-                        :serial
-                        t
-                        :components
-                        ((:file "package") (:file "markdown-parser") (:file "stdin")))))
+                         (:file "replace-flow")))))
 
 (defsystem "aitools/feature/md/presentation"
   :description "Markdown section CLI commands."

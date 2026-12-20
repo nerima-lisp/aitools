@@ -11,7 +11,12 @@
 ;;;; appears in the response envelope's top-level `recovered` member.
 (in-package #:aitools/cli)
 
-(defun %write-error (command-name code message stderr
+(progn (defvar *structured-envelope-capture* nil)
+
+(defun %emit-envelope (value stream)
+  (if *structured-envelope-capture*
+      (funcall *structured-envelope-capture* value)
+      (aitools.protocol.infrastructure:write-envelope value stream))) (defun %write-error (command-name code message stderr
                      &key repairs candidates diagnostics conflicts recovered (trace-p t))
   (let ((envelope (aitools.protocol.domain:make-error-envelope
                    (or (%display-name command-name) "aitools") code message
@@ -19,21 +24,19 @@
                    :candidates candidates :diagnostics diagnostics :conflicts conflicts
                    :recovered recovered
                    :meta (when trace-p (%trace-envelope-meta :error)))))
-    (aitools.protocol.infrastructure:write-envelope envelope stderr))
-  (aitools.protocol.domain:error-code-exit-code code))
+    (%emit-envelope envelope stderr))
+  (aitools.protocol.domain:error-code-exit-code code)))
 
 (defun %write-command-result (command-name result stdout stderr &key recovered)
   (ecase (aitools.protocol.application:command-result-kind result)
     (:ok
-     (aitools.protocol.infrastructure:write-envelope
-      (aitools.protocol.domain:make-ok-envelope
+     (%emit-envelope (aitools.protocol.domain:make-ok-envelope
        (%display-name command-name) (aitools.protocol.application:command-result-fields result)
        :recovered recovered :meta (%trace-envelope-meta :ok))
       stdout)
      0)
     (:partial
-     (aitools.protocol.infrastructure:write-envelope
-      (aitools.protocol.domain:make-ok-envelope
+     (%emit-envelope (aitools.protocol.domain:make-ok-envelope
        (%display-name command-name) (aitools.protocol.application:command-result-fields result)
        :status "partial" :recovered recovered :meta (%trace-envelope-meta :partial))
       stdout)
@@ -47,8 +50,7 @@
 
 (defun %write-schema-envelope (registry name stdout)
   (let ((schema (and name (find-command-schema registry name))))
-    (aitools.protocol.infrastructure:write-envelope
-     (if schema
+    (%emit-envelope (if schema
          (aitools.protocol.application:render-command-detail schema)
          (aitools.protocol.domain:json-object-from-alist
           (list (cons "schema_version" 2) (cons "status" "ok") (cons "command" "schema")
@@ -58,8 +60,7 @@
   0)
 
 (defun %write-version-envelope (app stdout)
-  (aitools.protocol.infrastructure:write-envelope
-   (aitools.protocol.domain:make-ok-envelope
+  (%emit-envelope (aitools.protocol.domain:make-ok-envelope
     "version" (list (cons "name" "aitools") (cons "version" (or (app-version app) "0.0.0"))))
    stdout)
   0)
@@ -143,12 +144,9 @@ past its commit point, so its message says recovery will complete it."
       (error (condition)
         (%write-error name "internal.unexpected" (princ-to-string condition) stderr)))))
 
-(defun dispatch (app registry argv &key (stdout *standard-output*) (stderr *error-output*))
-  "Parse ARGV against APP, run the resolved command, write exactly one JSON
+(defun dispatch (app registry argv &key (stdout *standard-output*) (stderr *error-output*)) "Parse ARGV against APP, run the resolved command, write exactly one JSON
   envelope, and return the exit code. REGISTRY is the COMMAND-REGISTRY
-  BUILD-APP returned alongside APP."
-  (handler-case
-      (let ((invocation (parse-argv app argv)))
+  BUILD-APP returned alongside APP." (aitools.protocol.application:call-with-redaction-scope (lambda () (handler-case (let ((invocation (%parse-argv-preserving-document-format app argv)))
         (ecase (invocation-action invocation)
           (:version (%write-version-envelope app stdout))
           (:help (%write-schema-envelope registry (%full-command-name invocation) stdout))
@@ -156,8 +154,7 @@ past its commit point, so its message says recovery will complete it."
            (let ((name (%full-command-name invocation)))
              (%call-with-command-trace
               name (option-value invocation :trace)
-              (lambda () (%run-dispatched-command invocation stdout stderr)))))))
-    (cli-unknown-command (condition)
+              (lambda () (%run-dispatched-command invocation stdout stderr))))))) (cli-unknown-command (condition)
       (let ((name (cli-unknown-command-name condition)))
         (%write-error name "argument.invalid"
                      (if name (format nil "unknown command ~A" name) "no command given")
@@ -167,4 +164,4 @@ past its commit point, so its message says recovery will complete it."
       (let ((name (%usage-error-command-name registry (cli-usage-error-command condition))))
         (%write-error name "argument.invalid" (cli-error-message condition) stderr)))
     (error (condition)
-      (%write-error nil "internal.unexpected" (princ-to-string condition) stderr))))
+      (%write-error nil "internal.unexpected" (princ-to-string condition) stderr))))))

@@ -97,9 +97,7 @@
                                :repairs repairs)))))))))))))))
 
 (defun %batch-handler (invocation)
-  (aitools.protocol.application:call-with-command-result/k
-   (lambda (&key on-ok on-partial on-error)
-     (declare (ignore on-partial))
+  (let ((*batch-recovered-root* *invocation-workspace-root*) (*batch-recovered-identity* *invocation-root-identity*) (*batch-recovery-dirty* nil)) (aitools.protocol.application:call-with-command-result/k (lambda (&key on-ok on-partial on-error) (declare (ignore on-partial))
      (aitools.kernel.domain:flow-call
          (%batch-flow
           (invocation-app invocation) %batch-registry% invocation)
@@ -110,7 +108,7 @@
                   :candidates candidates
                   :diagnostics diagnostics
                   :conflicts conflicts
-                  :repairs repairs))))))
+                  :repairs repairs)))))))
 
 (defun register-batch-command (registry)
   (setf %batch-registry% registry)
@@ -128,10 +126,7 @@
           "Run several aitools invocations from one JSON input, optionally as one tx."
           :options
           (list
-           (make-option
-            :name "stdin" :kind :flag
-            :description
-            "Read the JSON array of argv arrays from standard input (required).")
+           (make-option :name "stdin" :kind :flag :required-p t :description "Read the JSON array of argv arrays from standard input (required).")
            (make-option
             :name "continue-on-error" :kind :flag
             :description "Run every element even after one fails.")

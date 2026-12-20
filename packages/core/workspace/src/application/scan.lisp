@@ -16,7 +16,7 @@
       (call-with-workspace-scan/k host root
         &key paths glob lang no-ignore
           (skip-larger-than +default-skip-larger-than+)
-          newer overlay work emit
+          newer overlay max-depth work emit
           (on-skip (lambda (entry reason) (declare (ignore entry reason)) nil))
           on-complete on-error)
     "Walk the workspace below ROOT and emit accepted entries in path order.
@@ -29,6 +29,7 @@ aitools temporary files are always skipped.
 SKIP-LARGER-THAN reports larger files to ON-SKIP as :TOO-LARGE; NIL disables
 the limit. NEWER keeps entries with a later mtime.
 OVERLAY replaces directory listings and file bytes for staged changes.
+MAX-DEPTH bounds traversal relative to each starting directory; NIL is unlimited.
 WORK runs on the boundary context's ordered mapper in batches. EMIT receives each entry
 and result; returning :STOP ends the scan.
 ON-SKIP receives an entry and :TOO-LARGE or :UNREADABLE.
@@ -49,7 +50,7 @@ ON-ERROR receives :OUTSIDE-ROOT or :NOT-FOUND and the failed start."
             (aitools.kernel.domain:flow-continue :on-error reason path)
             (%run-scan
              host root context overlay filter lang skip-larger-than newer
-             work emit skip complete source starts)))))
+             work emit skip complete source starts :max-depth max-depth)))))
 
 (defun workspace-path-ignored-p (host root path &key no-ignore overlay)
   "(VALUES IGNORED-P IGNORE-SOURCE) for `info`'s `ignored` field. PATH is
@@ -76,9 +77,8 @@ ignored, as git would never list it."
                   (let* ((directory-p (if rest
                                           t
                                           (let ((entry (%lookup-entry host context overlay relative)))
-                                            (and entry (eq (workspace-entry-kind entry) :directory)))))
-                         (tracked (%tracked-p context child directory-p)))
-                    (when (and (%ignored-p context stack child directory-p) (not tracked))
+                                            (and entry (eq (workspace-entry-kind entry) :directory))))))
+                    (when (and (%ignored-p context stack child directory-p) (not (%tracked-p context child directory-p)))
                       (return-from workspace-path-ignored-p (values t source))))
                   (setf directory child))
          (values nil source))))))

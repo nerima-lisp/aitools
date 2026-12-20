@@ -244,5 +244,5 @@
                   boundaries missing "dir/a.org")
                  :to-equal (aitools.workspace.application:user-path-absolute
                             (cl-boundary-kit:boundary-context-require
-                             boundaries :org-workspace-host)
+                             boundaries :workspace-host)
                             "dir/a.org")))))))

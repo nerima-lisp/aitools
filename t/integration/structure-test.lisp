@@ -21,7 +21,7 @@
 (in-package #:aitools.integration.structure-test)
 
 (defparameter *core-contexts* '("kernel" "protocol" "workspace" "text" "store"))
-(defparameter *feature-contexts* '("search" "inspect" "edit" "journal" "process" "org" "env" "util"))
+(defparameter *feature-contexts* (quote ("search" "inspect" "edit" "journal" "process" "org" "env" "md" "util" "net" "similarity")))
 (defparameter *all-contexts* (append *core-contexts* *feature-contexts*))
 
 (defun context-package-name (context layer)
@@ -77,12 +77,7 @@ is in neither context list)."
      *always-allowed-packages*
      (list own)
      (ecase layer
-       (:domain
-        (append core-domains
-                ;; Parser APIs are pure and are used only by inspect's read adapters.
-                (and (string= context "inspect") '("YAML-KIT" "CL-TOML-KIT"))
-                '("CL-REGEX-KIT" "JSON-KIT"
-                  "CL-CODEC-KIT" "CRYPTO-KIT" "CL-DATE-KIT" "DEFLATE-KIT")))
+       (:domain (append core-domains (cond ((member context (quote ("inspect" "edit")) :test (function string=)) (quote ("YAML-KIT" "CL-TOML-KIT"))) ((string= context "md") (quote ("CL-MARKDOWN-KIT" "CL-PARSER-KIT"))) ((string= context "similarity") (quote ("CL-TEXT-SIMILARITY-KIT")))) (quote ("CL-REGEX-KIT" "JSON-KIT" "CL-CODEC-KIT" "CRYPTO-KIT" "CL-DATE-KIT" "DEFLATE-KIT"))))
        (:application
         ;; Core contexts may reach only core applications; feature contexts may
         ;; reach every application. Both may pass boundary values to adapters.

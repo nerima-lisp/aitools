@@ -1,4 +1,4 @@
-(in-package #:aitools.md.infrastructure)
+(in-package #:aitools.md.domain)
 
 (defun %utf8-width (character)
   (let ((code (char-code character)))
@@ -18,10 +18,6 @@
                (setf start-byte byte-offset)) (when (< index end-char)
                                                 (incf byte-offset (%utf8-width (char source index)))))
     (values start-byte byte-offset)))
-
-(defun section-bytes (document heading)
-  (multiple-value-bind (start end) (%section-byte-offsets (aitools.md.domain:md-document-source document) heading)
-    (subseq (aitools.md.domain:md-document-octets document) start end)))
 
 (defun splice-section-bytes (document heading replacement)
   (multiple-value-bind (start end) (%section-byte-offsets (aitools.md.domain:md-document-source document) heading)
@@ -48,13 +44,17 @@
                                                            (cl-parser-kit:span-start span)
                                                            (cl-parser-kit:span-end span)))))))
 
+(defun call-with-markdown-resource-limit (thunk)
+  (handler-case (values (funcall thunk) nil)
+    (cl-markdown-kit:markdown-resource-limit-error () (values nil t))))
+
 (defun parse-md-source (source octets)
   (handler-case
       (let* ((engine-document
                (cl-markdown-kit:parse-string source
                                              :front-matter t
                                              :gfm t
-                                             :max-input-size aitools.md.application:+md-max-input-bytes+))
+                                             :max-input-size +md-max-input-bytes+))
              (headings (%parsed-headings engine-document)))
         (values (aitools.md.domain:make-md-document source octets headings) nil nil nil))
     (cl-markdown-kit:markdown-resource-limit-error (condition)

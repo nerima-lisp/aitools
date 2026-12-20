@@ -22,3 +22,12 @@ error.code strings this command can return."
   (args nil :type list :read-only t)
   (output-fields nil :type list :read-only t)
   (error-codes nil :type list :read-only t))
+(defun make-command-schema-from-plist (name entry &key (args (getf entry :args))) (make-command-schema name (getf entry :summary) :description (getf entry :description) :args args :output-fields (getf entry :output-fields) :error-codes (getf entry :error-codes)))
+
+(defun scan-option-definitions ()
+  (list (list :name "glob" :kind :value :multiple-p t)
+        (list :name "lang" :kind :value)
+        (list :name "no-ignore" :kind :flag)
+        (list :name "skip-larger-than" :kind :value)
+        (list :name "newer" :kind :value)
+        (list :name "tx" :kind :value)))

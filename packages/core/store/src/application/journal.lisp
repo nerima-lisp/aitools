@@ -50,7 +50,7 @@ torn tail the crash left rather than appending after it."
         ;; records, and %REPLACE-FILE kept the journal unsynced too.
         (%io store append-file path octets)
         ;; The first entry creates the file (0600, like %REPLACE-FILE's temp).
-        (%io store create-file path octets))))
+        (%create-file store path octets))))
 
 (defun %rewrite-journal (store entry)
   (let* ((entries (%journal-entries store))

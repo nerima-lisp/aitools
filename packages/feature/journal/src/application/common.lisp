@@ -47,10 +47,10 @@ Dispatch rejects a non-duration --lock-timeout before any journal flow runs
 
 (defun %open-store (boundaries)
   (cl-boundary-kit:boundary-context-require
-   boundaries :journal-open-store))
+   boundaries :open-store))
 (defun %workspace-host (boundaries)
   (cl-boundary-kit:boundary-context-require
-   boundaries :journal-workspace-host))
+   boundaries :workspace-host))
 
 (aitools.kernel.domain:define-flow
     (%call-with-store boundaries context command-name &key on-error on-store)
@@ -61,8 +61,7 @@ I/O failure or a damaged state record escaping CONTINUATION is reported as
   (declare (type function on-error on-store))
   (let ((host (%workspace-host boundaries))
         (timeout (%lock-timeout-ms context)))
-    (aitools.workspace.application:call-with-resolved-root/k
-     host
+    (aitools.workspace.application:call-with-current-root/k host
      :root (journal-context-root context)
      :on-error
      (lambda (reason path)

@@ -62,3 +62,19 @@
       (%run-ok root '("similar" "pool" "exact.txt" "--unit" "paragraph" "--min-words" "1"))
       (%run-ok root '("similar" "eval" "exact.txt" "--unit" "paragraph" "--min-words" "1"
                       "--labels" "labels.jsonl")))))
+(describe "similarity candidate limit"
+  (it "reports the work limit for pairs, pool, and eval"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (aitools.test.support:write-text (concatenate (quote string) root "/a.txt") "alpha beta gamma delta")
+      (aitools.test.support:write-text (concatenate (quote string) root "/b.txt") "alpha beta gamma epsilon")
+      (aitools.test.support:write-text (concatenate (quote string) root "/c.txt") "alpha beta gamma zeta")
+      (aitools.test.support:write-text (concatenate (quote string) root "/labels.jsonl") "")
+      (let ((aitools.similarity.application::*similarity-candidate-cap* 1))
+        (dolist (measure (list :content :trigram :char5 :bm25)) (let ((aitools.similarity.application::*similarity-measures* (list measure))) (dolist (subcommand (list "pairs" "pool" "eval")) (multiple-value-bind (code envelope stream)
+              (aitools.test.support:run-aitools
+               root (append (list "similar" subcommand "a.txt" "b.txt" "c.txt" "--min-words" "1")
+                            (when (string= subcommand "eval") (list "--labels" "labels.jsonl"))))
+            (expect code :to-equal 1)
+            (expect stream :to-equal :stderr)
+            (expect (aitools.test.support:envelope-value envelope "error" "code") :to-equal "refusal.too-large")))))))))

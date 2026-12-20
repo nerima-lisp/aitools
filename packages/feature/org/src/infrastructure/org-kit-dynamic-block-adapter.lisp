@@ -94,5 +94,5 @@
           (when (%org-document-clock-at-p document line source)
             (pushnew (list (org-kit:document-source-name document) line source) entries
                      :test #'equal)))))
-    (map 'vector (lambda (entry) (apply #'%org-clock-warning-object entry))
+    (map 'vector (lambda (entry) (apply #'%org-clock-warning-entry entry))
          (nreverse entries))))

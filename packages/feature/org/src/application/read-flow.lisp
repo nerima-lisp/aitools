@@ -39,13 +39,12 @@
 
 (aitools.kernel.domain:define-flow
     (%org-read-root/k boundaries root command &key on-root on-error)
-  (let ((host (cl-boundary-kit:boundary-context-require boundaries :org-workspace-host))
-        (source (cl-boundary-kit:boundary-context-require boundaries :org-text-source))
+  (let ((host (cl-boundary-kit:boundary-context-require boundaries :workspace-host))
+        (source (cl-boundary-kit:boundary-context-require boundaries :text-source))
         (max-input-bytes (cl-boundary-kit:boundary-context-require boundaries :org-max-input-bytes))
         (parser (cl-boundary-kit:boundary-context-require boundaries :org-parse)))
     (if (and host source (integerp max-input-bytes) parser)
-        (aitools.workspace.application:call-with-resolved-root/k
-         host :root root
+        (aitools.workspace.application:call-with-current-root/k host :root root
          :on-resolved
          (lambda (workspace-root)
            (aitools.kernel.domain:flow-continue

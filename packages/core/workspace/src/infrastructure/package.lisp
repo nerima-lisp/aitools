@@ -12,7 +12,7 @@
   (:export
    ;; host.lisp
    #:read-regular-file-octets
-   #:make-host-workspace-boundaries
+   #:make-host-workspace-boundaries #:workspace-marker-root
    ;; ordered-mapper.lisp
    #:processor-count
    #:call-with-ordered-mapper))

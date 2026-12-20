@@ -9,6 +9,26 @@
 
 (defvar *redaction-count* 0)
 
+(progn
+(defvar *redacted-subtrees* nil)
+(defun call-with-redaction-scope (thunk) (if *redacted-subtrees* (funcall thunk) (let ((*redacted-subtrees* (make-hash-table :test #'eq))) (funcall thunk))))
+(defun redact-envelope-value (value)
+  (multiple-value-bind (redacted count) (redact-json-value value)
+    (let ((envelope
+            (if (and (plusp count) (aitools.protocol.domain:json-object-p redacted))
+                (let* ((members (aitools.protocol.domain:json-object-members redacted))
+                       (existing (assoc "redactions" members :test #'equal)))
+                  (aitools.protocol.domain:json-object-from-alist
+                   (if (and existing (integerp (cdr existing)))
+                       (mapcar (lambda (member)
+                                 (if (eq member existing)
+                                     (cons "redactions" (+ (cdr existing) count))
+                                     member))
+                               members)
+                       (append members (list (cons "redactions" count))))))
+                redacted)))
+      (when *redacted-subtrees* (setf (gethash envelope *redacted-subtrees*) t))
+      (values envelope count))))
 (defun redact-json-value (value)
   "Return (VALUES REDACTED-VALUE TOTAL-COUNT). REDACTED-VALUE is VALUE with
 string values masked by AITOOLS.PROTOCOL.DOMAIN:REDACT-SECRET-SEQUENCE and
@@ -20,6 +40,7 @@ search block's `lines` must not mask a later file's block or a scalar field.
 TOTAL-COUNT is the number of masked regions."
   (let ((*redaction-count* 0))
     (values (%redact-value value) *redaction-count*)))
+)
 
 (defun %redact-sequence (strings)
   (multiple-value-bind (redacted count) (aitools.protocol.domain:redact-secret-sequence strings)
@@ -29,22 +50,17 @@ TOTAL-COUNT is the number of masked regions."
 (defun %redact-elements (elements)
   "The list ELEMENTS with its strings masked as one sequence and every other
 element redacted on its own."
-  (let ((redacted (%redact-sequence (remove-if-not #'stringp elements))))
-    (mapcar (lambda (element) (if (stringp element) (pop redacted) (%redact-value element)))
-            elements)))
+  (let* ((redacted (%redact-sequence (remove-if-not #'stringp elements))) (mapped (mapcar (lambda (element) (if (stringp element) (pop redacted) (%redact-value element))) elements))) (if (every (function eq) elements mapped) elements mapped)))
 
 (defun %redact-key (key)
-  (multiple-value-bind (text count) (aitools.protocol.domain:redact-secrets key)
-    (incf *redaction-count* count)
-    text))
+  (if (aitools.protocol.domain:redaction-safe-lowercase-key-p key) key (multiple-value-bind (text count) (aitools.protocol.domain:redact-secrets key) (incf *redaction-count* count)
+    text)))
 
 (defun %redact-value (value)
-  (typecase value
+  (if (and *redacted-subtrees* (gethash value *redacted-subtrees*)) value (typecase value
     (string (first (%redact-sequence (list value))))
     ((satisfies aitools.protocol.domain:json-object-p)
-     (aitools.protocol.domain:json-object-from-alist
-      (mapcar (lambda (pair) (cons (%redact-key (car pair)) (%redact-value (cdr pair))))
-              (aitools.protocol.domain:json-object-members value))))
+     (let* ((before *redaction-count*) (original (aitools.protocol.domain:json-object-members value)) (members (mapcar (lambda (pair) (cons (%redact-key (car pair)) (%redact-value (cdr pair)))) (aitools.protocol.domain:json-object-members value)))) (if (and (= before *redaction-count*) (every (lambda (old new) (and (eq (car old) (car new)) (eq (cdr old) (cdr new)))) original members)) value (aitools.protocol.domain:json-object-from-alist members))))
     (hash-table
      (let ((copy (make-hash-table :test (hash-table-test value) :size (hash-table-count value))))
        (maphash (lambda (key entry)
@@ -52,5 +68,5 @@ element redacted on its own."
                 value)
        copy))
     (cons (%redact-elements value))
-    (vector (coerce (%redact-elements (coerce value 'list)) 'vector))
-    (t value)))
+    (vector (let* ((elements (coerce value 'list)) (redacted (%redact-elements elements))) (if (eq elements redacted) value (coerce redacted 'vector))))
+    (t value))))

@@ -25,27 +25,25 @@
   (make-command
    :name "pairs" :description "Find similar text in files."
    :positionals (list (make-positional :key :paths :name "path" :rest-p t :required-p nil))
-   :options (list (%value "unit" :choices '("sentence" "paragraph" "section") :default "sentence")
+   :options (append (list (%value "unit" :choices '("sentence" "paragraph" "section") :default "sentence")
                   (%value "measure" :choices '("content" "trigram" "char5" "bm25") :default "content")
-                  (%value "min" :default "0.5")
+                  (%value "min" :default 0.5)
                   (%value "limit" :type :integer :min 1 :default 40)
                   (%value "min-words" :type :integer :min 0 :default 6)
-                  (%value "scope" :choices '("across" "within" "all") :default "across")
-                  (%value "glob" :multiple-p t) (%value "lang")
-                  (make-option :name "no-ignore" :kind :flag :description "Include ignored files.")
-                  (%value "skip-larger-than") (%value "newer") (%value "tx"))
+                  (%value "scope" :choices '("across" "within" "all") :default "across"))
+                    (%scan-options))
    :handler
    (lambda (invocation)
      (aitools.protocol.application:call-with-command-result/k
       (lambda (&rest continuations)
-        (let* ((minimum (%decimal-minimum (option-value invocation :min))))
+        (let* ((minimum (%decimal-minimum (if (eq (cl-cli:option-value-source invocation :min) :default) "0.5" (option-value invocation :min)))))
           (if (and (realp minimum) (<= 0 minimum 1))
               (apply #'aitools.similarity.application:similar-pairs/k boundaries
                      :paths (positional-value invocation :paths)
                      :unit (intern (string-upcase (option-value invocation :unit)) :keyword)
                      :measure (intern (string-upcase (option-value invocation :measure)) :keyword)
                      :scope (intern (string-upcase (option-value invocation :scope)) :keyword)
-                     :minimum minimum :minimum-text (option-value invocation :min) :limit (option-value invocation :limit)
+                     :minimum minimum :minimum-text (if (eq (cl-cli:option-value-source invocation :min) :default) "0.5" (option-value invocation :min)) :limit (option-value invocation :limit)
                      :min-words (option-value invocation :min-words)
                      :glob (option-value invocation :glob) :lang (option-value invocation :lang)
                      :no-ignore (option-value invocation :no-ignore)

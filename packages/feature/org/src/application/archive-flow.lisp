@@ -77,7 +77,7 @@
                    :plan (lambda (context &key on-committed on-rejected) (%guarded-archive-plan boundaries context options on-committed on-rejected))))
             (outcome nil))
        (aitools.edit.application:run-write-command/k
-        (aitools.edit.application:make-edit-write-boundaries (cl-boundary-kit:boundary-context-require boundaries :org-workspace-host) (cl-boundary-kit:boundary-context-require boundaries :org-open-store))
+        boundaries
         plan :root root :lock-timeout lock-timeout :dry-run dry-run :tx tx :display-argv display-argv
         :on-ok (lambda (fields) (setf outcome (list :ok fields)))
         :on-error (lambda (code message &key candidates diagnostics conflicts repairs) (setf outcome (list :error code message candidates diagnostics conflicts repairs))))

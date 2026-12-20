@@ -23,7 +23,7 @@
                  (:file "archive-prefix-checker") (:file "write-completion")
                  (:file "write-preparation") (:file "write-planning")
                  (:file "write-protocol") (:file "recovery")
-                 (:file "undo") (:file "tx") (:file "tx-stage")
+                 (:file "undo") (:file "tx") (:file "tx-scan-view") (:file "tx-stage")
                  (:file "tx-symlink-recheck")
                  (:file "tx-operations") (:file "tx-commit")))
    (:module "infrastructure"
@@ -77,6 +77,7 @@
                         (:file "integration/store-view-hash-test")
                         (:file "integration/store-tx-operations-test")
                         (:file "integration/store-tx-command-test")
+                        (:file "integration/store-tx-scan-equivalence-test")
                         (:file "integration/store-mtime-test")
                         (:file "integration/store-security-test")
                         (:file "integration/store-security-symlink-limit-test")

@@ -1,13 +1,13 @@
 (in-package #:aitools.edit.composition)
 
-(defun make-edit-dependencies (&key workspace-host open-store text-source &allow-other-keys)
+(defun make-edit-dependencies (&key workspace-host open-store text-source stdin-reader &allow-other-keys)
   (let ((boundaries (cl-boundary-kit:make-boundary-context)))
     (dolist (capability
-             (list (cons :edit-workspace-host workspace-host)
-                   (cons :edit-open-store open-store)
-                   (cons :edit-text-source text-source)
+             (list (cons :workspace-host workspace-host)
+                   (cons :open-store open-store)
+                   (cons :text-source text-source)
                    (cons :edit-read-stdin-octets
-                         (function aitools.edit.infrastructure:read-stdin-octets))
+                         stdin-reader)
                    (cons :edit-universal-now
                          (function aitools.edit.infrastructure:universal-now))
                    (cons :edit-serialize-document

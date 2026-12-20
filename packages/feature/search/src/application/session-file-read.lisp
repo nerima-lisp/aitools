@@ -6,6 +6,19 @@
     (%read-disk-file/k text-boundaries absolute &key on-text on-binary on-missing)
   "Read ABSOLUTE in chunks, checking the first chunk for binary content. Join
 all text chunks into one octet vector."
+  (if (cl-boundary-kit:boundary-context-present-p text-boundaries :text-read-sniffed)
+      (let ((binary nil))
+        (multiple-value-bind (octets problem)
+            (funcall (cl-boundary-kit:boundary-context-require text-boundaries :text-read-sniffed)
+                     absolute +read-chunk-size+
+                     (lambda (prefix size)
+                       (declare (ignore size))
+                       (setf binary (aitools.text.domain:binary-octets-p prefix))
+                       (not binary)))
+          (declare (ignore problem))
+          (cond ((null octets) (aitools.kernel.domain:flow-continue :on-missing))
+                (binary (aitools.kernel.domain:flow-continue :on-binary))
+                (t (aitools.kernel.domain:flow-continue :on-text octets)))))
   (let ((chunks '()) (total 0) (binary nil))
     (flet ((take (chunk)
              (if (and (null chunks) (aitools.text.domain:binary-octets-p chunk))
@@ -24,7 +37,7 @@ all text chunks into one octet vector."
              (dolist (chunk (nreverse chunks))
                (replace octets chunk :start1 offset)
                (incf offset (length chunk)))
-             (aitools.kernel.domain:flow-continue :on-text octets)))))))
+             (aitools.kernel.domain:flow-continue :on-text octets))))))))
 
 (aitools.kernel.domain:define-flow
     (%read-file/k session absolute relative &key on-text on-binary on-missing)

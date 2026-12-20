@@ -27,7 +27,7 @@
   (mode nil :type (or null (integer 0 #o7777)) :read-only t)
   (target nil :type (or null string) :read-only t)
   ;; Optional in older records. Identity is the filesystem device/inode pair.
-  (identity nil :type (or null string) :read-only t)
+  (identity nil :type (or null string (cons integer integer)) :read-only t)
   (before nil :type (or null entry-state) :read-only t)
   (max-bytes nil :type (or null (integer 0)) :read-only t)
   ;; :UTIME, and a :REPLACE of a file whose new state carries one: the
@@ -103,6 +103,24 @@ only appears after the commit point)."
                        (:mode-changed (make-intent-step :op :chmod :path path :mode (entry-state-mode after)))))
        #'%step<))))
 
+(defun %identity-string (identity)
+  (if (consp identity)
+      (format nil "~D:~D" (car identity) (cdr identity))
+      identity))
+
+(defun %parse-identity (identity)
+  (if (null identity)
+      nil
+      (let ((separator (position #\: identity)))
+        (or (and separator
+                 (handler-case
+                     (let* ((device (parse-integer identity :end separator))
+                            (inode (parse-integer identity :start (1+ separator)))
+                            (pair (cons device inode)))
+                       (and (string= identity (%identity-string pair)) pair))
+                   (error () nil)))
+            identity))))
+
 (defun %step->json (step)
   (apply #'json-object
          (append (list "op" (string-downcase (symbol-name (intent-step-op step)))
@@ -113,7 +131,7 @@ only appears after the commit point)."
                          "kind" (string-downcase (symbol-name (intent-step-kind step)))))
                  (when (intent-step-mode step) (list "mode" (intent-step-mode step)))
                  (when (intent-step-target step) (list "target" (intent-step-target step)))
-                 (when (intent-step-identity step) (list "identity" (intent-step-identity step)))
+                 (when (intent-step-identity step) (list "identity" (%identity-string (intent-step-identity step))))
                  (when (intent-step-before step) (list "before" (entry-state->json (intent-step-before step))))
                  (when (intent-step-max-bytes step) (list "max_bytes" (intent-step-max-bytes step)))
                  (when (intent-step-mtime step) (list "mtime" (intent-step-mtime step))))))
@@ -136,7 +154,7 @@ only appears after the commit point)."
                         :path (relative "path" t)
                         :from (relative "from" (eq op :move))
                         :temp temp
-                        :identity (%json-field object "identity" :type 'string :required nil)
+                        :identity (%parse-identity (%json-field object "identity" :type 'string :required nil))
                         :before (let ((before (%json-field object "before" :type 'hash-table :required nil)))
                                   (and before (json->entry-state before)))
                         :max-bytes (%json-field object "max_bytes" :type '(integer 0) :required nil)

@@ -24,14 +24,16 @@
          (loop for index from start below colon
                always (let ((char (char text index))) (or (alphanumericp char) (char= char #\-)))))))
 
-(defun %pem-private-key-spans (texts)
-  "(VALUES SPANS BLOCKS). SPANS holds, for each string of the vector TEXTS,
+(defun %pem-private-key-spans (texts) "(VALUES SPANS BLOCKS). SPANS holds, for each string of the vector TEXTS,
 the (START . END) line spans that belong to a PEM private key. A BEGIN line
 opens a block that runs to its END line, or to the end of TEXTS when the END
 line is not in the output; inside it, base64 and header lines are masked and
 other lines (a path between two search blocks) are kept. An END line with no
 BEGIN before it takes the base64 lines immediately preceding it. BLOCKS
 counts each block once however many strings it spans."
+  (unless (some (lambda (text) (search "-----" text)) texts)
+    (return-from %pem-private-key-spans
+      (values (make-array (length texts) :initial-element (quote ())) 0)))
   (let ((spans (make-array (length texts) :initial-element '()))
         (blocks 0)
         (open nil)

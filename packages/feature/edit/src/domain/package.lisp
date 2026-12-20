@@ -10,6 +10,7 @@
 
 (defpackage #:aitools.edit.domain
   (:use #:cl)
+  (:import-from #:aitools.kernel.domain #:json-obj #:json-obj-p #:make-json-obj #:json-obj-members #:json-num #:json-num-p #:make-json-num #:json-num-text)
   (:import-from #:aitools.data
                 #:+template-filters+
                 #:+line-transform-ops+
@@ -130,6 +131,6 @@
    #:build-archive
    ;; yaml-doc.lisp
    #:edit-json-number
-   #:validate-yaml-write-value
+   #:validate-yaml-write-value #:serialize-format-document
    ;; toml-doc.lisp
    #:validate-toml-write-value))

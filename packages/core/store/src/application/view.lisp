@@ -16,12 +16,38 @@
 (defun %view-entry (view path)
   (and (store-view-index view) (tx-index-find (store-view-index view) path)))
 
+(defun %view-disk-cache (store)
+  (cdr (assoc (lock-file-path (store-state-directory store))
+              *disk-view-caches* :test #'equal)))
+
+(defun %copy-cached-state (state)
+  (ecase (entry-state-kind state)
+    (:absent (absent-state))
+    (:file (file-state (copy-seq (entry-state-hash state))
+                       (entry-state-mode state) (entry-state-mtime state)))
+    (:directory (directory-state (entry-state-mode state)))
+    (:symlink (symlink-state (copy-seq (entry-state-target state))))))
+
 (defun view-path-state (view path &key max-bytes)
   "ENTRY-STATE of PATH in VIEW. A staged file's hash is its blob name."
   (let ((entry (%view-entry view path)))
     (if entry
         (tx-path-staged entry)
-        (workspace-state (store-view-store view) path :max-bytes max-bytes))))
+        (let* ((store (store-view-store view))
+               (cache (%view-disk-cache store))
+               (key (list store path)))
+          (if cache
+              (multiple-value-bind (snapshot present) (gethash key cache)
+                (unless present
+                  (multiple-value-bind (state octets)
+                      (%state-at store (%workspace-path store path) :max-bytes max-bytes)
+                    (setf snapshot (cons state octets)
+                          (gethash key cache) snapshot)))
+                (when (and max-bytes (cdr snapshot) (> (length (cdr snapshot)) max-bytes))
+                  (error 'store-byte-limit-error :operation "read" :path (%workspace-path store path)
+                                                 :detail "file exceeds byte limit"))
+                (%copy-cached-state (car snapshot)))
+              (workspace-state store path :max-bytes max-bytes))))))
 
 (defun view-path-kind (view path)
   "The ENTRY-STATE of PATH in VIEW with its kind, mode, and (for a symlink)
@@ -51,7 +77,13 @@ any other path's is the disk's."
         (let ((staged (tx-path-staged entry)))
           (and (eq (entry-state-kind staged) :file)
                (read-blob store (entry-state-hash staged) :max-bytes max-bytes)))
-        (%read-file-if-exists store (%workspace-path store path) :max-bytes max-bytes))))
+        (let ((cache (%view-disk-cache store)))
+          (if cache
+              (let ((key (list store path)))
+                (view-path-state view path :max-bytes max-bytes)
+                (let ((octets (cdr (gethash key cache))))
+                  (and octets (copy-seq octets))))
+              (%read-file-if-exists store (%workspace-path store path) :max-bytes max-bytes))))))
 
 (defun %view-children (view path)
   "Relative paths of PATH's entries in VIEW, sorted, `.aitools-*.tmp` files

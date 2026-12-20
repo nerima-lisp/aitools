@@ -94,9 +94,9 @@
 
 (defun %handwritten-production-package-p (name)
   (let ((normalized (string-upcase name)))
-    (or (member normalized '("AITOOLS.DATA" "AITOOLS/CLI") :test #'string=)
+    (or (member normalized (quote ("AITOOLS.DATA" "AITOOLS/CLI")) :test (function string=))
         (loop for context in *all-contexts*
-              thereis (loop for layer in '(:domain :application :infrastructure :presentation)
+              thereis (loop for layer in (quote (:domain :application :infrastructure :presentation :composition))
                             thereis (string= normalized (context-package-name context layer)))))))
 
 (defun %handwritten-unique-candidates (candidates)

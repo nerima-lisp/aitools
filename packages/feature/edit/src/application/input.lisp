@@ -105,7 +105,7 @@ text) with TEXT the raw input, recorded as --stdin-data."
         message))))
 
 (defun %absolute-input-path (boundaries path)
-  (aitools.workspace.application:user-path-absolute (cl-boundary-kit:boundary-context-require boundaries :edit-workspace-host) path))
+  (aitools.workspace.application:user-path-absolute (cl-boundary-kit:boundary-context-require boundaries :workspace-host) path))
 
 (defun inline-stdin-options (options text)
   (let ((copy (copy-list options)))

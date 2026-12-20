@@ -62,15 +62,15 @@
   "Call FUNCTION with *BOUNDARIES* opening stores whose context is the production one with OVERRIDES in place."
   (let ((*boundaries*
           (make-edit-test-boundaries
-           :edit-workspace-host (cl-boundary-kit:boundary-context-require *boundaries* :edit-workspace-host)
-           :edit-open-store
+           :workspace-host (cl-boundary-kit:boundary-context-require *boundaries* :workspace-host)
+           :open-store
            (lambda (root)
              (aitools.store.application:make-store
               (apply (function cl-boundary-kit:boundary-context-with)
                      (aitools.store.infrastructure:make-posix-store-io :root *root*)
                      overrides)
               root *home* :temporary (%temporary-area-p root)))
-           :edit-text-source (cl-boundary-kit:boundary-context-require *boundaries* :edit-text-source)
+           :text-source (cl-boundary-kit:boundary-context-require *boundaries* :text-source)
            :edit-read-stdin-octets (cl-boundary-kit:boundary-context-require *boundaries* :edit-read-stdin-octets)
            :edit-universal-now (function aitools.edit.infrastructure:universal-now))))
     (funcall function)))
@@ -143,9 +143,9 @@
       (let* ((host (aitools.workspace.infrastructure:make-host-workspace-boundaries
                     :home-directory (lambda () (disk "fixture-home"))))
              (*boundaries* (make-edit-test-boundaries
-                       :edit-workspace-host host
-                       :edit-open-store #'open-store
-                       :edit-text-source (cl-boundary-kit:boundary-context-require *boundaries* :edit-text-source)
+                       :workspace-host host
+                       :open-store #'open-store
+                       :text-source (cl-boundary-kit:boundary-context-require *boundaries* :text-source)
                        :edit-read-stdin-octets (cl-boundary-kit:boundary-context-require *boundaries* :edit-read-stdin-octets)
                        :edit-universal-now #'aitools.edit.infrastructure:universal-now))
              (before (snapshot)))

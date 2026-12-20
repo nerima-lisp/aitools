@@ -61,7 +61,7 @@
           (cons :process-universal-time (function get-universal-time))
           (cons :process-monotonic-ms (function %monotonic-ms))
           (cons :process-sleep-ms (function %sleep-ms))
-          (cons :process-workspace-host workspace-host)
+          (cons :workspace-host workspace-host)
           (cons :process-temporary-directory
                 (%temporary-directory-function state-directory-function)))))
 

@@ -28,6 +28,7 @@
 (defun json-object-pairs (object)
   "OBJECT's members as a fresh alist, in document order."
   (json-kit:json-object-members object))
+(defun json-write-value (value) (cond ((json-object-value-p value) (aitools.kernel.domain:make-json-obj (mapcar (lambda (member) (cons (car member) (json-write-value (cdr member)))) (json-object-pairs value)))) ((json-array-value-p value) (map (quote vector) (function json-write-value) value)) ((numberp value) (aitools.kernel.domain:make-json-num (json-kit:stringify value))) (t value)))
 
 (defun json-array-value-p (value)
   (and (vectorp value) (not (stringp value))))

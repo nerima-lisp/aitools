@@ -7,7 +7,7 @@
                boundaries :path nil)
               :to-equal "argument.invalid"))
     (let ((production (make-org-write-flow-boundaries)))
-      (dolist (capability (list :org-open-store :org-edit :org-write))
+      (dolist (capability (list :open-store :org-edit :org-write))
         (expect (org-flow-error-code
                  (function aitools.org.application:org-todo-set/k)
                  (cl-boundary-kit:boundary-context-with

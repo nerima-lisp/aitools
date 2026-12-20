@@ -89,6 +89,7 @@
                               :to-be
                               (- closed closed-before))))))))))
 
+(progn
 (describe "aitools.store transaction commit requests"
           (it "plans every staged entry kind before lexically earlier deletions"
               (call-with-temp-store
@@ -195,3 +196,13 @@
                      (expect (change-request-target (seventh requests))
                              :to-equal
                              "target")))))))
+(describe "precomputed blob hashes"
+  (it "stores matching content and rejects malformed hashes"
+    (call-with-temp-store
+     (lambda (store)
+       (let* ((bytes (sb-ext:string-to-octets "known" :external-format :utf-8))
+              (hash (aitools.kernel.domain:content-hash bytes)))
+         (with-workspace-lock (store +default-lock-timeout-ms+ :on-timeout (error "lock timeout"))
+           (expect (write-blob store bytes :known-hash hash) :to-equal hash)
+           (expect (read-blob store hash) :to-equalp bytes)
+           (signals store-format-error (write-blob store bytes :known-hash "../bad")))))))))

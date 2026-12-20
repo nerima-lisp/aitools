@@ -46,7 +46,7 @@ handles, not as an SBCL stream condition."
              (type (logand mode sb-posix:s-ifmt))
              (mtime (sb-posix:stat-mtime stat))
              (links (sb-posix:stat-nlink stat))
-             (identity (format nil "~D:~D" (sb-posix:stat-dev stat) (sb-posix:stat-ino stat))))
+             (identity (cons (sb-posix:stat-dev stat) (sb-posix:stat-ino stat))))
         (cond ((= type sb-posix:s-ifreg) (values :file (logand mode #o7777) nil mtime links identity))
               ((= type sb-posix:s-ifdir) (values :directory (logand mode #o7777) nil mtime links identity))
               ((= type sb-posix:s-iflnk) (values :symlink nil (sb-posix:readlink path) mtime links identity))
@@ -86,7 +86,7 @@ handles, not as an SBCL stream condition."
   (defun %descriptor-info (fd path)
     (let* ((stat (%syscall ("fstat" path) (sb-posix:fstat fd)))
            (kind (%mode-kind (sb-posix:stat-mode stat)))
-           (identity (format nil "~D:~D" (sb-posix:stat-dev stat) (sb-posix:stat-ino stat))))
+           (identity (cons (sb-posix:stat-dev stat) (sb-posix:stat-ino stat))))
       (values kind identity)))
   (defun %search-directory-flags ()
     (logior +o-cloexec+ #+darwin +o-search+ #+linux +o-path+ #+linux sb-posix:o-directory))
@@ -162,45 +162,52 @@ handles, not as an SBCL stream condition."
   (defun %close-search-directory (fd)
     (sb-posix:close fd)))
 
-(defun %call-with-parent (root path function) "Call FUNCTION with a pinned parent descriptor for PATH. Writes refuse a missing, invalid or unresolved workspace root." (declare (type function function)) (let ((state-home (and (consp root) (cdr root)))) (when (consp root) (setf root (car root))) (unless (and (stringp root)
-               (plusp (length root))
-               (char= (char root 0) #\/)
-               (stringp path)
-               (plusp (length path))
-               (char= (char path 0) #\/))
-    (error 'aitools.store.application:store-io-error
-           :operation "open"
-           :path (or path "")
-           :detail "workspace root is missing or invalid"))
-  (let* ((slash (and (stringp state-home) (position #\/ state-home :from-end t))) (base (and slash (plusp slash) (subseq state-home 0 slash))) (inside (and base (or (string= state-home path) (%relative-below state-home path)))) (real (and inside (%real-directory base)))) (if real (%call-with-parent real (concatenate (quote string) real "/" (%relative-below base path)) function) (let ((fd (%open-search-root root))) (unwind-protect
-         (let ((relative (%relative-below root path)))
-           (cond ((string= root path)
-                  (funcall function fd "."))
-                 (relative
-                  (let* ((components
-                           (loop with start = 0
-                                 for slash = (position #\/ relative :start start)
-                                 for component = (subseq relative start (or slash (length relative)))
-                                 unless (zerop (length component)) collect component
-                                 while slash
-                                 do (setf start (1+ slash))))
-                         (walked root))
-                    (when (or (null components)
-                              (some (lambda (component)
-                                      (or (string= component ".")
-                                          (string= component "..")))
-                                    components))
-                      (error 'aitools.store.application:store-io-error
-                             :operation "open"
-                             :path path
-                             :detail "path is not beneath the workspace root"))
-                    (dolist (component (butlast components))
-                      (let ((next (%open-directory-at fd component
-                                                      (format nil "~A/~A" walked component))))
-                        (sb-posix:close fd)
-                        (setf fd next
-                              walked (format nil "~A/~A" walked component))))
-                    (funcall function fd (car (last components)))))
-                 (t (%call-with-parent "/" path function))))
-      (sb-posix:close fd)))))))
+(defun %call-with-parent (root path function &optional internal-root-p)
+  "Call FUNCTION with a pinned parent descriptor for PATH. Writes refuse a missing, invalid or unresolved workspace root."
+  (declare (type function function))
+  (let ((state-home (and (consp root) (cdr root))))
+    (when (consp root) (setf root (car root)))
+    (unless (and (stringp root)
+                 (or (> (length root) 1) (and internal-root-p (string= root "/")))
+                 (char= (char root 0) #\/)
+                 (stringp path) (plusp (length path)) (char= (char path 0) #\/))
+      (error 'aitools.store.application:store-io-error
+             :operation "open" :path (or path "") :detail "workspace root is missing or invalid"))
+    (let ((fd (%open-search-root root)))
+      (unwind-protect
+          (progn
+            (unless internal-root-p
+              (let ((actual (sb-posix:fstat fd)) (system-root (sb-posix:stat "/")))
+                (when (and (= (sb-posix:stat-dev actual) (sb-posix:stat-dev system-root))
+                           (= (sb-posix:stat-ino actual) (sb-posix:stat-ino system-root)))
+                  (error 'aitools.store.application:store-io-error
+                         :operation "open" :path path :detail "workspace root is missing or invalid"))))
+            (let* ((slash (and (stringp state-home) (position #\/ state-home :from-end t)))
+                   (base (and slash (plusp slash) (subseq state-home 0 slash)))
+                   (inside (and base (or (string= state-home path) (%relative-below state-home path))))
+                   (real (and inside (%real-directory base))))
+              (if real
+                  (%call-with-parent real (concatenate 'string real "/" (%relative-below base path))
+                                     function (string= real "/"))
+                (let ((relative (%relative-below root path)))
+                  (cond ((string= root path) (funcall function fd "."))
+                        (relative
+                         (let* ((components
+                                 (loop with start = 0 for slash = (position #\/ relative :start start)
+                                       for component = (subseq relative start (or slash (length relative)))
+                                       unless (zerop (length component)) collect component
+                                       while slash do (setf start (1+ slash))))
+                                (walked root))
+                           (when (or (null components)
+                                     (some (lambda (component) (or (string= component ".") (string= component "..")))
+                                           components))
+                             (error 'aitools.store.application:store-io-error
+                                    :operation "open" :path path :detail "path is not beneath the workspace root"))
+                           (dolist (component (butlast components))
+                             (let ((next (%open-directory-at fd component (format nil "~A/~A" walked component))))
+                               (sb-posix:close fd)
+                               (setf fd next walked (format nil "~A/~A" walked component))))
+                           (funcall function fd (car (last components)))))
+                        (t (%call-with-parent "/" path function t)))))))
+        (sb-posix:close fd)))))
 

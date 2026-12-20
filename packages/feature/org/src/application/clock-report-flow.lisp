@@ -28,6 +28,6 @@
                                                                                                                                        (cons "through" (getf result :through))
                                                                                                                                        (cons "total_minutes" (getf result :total-minutes))
                                                                                                                                        (cons "rows" (mapcar #'%org-clock-row-json (getf result :rows)))
-                                                                                                       (cons "warnings" (getf result :warnings)))))))
+                                                                                                       (cons "warnings" (map (quote vector) (function %org-clock-warning-json) (getf result :warnings))))))))
                                                                         (:on-error (code message &key repairs diagnostics)
                                                                                    (aitools.kernel.domain:flow-continue :on-error code message :repairs repairs :diagnostics diagnostics)))))

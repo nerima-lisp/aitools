@@ -32,65 +32,9 @@
                   :package
                   "AITOOLS.EDIT.APPLICATION"
                   :symbol
-                  "%APPLY-PLAN"
-                  :reason
-                  "SB-COVER reports the :PATH keyword binding in the FLOW-CALL error continuation as an uncovered expression; the plan error spec asserts the missing-source refusal.")
-           (:kind :expression
-                  :package
-                  "AITOOLS.EDIT.APPLICATION"
-                  :symbol
-                  "%EDIT-PLAN"
-                  :reason
-                  "SB-COVER reports the :PATH keyword binding in the FLOW-CALL error continuation as an uncovered expression; the plan error spec asserts the missing-source refusal.")
-           (:kind :expression
-                  :package
-                  "AITOOLS.EDIT.APPLICATION"
-                  :symbol
-                  "%INSERT-PLAN"
-                  :reason
-                  "SB-COVER reports the :PATH keyword binding in the FLOW-CALL error continuation as an uncovered expression; the plan error spec asserts the missing-source refusal.")
-           (:kind :expression
-                  :package
-                  "AITOOLS.EDIT.APPLICATION"
-                  :symbol
-                  "%JSON-PLAN"
-                  :reason
-                  "SB-COVER leaves the :PATH keyword binding in the explicit reader error callback lambda list unmarked; JSON repair specs assert the error and path-specific repair.")
-           (:kind :expression
-                  :package
-                  "AITOOLS.EDIT.APPLICATION"
-                  :symbol
-                  "%TRANSFORM-PLAN-FROM-DOCUMENT/K"
-                  :reason
-                  "SB-COVER reports the candidate keyword binding in a FLOW-CALL continuation as an uncovered expression; transform specs assert candidate-bearing rejection behavior.")
-           (:kind :expression
-                  :package
-                  "AITOOLS.EDIT.APPLICATION"
-                  :symbol
-                  "%RUN-TRANSFORM-PLAN/K"
-                  :reason
-                  "SB-COVER reports the candidate and diagnostic keyword bindings in FLOW-CALL continuations as uncovered expressions; transform specs assert both rejection forms.")
-           (:kind :expression
-                  :package
-                  "AITOOLS.EDIT.APPLICATION"
-                  :symbol
                   "%MOVE-LINES-PLAN"
                   :reason
                   "SB-COVER reports the :PATH keyword bindings in source and destination FLOW-CALL error continuations as uncovered expressions; plan specs assert missing-source and invalid-UTF-8 refusals.")
-           (:kind :expression
-                  :package
-                  "AITOOLS.EDIT.APPLICATION"
-                  :symbol
-                  "%REPLACE-PLAN"
-                  :reason
-                  "SB-COVER reports the :PATH keyword binding in the FLOW-CALL error continuation as an uncovered expression; the plan error spec asserts the missing-path refusal.")
-           (:kind :expression
-                  :package
-                  "AITOOLS.EDIT.APPLICATION"
-                  :symbol
-                  "%READ-FORMAT/K"
-                  :reason
-                  "SB-COVER reports the :PATH keyword binding in the FLOW-CALL error continuation as an uncovered expression; the format-read spec asserts the missing-file error.")
            (:kind :expression :package "AITOOLS.EDIT.APPLICATION" :symbol "*PREPARERS*" :reason "SB-COVER does not record the one-time top-level DEFVAR initializer; command-input specs exercise the initialized preparer registry.")
            (:kind :branch :package "AITOOLS.EDIT.APPLICATION" :symbol "WRITE-PLAN" :reason "SB-COVER does not attribute generated DEFSTRUCT slot type guards; command specs exercise valid and invalid precommit-check values.")
            (:kind :expression :package "AITOOLS.EDIT.DOMAIN" :symbol "JSON-ADD" :reason "SB-COVER does not attribute the array-mode keyword initializer; JSON specs omit :ARRAY-MODE and assert middle insertion and append behavior.")

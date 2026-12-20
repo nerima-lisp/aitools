@@ -108,7 +108,7 @@
    #:json-pointer-array-index
    #:json-equal
    ;; json-model.lisp
-   #:json-value-model
+   #:json-value-model #:json-obj #:json-obj-p #:make-json-obj #:json-obj-members #:json-num #:json-num-p #:make-json-num #:json-num-text
    #:make-json-value-model
    #:json-model-error
    #:json-model-error-code

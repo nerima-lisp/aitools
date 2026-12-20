@@ -29,9 +29,9 @@
                                             read-stdin-octets parse-markdown splice-section)
   (let ((boundaries (cl-boundary-kit:make-boundary-context)))
     (dolist (capability
-             (list (cons :md-workspace-host workspace-host)
+             (list (cons :workspace-host workspace-host)
                    (cons :md-text-context text-context)
-                   (cons :md-open-store open-store)
+                   (cons :open-store open-store)
                    (cons :md-read-stdin-octets read-stdin-octets)
                    (cons :md-parse-markdown parse-markdown)
                    (cons :md-splice-section splice-section)))
@@ -68,7 +68,7 @@
        (cl-boundary-kit:make-boundary-context
         :text-read-sniffed (function read-sniffed))
        :parse-markdown
-       (or parser (function aitools.md.infrastructure:parse-md-source))))))
+       (or parser (function aitools.md.domain:parse-md-source))))))
 
 (describe "Markdown commands through the loaded dispatcher"
   (cl-weave:it-property "lists duplicate headings and reads each selected section completely"

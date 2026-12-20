@@ -136,7 +136,7 @@
              (aitools.inspect.composition::make-inspect-dependencies
               :workspace-host host)))
       (expect (cl-boundary-kit:boundary-context-require
-               boundaries :inspect-workspace-host)
+               boundaries :workspace-host)
               :to-be host)
       (expect (cl-boundary-kit:boundary-context-require
                boundaries :inspect-text-context)

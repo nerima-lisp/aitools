@@ -38,7 +38,7 @@
                                                :process-universal-time
                                                :process-monotonic-ms
                                                :process-sleep-ms
-                                               :process-workspace-host
+                                               :workspace-host
                                                :process-temporary-directory)))
                      (boundaries
                       (aitools.process.composition::make-process-dependencies))
@@ -49,7 +49,7 @@
                                 (cl-boundary-kit:boundary-context-require
                                  boundaries
                                  key)))
-                           (unless (eq key :process-workspace-host)
+                           (unless (eq key :workspace-host)
                              (expect (functionp capability) :to-be t))
                            key))
                        keys)))

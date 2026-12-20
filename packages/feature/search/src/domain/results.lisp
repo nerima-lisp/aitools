@@ -37,7 +37,7 @@ FOUND-MATCHes (matches mode only); the counts are always exact."
         (when start
           (setf (svref groups i) (cons start (hit-group-end hit (1+ i)))))))))
 
-(defun search-file (matcher octets mode keep)
+(defun search-file (matcher octets mode keep &key count-matches)
   "Search OCTETS (a whole text file) and return its FILE-OUTCOME. MODE is
 :BLOCKS, :MATCHES, :COUNT, :FILES, or :FILES-WITHOUT-MATCH; blocks and
 matches keep the positions of at most KEEP lines or matches (no file can
@@ -76,13 +76,21 @@ contribute more than `--limit` of them), while the counts stay exact."
           ((:count :files :files-without-match)
            (let ((count 0))
              (declare (type fixnum count))
-             (flet ((on-line (line start end)
-                      (declare (ignore line start end))
-                      (incf count)
-                      nil))
-               (declare (dynamic-extent #'on-line))
-               (map-selected-lines #'on-line matcher octets))
-             (%make-file-outcome nil '() count 0 '())))))))
+             (if count-matches
+                 (flet ((on-match (index result line line-start)
+                          (declare (ignore index result line line-start))
+                          (incf count)
+                          nil))
+                   (declare (dynamic-extent #'on-match))
+                   (map-matches #'on-match matcher octets))
+                 (flet ((on-line (line start end)
+                          (declare (ignore line start end))
+                          (incf count)
+                          nil))
+                   (declare (dynamic-extent #'on-line))
+                   (map-selected-lines #'on-line matcher octets)))
+             (%make-file-outcome nil '() (if count-matches 0 count)
+                                 (if count-matches count 0) '())))))))
 
 ;;; Rendering
 

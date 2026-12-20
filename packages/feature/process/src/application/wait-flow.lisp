@@ -112,7 +112,7 @@ a condition known to turn true at that moment."
 (defun %wait-file-path (boundaries file)
   "--file as the user typed it, made absolute against the working directory
 (the shared rule of AITOOLS.WORKSPACE.APPLICATION:USER-PATH-ABSOLUTE)."
-  (let ((host (cl-boundary-kit:boundary-context-require boundaries :process-workspace-host)))
+  (let ((host (cl-boundary-kit:boundary-context-require boundaries :workspace-host)))
     (if (and file host)
         (aitools.workspace.application:user-path-absolute host file)
         file)))

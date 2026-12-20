@@ -160,7 +160,7 @@
             :lookup-function #'net-e2e-lookup))
          (http-send
            (if (member http-mode '("transport" "unavailable") :test #'string=)
-               (aitools.net.infrastructure:make-http-requester resolver)
+               (aitools.net.infrastructure:make-http-requester resolver (if (string= http-mode "unavailable") (lambda (&rest arguments) (declare (ignore arguments)) (error (make-condition (quote http-kit:http-unsupported-feature) :message "fixture feature unavailable" :feature :fixture))) (function http-kit/client:http-client-send)))
              #'net-e2e-http-send)))
     (setf boundaries
           (cl-boundary-kit:boundary-context-with
@@ -176,16 +176,7 @@
     (setf (third registration) (function net-e2e-dependencies)))
   (setf aitools/cli::*application*
         (multiple-value-list (aitools/cli::build-app)))
-  (if (string= (or (uiop:getenv "AITOOLS_E2E_NET_HTTP_MODE") "") "unavailable")
-      (let ((aitools.net.infrastructure::*http-client-send-function*
-              (lambda (&rest arguments)
-                (declare (ignore arguments))
-                (error
-                 (make-condition 'http-kit:http-unsupported-feature
-                                 :message "fixture feature unavailable"
-                                 :feature :fixture)))))
-        (aitools/cli::image-entry-point))
-    (aitools/cli::image-entry-point)))
+  (aitools/cli::image-entry-point))
 
 (defmethod asdf:output-files :around
     ((operation asdf:program-op)

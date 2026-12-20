@@ -99,7 +99,7 @@
               (root (tx-root-directory (store-state-directory store)))
               (staging-path (join-path root (format nil ".~A.creating" tx-id))))
          (with-temp-dir (staging store staging-path)
-           (flet ((put (file text) (%io store create-file (join-path staging file) (string-octets text))))
+           (flet ((put (file text) (%create-file store (join-path staging file) (string-octets text))))
              (put "meta.json" (encode-tx-meta (make-tx-meta :id tx-id :name name :created created)))
              (put "ops.jsonl" "")
              (put "reads.json" (encode-tx-reads '()))

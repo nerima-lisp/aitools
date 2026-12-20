@@ -162,12 +162,12 @@
   #+linux
   (it "checks the deadline at every workspace ancestor"
     (let ((total 0))
-      (aitools.env.infrastructure::%workspace-root :check-deadline (lambda () (incf total)))
+      (aitools.workspace.infrastructure:workspace-marker-root :check-deadline (lambda () (incf total)))
       (expect (plusp total) :to-be t)
       (loop for stop from 1 to total
             do (let ((checks 0) (expired nil))
                  (handler-case
-                     (aitools.env.infrastructure::%workspace-root
+                     (aitools.workspace.infrastructure:workspace-marker-root
                       :check-deadline
                       (lambda ()
                         (incf checks)

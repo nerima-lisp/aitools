@@ -6,7 +6,11 @@
     (let* ((programs (matcher-programs matcher))
            (with-index (> (length programs) 1))
            (items '()) (remaining limit) (truncated nil) (characters 0)
-           (total 0) (entries 0) (files-scanned 0) (skipped '()))
+           (total 0) (entries 0) (files-scanned 0) (skipped '())
+           (deadline (%run-deadline))
+           (worker (%search-worker session matcher output limit deadline))
+           (count-worker (%search-worker session matcher :count limit deadline
+                                         :count-matches (eq output :matches))))
       (flet ((skip (path reason)
                (push (json-object-from-alist
                       (list (cons "path" path) (cons "reason" reason)))
@@ -19,7 +23,11 @@
         (apply #'aitools.workspace.application:call-with-workspace-scan/k
                (%host session) (session-root session)
                :paths (%start-paths session paths)
-               :work (%search-worker session matcher output limit (%run-deadline))
+               :work (lambda (entry)
+                       (funcall (if (and (zerop remaining)
+                                         (member output '(:blocks :matches)))
+                                    count-worker worker)
+                                entry))
                :on-skip (lambda (entry reason)
                           (skip
                            (aitools.workspace.application:scan-entry-path entry)

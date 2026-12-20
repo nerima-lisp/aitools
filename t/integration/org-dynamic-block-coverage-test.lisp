@@ -51,12 +51,7 @@
                         (aitools.test.support:envelope-value warning "line")
                         (aitools.test.support:envelope-value warning "source")))))
 
-(defun %dyn-warning-entries (vector)
-  "The (path line source) of each warning object in VECTOR."
-  (loop for warning across vector
-        collect (list (json-field warning "path")
-                      (json-field warning "line")
-                      (json-field warning "source"))))
+(defun %dyn-warning-entries (vector) (loop for warning across vector collect warning))
 
 (defun %dyn-engine (source &optional source-name)
   (multiple-value-bind (document failure)

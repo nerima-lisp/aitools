@@ -129,8 +129,19 @@ call sites for the names). Production never binds it.")
 
 ;;; Dispatch Store-specific operations through the boundary context.
 
-(defmacro %io (store primitive &rest arguments)
-  `(funcall (cl-boundary-kit:boundary-context-require
-             (store-boundaries ,store)
-             ,(intern (symbol-name primitive) :keyword))
-            ,@arguments))
+(defvar *disk-view-caches* nil)
+
+(progn
+  (defmacro %io (store primitive &rest arguments)
+    (let ((operation (intern (symbol-name primitive) :keyword)))
+      (if (member operation '(:append-file :rename :unlink :mkdir :rmdir :chmod :set-mtime :symlink))
+          `(progn
+             (dolist (cache *disk-view-caches*) (clrhash (cdr cache)))
+             (funcall (cl-boundary-kit:boundary-context-require (store-boundaries ,store) ,operation)
+                      ,@arguments))
+          `(funcall (cl-boundary-kit:boundary-context-require (store-boundaries ,store) ,operation)
+                    ,@arguments))))
+  (defmacro %create-file (store &rest arguments)
+    `(progn
+       (dolist (cache *disk-view-caches*) (clrhash (cdr cache)))
+       (%io ,store create-file ,@arguments))))

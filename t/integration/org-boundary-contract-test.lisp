@@ -17,11 +17,7 @@
   (when (consp form)
     (let ((key (and (consp (cdr form)) (consp (cddr form)) (third form))))
       (append
-       (when (and (eq (first form)
-                      (quote cl-boundary-kit:boundary-context-require))
-                  (keywordp key)
-                  (>= (length (symbol-name key)) 4)
-                  (string= (subseq (symbol-name key) 0 4) "ORG-"))
+       (when (and (eq (first form) (quote cl-boundary-kit:boundary-context-require)) (keywordp key) (or (and (>= (length (symbol-name key)) 4) (string= (subseq (symbol-name key) 0 4) "ORG-")) (member key (quote (:workspace-host :open-store :text-source)))))
          (list key))
        (%org-boundary-keys-in-form (car form))
        (%org-boundary-keys-in-form (cdr form))))))
@@ -63,9 +59,9 @@
   (it "registers each capability required by application flows"
     (let* ((required-keys (%org-required-boundary-keys))
            (expected-keys
-             (list :org-workspace-host :org-text-source :org-max-input-bytes
+             (list :workspace-host :text-source :org-max-input-bytes
                    :org-parse :org-outline :org-query :org-export
-                   :org-open-store :org-write :org-edit :org-archive :org-agenda
+                   :open-store :org-write :org-edit :org-archive :org-agenda
                    :org-clock-report))
            (workspace-host
              (aitools.workspace.infrastructure:make-host-workspace-boundaries))
@@ -93,17 +89,17 @@
               required-keys)
        :to-be t)
       (expect (cl-boundary-kit:boundary-context-require
-               boundaries :org-workspace-host)
+               boundaries :workspace-host)
               :to-be workspace-host)
       (expect (cl-boundary-kit:boundary-context-require
-               boundaries :org-text-source)
+               boundaries :text-source)
               :to-be text-source)
       (expect (integerp
                (cl-boundary-kit:boundary-context-require
                 boundaries :org-max-input-bytes))
               :to-be t)
       (dolist (key
-               (list :org-open-store :org-parse :org-outline :org-query
+               (list :open-store :org-parse :org-outline :org-query
                      :org-export :org-write :org-edit :org-archive :org-agenda
                      :org-clock-report))
         (expect

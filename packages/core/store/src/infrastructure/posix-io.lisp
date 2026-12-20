@@ -73,10 +73,16 @@
   (sb-posix:close fd))
 
 (defun %random-hex (count)
-  (with-open-file (stream "/dev/urandom" :element-type '(unsigned-byte 8))
-    (let ((bytes (make-array (ceiling count 2) :element-type '(unsigned-byte 8))))
-      (read-sequence bytes stream)
-      (subseq (format nil "~(~{~2,'0X~}~)" (coerce bytes 'list)) 0 count))))
+  (let ((bytes (make-array (ceiling count 2) :element-type '(unsigned-byte 8))))
+    (sb-sys:with-pinned-objects (bytes)
+      (loop for offset from 0 below (length bytes) by 256
+            for length = (min 256 (- (length bytes) offset))
+            do (%alien-call ("getentropy" "/dev/urandom") "getentropy"
+                            (function sb-alien:int (* sb-alien:unsigned-char) sb-alien:unsigned-long)
+                            (sb-alien:sap-alien (sb-sys:sap+ (sb-sys:vector-sap bytes) offset)
+                                                (* sb-alien:unsigned-char))
+                            length)))
+    (subseq (format nil "~(~{~2,'0X~}~)" (coerce bytes 'list)) 0 count)))
 
 (defun %strip-trailing-slash (path)
   (if (and (> (length path) 1) (char= (char path (1- (length path))) #\/))
@@ -103,10 +109,12 @@ names the path, while TO is what blocks the rename. The detail names FROM."
 
 (defun make-posix-store-io (&key root (clock (cl-boundary-kit:make-clock)) (sleeper (cl-boundary-kit:make-sleeper)) state-home)
   "The POSIX Store boundary context. Writes require ROOT to resolve to an absolute directory. Changes below ROOT use pinned parent directories; see this file's header. The context carries CLOCK and SLEEPER for Store construction and retry."
-  (let ((root (cons (and root (%strip-trailing-slash root)) state-home))) (cl-boundary-kit:make-boundary-context
-     :clock clock
-     :sleeper sleeper
-     :lstat #'%lstat
+  (let ((root (cons (and root (%strip-trailing-slash root)) state-home))) (cl-boundary-kit:make-boundary-context :clock clock :sleeper sleeper :symlink-mode (lambda ()
+       #+darwin
+       (logandc2 #o777
+                 (parse-integer (uiop:run-program (list "/bin/sh" "-c" "umask") :output :string)
+                                :radix 8 :junk-allowed t))
+       #-darwin #o777) :lstat #'%lstat
      :open-search-root #'%open-search-root
      :open-search-entry #'%open-search-entry
      :close-search-directory #'%close-search-directory

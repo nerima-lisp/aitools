@@ -14,8 +14,6 @@
     key)
    arguments))
 
-(defun %ensure-directory (store path) (aitools.store.application::%ensure-directory store path))
-
 (defun %remove-tree (store path)
   (handler-case (case (%io store :lstat path)
                   (:directory
@@ -98,12 +96,11 @@
 tmp/ area, after removing entries there older than 7 days. Not
 journaled; the returned absolute path is a valid write target inside the workspace boundary."
   (let ((suffix (or (getf options :suffix) ""))
-        (host (cl-boundary-kit:boundary-context-require boundaries :edit-workspace-host)))
+        (host (cl-boundary-kit:boundary-context-require boundaries :workspace-host)))
     (if (or (find #\/ suffix) (find (code-char 0) suffix))
         (aitools.kernel.domain:flow-continue
          :on-error "argument.invalid" "--suffix must not contain / or NUL")
-        (aitools.workspace.application:call-with-resolved-root/k
-         host :root root
+        (aitools.workspace.application:call-with-current-root/k host :root root
          :on-error (lambda (reason path)
                      (aitools.kernel.domain:flow-continue
                       :on-error
@@ -111,7 +108,7 @@ journaled; the returned absolute path is a valid write target inside the workspa
                       (format nil "workspace root ~A is not a usable directory" path)))
          :on-resolved
          (lambda (workspace-root)
-           (let* ((store (funcall (cl-boundary-kit:boundary-context-require boundaries :edit-open-store)
+           (let* ((store (funcall (cl-boundary-kit:boundary-context-require boundaries :open-store)
                                   (aitools.workspace.application:workspace-root-real workspace-root)))
                   (tmp
                    (let ((path
@@ -128,7 +125,7 @@ journaled; the returned absolute path is a valid write target inside the workspa
                       ;; The state home may sit behind a symlink ($XDG_STATE_HOME=/tmp/x,
                       ;; /tmp -> /private/tmp): create and answer the real path, the
                       ;; form the write boundary compares a mktemp path with.
-                      (%ensure-directory store tmp)
+                      (aitools.store.application:ensure-store-directory store tmp)
                       (dolist (name (%io store :list-directory tmp))
                         (let* ((path (aitools.workspace.domain:join-path tmp name))
                                (entry (aitools.workspace.application:host-stat host path)))

@@ -17,15 +17,15 @@
 (defun call-with-mktemp-boundaries (overrides function)
   (let* ((boundaries *boundaries*)
          (*boundaries*
-           (make-edit-test-boundaries :edit-workspace-host (cl-boundary-kit:boundary-context-require boundaries :edit-workspace-host)
-            :edit-open-store
+           (make-edit-test-boundaries :workspace-host (cl-boundary-kit:boundary-context-require boundaries :workspace-host)
+            :open-store
             (lambda (root)
               (aitools.store.application:make-store
                (apply (function cl-boundary-kit:boundary-context-with)
                       (aitools.store.infrastructure:make-posix-store-io :root root)
                       overrides)
                root *home* :temporary (%temporary-area-p root)))
-            :edit-text-source (cl-boundary-kit:boundary-context-require boundaries :edit-text-source)
+            :text-source (cl-boundary-kit:boundary-context-require boundaries :text-source)
             :edit-read-stdin-octets
             (cl-boundary-kit:boundary-context-require boundaries :edit-read-stdin-octets)
             :edit-universal-now (cl-boundary-kit:boundary-context-require boundaries :edit-universal-now)

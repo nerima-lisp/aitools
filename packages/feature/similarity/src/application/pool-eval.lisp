@@ -1,7 +1,7 @@
 (in-package #:aitools.similarity.application)
 
 (defun %load-label-files (boundaries paths)
-  (let ((host (cl-boundary-kit:boundary-context-require boundaries :similarity-workspace-host))
+  (let ((host (cl-boundary-kit:boundary-context-require boundaries :workspace-host))
         (result nil))
     (dolist (path paths)
       (let ((bytes (aitools.workspace.application:host-read-octets

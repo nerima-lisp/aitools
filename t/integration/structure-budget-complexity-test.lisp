@@ -158,27 +158,6 @@
          violations)))
     (sort violations #'string<)))
 
-(defun %complex-budget-fixture-violations (depth ratchet
-                                           &optional
-                                             (definition-template
-                                               "(defun fixture () ~A)~%"))
-  (aitools.test.support:call-with-workspace
-   (lambda (root state)
-     (declare (ignore state))
-     (let* ((root-pathname (uiop:ensure-directory-pathname root))
-            (source-path
-              (merge-pathnames "src/composition.lisp" root-pathname))
-            (form "nil"))
-       (loop repeat depth
-             do (setf form (format nil "(if t ~A nil)" form)))
-       (ensure-directories-exist source-path)
-       (with-open-file (output source-path
-                               :direction :output
-                               :if-exists :supersede)
-         (format output definition-template form))
-       (let ((*complex-function-ratchet* ratchet))
-         (complex-function-violations root-pathname))))
-   :prefix "aitools-complex-budget"))
 (describe "aitools structure budgets (control nesting)"
   (it "keeps the fixed inventory of deeply nested functions at or below measured depths"
     (expect *complex-function-depth-limit* :to-equal 4)

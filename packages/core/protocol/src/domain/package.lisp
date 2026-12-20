@@ -18,6 +18,8 @@
    #:*error-codes*
    ;; redaction.lisp
    #:redact-secrets
+   ;; redaction.lisp
+   #:redaction-safe-lowercase-key-p
    #:redact-secret-sequence
    #:secret-key-name-p
    ;; shell-words.lisp
@@ -30,7 +32,7 @@
    #:correspondence-name-p
    #:repairs-for-unknown-name
    ;; schema-model.lisp
-   #:make-command-schema
+   #:scan-option-definitions #:make-command-schema #:make-command-schema-from-plist
    #:command-schema
    #:command-schema-p
    #:command-schema-name

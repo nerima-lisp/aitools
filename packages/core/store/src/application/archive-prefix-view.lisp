@@ -134,7 +134,7 @@
     (moved-p nil :type boolean))
   (defstruct (%archive-prefix-cursor (:copier nil))
     (current-fd nil :type (or null integer))
-    (current-identity nil :type (or null string))
+    (current-identity nil :type (or null string (cons integer integer)))
     folded-node
     stage-node
     (symlink-p nil :type boolean)

@@ -96,6 +96,7 @@ source is not a directory; anything else is refusal.exists."
          (list "refusal.too-large" "rm exceeds --max-bytes")
          bytes
          nil)
+        (handler-case
         (let* ((file-bytes
                  (length
                   (aitools.store.application:view-read-file
@@ -105,7 +106,9 @@ source is not a directory; anything else is refusal.exists."
            (when (> next-bytes max-bytes)
              (list "refusal.too-large" "rm exceeds --max-bytes"))
            next-bytes
-           file-bytes)))))
+           file-bytes))
+          (aitools.store.application:store-byte-limit-error ()
+            (values (list "refusal.too-large" "rm exceeds --max-bytes") bytes nil))))))
 
 (defun %rm-directory-children (recursive kind view path)
   (when (and recursive (eq kind :directory))

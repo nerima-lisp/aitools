@@ -20,5 +20,4 @@ resolved at dispatch time."
 
 (defun image-entry-point (&key (main-function #'main))
   (setf *default-pathname-defaults* (uiop:getcwd))
-  (uiop:setup-temporary-directory)
   (funcall main-function))

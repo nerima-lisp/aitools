@@ -22,7 +22,7 @@
     (dolist (measure *similarity-measures*)
       (multiple-value-bind (pairs capped)
           (cl-text-similarity-kit:search-pairs units :measure measure :scope :across
-                                              :limit depth :candidate-cap 10000000)
+                                              :limit depth :candidate-cap *similarity-candidate-cap*)
         (when capped (return-from %rankings (values nil capped)))
         (push (cons measure
                     (let ((unique (make-hash-table :test (function equal))) (ordered nil)) (loop for pair in pairs for rank from 1 for item = (multiple-value-bind (id a b)

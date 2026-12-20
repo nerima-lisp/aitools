@@ -7,22 +7,10 @@
 (defun %schema (name)
   (let ((entry (find name aitools.data:*process-command-schemas*
                      :key (lambda (entry) (getf entry :name)) :test #'string=)))
-    (aitools.protocol.domain:make-command-schema
-     name (getf entry :summary)
-     :description (getf entry :description)
-     :args (getf entry :args)
-     :output-fields (getf entry :output-fields)
-     :error-codes (getf entry :error-codes))))
+    (aitools.protocol.domain:make-command-schema-from-plist name entry)))
 
 (defun %summary (name)
   (aitools.protocol.domain:command-schema-summary (%schema name)))
-
-(defun %run-flow (flow &rest arguments)
-  "Call FLOW with ARGUMENTS followed by the three command-result
-continuations, returning the resulting COMMAND-RESULT."
-  (aitools.protocol.application:call-with-command-result/k
-   (lambda (&rest continuations)
-     (apply flow (append arguments continuations)))))
 
 (defun %argv-positional ()
   (make-positional :key :argv :name "argv" :rest-p t :required-p nil))
@@ -64,7 +52,7 @@ continuations, returning the resulting COMMAND-RESULT."
                   (make-option :name "stdout-to" :kind :value :value-name "PATH"
                                :description "Write stdout to this new file instead of returning it."))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.process.application:run-command/k boundaries
+              (aitools.protocol.application:run-command-flow #'aitools.process.application:run-command/k boundaries
                          (aitools.process.application:make-run-request
                           :argv (positional-value invocation :argv)
                           :timeout (option-value invocation :timeout)
@@ -94,7 +82,7 @@ continuations, returning the resulting COMMAND-RESULT."
                   (make-option :name "timeout" :kind :value :value-name "DURATION" :default "60s"
                                :description "Give up after this long."))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.process.application:wait-command/k boundaries
+              (aitools.protocol.application:run-command-flow #'aitools.process.application:wait-command/k boundaries
                          (aitools.process.application:make-wait-request
                           :file (option-value invocation :file)
                           :pattern (option-value invocation :pattern)
@@ -110,7 +98,7 @@ continuations, returning the resulting COMMAND-RESULT."
    :positionals (list (%argv-positional))
    :options (list (make-option :name "name" :kind :value :value-name "LABEL" :description "Label for bg status."))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.process.application:bg-start/k boundaries
+              (aitools.protocol.application:run-command-flow #'aitools.process.application:bg-start/k boundaries
                          (positional-value invocation :argv)
                          (option-value invocation :name)))))
 
@@ -125,7 +113,7 @@ continuations, returning the resulting COMMAND-RESULT."
                   (%grep-option)
                   (%strip-ansi-option))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.process.application:bg-logs/k boundaries
+              (aitools.protocol.application:run-command-flow #'aitools.process.application:bg-logs/k boundaries
                          (positional-value invocation :id)
                          :tail (option-value invocation :tail)
                          :from (option-value invocation :from)
@@ -137,7 +125,7 @@ continuations, returning the resulting COMMAND-RESULT."
    :name "status" :description (%summary "bg.status")
    :positionals (list (%id-positional nil))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.process.application:bg-status/k boundaries
+              (aitools.protocol.application:run-command-flow #'aitools.process.application:bg-status/k boundaries
                          (positional-value invocation :id)))))
 
 (defun %bg-stop-command (boundaries)
@@ -147,7 +135,7 @@ continuations, returning the resulting COMMAND-RESULT."
    :options (list (make-option :name "grace" :kind :value :value-name "DURATION" :default "5s"
                                :description "Time between SIGTERM and SIGKILL."))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.process.application:bg-stop/k boundaries
+              (aitools.protocol.application:run-command-flow #'aitools.process.application:bg-stop/k boundaries
                          (positional-value invocation :id)
                          :grace (option-value invocation :grace)))))
 
@@ -169,7 +157,7 @@ continuations, returning the resulting COMMAND-RESULT."
                   (make-option :name "grace" :kind :value :value-name "DURATION"
                                :description "With TERM, send KILL if still running after this duration."))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.process.application:signal-command/k boundaries
+              (aitools.protocol.application:run-command-flow #'aitools.process.application:signal-command/k boundaries
                          :pid (option-value invocation :pid)
                          :pattern (option-value invocation :pattern)
                          :expect-command (option-value invocation :expect-command)

@@ -1,4 +1,5 @@
 (in-package #:aitools.similarity.application)
+(defparameter *similarity-candidate-cap* 10000000)
 
 (defun %unit-json (unit)
   (destructuring-bind (path line end-line) (cl-text-similarity-kit:unit-location unit)
@@ -36,7 +37,7 @@
            (too-large)
            (multiple-value-bind (pairs capped)
                (cl-text-similarity-kit:search-pairs units :measure measure :scope scope
-                                                   :threshold minimum :candidate-cap 10000000)
+                                                   :threshold minimum :candidate-cap *similarity-candidate-cap*)
              (if capped
                  (too-large)
                  (let* ((vector (coerce units 'vector))

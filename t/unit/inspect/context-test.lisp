@@ -91,13 +91,13 @@
               :open-store open-store
               :state-directory-function state-directory-function)))
       (expect (cl-boundary-kit:boundary-context-require
-               boundaries :inspect-workspace-host)
+               boundaries :workspace-host)
               :to-be workspace-host)
       (expect (cl-boundary-kit:boundary-context-require
                boundaries :inspect-text-context)
               :to-be text-context)
       (expect (cl-boundary-kit:boundary-context-require
-               boundaries :inspect-open-store)
+               boundaries :open-store)
               :to-be open-store)
       (expect (cl-boundary-kit:boundary-context-require
                boundaries :inspect-state-directory)

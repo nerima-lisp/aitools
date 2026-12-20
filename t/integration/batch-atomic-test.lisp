@@ -42,7 +42,7 @@
         (multiple-value-bind (code envelope)
             (run-batch (list (list "edit" "a.txt" "--old" "one" "--new" "two")
                              (list "edit" "a.txt" "--old" "absent" "--new" "x")
-                             (list "util" "calc" "1"))
+                             (list "edit" "a.txt" "--old" "one" "--new" "three"))
                        "--atomic")
           (expect code :to-be 2)
           (expect envelope :to-match-envelope "command" "batch" "status" "error")

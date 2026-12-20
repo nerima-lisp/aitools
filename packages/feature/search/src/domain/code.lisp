@@ -13,7 +13,8 @@
 (in-package #:aitools.search.domain)
 
 (defstruct (language-index (:constructor %make-language-index (language matcher kinds name-groups
-                                                                        level-groups identifier))
+                                                                        level-groups identifier
+                                                                        &aux (identifier-ascii (%identifier-ascii-table identifier))))
                            (:copier nil) (:predicate nil))
   (language nil :read-only t)
   (matcher nil :type matcher :read-only t)
@@ -23,7 +24,8 @@
   (name-groups #() :type simple-vector :read-only t)
   (level-groups #() :type simple-vector :read-only t)
   ;; A byte regex matching one identifier character.
-  (identifier nil :read-only t))
+  (identifier nil :read-only t)
+  (identifier-ascii nil :read-only t))
 
 (defstruct (definition (:constructor %make-definition (line end-line kind name)) (:copier nil) (:predicate nil))
   (line 0 :type fixnum :read-only t)
@@ -31,6 +33,13 @@
   (kind "" :type string :read-only t)
   (name "" :type string :read-only t))
 
+(progn
+(defun %identifier-ascii-table (identifier)
+  (let ((table (make-array 128 :element-type (quote (unsigned-byte 8)) :initial-element 0))
+        (byte (make-array 1 :element-type (quote (unsigned-byte 8)))))
+    (dotimes (i 128 table)
+      (setf (aref byte 0) i
+            (aref table i) (if (cl-regex-kit:full-match-p identifier byte) 1 0)))))
 (defun %build-language-index (language)
   (let ((definitions (language-definitions language)))
     (aitools.kernel.domain:flow-call
@@ -54,7 +63,7 @@
             (format nil "(?:~A)" (language-identifier language))))))
       (:on-syntax-error (index pattern message)
         (error "language ~A: definition pattern ~D ~S does not compile: ~A"
-               (language-name language) index pattern message)))))
+               (language-name language) index pattern message))))))
 
 (defparameter *language-indexes*
   (mapcar (lambda (name) (%build-language-index (aitools.text.domain:find-language name)))
@@ -132,7 +141,10 @@ OCTETS opens, or NIL."
     (values position (next-char-boundary octets position))))
 
 (defun %identifier-char-p (index octets &optional start end)
-  (and start (cl-regex-kit:full-match-p (language-index-identifier index) (subseq octets start end))))
+  (and start
+       (if (and end (= (1+ start) end) (< (aref octets start) 128))
+           (= 1 (aref (language-index-identifier-ascii index) (aref octets start)))
+           (cl-regex-kit:full-match-p (language-index-identifier index) (subseq octets start end)))))
 
 (defun map-word-occurrences (function index name octets)
   "Call FUNCTION with (LINE LINE-START LINE-END) once for each line of

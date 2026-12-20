@@ -19,7 +19,7 @@
      (declare (ignore state))
      (let* ((,boundaries (%md-write-boundaries ""))
             (,view (aitools.store.application:disk-view
-                    (funcall (cl-boundary-kit:boundary-context-require ,boundaries :md-open-store) ,root))))
+                    (funcall (cl-boundary-kit:boundary-context-require ,boundaries :open-store) ,root))))
        ,@body)))
 
 (describe "Markdown replacement write targets"

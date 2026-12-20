@@ -14,7 +14,7 @@
     (labels ((ready-boundaries (&key workspace-host open-store)
                (%make-md-test-boundaries :workspace-host workspace-host :open-store open-store
                 :read-stdin-octets (lambda (limit) (declare (ignore limit)) (list :octets #()))
-                :parse-markdown #'aitools.md.infrastructure:parse-md-source)))
+                :parse-markdown #'aitools.md.domain:parse-md-source)))
       (dolist (boundaries (list (ready-boundaries :open-store #'aitools.store.infrastructure:make-posix-store)
                                 (ready-boundaries :workspace-host (aitools.workspace.infrastructure:make-host-workspace-boundaries))))
         (expect (getf (aitools.protocol.application:command-result-fields
@@ -43,7 +43,7 @@
       (expect (%md-read-replacement-outcome
                (%make-md-test-boundaries
                 :read-stdin-octets (lambda (limit) (declare (ignore limit)) (list :octets bytes))
-                :parse-markdown #'aitools.md.infrastructure:parse-md-source))
+                :parse-markdown #'aitools.md.domain:parse-md-source))
               :to-equalp (list :replacement bytes))))
 
   (it "rejects each invalid single-byte UTF-8 sequence"
@@ -52,14 +52,14 @@
                          (%make-md-test-boundaries
                           :read-stdin-octets (lambda (limit) (declare (ignore limit))
                                                (list :octets (%md-octets byte)))
-                          :parse-markdown #'aitools.md.infrastructure:parse-md-source))
+                          :parse-markdown #'aitools.md.domain:parse-md-source))
           do (expect (second outcome) :to-equal "input.not-utf8")
              (expect (length (fourth outcome)) :to-be 1)))
 
   (it "classifies missing capabilities and oversized stdin"
     (flet ((reader (result) (lambda (limit) (declare (ignore limit)) result)))
       (let ((valid (sb-ext:string-to-octets (format nil "# A~%new~%") :external-format :utf-8))
-            (parser #'aitools.md.infrastructure:parse-md-source))
+            (parser #'aitools.md.domain:parse-md-source))
         (dolist (boundaries (list (%make-md-test-boundaries :parse-markdown parser)
                                   (%make-md-test-boundaries :read-stdin-octets (reader (list :octets valid)))))
           (expect (second (%md-read-replacement-outcome boundaries)) :to-equal "internal.unexpected"))
@@ -155,17 +155,17 @@
                    (setf (aref over limit) 255)
                    (aitools.test.support:write-bytes path bytes)
                    (with-open-file (stream (sb-ext:parse-native-namestring path) :element-type '(unsigned-byte 8))
-                     (expect (aitools.md.infrastructure::%read-bounded stream limit) :to-equalp (list :octets bytes)))
+                     (expect (multiple-value-bind (octets too-large) (aitools.text.infrastructure::%read-stdin-stream stream limit) (if too-large (list :too-large) (list :octets octets))) :to-equalp (list :octets bytes)))
                    (aitools.test.support:with-stdin-from (path)
-                     (expect (aitools.md.infrastructure::read-stdin-octets limit) :to-equalp (list :octets bytes)))
+                     (expect (multiple-value-list (aitools.text.infrastructure:read-stdin-octets limit)) :to-equalp (list :octets bytes)))
                    (aitools.test.support:write-bytes path over)
                    (with-open-file (stream (sb-ext:parse-native-namestring path) :element-type '(unsigned-byte 8))
-                     (expect (aitools.md.infrastructure::%read-bounded stream limit) :to-equal '(:too-large)))
+                     (expect (multiple-value-bind (octets too-large) (aitools.text.infrastructure::%read-stdin-stream stream limit) (if too-large (list :too-large) (list :octets octets))) :to-equal '(:too-large)))
                    (aitools.test.support:with-stdin-from (path)
-                     (expect (aitools.md.infrastructure::read-stdin-octets limit) :to-equal '(:too-large))))))))
+                     (expect (multiple-value-list (aitools.text.infrastructure:read-stdin-octets limit)) :to-equal '(:too-large))))))))
 
   (it "reports a descriptor read failure"
     (aitools.test.support:with-workspace (root state :chdir t)
       (declare (ignore state))
       (aitools.test.support:with-stdin-from (root)
-        (expect (first (aitools.md.infrastructure::read-stdin-octets 1)) :to-be :failure)))))
+        (expect (first (multiple-value-list (aitools.text.infrastructure:read-stdin-octets 1))) :to-be :failure)))))

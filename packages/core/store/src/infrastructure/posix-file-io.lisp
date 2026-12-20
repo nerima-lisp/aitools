@@ -14,39 +14,41 @@
   (let ((fd (%syscall ("open" path)
               (sb-posix:open path (logior sb-posix:o-rdonly sb-posix:o-nofollow
                                           sb-posix:o-nonblock +o-cloexec+)))))
-    (handler-case
-        (let ((stat (%syscall ("fstat" path) (sb-posix:fstat fd))))
-          (unless (= (logand (sb-posix:stat-mode stat) sb-posix:s-ifmt) sb-posix:s-ifreg)
-            (error 'store-io-error :operation "read" :path path :detail "not a regular file"))
-          (when (and max-bytes (> (sb-posix:stat-size stat) max-bytes))
-            (error 'store-byte-limit-error
-                   :operation "read"
-                   :path path
-                   :detail "file exceeds byte limit"))
-          (aitools.store.application::fault-point :after-read-stat path))
-      (error (condition) (sb-posix:close fd) (error condition)))
-    (with-open-stream (stream (%fd-stream fd :input))
-      (%stream-errors ("read" path)
-        (let ((chunks '()) (total 0))
-          (loop
-            (let* ((buffer (make-array (if max-bytes (min 65536 (1+ (- max-bytes total))) 65536)
-                                       :element-type '(unsigned-byte 8)))
-                   (count (read-sequence buffer stream)))
-              (when (and max-bytes (> (+ total count) max-bytes))
-                (error 'store-byte-limit-error
-                      :operation "read"
-                      :path path
-                      :detail "file exceeds byte limit"))
-              (when (plusp count)
-                (push (if (= count (length buffer)) buffer (subseq buffer 0 count)) chunks)
-                (incf total count))
-              (when (< count (length buffer))
-                (return))))
-          (let ((result (make-array total :element-type '(unsigned-byte 8)))
-                (start 0))
-            (dolist (chunk (nreverse chunks) result)
-              (replace result chunk :start1 start)
-              (incf start (length chunk)))))))))
+    (unwind-protect
+         (let* ((stat (%syscall ("fstat" path) (sb-posix:fstat fd)))
+                (size (sb-posix:stat-size stat)))
+           (unless (= (logand (sb-posix:stat-mode stat) sb-posix:s-ifmt) sb-posix:s-ifreg)
+             (error 'store-io-error :operation "read" :path path :detail "not a regular file"))
+           (when (and max-bytes (> size max-bytes))
+             (error 'store-byte-limit-error :operation "read" :path path :detail "file exceeds byte limit"))
+           (aitools.store.application::fault-point :after-read-stat path)
+           (let ((buffer (make-array size :element-type '(unsigned-byte 8)))
+                 (used 0))
+             (labels ((read-into (vector start count)
+                        (sb-sys:with-pinned-objects (vector)
+                          (loop
+                            (handler-case
+                                (return (sb-posix:read fd (sb-sys:sap+ (sb-sys:vector-sap vector) start) count))
+                              (sb-posix:syscall-error (condition)
+                                (unless (= (sb-posix:syscall-errno condition) sb-posix:eintr)
+                                  (%io-error "read" path condition))))))))
+               (loop
+                 (loop while (< used (length buffer))
+                       for count = (read-into buffer used (- (length buffer) used))
+                       do (when (zerop count) (return-from %read-file (subseq buffer 0 used)))
+                          (incf used count))
+                 (let ((probe (make-array 1 :element-type '(unsigned-byte 8))))
+                   (when (zerop (read-into probe 0 1))
+                     (return buffer))
+                   (when (and max-bytes (>= used max-bytes))
+                     (error 'store-byte-limit-error :operation "read" :path path :detail "file exceeds byte limit"))
+                   (let* ((capacity (max (1+ used) (* 2 (max 1 used))))
+                          (capacity (if max-bytes (min capacity max-bytes) capacity))
+                          (next (make-array capacity :element-type '(unsigned-byte 8))))
+                     (replace next buffer)
+                     (setf (aref next used) (aref probe 0) buffer next)
+                     (incf used)))))))
+      (sb-posix:close fd))))
 
 (defun %write-and-close (path fd octets sync)
   (let ((stream (%fd-stream fd :output))
@@ -156,7 +158,7 @@ lstat. Either way PATH is checked by %REFUSE-SHARED-INODE first."
                        (let ((fd (%open-directory-at dirfd name path)))
                          (unwind-protect
                              (let ((stat (%syscall ("fstat" path) (sb-posix:fstat fd))))
-                               (unless (equal identity (format nil "~D:~D" (sb-posix:stat-dev stat) (sb-posix:stat-ino stat)))
+                               (unless (equal identity (cons (sb-posix:stat-dev stat) (sb-posix:stat-ino stat)))
                                  (error 'store-io-error :operation "chmod" :path path :detail "directory identity changed"))
                                (%syscall ("chmod" path) (sb-posix:fchmod fd mode))
                                (aitools.store.application::fault-point :after-directory-chmod path)
@@ -201,4 +203,4 @@ lstat. Either way PATH is checked by %REFUSE-SHARED-INODE first."
                                                 fd times))))
                     (lambda (dirfd name stat) (set-times (sb-posix:stat-atime stat) (lambda (times) (%alien-call ("utimes" path) "utimensat" (function sb-alien:int sb-alien:int sb-alien:c-string (* (array sb-alien:long 4)) sb-alien:int) dirfd name times #+darwin #x20 #-darwin #x100)))))))
 
-(defun %stat-entry-at (dirfd name path) (let ((fd (%openat dirfd name (logior +o-cloexec+ sb-posix:o-nofollow #+linux +o-path+ #+darwin +o-symlink+ #+darwin +o-evtonly+) path))) (unwind-protect (%syscall ("fstat" path) (sb-posix:fstat fd)) (sb-posix:close fd))))
+(defun %stat-entry-at (dirfd name path) (sb-posix::with-alien-stat stat () (%alien-call ("fstatat" path) "fstatat" (function sb-alien:int sb-alien:int sb-alien:c-string (* sb-posix::alien-stat) sb-alien:int) dirfd name stat #+darwin #x20 #-darwin #x100) (sb-posix::alien-to-stat stat nil)))

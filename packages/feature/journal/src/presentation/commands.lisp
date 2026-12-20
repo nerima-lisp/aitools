@@ -8,12 +8,7 @@
 (defun %schema (name)
   (let ((entry (find name aitools.data:*journal-command-schemas*
                      :key (lambda (entry) (getf entry :name)) :test #'string=)))
-    (aitools.protocol.domain:make-command-schema
-     name (getf entry :summary)
-     :description (getf entry :description)
-     :args (getf entry :args)
-     :output-fields (getf entry :output-fields)
-     :error-codes (getf entry :error-codes))))
+    (aitools.protocol.domain:make-command-schema-from-plist name entry)))
 
 (defun %summary (name)
   (aitools.protocol.domain:command-schema-summary (%schema name)))
@@ -22,13 +17,6 @@
   (aitools.journal.application:make-journal-context
    :root (option-value invocation :root)
    :lock-timeout (option-value invocation :lock-timeout)))
-
-(defun %run-flow (flow &rest arguments)
-  "Call FLOW with ARGUMENTS followed by the three command-result
-continuations, returning the resulting COMMAND-RESULT."
-  (aitools.protocol.application:call-with-command-result/k
-   (lambda (&rest continuations)
-     (apply flow (append arguments continuations)))))
 
 (defun %tx-positional ()
   (make-positional :key :tx :name "tx" :required-p t))
@@ -44,7 +32,7 @@ continuations, returning the resulting COMMAND-RESULT."
    :options (list (make-option :name "limit" :kind :value :type :integer :min 1 :default 50
                                :description "Ops returned."))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.journal.application:history-flow boundaries (%context invocation)
+              (aitools.protocol.application:run-command-flow #'aitools.journal.application:history-flow boundaries (%context invocation)
                          :path (positional-value invocation :path)
                          :limit (option-value invocation :limit)))))
 
@@ -57,7 +45,7 @@ continuations, returning the resulting COMMAND-RESULT."
    :options (list (make-option :name "dry-run" :kind :flag :description "Validate without writing.")
                   (%max-diff-lines-option))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.journal.application:undo-flow boundaries (%context invocation)
+              (aitools.protocol.application:run-command-flow #'aitools.journal.application:undo-flow boundaries (%context invocation)
                          (positional-value invocation :op-id)
                          :dry-run (and (option-value invocation :dry-run) t)
                          :max-diff-lines (option-value invocation :max-diff-lines)))))
@@ -67,7 +55,7 @@ continuations, returning the resulting COMMAND-RESULT."
    :name "begin" :description (%summary "tx.begin")
    :options (list (make-option :name "name" :kind :value :value-name "NAME" :description "Label for tx status."))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.journal.application:tx-begin-flow boundaries (%context invocation)
+              (aitools.protocol.application:run-command-flow #'aitools.journal.application:tx-begin-flow boundaries (%context invocation)
                          :name (option-value invocation :name)))))
 
 (defun %tx-status-command (boundaries)
@@ -75,7 +63,7 @@ continuations, returning the resulting COMMAND-RESULT."
    :name "status" :description (%summary "tx.status")
    :positionals (list (make-positional :key :tx :name "tx" :required-p nil))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.journal.application:tx-status-flow boundaries (%context invocation)
+              (aitools.protocol.application:run-command-flow #'aitools.journal.application:tx-status-flow boundaries (%context invocation)
                          (positional-value invocation :tx)))))
 
 (defun %tx-diff-command (boundaries)
@@ -84,7 +72,7 @@ continuations, returning the resulting COMMAND-RESULT."
    :positionals (list (%tx-positional))
    :options (list (%max-diff-lines-option))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.journal.application:tx-diff-flow boundaries (%context invocation)
+              (aitools.protocol.application:run-command-flow #'aitools.journal.application:tx-diff-flow boundaries (%context invocation)
                          (positional-value invocation :tx)
                          :max-diff-lines (option-value invocation :max-diff-lines)))))
 
@@ -93,7 +81,7 @@ continuations, returning the resulting COMMAND-RESULT."
    :name "drop" :description (%summary "tx.drop")
    :positionals (list (%tx-positional) (make-positional :key :tx-op :name "tx_op" :required-p t))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.journal.application:tx-drop-flow boundaries (%context invocation)
+              (aitools.protocol.application:run-command-flow #'aitools.journal.application:tx-drop-flow boundaries (%context invocation)
                          (positional-value invocation :tx)
                          (positional-value invocation :tx-op)))))
 
@@ -102,7 +90,7 @@ continuations, returning the resulting COMMAND-RESULT."
    :name "rebase" :description (%summary "tx.rebase")
    :positionals (list (%tx-positional))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.journal.application:tx-rebase-flow boundaries (%context invocation)
+              (aitools.protocol.application:run-command-flow #'aitools.journal.application:tx-rebase-flow boundaries (%context invocation)
                          (positional-value invocation :tx)))))
 
 (defun %tx-commit-command (boundaries)
@@ -113,7 +101,7 @@ continuations, returning the resulting COMMAND-RESULT."
                                :description "Commit despite read conflicts.")
                   (%max-diff-lines-option))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.journal.application:tx-commit-flow boundaries (%context invocation)
+              (aitools.protocol.application:run-command-flow #'aitools.journal.application:tx-commit-flow boundaries (%context invocation)
                          (positional-value invocation :tx)
                          :ignore-stale-reads (and (option-value invocation :ignore-stale-reads) t)
                          :max-diff-lines (option-value invocation :max-diff-lines)))))
@@ -123,7 +111,7 @@ continuations, returning the resulting COMMAND-RESULT."
    :name "abort" :description (%summary "tx.abort")
    :positionals (list (%tx-positional))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.journal.application:tx-abort-flow boundaries (%context invocation)
+              (aitools.protocol.application:run-command-flow #'aitools.journal.application:tx-abort-flow boundaries (%context invocation)
                          (positional-value invocation :tx)))))
 
 (defun register-journal-commands (registry boundaries)

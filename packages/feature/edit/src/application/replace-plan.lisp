@@ -39,12 +39,7 @@ state is an error; scanned files in that state are skipped."
                                           (not (member path explicit :test #'equal))
                                           (lambda (octets)
                                             (octets-search literal octets))))
-                   (:on-error
-                     (code message
-                           &key candidates diagnostics conflicts repairs
-                             ((:path ignored-path)))
-                     (declare (ignore ignored-path))
-                     (reject-or-skip path
+                   (:on-error (code message &key candidates diagnostics conflicts repairs &allow-other-keys) (reject-or-skip path
                                      code
                                      message
                                      :candidates candidates

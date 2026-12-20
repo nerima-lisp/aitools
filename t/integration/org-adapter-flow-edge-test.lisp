@@ -53,10 +53,10 @@
   (it "reports when the application context omits agenda or clock report capabilities"
     (call-with-edit-workspace (lambda () (let* ((production (make-org-write-flow-boundaries))
              (boundaries (cl-boundary-kit:make-boundary-context
-                     :org-workspace-host
-                     (cl-boundary-kit:boundary-context-require production :org-workspace-host)
-                     :org-text-source
-                     (cl-boundary-kit:boundary-context-require production :org-text-source)
+                     :workspace-host
+                     (cl-boundary-kit:boundary-context-require production :workspace-host)
+                     :text-source
+                     (cl-boundary-kit:boundary-context-require production :text-source)
                      :org-max-input-bytes
                      (cl-boundary-kit:boundary-context-require production :org-max-input-bytes)
                      :org-parse
@@ -67,8 +67,8 @@
                      (cl-boundary-kit:boundary-context-require production :org-query)
                      :org-export
                      (cl-boundary-kit:boundary-context-require production :org-export)
-                     :org-open-store
-                     (cl-boundary-kit:boundary-context-require production :org-open-store)
+                     :open-store
+                     (cl-boundary-kit:boundary-context-require production :open-store)
                      :org-write
                      (cl-boundary-kit:boundary-context-require production :org-write)
                      :org-edit

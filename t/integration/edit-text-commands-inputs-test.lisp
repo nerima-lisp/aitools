@@ -168,12 +168,12 @@
       (cl-weave:with-mocked-functions
           (((symbol-function 'aitools.edit.infrastructure:universal-now) (lambda () (encode-universal-time 40 46 3 2 1 1970 0))))
         (let ((*boundaries* (make-edit-test-boundaries
-                        :edit-workspace-host
-                        (cl-boundary-kit:boundary-context-require *boundaries* :edit-workspace-host)
-                        :edit-open-store
-                        (cl-boundary-kit:boundary-context-require *boundaries* :edit-open-store)
-                        :edit-text-source
-                        (cl-boundary-kit:boundary-context-require *boundaries* :edit-text-source)
+                        :workspace-host
+                        (cl-boundary-kit:boundary-context-require *boundaries* :workspace-host)
+                        :open-store
+                        (cl-boundary-kit:boundary-context-require *boundaries* :open-store)
+                        :text-source
+                        (cl-boundary-kit:boundary-context-require *boundaries* :text-source)
                         :edit-universal-now
                         (symbol-function 'aitools.edit.infrastructure:universal-now))))
           (expect (run "replace" '("v" "w") :newer "1h" :expect-count "1") :to-be :ok)

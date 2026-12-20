@@ -23,7 +23,9 @@
     (batch nil)
     (count 0 :type integer)
     (stopped-p nil :type boolean)
-    (completion-result nil))
+    (completion-result nil)
+    (max-depth nil)
+    (start-depth 0 :type integer))
 
 (defun %scan-start-entries (host root context overlay paths)
   "(VALUES entries reason path) after validating the requested starts."
@@ -62,7 +64,9 @@
     (cond
      (reason
       (when (eq reason :too-large)
-        (funcall (scan-run-skip run) candidate :too-large)))
+        (%scan-flush run mapper)
+        (unless (scan-run-stopped-p run)
+          (funcall (scan-run-skip run) candidate :too-large))))
      ((scan-run-work run)
       (push candidate (scan-run-batch run))
       (when (>= (incf (scan-run-count run)) *scan-batch-size*)
@@ -78,10 +82,10 @@
              (child-top (join-path top-relative name))
              (child-root (join-path root-relative name))
              (child-absolute (join-path absolute name))
-             (tracked (%tracked-p (scan-run-context run) child-top directory-p))
              (ignored (or inside-ignored
                           (%ignored-p (scan-run-context run)
-                                      stack child-top directory-p))))
+                                      stack child-top directory-p)))
+             (tracked (and ignored (%tracked-p (scan-run-context run) child-top directory-p))))
         (cond
           (directory-p
            (unless (and ignored (not tracked))
@@ -89,9 +93,12 @@
                (%scan-offer
                 run mapper
                 (%make-scan-entry child-root child-absolute entry) nil))
-             (unless (scan-run-stopped-p run)
-               (%scan-walk-directory
-                run mapper child-absolute child-root child-top stack ignored))))
+             (when (and (not (scan-run-stopped-p run))
+                        (or (null (scan-run-max-depth run))
+                            (< (- (length (path-components child-root))
+                                  (scan-run-start-depth run))
+                               (scan-run-max-depth run))))
+               (%scan-walk-directory run mapper child-absolute child-root child-top stack ignored))))
           ((or (not ignored) tracked)
            (%scan-offer
             run mapper
@@ -103,15 +110,17 @@
   (multiple-value-bind (entries readable)
       (%list-entries (scan-run-host run) (scan-run-overlay run) absolute root-relative)
     (unless readable
-      (funcall
-       (scan-run-skip run)
-       (%make-scan-entry
-        root-relative
-        absolute
-        (make-workspace-entry
-         :name (path-basename root-relative)
-         :kind :directory))
-       :unreadable))
+      (%scan-flush run mapper)
+      (unless (scan-run-stopped-p run)
+        (funcall
+         (scan-run-skip run)
+         (%make-scan-entry
+          root-relative
+          absolute
+          (make-workspace-entry
+           :name (path-basename root-relative)
+           :kind :directory))
+         :unreadable)))
     (let ((own
            (and (not inside-ignored)
                 (%directory-ignore-list
@@ -132,13 +141,15 @@
                   (top-relative
                    (join-path (ignore-context-prefix (scan-run-context run)) start))
                   (absolute (join-path (workspace-root-path (scan-run-root run)) start)))
+             (setf (scan-run-start-depth run) (length (path-components start)))
              (if (eq (workspace-entry-kind entry) :directory)
-                 (%scan-walk-directory
+                 (unless (eql (scan-run-max-depth run) 0)
+                   (%scan-walk-directory
                   run mapper absolute start top-relative
                   (%stack-above
                    (scan-run-host run) (scan-run-context run)
                    (scan-run-overlay run) top-relative)
-                  nil)
+                  nil))
                (%scan-offer
                 run mapper
                 (%make-scan-entry start absolute entry)
@@ -150,10 +161,11 @@
     (funcall (scan-run-complete run) (scan-run-source run) nil)))
 
 (defun %run-scan (host root context overlay filter lang skip-larger-than newer
-                       work emit skip complete source starts)
+                       work emit skip complete source starts &key max-depth)
   (let ((run (%make-scan-run
               host root context overlay filter lang skip-larger-than newer
               work emit skip complete source starts)))
+    (setf (scan-run-max-depth run) max-depth)
     (labels ((run-with-mapper (mapper)
                               (%scan-run-starts run mapper)))
       (declare (dynamic-extent #'run-with-mapper))

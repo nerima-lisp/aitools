@@ -1,15 +1,7 @@
 (in-package #:asdf-user)
-(defsystem "aitools/data/kernel"
-  :description "Static data tables for the kernel domain."
-  :depends-on ("aitools/data")
-  :pathname "../../../data/"
-  :components ((:file "domain/kernel/duration-units-data")
-               (:file "domain/kernel/size-units-data")
-               (:file "domain/kernel/selector-tables-data")))
-
 (defsystem "aitools/core/kernel"
   :description "Shared kernel value types and pure algorithms."
-  :depends-on ("aitools/data/kernel" "cl-crypto-kit")
+  :depends-on ("aitools/data" "cl-crypto-kit")
   :pathname "src/"
   :components
   ((:module "domain"

@@ -118,5 +118,5 @@
                      io "/work" "/tmp"
                      :clock (cl-boundary-kit:make-clock)
                      :sleeper (cl-boundary-kit:make-sleeper))))
-        (aitools.inspect.application::%ensure-directory store "snapshots")
+        (aitools.store.application:ensure-store-directory store "snapshots")
         (expect created :to-equal '("snapshots"))))))

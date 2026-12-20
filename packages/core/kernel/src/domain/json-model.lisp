@@ -204,3 +204,10 @@
     ((funcall (json-value-model-string-p model) value)
      (funcall (json-value-model-string-length model) value))
     (t nil)))
+
+(defstruct (json-obj (:constructor make-json-obj (members)) (:copier nil))
+  ;; ((key . value) ...) in document order
+  (members '() :type list :read-only t))
+
+(defstruct (json-num (:constructor make-json-num (text)) (:copier nil))
+  (text "" :type string :read-only t))

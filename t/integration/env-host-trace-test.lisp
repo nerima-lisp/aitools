@@ -7,8 +7,7 @@
            (sleep (aitools.env.application:find-executable host "sleep"))
            (observed nil)
            (boundaries
-             (aitools.env.infrastructure:make-production-env-boundaries
-              :with-span
+             (aitools.env.infrastructure:make-production-env-boundaries :workspace-root (function aitools.workspace.infrastructure:workspace-marker-root) :with-span
               (lambda (kind name operation arguments &key outcome-function)
                 (let* ((values (multiple-value-list (apply operation arguments)))
                        (outcome (funcall outcome-function values)))
@@ -30,7 +29,7 @@
   (it "runs environment process commands without a span callback"
     (let* ((host (host-boundaries))
            (sh (aitools.env.application:find-executable host "sh"))
-           (boundaries (aitools.env.infrastructure:make-production-env-boundaries))
+           (boundaries (aitools.env.infrastructure:make-production-env-boundaries :workspace-root (function aitools.workspace.infrastructure:workspace-marker-root)))
            (run-program (cl-boundary-kit:boundary-context-require boundaries :env-run-program)))
       (unless sh (cl-weave:skip "sh is not on PATH"))
       (expect (multiple-value-list

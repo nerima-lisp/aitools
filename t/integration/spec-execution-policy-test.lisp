@@ -28,6 +28,7 @@
               :to-equal (list "group > second was not run (skip: unlisted) and is not in *ALLOWED-UNRUN-SPECS*"
                               (format nil "test file ~A has no executed spec or allowed skip for every spec" "integration/spec-execution-policy-test.lisp")))
       (expect (%policy-problems (list first) snapshot "shared" index) :to-equal nil)
+      (expect (%policy-problems (list first) snapshot nil index) :to-be-truthy)
       (setf (gethash "reason" second) "git is not on PATH")
       (progn
         (multiple-value-bind (problems executed context-counts)

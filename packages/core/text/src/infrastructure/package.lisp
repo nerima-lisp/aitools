@@ -4,4 +4,4 @@
 
 (defpackage #:aitools.text.infrastructure
   (:use #:cl)
-  (:export make-host-text-source))
+  (:export make-host-text-source read-stdin-octets))

@@ -94,9 +94,7 @@
           (destination (context-path context 1)))
       (aitools.kernel.domain:flow-call
         (read-document/k context source)
-        (:on-error (code message &key candidates diagnostics conflicts repairs ((:path ignored-path)))
-          (declare (ignore ignored-path))
-          (funcall on-rejected
+        (:on-error (code message &key candidates diagnostics conflicts repairs &allow-other-keys) (funcall on-rejected
                    code message
                    :candidates candidates
                    :diagnostics diagnostics
@@ -106,9 +104,7 @@
         (:on-document (document)
           (aitools.kernel.domain:flow-call
             (resolve-lines/k document selector source)
-            (:on-error (code message &key candidates diagnostics conflicts repairs path)
-              (declare (ignore path))
-              (funcall on-rejected
+            (:on-error (code message &key candidates diagnostics conflicts repairs &allow-other-keys) (funcall on-rejected
                        code message
                        :candidates candidates
                        :diagnostics diagnostics
@@ -121,9 +117,7 @@
                        :key
                        (lambda (range)
                          (1+ (- (cdr range) (car range))))))
-                (:on-rejected (code message &key candidates diagnostics conflicts repairs path)
-                  (declare (ignore path))
-                  (funcall on-rejected
+                (:on-rejected (code message &key candidates diagnostics conflicts repairs &allow-other-keys) (funcall on-rejected
                           code message
                           :candidates candidates
                           :diagnostics diagnostics
@@ -147,10 +141,7 @@
                    (if (or same-file (string= source destination))
                        (aitools.kernel.domain:flow-call
                          (%insertion-index/k document source kind argument)
-                         (:on-error
-                           (code message &key candidates diagnostics conflicts repairs path)
-                           (declare (ignore path))
-                           (funcall on-rejected
+                         (:on-error (code message &key candidates diagnostics conflicts repairs &allow-other-keys) (funcall on-rejected
                                     code message
                                     :candidates candidates
                                     :diagnostics diagnostics
@@ -183,10 +174,7 @@
                        (flet ((write-both (target-document)
                                 (aitools.kernel.domain:flow-call
                                   (%insertion-index/k target-document destination kind argument)
-                                  (:on-error
-                                    (code message &key candidates diagnostics conflicts repairs path)
-                                    (declare (ignore path))
-                                    (funcall on-rejected
+                                  (:on-error (code message &key candidates diagnostics conflicts repairs &allow-other-keys) (funcall on-rejected
                                              code message
                                              :candidates candidates
                                              :diagnostics diagnostics
@@ -216,14 +204,12 @@
                                  ""
                                  :eol
                                  (text-document-eol document)))
-                             (aitools.kernel.domain:flow-call (read-document/k context destination) (:on-error (code message &key candidates diagnostics conflicts repairs
-                                       ((:path ignored-path))) (declare (ignore ignored-path))
-                                 (funcall on-rejected
+                             (aitools.kernel.domain:flow-call (read-document/k context destination) (:on-error (code message &key candidates diagnostics conflicts repairs &allow-other-keys) (funcall on-rejected
                                           code message
                                           :candidates candidates
                                           :diagnostics diagnostics
                                           :conflicts conflicts
-                                          :repairs repairs)) (:on-document (document) (aitools.kernel.domain:flow-call (require-expect-hash/k context destination) (:on-rejected (code message &key candidates diagnostics conflicts repairs path) (declare (ignore path)) (funcall on-rejected code message :candidates candidates :diagnostics diagnostics :conflicts conflicts :repairs repairs)) (:on-ok () (funcall #'write-both document)))) (:on-filtered ())))))
+                                          :repairs repairs)) (:on-document (document) (aitools.kernel.domain:flow-call (require-expect-hash/k context destination) (:on-rejected (code message &key candidates diagnostics conflicts repairs &allow-other-keys) (funcall on-rejected code message :candidates candidates :diagnostics diagnostics :conflicts conflicts :repairs repairs)) (:on-ok () (funcall #'write-both document)))) (:on-filtered ())))))
               )))
             )
             ))))))

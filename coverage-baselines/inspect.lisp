@@ -27,13 +27,6 @@
            (:kind :expression :package "AITOOLS.INSPECT.APPLICATION" :symbol "TABLE-OPTIONS" :reason "SB-COVER cannot mark the generated constructor default.")
            (:kind :expression :package "AITOOLS.INSPECT.APPLICATION" :symbol "%TABLE-INVALID" :reason "SB-COVER cannot mark the omitted keyword default.")
            (:kind :expression :package "AITOOLS.INSPECT.APPLICATION" :symbol "TABLE-READ-FLOW" :reason "SB-COVER cannot mark the omitted keyword default.")
-           (:kind :expression
-                  :package
-                  "AITOOLS.INSPECT.COMPOSITION"
-                  :symbol
-                  "MAKE-INSPECT-DEPENDENCIES"
-                  :reason
-                  "SB-COVER cannot mark the omitted :text-source keyword default, whose implicit value is NIL.")
            (:kind :expression :package "AITOOLS.INSPECT.DOMAIN" :symbol "OPEN-ARCHIVE/K" :reason "SB-COVER cannot mark the omitted keyword default.")
            (:kind :expression :package "AITOOLS.INSPECT.DOMAIN" :symbol "COMPARE-LINES" :reason "SB-COVER cannot mark the omitted keyword defaults.")
            (:kind :expression :package "AITOOLS.INSPECT.DOMAIN" :symbol "SCAN-LISP-DELIMITERS" :reason "SB-COVER cannot mark the omitted keyword default.")

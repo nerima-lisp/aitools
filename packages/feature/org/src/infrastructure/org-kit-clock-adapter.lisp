@@ -19,11 +19,7 @@
               (funcall function))
             (nreverse warnings))))
 
-(defun %org-clock-warning-object (path line source)
-  (aitools.protocol.domain:json-object
-   "code" "org.clock-ignored"
-   "message" "A CLOCK line that could not be parsed was left out of the totals."
-   "path" path "line" line "source" source))
+(defun %org-clock-warning-entry (path line source) (list path line source))
 
 (defun %org-clock-edit (engine options direction)
   (multiple-value-bind (heading at context failure) (%org-selected-heading engine options)
@@ -51,18 +47,15 @@
       (org-kit:org-kit-error ()
         (values nil nil (%failure :internal "Org clock edit failed"))))))
 
-(defun %clock-report-range (from through)
-  (multiple-value-bind (start start-failure) (%explicit-range-time from "--from")
+(progn (defun %clock-report-range-uncached (from through) (multiple-value-bind (start start-failure) (%explicit-range-time from "--from")
     (when start-failure
-      (return-from %clock-report-range
-        (values nil start-failure)))
+      (return-from %clock-report-range-uncached (values nil start-failure)))
     (multiple-value-bind (end end-failure) (%explicit-range-time through "--through")
       (when end-failure
-        (return-from %clock-report-range
-          (values nil end-failure)))
+        (return-from %clock-report-range-uncached (values nil end-failure)))
       (handler-case (values (org-kit:make-time-range start end :include-start-p t :include-end-p nil) nil)
         (org-kit:org-time-error ()
-          (values nil (%failure :argument "--from must be before --through")))))))
+          (values nil (%failure :argument "--from must be before --through"))))))) (defun %clock-report-range (from through) (%cached-org-time-values (list :range from through) (lambda () (%clock-report-range-uncached from through)))))
 
 (defun %clock-report-row (row)
   (list :level (org-kit:clocktable-row-level row) :title (org-kit:clocktable-row-title row) :tags (org-kit:clocktable-row-tags row) :minutes (org-kit:clocktable-row-minutes row)))
@@ -95,7 +88,7 @@
                              :warnings
                              (map 'vector
                                   (lambda (warning)
-                                    (%org-clock-warning-object path (org-kit:org-clock-warning-line warning)
+                                    (%org-clock-warning-entry path (org-kit:org-clock-warning-line warning)
                                                                (org-kit:org-clock-warning-source warning)))
                                   warnings))
                        nil))

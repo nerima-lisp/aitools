@@ -175,8 +175,7 @@
              (headers
                (list (http-kit:make-http-header
                       "Content-Encoding" "gzip, deflate, gzip"))))
-        (let ((aitools.net.infrastructure::*http-client-send-function*
-                (lambda (client method request-uri
+        (let ((*http-test-send-function* (lambda (client method request-uri
                          &key on-response-headers &allow-other-keys)
                   (declare (ignore client method request-uri))
                   (funcall on-response-headers 200 headers)
@@ -186,8 +185,7 @@
                 (first
                  (http-test-error
                   (lambda ()
-                    (aitools.net.infrastructure::%send-http-request
-                     "GET" uri (list (http-test-loopback-address))
+                    (aitools.net.infrastructure::%send-http-request *http-test-send-function* "GET" uri (list (http-test-loopback-address))
                      (+ (aitools.net.infrastructure::%monotonic-time) 3d0))))))
         (expect error-code :to-equal "environment.io")
         (expect sender-completed-p :to-be nil)))))

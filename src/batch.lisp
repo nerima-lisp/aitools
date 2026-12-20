@@ -3,10 +3,10 @@
 ;;;; without the `aitools` executable name.
 ;;;; `%batch-handler` uses the invocation's app and `%batch-registry%`, bound
 ;;;; by `register-batch-command`, so child commands use the same app and
-;;;; registry. Dispatch gives each child the same parsing, validation,
-;;;; recovery, and envelope behavior as a standalone invocation. It writes
-;;;; each envelope to a string stream. Batch parses them without changing
-;;;; JSON member order and returns them in element order in `results[]`.
+;;;; registry. Dispatch gives each child the same parsing and validation
+;;;; as a standalone invocation. It retains
+;;;; each child envelope as a structured value and returns it in order,
+;;;; preserving JSON member order in `results[]`.
 ;;;;
 ;;;; `--atomic` is transaction sugar (docs/src/reference/transactions.org).
 ;;;; Batch begins a tx, dispatches each element with `--tx <tx>`, and commits
@@ -58,7 +58,7 @@
 (defun %element-invocation (app argv)
   "ARGV's invocation when it parses, else NIL (DISPATCH reports the
 parse error when the element runs)."
-  (handler-case (parse-argv app (cons "aitools" argv))
+  (handler-case (%parse-argv-preserving-document-format app (cons "aitools" argv))
     (error () nil)))
 
 (defun %element-problem (app argv index atomic)
@@ -92,16 +92,117 @@ parse error when the element runs)."
                       (return (append (subseq argv 0 (1+ position))
                                       (list "--tx" tx) (cdr tail))))))))))
 
-(defun %parse-envelope (text)
-  (json-kit:parse text :object-type :alist :object-hook #'json-kit:make-json-object))
-
-(defun %dispatch-captured (app registry argv)
-  "(values exit-code envelope) of dispatching ARGV (no argv0) on APP."
-  (let* ((out (make-string-output-stream))
-         (err (make-string-output-stream))
-         (code (dispatch app registry (cons "aitools" argv) :stdout out :stderr err))
-         (stdout (get-output-stream-string out)))
-    (values code (%parse-envelope (if (plusp (length stdout)) stdout (get-output-stream-string err))))))
+(progn
+  (defun %json-output-length (value limit)
+    (let ((cap (1+ limit)) (active (make-hash-table :test #'eq)))
+      (labels ((add (a b) (and a b (min cap (+ a b))))
+               (string-size (s)
+                 (loop with total = 2 for ch across s for code = (char-code ch)
+                       do (when (<= #xd800 code #xdfff) (return-from string-size nil))
+                          (setf total (min cap (+ total
+                            (cond ((or (char= ch #\") (char= ch #\\)) 2)
+                                  ((< code 32) (if (member code '(8 9 10 12 13)) 2 6))
+                                  (t 1)))))
+                       finally (return total)))
+               (number-size (n)
+                 (typecase n
+                   (integer (if (> (integer-length (abs n)) (* 4 cap)) cap
+                                (length (write-to-string n :base 10 :radix nil))))
+                   (ratio (let ((den (denominator n)) (twos 0) (fives 0))
+                            (loop while (zerop (mod den 2)) do (setf den (/ den 2)) (incf twos))
+                            (loop while (zerop (mod den 5)) do (setf den (/ den 5)) (incf fives))
+                            (when (= den 1)
+                              (let ((scale (max twos fives)))
+                                (if (> scale cap) cap
+                                    (let* ((scaled (* (abs (numerator n))
+                                                      (expt 2 (- scale twos))
+                                                      (expt 5 (- scale fives))))
+                                           (digits (if (> (integer-length scaled) (* 4 cap)) cap
+                                                       (length (write-to-string scaled :base 10 :radix nil)))))
+                                      (min cap (+ (if (minusp n) 1 0)
+                                                  (if (> digits scale) (1+ digits) (+ 2 scale))))))))))
+                   (float (unless (or (sb-ext:float-nan-p n) (sb-ext:float-infinity-p n))
+                            (let ((*print-readably* t) (*print-pretty* nil)
+                                  (*read-default-float-format* (if (typep n 'double-float)
+                                                                   'double-float 'single-float)))
+                              (length (write-to-string n)))))
+                   (t nil)))
+               (aggregate (object level thunk)
+                 (unless (or (> level 512) (gethash object active))
+                   (setf (gethash object active) t)
+                   (unwind-protect (funcall thunk) (remhash object active))))
+               (array-size (array level)
+                 (aggregate array level
+                   (lambda ()
+                     (let ((count (if (listp array)
+                                      (handler-case (list-length array) (type-error () nil))
+                                      (length array))))
+                       (when (and count (<= count 1000000))
+                         (let ((sum (min cap (+ 2 (max 0 (1- count))))))
+                           (map nil (lambda (entry) (setf sum (add sum (size entry (1+ level))))) array)
+                           sum))))))
+               (object-size (object level)
+                 (aggregate object level
+                   (lambda ()
+                     (let* ((members (json-kit:json-object-members object))
+                            (count (handler-case (list-length members) (type-error () nil))))
+                       (when (and count (<= count 1000000))
+                         (let ((sum (min cap (+ 2 (max 0 (1- count))))))
+                           (dolist (pair members sum)
+                             (unless (and (consp pair) (stringp (car pair)))
+                               (return-from object-size nil))
+                             (setf sum (add sum (add 1 (add (string-size (car pair))
+                                                               (size (cdr pair) (1+ level)))))))))))))
+               (table-size (table level)
+                 (aggregate table level
+                   (lambda ()
+                     (when (<= (hash-table-count table) 1000000)
+                       (let ((sum (min cap (+ 2 (max 0 (1- (hash-table-count table))))))
+                             (keys (make-hash-table :test #'equal)))
+                         (maphash (lambda (key value)
+                                    (if (or (not (stringp key)) (gethash key keys))
+                                        (setf sum nil)
+                                        (progn (setf (gethash key keys) t)
+                                               (setf sum (add sum (add 1 (add (string-size key)
+                                                                                 (size value (1+ level)))))))))
+                                  table)
+                         sum)))))
+               (size (item level)
+                 (cond ((json-kit:json-null-p item) 4)
+                       ((json-kit:json-false-p item) 5)
+                       ((stringp item) (string-size item))
+                       ((null item) 2)
+                       ((eq item t) 4)
+                       ((numberp item) (number-size item))
+                       ((json-kit:json-object-p item) (object-size item level))
+                       ((hash-table-p item) (table-size item level))
+                       ((or (consp item) (vectorp item)) (array-size item level))
+                       (t nil))))
+        (size value 0))))
+  (defun %check-child-envelope-size (value)
+    (let* ((limit aitools.protocol.infrastructure:+envelope-max-length+)
+           (size (%json-output-length value limit)))
+      (when (or (null size) (> size limit))
+        (let ((sink (make-two-way-stream (make-string-input-stream "") (make-broadcast-stream))))
+          (json-kit:write-json value sink :max-output-length nil)
+          (if size
+              (error 'aitools.protocol.infrastructure:envelope-too-large :limit limit)
+              (handler-case (json-kit:write-json value sink :max-output-length limit)
+                (json-kit:json-serialization-error ()
+                  (error 'aitools.protocol.infrastructure:envelope-too-large :limit limit))))))))
+  (defun %dispatch-captured (app registry argv)
+    "(values exit-code envelope) of dispatching ARGV (no argv0) on APP."
+    (let* ((captured nil)
+           (*structured-envelope-capture*
+             (lambda (value)
+               (let ((redacted (aitools.protocol.application:redact-envelope-value value)))
+                 (%check-child-envelope-size redacted)
+                 (setf captured redacted))))
+           (code (dispatch app registry (cons "aitools" argv)
+                           :stdout (make-broadcast-stream) :stderr (make-broadcast-stream))))
+      (unless (member code '(0 3)) (setf *batch-recovery-dirty* t))
+      (unless captured (error "A child dispatch did not produce an envelope"))
+      (values code captured))))
 
 (defun %member (object &rest keys)
   (let ((value object))

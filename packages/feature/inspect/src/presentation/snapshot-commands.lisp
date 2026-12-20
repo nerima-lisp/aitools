@@ -14,14 +14,14 @@
                                :description "Only paths matching this glob (repeatable).")
                   (value-option "lang" "Only files of this language." :value-name "LANG")
                   (flag-option "no-ignore" "Include ignored files.")
-                  (value-option "skip-larger-than" "Leave out larger files." :value-name "SIZE")
+                  (value-option "skip-larger-than" "Leave out larger files." :value-name "SIZE" :default "10MiB")
                   (value-option "newer" "A path or a duration." :value-name "PATH|DURATION"))
    :handler (lambda (invocation)
               (apply #'run-flow #'aitools.inspect.application:snapshot-create-flow boundaries
                      :glob (option-value invocation :glob)
                      :lang (option-value invocation :lang)
                      :no-ignore (option-value invocation :no-ignore)
-                     :skip-larger-than (option-value invocation :skip-larger-than)
+                     :skip-larger-than (unless (eq (cl-cli:option-value-source invocation :skip-larger-than) :default) (option-value invocation :skip-larger-than))
                      :newer (option-value invocation :newer)
                      (%snapshot-context-arguments invocation)))))
 

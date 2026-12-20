@@ -36,7 +36,7 @@
    #:json-or-null
    #:json-null-value-p
    #:json-false-value-p
-   #:json-object-from-pairs
+   #:json-object-from-pairs #:json-write-value
    #:json-object-value-p
    #:json-object-pairs
    #:json-array-value-p
@@ -94,6 +94,7 @@
    #:make-strings-scan
    #:scan-strings-chunk
    ;; file-facts.lisp
+   #:text-content-facts
    #:text-content-counts
    #:line-ending-name
    #:format-file-mode

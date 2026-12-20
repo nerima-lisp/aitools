@@ -11,7 +11,7 @@ reaches it; tests rebind it small.")
        (+ (get-internal-real-time)
           (* *search-regex-budget-seconds* internal-time-units-per-second))))
 
-(defun %search-worker (session matcher mode keep deadline)
+(defun %search-worker (session matcher mode keep deadline &key count-matches)
   "The per-file WORK function: a FILE-OUTCOME, or (:SKIPPED reason). DEADLINE
 (an internal-real-time or NIL) is the run's cumulative regex budget, bound on
 this worker thread so MAP-MATCHES can observe it."
@@ -28,7 +28,9 @@ this worker thread so MAP-MATCHES can observe it."
                         (aitools.workspace.application:scan-entry-absolute entry)
                         (aitools.workspace.application:scan-entry-path entry))
                      (:on-text (octets)
-                       (search-file matcher octets mode keep))
+                       (if count-matches
+                           (search-file matcher octets mode keep :count-matches t)
+                           (search-file matcher octets mode keep)))
                      (:on-binary ()
                        (list :skipped "binary"))
                      (:on-missing ()

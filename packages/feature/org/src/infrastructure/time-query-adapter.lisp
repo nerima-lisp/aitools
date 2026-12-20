@@ -29,11 +29,9 @@
                     :test #'string=))
       (and (member value '(:compatible :earlier :later :strict)) value)))
 
-(defun %query-reference-time (at tz dst-policy)
-  (let ((policy (%dst-policy-keyword (or dst-policy "compatible"))))
+(progn (defun %query-reference-time-uncached (at tz dst-policy) (let ((policy (%dst-policy-keyword (or dst-policy "compatible"))))
     (unless (and (stringp at) (stringp tz) (plusp (length tz)) policy)
-      (return-from %query-reference-time
-        (values nil
+      (return-from %query-reference-time-uncached (values nil
                 (%query-failure
                  :argument
                  "query requires valid --at, --tz, and --dst-policy"))))
@@ -43,8 +41,7 @@
           (unless (and (eq (org-kit:org-time-value-kind value) :date-time)
                        (null (org-kit:org-time-value-offset-minutes value))
                        (zerop (org-kit:org-time-value-second value)))
-            (return-from %query-reference-time
-              (values nil
+            (return-from %query-reference-time-uncached (values nil
                       (%query-failure
                        :argument
                        "--at must be a local YYYY-MM-DDTHH:MM:00 date-time"))))
@@ -66,7 +63,7 @@
                                 (org-kit:org-kit-error-message condition))))
       (cl-date-kit:cl-date-kit-error (condition)
         (values nil
-                (%query-failure :invalid-time (princ-to-string condition)))))))
+                (%query-failure :invalid-time (princ-to-string condition))))))) (defun %query-reference-time (at tz dst-policy) (%cached-org-time-values (list :query at tz dst-policy) (lambda () (%query-reference-time-uncached at tz dst-policy)))))
 
 (defun %heading-path (node)
   (mapcar (lambda (segment)

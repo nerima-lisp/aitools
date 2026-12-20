@@ -56,8 +56,8 @@
                       (lambda () (cl-boundary-kit:clock-now clock)))
                 (cons :util-read-file-octets read-file-octets)
                 (cons :util-read-stdin-octets read-stdin-octets)
-                (cons :util-workspace-host nil)
-                (cons :util-open-store (unused-reader "open-store"))))
+                (cons :workspace-host nil)
+                (cons :open-store (unused-reader "open-store"))))
       (setf boundaries
             (cl-boundary-kit:boundary-context-with
              boundaries (car capability) (cdr capability))))

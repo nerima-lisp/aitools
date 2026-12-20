@@ -41,7 +41,7 @@
      :summary "Record every workspace file's size, mtime, and content hash for a later snapshot diff."
      :description "Independent of the journal and of any tx; ignored files are left out unless --no-ignore. The scan options are stored and reused by snapshot diff."
      :no-tx t
-     :args ((:name "--glob" :type "string" :multiple t :description "Only paths matching this glob (repeatable).")
+     :args ((:name "--glob" :type "string" :repeatable t :description "Only paths matching this glob (repeatable).")
             (:name "--lang" :type "string" :description "Only files of this language.")
             (:name "--no-ignore" :type "flag" :description "Include ignored files.")
             (:name "--skip-larger-than" :type "size" :default "10MiB" :description "Leave out larger files.")

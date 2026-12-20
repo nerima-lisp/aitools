@@ -20,7 +20,7 @@
                    (list (cons "next_commands" next-commands)))))
 
 (defun %host (session)
-  (cl-boundary-kit:boundary-context-require (session-boundaries session) :search-workspace-host))
+  (cl-boundary-kit:boundary-context-require (session-boundaries session) :workspace-host))
 
 (defun %root-path (session)
   (aitools.workspace.application:workspace-root-path (session-root session)))
@@ -32,67 +32,6 @@
     (:none "none")))
 
 ;;; Transaction overlay
-
-(defun %staged-tables (staged)
-  "(VALUES children implied): CHILDREN maps a directory's relative path to
-the (name . state) pairs staged directly in it; IMPLIED maps a directory to
-the names of subdirectories that must exist because something is staged
-below them."
-  (let ((children (make-hash-table :test 'equal))
-        (implied (make-hash-table :test 'equal)))
-    (maphash (lambda (path state)
-               (let ((parent (or (aitools.workspace.domain:path-parent path) "")))
-                 (push (cons (aitools.workspace.domain:path-basename path) state) (gethash parent children)))
-               (unless (aitools.store.domain:entry-state-absent-p state)
-                 (loop for directory = (aitools.workspace.domain:path-parent path)
-                         then (aitools.workspace.domain:path-parent directory)
-                       while (and directory (string/= directory ""))
-                       do (pushnew (aitools.workspace.domain:path-basename directory)
-                                   (gethash (or (aitools.workspace.domain:path-parent directory) "") implied)
-                                   :test #'string=))))
-             staged)
-    (values children implied)))
-
-(defun %staged-entry (view relative name state disk now)
-  (let ((kind (aitools.store.domain:entry-state-kind state)))
-    (aitools.workspace.application:make-workspace-entry
-     :name name
-     :kind kind
-     :size (if (eq kind :file)
-               (length (or (aitools.store.application:view-read-file view relative) #()))
-               0)
-     :mtime (if disk (aitools.workspace.application:workspace-entry-mtime disk) now)
-     :mode (or (aitools.store.domain:entry-state-mode state)
-               (and disk (aitools.workspace.application:workspace-entry-mode disk))
-               #o644))))
-
-(defun %make-overlay (view staged now)
-  (multiple-value-bind (children implied) (%staged-tables staged)
-    (aitools.workspace.application:make-workspace-overlay
-     :list-directory
-     (lambda (relative disk-entries)
-       (let ((entries (copy-list disk-entries)))
-         (flet ((disk-entry (name)
-                  (find name entries :key #'aitools.workspace.application:workspace-entry-name :test #'string=)))
-           (loop for (name . state) in (gethash relative children)
-                 for disk = (disk-entry name)
-                 do (setf entries (remove disk entries))
-                    (unless (aitools.store.domain:entry-state-absent-p state)
-                      (push (%staged-entry view (aitools.workspace.domain:join-path relative name) name state disk now)
-                            entries)))
-           (dolist (name (gethash relative implied))
-             (unless (disk-entry name)
-               (push (aitools.workspace.application:make-workspace-entry :name name :kind :directory
-                                                                         :size 0 :mtime now :mode #o755)
-                     entries))))
-         entries))
-     :read-octets
-     (lambda (relative)
-       (multiple-value-bind (state present) (gethash relative staged)
-         (if present
-             (values t (and (eq (aitools.store.domain:entry-state-kind state) :file)
-                            (aitools.store.application:view-read-file view relative)))
-             (values nil nil)))))))
 
 ;;; Session setup
 

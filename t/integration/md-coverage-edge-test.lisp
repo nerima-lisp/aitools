@@ -6,7 +6,7 @@
                  (format nil "---~%title: \"bad\\q\"~%---~%# ~A~%" heading)
                  :external-format :utf-8)))
     (multiple-value-bind (document code message offset)
-        (aitools.md.application::%md-parse-octets (function aitools.md.infrastructure:parse-md-source) octets)
+        (aitools.md.application::%md-parse-octets (function aitools.md.domain:parse-md-source) octets)
       (declare (ignore message offset))
       (expect code :to-be nil)
       (expect (aitools.md.domain:md-heading-heading
@@ -22,7 +22,7 @@
             (error (make-condition (find-symbol "MARKDOWN-KIT-ERROR" "CL-MARKDOWN-KIT")
                                    :message message)))))
       (multiple-value-bind (document code actual-message offset)
-          (aitools.md.application::%md-parse-octets (function aitools.md.infrastructure:parse-md-source) octets)
+          (aitools.md.application::%md-parse-octets (function aitools.md.domain:parse-md-source) octets)
         (declare (ignore document))
         (expect code :to-equal "input.syntax-error")
         (expect actual-message :to-equal message)

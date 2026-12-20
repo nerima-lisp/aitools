@@ -135,11 +135,11 @@ fails the test unless supplied. UNREADABLE files deny their bytes."
                                       :unreadable unreadable))
          (boundaries (cl-boundary-kit:make-boundary-context)))
     (dolist (capability
-             (list (cons :inspect-workspace-host
+             (list (cons :workspace-host
                          (or workspace-host (make-fake-host nodes :cwd cwd)))
                    (cons :inspect-text-context
                          (or text-context (make-fake-text-context nodes)))
-                   (cons :inspect-open-store
+                   (cons :open-store
                          (or open-store
                              (lambda (root)
                                (fail (format nil "open-store ~A" root)))))

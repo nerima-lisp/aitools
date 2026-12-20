@@ -205,7 +205,7 @@
   (it "records archive positionals through the direct write pipeline"
     (call-with-edit-workspace (lambda () (put "src/a.txt" (format nil "alpha~%"))
       (let ((result nil)
-            (host (cl-boundary-kit:boundary-context-require *boundaries* :edit-workspace-host)))
+            (host (cl-boundary-kit:boundary-context-require *boundaries* :workspace-host)))
         (aitools.workspace.application:call-with-resolved-root/k
          host
          :root *root*

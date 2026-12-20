@@ -9,13 +9,8 @@
 ;;;; matching pattern decides.
 (in-package #:aitools.workspace.domain)
 
-(defstruct (ignore-pattern (:copier nil))
-  "TEXT is the wildmatch pattern with any leading `!`, trailing `/`, and (for
-path patterns) one leading `/` already removed."
-  (text "" :type simple-string :read-only t)
-  (negative-p nil :type boolean :read-only t)
-  (directory-only-p nil :type boolean :read-only t)
-  (basename-only-p nil :type boolean :read-only t))
+(defstruct (ignore-pattern (:copier nil)) "TEXT is the wildmatch pattern with any leading `!`, trailing `/`, and (for
+path patterns) one leading `/` already removed." (text "" :type simple-string :read-only t) (negative-p nil :type boolean :read-only t) (directory-only-p nil :type boolean :read-only t) (basename-only-p nil :type boolean :read-only t) (match-kind :generic :type keyword :read-only t))
 
 (defstruct (ignore-list (:copier nil))
   "BASE is the directory of the ignore file, relative to the repository top,
@@ -38,6 +33,27 @@ without a trailing `/` (empty for the top itself)."
              (incf i))
     (if last-space (subseq line 0 last-space) line)))
 
+(defun %classify-ignore-basename (text)
+  (cond ((notany #'%glob-special-p text) :literal)
+        ((and (> (length text) 2)
+              (char= (char text 0) #\*)
+              (char= (char text 1) #\.)
+              (notany #'%glob-special-p (subseq text 2)))
+         :suffix)
+        (t :generic)))
+
+(defun %ignore-basename-matches-p (pattern basename casefold)
+  (let ((text (ignore-pattern-text pattern)))
+    (if casefold
+        (wildmatch text basename :casefold t)
+        (case (ignore-pattern-match-kind pattern)
+          (:literal (string= text basename))
+          (:suffix (let ((suffix-length (1- (length text))))
+                     (and (>= (length basename) suffix-length)
+                          (string= text basename :start1 1
+                                  :start2 (- (length basename) suffix-length)))))
+          (otherwise (wildmatch text basename))))))
+
 (defun %parse-pattern (line)
   "An IGNORE-PATTERN for one already-trimmed, non-comment LINE, or NIL when
 nothing matchable remains."
@@ -50,10 +66,7 @@ nothing matchable remains."
       (let ((basename-only (null (position #\/ text))))
         (when (and (not basename-only) (char= (char text 0) #\/))
           (setf text (subseq text 1)))
-        (make-ignore-pattern :text (coerce text 'simple-string)
-                             :negative-p negative
-                             :directory-only-p directory-only
-                             :basename-only-p basename-only)))))
+        (make-ignore-pattern :text (coerce text 'simple-string) :negative-p negative :directory-only-p directory-only :basename-only-p basename-only :match-kind (if basename-only (%classify-ignore-basename text) :generic))))))
 
 (defun parse-ignore-lines (lines &key (base ""))
   "An IGNORE-LIST from LINES (strings without line terminators)."
@@ -111,7 +124,7 @@ directory is not one), which directory-only patterns require."
                (cond
                  ((and (not directory-p) (ignore-pattern-directory-only-p pattern)) nil)
                  ((ignore-pattern-basename-only-p pattern)
-                  (wildmatch (ignore-pattern-text pattern) basename :casefold casefold))
+                  (%ignore-basename-matches-p pattern basename casefold))
                  (t
                   (when (eq below-base :unset)
                     (setf below-base

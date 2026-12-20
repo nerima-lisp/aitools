@@ -9,12 +9,7 @@
                      :test #'string=)))
     (unless entry
       (error "no net schema data for ~S" name))
-    (aitools.protocol.domain:make-command-schema
-     name (getf entry :summary)
-     :description (getf entry :description)
-     :args (getf entry :args)
-     :output-fields (getf entry :output-fields)
-     :error-codes (getf entry :error-codes))))
+    (aitools.protocol.domain:make-command-schema-from-plist name entry)))
 
 (defun %summary (name)
   (aitools.protocol.domain:command-schema-summary (%schema name)))

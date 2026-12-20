@@ -22,9 +22,7 @@
                (quote (
                        ("AITOOLS.KERNEL.DOMAIN" "GENERATE-UNIFIED-DIFF")
                        ("AITOOLS.STORE.APPLICATION" "WITH-TX-LOCK")
-                       ("AITOOLS.STORE.APPLICATION" "WITH-WORKSPACE-LOCK")
-                       ("AITOOLS.TEXT.INFRASTRUCTURE" "WITH-TEXT-BOUNDARIES")
-                       ("AITOOLS.WORKSPACE.INFRASTRUCTURE" "WITH-WORKSPACE-BOUNDARIES")))
+                       ("AITOOLS.STORE.APPLICATION" "WITH-WORKSPACE-LOCK")))
                :test (function equal))))
 
 (defun %liveness-export-reference-p (references kind package namespace symbol)

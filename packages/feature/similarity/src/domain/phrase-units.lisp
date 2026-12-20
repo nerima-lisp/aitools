@@ -30,3 +30,5 @@
             for unit = (%phrase-unit path (list (cons (subseq text start end) start-line))
                                      start-line (%line-at starts (max start (1- end))) minimum)
             when unit collect unit)))
+(defun count-phrase-words (text) (loop with inside = nil for char across text for word = (cl-text-similarity-kit:word-char-p char) count (and word (not inside)) do (setf inside word)))
+(defun extract-scan-units (path text markdown-p unit minimum) (if (eq unit :phrase) (extract-phrase-units path text markdown-p minimum) (if markdown-p (extract-markdown-units path text unit minimum) (extract-units path text unit minimum))))

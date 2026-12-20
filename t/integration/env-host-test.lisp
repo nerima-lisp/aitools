@@ -8,7 +8,7 @@
 
 (defun host-boundaries ()
   "Create a fresh production context; construction performs no I/O."
-  (aitools.env.infrastructure:make-production-env-boundaries))
+  (aitools.env.infrastructure:make-production-env-boundaries :workspace-root (function aitools.workspace.infrastructure:workspace-marker-root)))
 
 (defun host-zoneinfo-file (name)
   (find-if #'probe-file

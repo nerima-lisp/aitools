@@ -71,8 +71,7 @@
     (let* ((environment-reads nil)
            (plan nil)
            (requester
-             (make-http-requester
-              (http-test-resolver (http-test-public-address)))))
+             (http-test-make-requester (http-test-resolver (http-test-public-address)))))
       (let ((http-kit/client::*proxy-environment-function*
               (lambda (name)
                 (push name environment-reads)
@@ -80,8 +79,7 @@
                               (list "http_proxy" "HTTP_PROXY")
                               :test (function string=))
                   "http://proxy-user:proxy-pass@proxy.test:3128"))))
-        (let ((aitools.net.infrastructure::*http-client-send-function*
-                (lambda (client method uri
+        (let ((*http-test-send-function* (lambda (client method uri
                          &key timeout deadline &allow-other-keys)
                   (declare (ignore method timeout deadline))
                   (setf plan
@@ -98,13 +96,11 @@
            (send-count 0)
            (failure nil)
            (requester
-             (make-http-requester
-              (lambda (host &key timeout deadline)
+             (http-test-make-requester (lambda (host &key timeout deadline)
                 (declare (ignore host timeout deadline))
                 (incf resolve-count)
                 nil))))
-      (let ((aitools.net.infrastructure::*http-client-send-function*
-              (lambda (&rest arguments)
+      (let ((*http-test-send-function* (lambda (&rest arguments)
                 (declare (ignore arguments))
                 (incf send-count)
                 (http-test-response 200))))
@@ -133,11 +129,9 @@
       ((microseconds (cl-weave:gen-integer :min 0 :max 2000000)))
     (let ((elapsed (/ (float microseconds 1d0) 1000000d0)))
       (let* ((clock-times (list 0d0 0d0 elapsed))
-             (requester (make-http-requester
-                         (http-test-resolver (http-test-public-address))))
+             (requester (http-test-make-requester (http-test-resolver (http-test-public-address))))
              (failure nil))
-        (let ((aitools.net.infrastructure::*http-client-send-function*
-                (lambda (&rest arguments)
+        (let ((*http-test-send-function* (lambda (&rest arguments)
                   (declare (ignore arguments))
                   (http-test-response 200))))
           (cl-weave:with-mocked-functions

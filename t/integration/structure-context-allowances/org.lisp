@@ -129,6 +129,5 @@
           ("org" (:infrastructure) "ORG-KIT" "SET-HEADING-PRIORITY" "set or clear the priority of a selected heading")
           ("org" (:infrastructure) "ORG-KIT" "UPDATE-DYNAMIC-BLOCK" "regenerate a selected dynamic block")
           ("org" (:infrastructure) "ORG-KIT" "UPDATE-STATISTICS-COOKIES" "recalculate the statistics cookies of the edited heading")
-          ("org" (:infrastructure) "AITOOLS.PROTOCOL.DOMAIN" "JSON-OBJECT" "build the JSON warning objects that clock reports and dynamic block updates return")
           )
 ))

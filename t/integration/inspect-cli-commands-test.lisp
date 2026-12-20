@@ -7,6 +7,25 @@
 (defun ws-file (workspace name content)
   (namestring (write-bytes (inspect-test-path workspace name) content)))
 
+(describe "encoding alias compatibility"
+  (it "retains aliases and invalid encoding errors across read and table commands"
+    (aitools.test.support:with-workspace (workspace state)
+      (declare (ignore state))
+      (let ((file (ws-file workspace "data.csv" (format nil "id,value~%1,2~%"))))
+        (dolist (command '(("read") ("table" "read") ("table" "agg")))
+          (dolist (pair '(("UTF8" "utf-8") ("cp932" "shift_jis")))
+            (multiple-value-bind (alias-code alias) (apply #'run-aitools (append (list "--root" workspace) command (list file "--encoding" (first pair))))
+              (multiple-value-bind (canonical-code canonical) (apply #'run-aitools (append (list "--root" workspace) command (list file "--encoding" (second pair))))
+                (expect alias-code :to-be canonical-code)
+                (expect alias-code :to-be 0)
+                (expect alias :to-equalp canonical))))
+          (multiple-value-bind (code envelope) (apply #'run-aitools (append (list "--root" workspace) command (list file "--encoding" "invalid-encoding")))
+            (expect code :to-be 1)
+            (expect (value-at envelope "error" "code") :to-equal "input.unsupported-format")
+            (expect (value-at envelope "error" "message") :to-equal
+                    "unknown encoding \"invalid-encoding\"; supported: utf-8, shift_jis, euc-jp, iso-8859-1, utf-16le, utf-16be")
+            (expect (length (value-at envelope "error" "repairs")) :to-be 1)))))))
+
 (defun envelope-list (envelope &rest keys)
   (coerce (apply #'value-at envelope keys) 'list))
 

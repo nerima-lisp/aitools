@@ -191,8 +191,7 @@
           (unless (plusp count)
             (error "Stale coverage exclusion ~A::~A (~A)"
                    (getf exclusion :package) (getf exclusion :symbol) kind))
-          (when (and expected-count (/= count expected-count))
-            (error "Coverage exclusion count differs for ~A::~A (~A): expected ~D, measured ~D"
+          (when (/= count expected-count) (error "Coverage exclusion count differs for ~A::~A (~A): expected ~D, measured ~D"
                    (getf exclusion :package) (getf exclusion :symbol) kind
                    expected-count count))
           (unless (and (integerp (getf adjusted metric))

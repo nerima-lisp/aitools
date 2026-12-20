@@ -35,13 +35,6 @@
                               (or (not (eq context :aggregate))
                                   (null (getf baseline :coverage-exclusions)))))
               (error "Invalid coverage baseline for ~S: ~A" context path))
-            (when (and (eq context :store)
-                       (not (every
-                             (lambda (entry)
-                               (getf entry :expected-uncovered-count))
-                             (getf baseline :coverage-exclusions))))
-              (error "Store coverage exclusions require expected counts: ~A"
-                     path))
             (unless (eq (read stream nil :eof) :eof)
               (error "Coverage baseline has trailing data: ~A" path))
             (dolist (metric (list :expression :branch))
@@ -59,17 +52,11 @@
                    (let ((entry-length
                            (and (listp entry)
                                 (ignore-errors (list-length entry)))))
-                     (and (integerp entry-length)
-                          (evenp entry-length)
-                          (member entry-length '(8 10))
-                          (let* ((keys (loop for key in entry by (function cddr) collect key))
+                     (and (eql entry-length 10) (let* ((keys (loop for key in entry by (function cddr) collect key))
                                  (has-expected-count
                                    (member :expected-uncovered-count keys))
                                  (allowed-keys
-                                   (if has-expected-count
-                                       (list :kind :package :symbol :reason
-                                             :expected-uncovered-count)
-                                       (list :kind :package :symbol :reason)))
+                                   (list :kind :package :symbol :reason :expected-uncovered-count))
                                  (kind (getf entry :kind))
                                  (package (getf entry :package))
                                  (symbol (getf entry :symbol))
@@ -81,9 +68,8 @@
                                                  (string-upcase package))
                                             (and (stringp symbol)
                                                  (string-upcase symbol)))))
-                            (and (= entry-length (if has-expected-count 10 8))
-                                 (= (length (remove-duplicates keys))
-                                    (if has-expected-count 5 4))
+                            (and (= (length (remove-duplicates keys))
+                                    5)
                                  (every (lambda (name) (member name allowed-keys)) keys)
                                  (member kind (list :expression :branch))
                                  (stringp package) (plusp (length package))
@@ -92,9 +78,7 @@
                                  (plusp (length (string-trim
                                                  '(#\Space #\Tab #\Newline #\Return #\Page)
                                                  reason)))
-                                 (or (not has-expected-count)
-                                     (and (integerp expected-count)
-                                          (plusp expected-count)))
+                                 (and has-expected-count (integerp expected-count) (plusp expected-count))
                                  (not (member key seen :test (function equal)))
                                  (push key seen)))))))))
     (progn

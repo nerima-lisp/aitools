@@ -4,9 +4,9 @@
   (it "forwards a missing boundary through each code flow"
     (let ((boundaries
             (cl-boundary-kit:make-boundary-context
-             :search-workspace-host nil
+             :workspace-host nil
              :search-text-context nil
-             :search-open-store nil
+             :open-store nil
              :search-universal-now nil
              :search-read-stdin-octets nil)))
       (dolist (flow (list #'code-outline/k #'code-defs/k #'code-refs/k))
@@ -84,7 +84,13 @@
             (gethash "new/deep" staged) (aitools.store.domain::directory-state)
             (gethash "existing/deep" staged) (aitools.store.domain::directory-state)
             (gethash "existing/mode" staged) (aitools.store.domain::directory-state))
-      (let* ((overlay (aitools.search.application::%make-overlay nil staged 100))
+      (let* ((overlay (let ((index (aitools.store.domain:make-tx-index))
+                     (store (aitools.store.application::%make-store nil nil nil "/w" "/state" nil)))
+                 (maphash (lambda (path state)
+                            (aitools.store.domain:tx-index-put index path (aitools.store.domain:absent-state) state))
+                          staged)
+                 (aitools.store.application:make-tx-workspace-overlay
+                  (aitools.store.application::%make-store-view store index) 100)))
              (list-directory
                (aitools.workspace.application::workspace-overlay-list-directory overlay))
              (root-entries (funcall list-directory "" disk-root))
@@ -109,19 +115,14 @@
           (expect override :to-be t)
           (expect octets :to-be nil)))))
 
-  (it "reports a transaction removed between status and view reads"
+  ;; The two-read race is gone; a transaction missing at the single read still reports an error.
+  (it "reports a transaction missing at the view read"
     (let ((boundaries
             (make-fake-search-boundaries
-             :directories '("/w")
+             :directories (quote ("/w"))
              :open-store (lambda (root) (declare (ignore root)) :store))))
       (cl-weave:with-mocked-functions
-          (((symbol-function 'aitools.store.application:tx-status/k)
-            (lambda (store tx-id &key on-status on-not-found)
-              (declare (ignore store tx-id on-not-found))
-              (funcall on-status
-                       (aitools.store.application::make-tx-status
-                        :id "vanished" :created ""))))
-           ((symbol-function 'aitools.store.application:call-with-tx-view/k)
+          (((symbol-function (quote aitools.store.application:call-with-tx-scan-view/k))
             (lambda (store tx-id &key on-view on-not-found)
               (declare (ignore store tx-id on-view))
               (funcall on-not-found))))
@@ -129,15 +130,13 @@
           (aitools.search.application::call-with-session/k
            boundaries "search" :tx "vanished"
            :on-session
-           (lambda (session)
-             (declare (ignore session))
-             (setf result :session))
+           (lambda (session) (declare (ignore session)) (setf result :session))
            :on-error
            (lambda (code message &key repairs)
-             (declare (ignore repairs))
-             (setf result (list code message))))
+             (declare (ignore repairs)) (setf result (list code message))))
           (expect (first result) :to-equal "input.not-found")
-          (expect (second result) :to-equal "tx vanished does not exist")))))
+          (expect (second result) :to-equal "tx vanished does not exist")
+          (expect (aitools.protocol.domain:error-code-exit-code (first result)) :to-be 1)))))
   (it "uses the default result limits for outline, defs, and refs"
     (let* ((content
             (with-output-to-string (out)

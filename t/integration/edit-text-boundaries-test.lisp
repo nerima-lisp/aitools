@@ -23,7 +23,7 @@ standard input afterwards: the production adapter reads descriptor 0 itself."
 
 (defun read-stdin-outcome (limit)
   (multiple-value-bind (status payload)
-      (aitools.edit.infrastructure:read-stdin-octets limit)
+      (aitools.text.infrastructure:read-stdin-octets limit)
     (list status
           (if (eq status :failure)
               (stringp payload)
@@ -43,7 +43,7 @@ standard input afterwards: the production adapter reads descriptor 0 itself."
          octets
          (lambda (path)
            (with-open-file (in (sb-ext:parse-native-namestring path) :element-type '(unsigned-byte 8))
-             (multiple-value-bind (read too-large) (aitools.edit.infrastructure::%read-bounded in limit)
+             (multiple-value-bind (read too-large) (aitools.text.infrastructure::%read-stdin-stream in limit)
                (if (eq outcome :ok)
                    (progn (expect too-large :to-be nil)
                           (expect read :to-equalp octets)
@@ -67,13 +67,12 @@ standard input afterwards: the production adapter reads descriptor 0 itself."
          (store (function identity))
          (source :source)
          (boundaries
-           (aitools.edit.composition::make-edit-dependencies
-            :workspace-host host :open-store store :text-source source :ignored t)))
-    (expect (cl-boundary-kit:boundary-context-require boundaries :edit-workspace-host)
+           (aitools.edit.composition::make-edit-dependencies :stdin-reader (function aitools.text.infrastructure:read-stdin-octets) :workspace-host host :open-store store :text-source source :ignored t)))
+    (expect (cl-boundary-kit:boundary-context-require boundaries :workspace-host)
             :to-be host)
-    (expect (cl-boundary-kit:boundary-context-require boundaries :edit-open-store)
+    (expect (cl-boundary-kit:boundary-context-require boundaries :open-store)
             :to-be store)
-    (expect (cl-boundary-kit:boundary-context-require boundaries :edit-text-source)
+    (expect (cl-boundary-kit:boundary-context-require boundaries :text-source)
             :to-be source)
     (dolist (key (list :edit-read-stdin-octets :edit-universal-now :edit-serialize-document))
       (expect (functionp (cl-boundary-kit:boundary-context-require boundaries key))
@@ -87,14 +86,14 @@ standard input afterwards: the production adapter reads descriptor 0 itself."
   (it "a write-only context requires only workspace and store capabilities"
   (let ((boundaries
           (make-edit-test-boundaries
-           :edit-workspace-host :host
-           :edit-open-store (function identity))))
-    (expect (cl-boundary-kit:boundary-context-require boundaries :edit-workspace-host)
+           :workspace-host :host
+           :open-store (function identity))))
+    (expect (cl-boundary-kit:boundary-context-require boundaries :workspace-host)
             :to-be :host)
     (expect (functionp (cl-boundary-kit:boundary-context-require
-                        boundaries :edit-open-store))
+                        boundaries :open-store))
             :to-be t)
-    (dolist (key (list :edit-text-source :edit-read-stdin-octets :edit-universal-now
+    (dolist (key (list :text-source :edit-read-stdin-octets :edit-universal-now
                        :edit-serialize-document))
       (expect (cl-boundary-kit:boundary-context-present-p boundaries key)
               :to-be nil)))))

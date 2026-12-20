@@ -63,8 +63,8 @@
 
   (it "registers every capability required by application flows"
     (let* ((required-keys (%search-required-boundary-keys))
-           (expected-keys (list :search-workspace-host :search-text-context
-                                :search-open-store :search-universal-now
+           (expected-keys (list :workspace-host :search-text-context
+                                :open-store :search-universal-now
                                 :search-read-stdin-octets))
            (workspace-host (cl-boundary-kit:make-boundary-context))
            (text-context
@@ -73,8 +73,7 @@
               :text-call-with-chunks (function identity)))
            (open-store (function identity))
            (boundaries
-             (aitools.search.composition::make-search-dependencies
-              :workspace-host workspace-host
+             (aitools.search.composition::make-search-dependencies :stdin-reader (function aitools.text.infrastructure:read-stdin-octets) :workspace-host workspace-host
               :text-source text-context
               :open-store open-store)))
       (expect required-keys :to-be-truthy)
@@ -92,15 +91,15 @@
                text-context :text-call-with-chunks)
               :to-be-truthy)
       (expect (cl-boundary-kit:boundary-context-require
-               boundaries :search-workspace-host)
+               boundaries :workspace-host)
               :to-equal workspace-host)
       (expect (cl-boundary-kit:boundary-context-require
                boundaries :search-text-context)
               :to-equal text-context)
       (expect (cl-boundary-kit:boundary-context-require
-               boundaries :search-open-store)
+               boundaries :open-store)
               :to-equal open-store)
-      (dolist (key (list :search-open-store :search-universal-now
+      (dolist (key (list :open-store :search-universal-now
                          :search-read-stdin-octets))
         (expect (functionp
                  (cl-boundary-kit:boundary-context-require boundaries key))

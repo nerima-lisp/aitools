@@ -24,7 +24,6 @@
    #:make-write-target
    #:write-plan
    #:make-write-plan
-   #:make-edit-write-boundaries
    #:write-context
    #:write-context-view
    #:write-context-paths

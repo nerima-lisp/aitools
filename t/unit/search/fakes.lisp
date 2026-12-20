@@ -61,7 +61,7 @@ reader (NIL for none); OPEN-STORE is passed through."
                (let ((node (gethash (follow path 0) nodes)))
                  (and node (eq (first node) :file) (second node)))))
       (cl-boundary-kit:make-boundary-context
-       :search-workspace-host
+       :workspace-host
        (aitools.workspace.application:make-workspace-boundaries
         :list-directory
         (lambda (path)
@@ -106,7 +106,7 @@ reader (NIL for none); OPEN-STORE is passed through."
                                                            (+ start step)))))
                                  :stop)
                        finally (return t))))))
-       :search-open-store open-store
+       :open-store open-store
        :search-universal-now (constantly (+ (encode-universal-time 0 0 0 1 1 1970 0) now))
        :search-read-stdin-octets
        (if (eq stdin-reader :fake)

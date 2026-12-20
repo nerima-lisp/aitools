@@ -4,12 +4,7 @@
   (let ((entry (find name aitools.data:*org-command-schemas*
                      :key (lambda (row) (getf row :name))
                      :test #'string=)))
-    (aitools.protocol.domain:make-command-schema
-     name (getf entry :summary)
-     :description (getf entry :description)
-     :args (getf entry :args)
-     :output-fields (getf entry :output-fields)
-     :error-codes (getf entry :error-codes))))
+    (aitools.protocol.domain:make-command-schema-from-plist name entry)))
 
 (defun %summary (name)
   (aitools.protocol.domain:command-schema-summary (%schema name)))
@@ -17,11 +12,6 @@
   (cdr (assoc name
               (quote (("html" . :html) ("gfm" . :gfm) ("ascii" . :ascii)))
               :test (function string=))))
-
-(defun %run-flow (flow &rest arguments)
-  (aitools.protocol.application:call-with-command-result/k
-   (lambda (&rest continuations)
-     (apply flow (append arguments continuations)))))
 
 (defun %path-positional ()
   (make-positional :key :path :name "path" :required-p t))
@@ -40,7 +30,7 @@
    :options (list (%value-option "limit" "N" "Maximum entries returned."
                                  :type :integer :min 0))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.org.application:org-outline/k boundaries
+              (aitools.protocol.application:run-command-flow #'aitools.org.application:org-outline/k boundaries
                          :path (positional-value invocation :path)
                          :limit (option-value invocation :limit)
                          :root (option-value invocation :root)))))
@@ -49,14 +39,14 @@
   (make-command
    :name "query" :description (%summary "org.query")
    :positionals (list (%paths-positional))
-   :options (list (%value-option "match" "MATCH" "An Org match expression.")
-                  (%value-option "at" "LOCAL-DATETIME" "The local reference time.")
-                  (%value-option "tz" "ZONE" "IANA time zone name.")
+   :options (list (%value-option "match" "MATCH" "An Org match expression." :required-p t)
+                  (%value-option "at" "LOCAL-DATETIME" "The local reference time." :required-p t)
+                  (%value-option "tz" "ZONE" "IANA time zone name." :required-p t)
                   (%value-option "dst-policy" "POLICY" "DST gap and overlap policy."
                                  :choices '("compatible" "earlier" "later" "strict")
                                  :default "compatible"))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.org.application:org-query/k boundaries
+              (aitools.protocol.application:run-command-flow #'aitools.org.application:org-query/k boundaries
                          :paths (positional-value invocation :paths)
                          :match (option-value invocation :match)
                          :at (option-value invocation :at)
@@ -68,10 +58,9 @@
   (make-command
    :name "export" :description (%summary "org.export")
    :positionals (list (%path-positional))
-   :options (list (%value-option "backend" "html|gfm|ascii" "Export backend."
-                                 :choices '("html" "gfm" "ascii")))
+   :options (list (%value-option "backend" "html|gfm|ascii" "Export backend." :choices '("html" "gfm" "ascii") :required-p t))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.org.application:org-export/k boundaries
+              (aitools.protocol.application:run-command-flow #'aitools.org.application:org-export/k boundaries
                          :path (positional-value invocation :path)
                          :backend (%backend (option-value invocation :backend))
                          :root (option-value invocation :root)))))

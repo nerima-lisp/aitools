@@ -26,7 +26,7 @@
   (multiple-value-bind (kind mode target) (%io store lstat absolute)
     (ecase kind
       (:absent (absent-state))
-      (:file (file-state (aitools.kernel.domain:content-hash (%read-bounded store absolute max-bytes)) mode))
+      (:file (let* ((octets (%read-bounded store absolute max-bytes)) (hash (aitools.kernel.domain:content-hash octets))) (values (file-state hash mode) octets)))
       (:directory (directory-state mode))
       (:symlink (symlink-state target))
       (:other (error 'store-io-error :operation "lstat" :path absolute
@@ -35,7 +35,7 @@
 (defun workspace-state (store relative &key max-bytes)
   "The ENTRY-STATE of workspace-relative RELATIVE on disk now (lstat: a
 symlink is reported as itself, never followed)."
-  (%state-at store (%workspace-path store relative) :max-bytes max-bytes))
+  (values (%state-at store (%workspace-path store relative) :max-bytes max-bytes)))
 
 (defun workspace-mtime (store relative)
   "The modification time (Unix seconds) of workspace-relative RELATIVE on
@@ -96,7 +96,7 @@ garbage collection skip."
 Cleanup runs on return or unwind. A successful rename leaves nothing to
 remove; a store I/O error during cleanup is ignored and may leave PATH behind."
   (declare (type function on-temp))
-  (%io store create-file path octets :sync sync)
+  (%create-file store path octets :sync sync)
   (unwind-protect (funcall on-temp path)
     (%discard-temp store path)))
 

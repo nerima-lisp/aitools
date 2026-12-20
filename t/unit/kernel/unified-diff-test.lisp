@@ -236,3 +236,24 @@
                                          (declare (ignore index hunk nearby))
                                          :conflict))
                          :to-equal new-lines))))
+(describe "unified diff shared edges"
+  (it "keeps a one-line edit in a 3000-line file local"
+    (let* ((old (coerce (loop for index below 3000 collect (format nil "line-~D" index)) (quote vector)))
+           (new (copy-seq old)))
+      (setf (aref new 1500) "changed")
+      (let ((hunks (generate-diff-hunks old new)))
+        (expect (length hunks) :to-be 1)
+        (expect (<= (length (diff-hunk-lines (first hunks))) 10) :to-be t))))
+  (it "retains shared edges when the changed middle exceeds the cell limit"
+    (let* ((old (list "prefix" "a1" "a2" "suffix"))
+           (new (list "prefix" "b1" "b2" "suffix"))
+           (hunks (generate-diff-hunks old new :max-cells 4 :context 1)))
+      (expect (length hunks) :to-be 1)
+      (expect (mapcar (function diff-line-op) (diff-hunk-lines (first hunks)))
+              :to-equal (list :context :delete :delete :insert :insert :context))))
+  (it "handles identical and edge-only insertions"
+    (expect (generate-diff-hunks (list "a" "b") (list "a" "b") :max-cells 0) :to-be nil)
+    (let ((hunks (generate-diff-hunks (list "a" "b") (list "a" "x" "b") :max-cells 0 :context 1)))
+      (expect (length hunks) :to-be 1)
+      (expect (mapcar (function diff-line-op) (diff-hunk-lines (first hunks)))
+              :to-equal (list :context :insert :context)))))

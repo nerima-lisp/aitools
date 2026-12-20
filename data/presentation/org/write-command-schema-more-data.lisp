@@ -145,7 +145,7 @@
                           :summary "Move one heading subtree to an archive file."
                           :description "Creates the destination file and heading when absent. Archive metadata records the source path relative to the destination."
                           :args (append '((:name "path" :kind "positional" :type "string" :required t :description "Source Org file.")) *org-selector-time-args* '((:name "--to" :type "string" :required t :description "Destination Org file.")
-                                          (:name "--target-heading" :type "string" :required t :description "Destination heading title.")) '((:name "--expect-hash" :type "string, repeatable" :description "Guard an existing destination with PATH=HASH.")) *org-write-control-args*)
+                                          (:name "--target-heading" :type "string" :required t :description "Destination heading title.")) '((:name "--expect-hash" :repeatable t :type "string, repeatable" :description "Guard an existing destination with PATH=HASH.")) *org-write-control-args*)
                           :output-fields (append '((:name "changed" :description "True when the subtree was moved.")) *org-write-output-fields*)
                           :error-codes (append *org-common-write-error-codes* *org-selection-error-codes*)))))
 
@@ -182,7 +182,7 @@
                                       :description "Org file inside the selected workspace root.")
                                      (:name "--block" :type "integer" :required t :min 1
                                       :description "One-based dynamic block number in document order.")
-                                     (:name "--agenda-glob" :type "string, repeatable"
+                                     (:name "--agenda-glob" :repeatable t :type "string, repeatable"
                                       :description "Workspace-relative glob for agenda files."))
                                    *org-time-context-args*
                                    *org-write-control-args*)

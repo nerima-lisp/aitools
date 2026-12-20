@@ -89,17 +89,7 @@ or NIL. START is absolute and normalized."
     (and back-pointer
          (%same-file-identity-p host back-pointer (join-path worktree-top ".git")))))
 
-(defun %find-workspace-top (host start)
-  "The innermost directory at or above START that is a Git top level or a
-jj workspace, as (VALUES directory repository); REPOSITORY is NIL for a jj
-workspace. NIL when there is neither. A directory that is both is a Git top."
-  (loop for directory = start then (path-parent directory)
-        while directory
-        do (let ((repository (%repository-at host directory)))
-             (cond (repository
-                    (return (values (git-repository-top repository) repository)))
-                   ((%jj-repository-directory host directory)
-                    (return (values directory nil)))))))
+(defun %find-workspace-top (host start) "The innermost directory at or above START that is a Git top level or a jj workspace, as (VALUES directory repository); REPOSITORY is NIL for a jj workspace. NIL when there is neither. A directory that is both is a Git top." (aitools.workspace.domain:find-ancestor start (lambda (directory) (let ((repository (%repository-at host directory))) (cond (repository (values t repository)) ((%jj-repository-directory host directory) (values t nil)))))))
 (defun %git-name-fold (name)
   (aitools.text.domain:casefold-text
    (aitools.text.domain:normalize-text name :nfd)))
@@ -211,3 +201,33 @@ the working directory, and so every path typed relative to it, is under
     (or (relative-to (workspace-root-path root) absolute)
         (relative-to (workspace-root-real root) absolute)
         (relative-to (workspace-root-real root) (resolve-real-path host absolute)))))
+
+(progn (defun workspace-root-current-p (host root option)
+  (let* ((cwd (normalize-path (host-current-directory host)))
+         (old-repository (workspace-root-repository root)))
+    (multiple-value-bind (path source repository)
+        (if option
+            (let ((path (normalize-path (join-path cwd option))))
+              (values path :option (find-git-repository host path)))
+            (multiple-value-bind (top repository) (%find-workspace-top host cwd)
+              (cond (repository (values top :git repository))
+                    (top (values top :jj (find-git-repository host top)))
+                    (t (values cwd :cwd (find-git-repository host cwd))))))
+      (declare (ignore source))
+      (and (equal path (workspace-root-path root))
+           (if old-repository
+               (and repository
+                    (equal (git-repository-top old-repository) (git-repository-top repository))
+                    (equal (git-repository-git-dir old-repository) (git-repository-git-dir repository))
+                    (equal (git-repository-common-dir old-repository) (git-repository-common-dir repository)))
+               (null repository)))))) (aitools.kernel.domain:define-flow
+    (call-with-current-root/k host &key root on-resolved on-error)
+  "Use the invocation's verified root when present, otherwise resolve ROOT."
+  (let ((cached (and (cl-boundary-kit:boundary-context-present-p host :workspace-current-root)
+                     (funcall (cl-boundary-kit:boundary-context-require host :workspace-current-root) root))))
+    (if (and cached (workspace-root-current-p host cached root))
+        (aitools.kernel.domain:flow-continue :on-resolved cached)
+        (aitools.kernel.domain:flow-call
+            (call-with-resolved-root/k host :root root)
+          (:on-resolved (resolved) (aitools.kernel.domain:flow-continue :on-resolved resolved))
+          (:on-error (reason path) (aitools.kernel.domain:flow-continue :on-error reason path)))))))

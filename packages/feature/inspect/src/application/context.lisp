@@ -18,7 +18,7 @@
   (lock-timeout-ms 0 :type integer :read-only t))
 
 (defun context-host (context)
-  (cl-boundary-kit:boundary-context-require (inspect-context-boundaries context) :inspect-workspace-host))
+  (cl-boundary-kit:boundary-context-require (inspect-context-boundaries context) :workspace-host))
 
 (defun context-text-context (context)
   (cl-boundary-kit:boundary-context-require (inspect-context-boundaries context) :inspect-text-context))
@@ -49,7 +49,7 @@ NIL when TEXT is not a duration."
   "Resolve the root and, with TX, the tx view; call ON-READY (context) or
 report the failure through ON-ERROR (the command-result error continuation)."
   (declare (type function on-ready on-error))
-  (let ((host (cl-boundary-kit:boundary-context-require boundaries :inspect-workspace-host))
+  (let ((host (cl-boundary-kit:boundary-context-require boundaries :workspace-host))
         (timeout (%lock-timeout-ms lock-timeout)))
     (if (null timeout)
         (aitools.kernel.domain:flow-continue
@@ -57,8 +57,7 @@ report the failure through ON-ERROR (the command-result error continuation)."
          "argument.invalid"
          (format nil "--lock-timeout ~S is not a duration" lock-timeout)
          :repairs (list (repair "fix-argument" "Give a duration such as 10s." "aitools schema")))
-        (call-with-resolved-root/k
-         host
+        (aitools.workspace.application:call-with-current-root/k host
          :root root
          :on-error (lambda (reason path)
                      (aitools.kernel.domain:flow-continue
@@ -79,7 +78,7 @@ report the failure through ON-ERROR (the command-result error continuation)."
                                              :view view :lock-timeout-ms timeout))))
              (if (null tx)
                  (ready nil nil)
-                 (let ((store (funcall (cl-boundary-kit:boundary-context-require boundaries :inspect-open-store)
+                 (let ((store (funcall (cl-boundary-kit:boundary-context-require boundaries :open-store)
                                        (workspace-root-real resolved))))
                    (call-with-tx-view/k
                      store tx
@@ -92,10 +91,9 @@ report the failure through ON-ERROR (the command-result error continuation)."
                          (format nil "tx ~A does not exist" tx)
                          :repairs (list (repair "list-tx"
                                                 "List the open transactions."
-                                                "aitools tx status")))))))))
-))))
+                                                "aitools tx status")))))))))))))
 
 (defun context-store (context)
   "The workspace's STORE, opened on first use."
   (or (inspect-context-store context)
-      (funcall (cl-boundary-kit:boundary-context-require (inspect-context-boundaries context) :inspect-open-store) (context-root-real context))))
+      (funcall (cl-boundary-kit:boundary-context-require (inspect-context-boundaries context) :open-store) (context-root-real context))))

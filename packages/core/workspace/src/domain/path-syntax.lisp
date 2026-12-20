@@ -55,6 +55,7 @@ DIRECTORY; an empty DIRECTORY yields NAME unchanged."
           ((null slash) "")
           ((zerop slash) "/")
           (t (subseq path 0 slash)))))
+(defun find-ancestor (start predicate &key check-deadline) (loop for directory = start then (path-parent directory) while directory do (when check-deadline (funcall check-deadline)) do (multiple-value-bind (matched value) (funcall predicate directory) (when matched (return (values directory value))))))
 
 (defun path-basename (path)
   (let ((slash (position #\/ path :from-end t)))

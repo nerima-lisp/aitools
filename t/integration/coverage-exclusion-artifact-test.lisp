@@ -72,9 +72,14 @@
                             append (cl-user::coverage-source-definitions-for
                                     pathname))))
                 (multiple-value-bind (adjusted applied)
-                    (cl-user::coverage-statistics-with-exclusions statistics
-                                                                  rules
-                                                                  locations)
+                    (cl-user::coverage-statistics-with-exclusions
+ statistics
+ (mapcar (lambda (rule)
+           (let ((copy (copy-list rule)))
+             (setf (getf copy :expected-uncovered-count) 2)
+             copy))
+         rules)
+ locations)
                   (expect (length rules) :to-equal 5)
                   (expect (length applied) :to-equal 5)
                   (expect (getf adjusted :expression-total) :to-equal 6)

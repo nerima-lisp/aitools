@@ -23,7 +23,7 @@ the user typed after the program name (for repair commands; defaults to the
 recorded argv). A --dry-run writes nothing, so it needs no --expect-count:
 it reports the count it selected as `expect_count` instead."
  (let* ((command (write-plan-command write-plan))
-        (host (cl-boundary-kit:boundary-context-require boundaries :edit-workspace-host))
+        (host (cl-boundary-kit:boundary-context-require boundaries :workspace-host))
         (first-target (first (write-plan-targets write-plan)))
         (display-path (and first-target (write-target-path first-target)))
         (argv
@@ -39,7 +39,7 @@ it reports the count it selected as `expect_count` instead."
    (aitools.kernel.domain:flow-call
     (%inspect-write-plan/k write-plan lock-timeout dry-run argv display-path)
     (:on-ok (lock-timeout-ms hash-entries expect-count)
-            (aitools.workspace.application:call-with-resolved-root/k host
+            (aitools.workspace.application:call-with-current-root/k host
                                                                      :root
                                                                      root
                                                                      :on-error

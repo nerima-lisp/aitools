@@ -46,7 +46,7 @@
         (expect (not (null (aitools.net.infrastructure::%normalized-method (car case))))
                 :to-be (cdr case)))
       (dolist (case (list (cons 42 nil) (cons resolver t)))
-        (expect (first (http-test-error (lambda () (make-http-requester (car case)))))
+        (expect (first (http-test-error (lambda () (http-test-make-requester (car case)))))
                 :to-equal (if (cdr case) nil "argument.invalid")))))
   (cl-weave:it-property "accepts only HTTP and HTTPS URI schemes"
       ((arbitrary (cl-weave:gen-string :min-length 0 :max-length 20
@@ -84,9 +84,8 @@
                       (lambda (name timeout deadline)
                         (declare (ignore name timeout deadline))
                         (incf lookup-count))))
-           (requester (make-http-requester resolver)))
-      (let ((aitools.net.infrastructure::*http-client-send-function*
-              (lambda (&rest arguments)
+           (requester (http-test-make-requester resolver)))
+      (let ((*http-test-send-function* (lambda (&rest arguments)
                 (declare (ignore arguments))
                 (incf send-count)
                 (http-kit:make-http-response :status status :body nil))))
@@ -106,14 +105,12 @@
            (resolved-hosts nil)
            (send-count 0)
            (requester
-             (make-http-requester
-              (lambda (host &key timeout deadline)
+             (http-test-make-requester (lambda (host &key timeout deadline)
                 (declare (ignore timeout deadline))
                 (push host resolved-hosts)
                 (unless (string= host target)
                   (list (http-test-loopback-address)))))))
-      (let ((aitools.net.infrastructure::*http-client-send-function*
-              (lambda (&rest arguments)
+      (let ((*http-test-send-function* (lambda (&rest arguments)
                 (declare (ignore arguments))
                 (incf send-count)
                 (http-test-response 302 :location target-url))))
@@ -138,11 +135,9 @@
                                 :feature :fixture)
                 "environment.unavailable")))
       (let ((requester
-              (make-http-requester
-               (http-test-resolver (http-test-loopback-address))))
+              (http-test-make-requester (http-test-resolver (http-test-loopback-address))))
             (failure nil))
-        (let ((aitools.net.infrastructure::*http-client-send-function*
-                (lambda (&rest arguments)
+        (let ((*http-test-send-function* (lambda (&rest arguments)
                   (declare (ignore arguments))
                   (error (first case)))))
           (setf failure
@@ -156,11 +151,9 @@
     (list (http-kit:make-http-header "Content-Encoding" "gzip, deflate")))
    :to-be t)
   (let ((requester
-          (make-http-requester
-           (http-test-resolver (http-test-loopback-address))))
+          (http-test-make-requester (http-test-resolver (http-test-loopback-address))))
         (failure nil))
-    (let ((aitools.net.infrastructure::*http-client-send-function*
-            (lambda (&rest arguments)
+    (let ((*http-test-send-function* (lambda (&rest arguments)
               (declare (ignore arguments))
               (http-kit:make-http-response
                :status 200
@@ -174,8 +167,7 @@
     (expect (first failure) :to-equal "environment.io")))
   (cl-weave:it "preserves internal opener failures wrapped by cl-http-kit"
     (let ((requester
-            (make-http-requester
-             (http-test-resolver (http-test-loopback-address))))
+            (http-test-make-requester (http-test-resolver (http-test-loopback-address))))
           (failure nil))
       (cl-weave:with-mocked-functions
           (((symbol-function (quote http-kit/network::%network-open-address))
@@ -192,14 +184,12 @@
     (let* ((lookup-count 0)
            (send-count 0)
            (requester
-             (make-http-requester
-              (http-test-resolver
+             (http-test-make-requester (http-test-resolver
                (http-test-public-address)
                (lambda (host remaining deadline)
                  (declare (ignore host remaining deadline))
                  (incf lookup-count))))))
-      (let ((aitools.net.infrastructure::*http-client-send-function*
-              (lambda (&rest arguments)
+      (let ((*http-test-send-function* (lambda (&rest arguments)
                 (declare (ignore arguments))
                 (incf send-count)
                 (http-test-response 200))))

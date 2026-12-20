@@ -116,9 +116,7 @@ marker when the last hunk reaches the end of the file, else DEFAULT."
                                      target-path))))
                      (aitools.kernel.domain:flow-call
                        (%read-apply-document/k context source-path (null target-path))
-                       (:on-error (code message &key candidates diagnostics conflicts repairs ((:path ignored-path)))
-                         (declare (ignore ignored-path))
-                         (setf failure (list code
+                       (:on-error (code message &key candidates diagnostics conflicts repairs &allow-other-keys) (setf failure (list code
                                              message
                                              :candidates
                                              candidates

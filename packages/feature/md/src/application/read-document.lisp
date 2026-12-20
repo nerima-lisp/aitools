@@ -1,7 +1,7 @@
 (in-package #:aitools.md.application)
+(defun call-with-markdown-resource-limit (thunk)
+  (aitools.md.domain:call-with-markdown-resource-limit thunk))
 
-(defconstant +md-max-input-bytes+
-  (* 16 1024 1024))
 (defun %md-parse-octets (parser octets)
   (when (> (length octets) +md-max-input-bytes+)
     (return-from %md-parse-octets (values nil "refusal.too-large" nil nil)))
@@ -24,7 +24,7 @@
 
 (aitools.kernel.domain:define-flow (%md-read-document/k boundaries path root command &key on-document on-error)
                                    (declare (type function on-document on-error))
-                                   (let ((host (cl-boundary-kit:boundary-context-require boundaries :md-workspace-host))
+                                   (let ((host (cl-boundary-kit:boundary-context-require boundaries :workspace-host))
                                          (text-context (cl-boundary-kit:boundary-context-require boundaries :md-text-context))
                                          (parser (cl-boundary-kit:boundary-context-require boundaries :md-parse-markdown)))
                                      (cond
@@ -43,7 +43,7 @@
                                                                              (%md-schema-repair command
                                                                                                 "Show this command's requirements.")))
                                        (t
-                                        (aitools.workspace.application:call-with-resolved-root/k host
+                                        (aitools.workspace.application:call-with-current-root/k host
                                                                                                  :root
                                                                                                  root
                                                                                                  :on-error

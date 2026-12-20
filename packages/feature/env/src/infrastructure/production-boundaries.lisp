@@ -125,20 +125,6 @@ fixed char arrays: 256 bytes each on Darwin, 65 on Linux."
                 (values (field 0) (field 2) (field 4))))))
       (sb-alien:free-alien buffer))))
 
-(defun %workspace-root (&key check-deadline)
-  "The workspace root without --root: the nearest ancestor of the working directory
-holding `.git`, else the working directory. Does not start git."
-  (let ((start (namestring (uiop:getcwd))))
-    (loop for directory = (pathname start) then (uiop:pathname-parent-directory-pathname directory)
-          for namestring = (progn
-                             (when check-deadline (funcall check-deadline))
-                             (namestring directory))
-          when (handler-case (progn (sb-posix:stat (concatenate 'string namestring ".git")) t)
-                 (sb-posix:syscall-error () nil))
-            return namestring
-          when (equal namestring "/")
-            return start)))
-
 (defun %cpu-counters-from-host-statistics (status count tick-at)
   (when (and (zerop status) (= count 4))
     (list (funcall tick-at 0) (funcall tick-at 3)
@@ -178,7 +164,7 @@ holding `.git`, else the working directory. Does not start git."
                                          (file-system-space (function %file-system-space))
                                          (system-identity (function %system-identity))
                                          (user-id (function sb-posix:getuid))
-                                         (workspace-root (function %workspace-root)))
+                                         workspace-root)
   "Build an env context from boundary objects and host-specific operations."
   (let ((boundaries (cl-boundary-kit:make-boundary-context)))
     (dolist (capability
@@ -202,8 +188,7 @@ holding `.git`, else the working directory. Does not start git."
              boundaries (car capability) (cdr capability))))
     boundaries))
 
-(defun make-production-env-boundaries (&key state-directory-function with-span &allow-other-keys)
-  "Return the binary env context; host access stays inside its capabilities."
+(defun make-production-env-boundaries (&key state-directory-function with-span workspace-root &allow-other-keys) "Return the binary env context; host access stays inside its capabilities."
   (declare (ignore state-directory-function))
   (labels ((span-outcome (values)
              (case (first values)
@@ -217,8 +202,7 @@ holding `.git`, else the working directory. Does not start git."
                           (list program arguments :timeout timeout)
                           :outcome-function (function span-outcome))
                  (%run-program program arguments :timeout timeout))))
-    (make-env-boundaries
-     :clock (cl-boundary-kit:make-clock :now-fn (function %epoch-milliseconds))
+    (make-env-boundaries :workspace-root workspace-root :clock (cl-boundary-kit:make-clock :now-fn (function %epoch-milliseconds))
      :environment (cl-boundary-kit:make-environment)
      :filesystem (cl-boundary-kit:make-filesystem
                   :read-file-fn (function %read-file-to-end)

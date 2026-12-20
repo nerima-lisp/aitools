@@ -4,6 +4,7 @@
       '(:context "net"
         :symbol-allowances
         (
+          ("net" (:domain) "SB-BSD-SOCKETS" "MAKE-INET6-ADDRESS" "Parses numeric IPv6 addresses without network I/O.")
           ("net" (:infrastructure) "HTTP-KIT" "HTTP-HEADER-CONTENT"
                "Reads response header values through cl-http-kit 0.5.0.")
           ("net" (:infrastructure) "HTTP-KIT" "HTTP-HEADER-NAME"

@@ -31,7 +31,7 @@
    #:store-temporary
    ;; lock.lisp
    #:+default-lock-timeout-ms+
-   #:call-with-workspace-lock/k
+   #:call-with-workspace-lock/k #:ensure-store-directory
    #:with-workspace-lock
    #:call-with-tx-lock/k
    #:with-tx-lock
@@ -77,6 +77,8 @@
    #:tx-list
    #:tx-status/k
    #:call-with-tx-view/k
+   #:call-with-tx-scan-view/k
+   #:make-tx-workspace-overlay
    #:tx-record-read/k
    #:tx-abort/k
    ;; tx-stage.lisp

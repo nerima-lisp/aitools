@@ -19,7 +19,7 @@
   (let ((start nil) (result nil))
     (loop for begin = 0 then (1+ end)
           for end = (or (position #\Newline text :start begin) (length text))
-          for blank = (every (lambda (c) (member c (list #\Space #\Tab #\Return))) (subseq text begin end))
+          for blank = (loop for index from begin below end always (find (char text index) (quote (#\Space #\Tab #\Return))))
           do (cond ((and blank start)
                     (push (cons start begin) result)
                     (setf start nil))

@@ -10,10 +10,7 @@
 (defstruct (%edit-op (:constructor %make-edit-op (kind count)) (:copier nil) (:predicate nil)) kind count)
 
 (defparameter *default-max-lcs-cells* 4000000
-  "Bounds the cost of GENERATE-DIFF-HUNKS: a (LENGTH A + 1) * (LENGTH B + 1)
-table past this many cells (roughly a 2000-line file against another) is not
-built; the two files are treated as unrelated and diffed as one wholesale
-replacement instead.")
+  "Bound the LCS table after trimming shared edges; replace only an oversized middle.")
 
 (defun %lcs-table (a b)
   "The classic Wagner-Fischer (N+1)x(M+1) table of longest-common-subsequence
@@ -58,9 +55,39 @@ is already in chronological (earliest-first) order without a final reverse."
             (push op result))))))
 
 (defun %edit-script (a b max-cells)
-  "Return a chronological list of %EDIT-OP runs turning vector A into vector
-B, comparing elements with EQUAL. Returns :REPLACE-ALL when the LCS table
-would exceed MAX-CELLS cells."
-  (if (> (* (1+ (length a)) (1+ (length b))) max-cells)
-      :replace-all
-      (%edit-script-from-lcs-table a b (%lcs-table a b))))
+  "Return chronological edit runs for vectors A and B, preserving common edges."
+  (let* ((a-length (length a))
+         (b-length (length b))
+         (shared-limit (min a-length b-length))
+         (prefix 0)
+         (suffix 0))
+    (loop while (and (< prefix shared-limit)
+                     (equal (aref a prefix) (aref b prefix)))
+          do (incf prefix))
+    (loop while (and (< (+ prefix suffix) shared-limit)
+                     (equal (aref a (- a-length suffix 1))
+                            (aref b (- b-length suffix 1))))
+          do (incf suffix))
+    (let* ((a-count (- a-length prefix suffix))
+           (b-count (- b-length prefix suffix))
+           (middle
+             (cond
+               ((zerop a-count)
+                (when (plusp b-count) (list (%make-edit-op :insert b-count))))
+               ((zerop b-count)
+                (list (%make-edit-op :delete a-count)))
+               ((> (* (1+ a-count) (1+ b-count)) max-cells)
+                (if (and (zerop prefix) (zerop suffix))
+                    :replace-all
+                    (list (%make-edit-op :delete a-count)
+                          (%make-edit-op :insert b-count))))
+               (t
+                (let* ((a-middle (subseq a prefix (- a-length suffix)))
+                       (b-middle (subseq b prefix (- b-length suffix))))
+                  (%edit-script-from-lcs-table
+                   a-middle b-middle (%lcs-table a-middle b-middle)))))))
+      (if (eq middle :replace-all)
+          middle
+          (append (when (plusp prefix) (list (%make-edit-op :equal prefix)))
+                  middle
+                  (when (plusp suffix) (list (%make-edit-op :equal suffix))))))))

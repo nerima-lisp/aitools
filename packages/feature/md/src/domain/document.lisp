@@ -17,3 +17,6 @@
   (and (integerp section)
        (plusp section)
        (find section (md-document-headings document) :key (function md-heading-section) :test (function eql))))
+
+(defconstant +md-max-input-bytes+
+  (* 16 1024 1024))

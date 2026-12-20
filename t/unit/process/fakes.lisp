@@ -157,7 +157,7 @@
      (lambda (milliseconds)
        (incf (fake-world-clock world) milliseconds)
        (%materialize-scheduled world))
-     :process-workspace-host nil
+     :workspace-host nil
      :process-temporary-directory (constantly nil))))
 
 (defun run-flow (flow &rest arguments)

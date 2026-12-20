@@ -90,13 +90,12 @@
   (let ((address
           (make-net-address :type "A" :value "127.0.0.1"
                             :family :inet :octets #(127 0 0 1))))
-    (make-http-requester
-     (lambda (host &key timeout deadline)
+    (make-http-requester (lambda (host &key timeout deadline)
        (declare (ignore timeout deadline))
        (unless (or (string= host "localhost")
                    (string= host "127.0.0.1"))
          (error "The HTTPS fixture received an unexpected host."))
-       (list address)))))
+       (list address)) (function http-kit/client:http-client-send))))
 
 (defun %https-test-outcome (requester method uri timeout)
   (handler-case

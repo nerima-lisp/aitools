@@ -10,6 +10,5 @@
 (defpackage #:aitools.edit.infrastructure
   (:use #:cl)
   (:export
-   #:read-stdin-octets
    #:universal-now
    #:serialize-document))

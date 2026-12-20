@@ -145,7 +145,7 @@
      (lambda (directory)
        (let ((file (uiop:native-namestring (merge-pathnames "in.bin" directory)))
              (file-reader (function aitools.util.infrastructure::read-file-octets))
-             (stdin-reader (function aitools.util.infrastructure::read-stdin-octets))
+             (stdin-reader (function aitools.text.infrastructure:read-stdin-octets))
              (size (length bytes)))
          (aitools.test.support:write-bytes file
            (coerce bytes (quote (vector (unsigned-byte 8)))))
@@ -161,7 +161,7 @@
     (aitools.test.support:call-with-temporary-directory
      (lambda (directory)
        (let ((file-reader (function aitools.util.infrastructure::read-file-octets))
-             (stdin-reader (function aitools.util.infrastructure::read-stdin-octets)))
+             (stdin-reader (function aitools.text.infrastructure:read-stdin-octets)))
          (expect (reader-outcome file-reader
                   (uiop:native-namestring (merge-pathnames "none" directory)) 3)
                  :to-equal (list :missing))

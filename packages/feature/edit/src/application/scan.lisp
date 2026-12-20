@@ -45,44 +45,6 @@
       (lambda (keywords)
         (aitools.kernel.domain:flow-continue :on-options keywords)))))
 
-(defun %tx-overlay (env tx)
-  "A WORKSPACE-OVERLAY showing TX's staged state to the scan, or NIL
-when the tx does not exist (the write itself then reports it)."
-  (aitools.kernel.domain:flow-call
-   (aitools.store.application:call-with-tx-view/k
-    (funcall
-     (cl-boundary-kit:boundary-context-require (command-env-boundaries env) :edit-open-store)
-     (aitools.workspace.application:workspace-root-real
-      (command-env-root env)))
-    tx)
-   (:on-not-found ()
-     nil)
-   (:on-view (view)
-     (aitools.workspace.application:make-workspace-overlay
-      :list-directory
-      (lambda (relative disk-entries)
-       (mapcar
-        (lambda (entry)
-         (or (find (car entry)
-                   disk-entries
-                   :key #'aitools.workspace.application:workspace-entry-name
-                   :test #'string=)
-             (aitools.workspace.application:make-workspace-entry
-              :name (coerce (car entry) 'simple-string)
-              :kind (cdr entry)
-              :size (length
-                     (or (aitools.store.application:view-read-file
-                          view
-                          (%child relative (car entry)))
-                         #()))
-              :mtime 0
-              :mode #o644)))
-        (aitools.store.application:view-directory-entries view relative)))
-      :read-octets
-      (lambda (relative)
-       (values t
-               (aitools.store.application:view-read-file view relative)))))))
-
 (aitools.kernel.domain:define-flow
   (scan-files/k env paths options &key (kinds (list :file)) skip-handler on-error on-files)
   "Return workspace-relative entries of KINDS below PATHS in path order."
@@ -93,7 +55,16 @@ when the tx does not exist (the write itself then reports it)."
     (:on-options (keywords)
       (when (getf options :tx)
         (setf keywords
-              (list* :overlay (%tx-overlay env (getf options :tx)) keywords)))
+              (list* :overlay
+                     (aitools.kernel.domain:flow-call
+                         (aitools.store.application:call-with-tx-scan-view/k
+                          (funcall (cl-boundary-kit:boundary-context-require
+                                    (command-env-boundaries env) :open-store)
+                                   (aitools.workspace.application:workspace-root-real (command-env-root env)))
+                          (getf options :tx))
+                       (:on-not-found () nil)
+                       (:on-view (view overlay staged) (declare (ignore view staged)) overlay))
+                     keywords)))
       (let ((found (list)))
         (apply #'aitools.workspace.application:call-with-workspace-scan/k
                (command-env-host env)

@@ -1,17 +1,17 @@
 (in-package #:aitools.md.composition)
 
-(defun make-md-dependencies (&key workspace-host text-source open-store &allow-other-keys)
+(defun make-md-dependencies (&key workspace-host text-source open-store stdin-reader md-parse-markdown md-splice-section &allow-other-keys)
   (let ((boundaries (cl-boundary-kit:make-boundary-context)))
     (dolist (capability
-             (list (cons :md-workspace-host workspace-host)
+             (list (cons :workspace-host workspace-host)
                    (cons :md-text-context text-source)
-                   (cons :md-open-store open-store)
+                   (cons :open-store open-store)
                    (cons :md-read-stdin-octets
-                         (function aitools.md.infrastructure:read-stdin-octets))
+                         (lambda (limit) (multiple-value-list (funcall stdin-reader limit))))
                    (cons :md-parse-markdown
-                         (function aitools.md.infrastructure:parse-md-source))
+                         md-parse-markdown)
                    (cons :md-splice-section
-                         (function aitools.md.infrastructure::splice-section-bytes))))
+                         md-splice-section)))
       (setf boundaries
             (cl-boundary-kit:boundary-context-with
              boundaries (car capability) (cdr capability))))

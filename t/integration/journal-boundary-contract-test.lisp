@@ -47,7 +47,7 @@
       (expect legacy-adapter-files :to-equal nil)))
   (it "registers every capability required by application flows"
     (let* ((required-keys (%journal-required-boundary-keys))
-           (expected-keys '(:journal-workspace-host :journal-open-store))
+           (expected-keys '(:workspace-host :open-store))
            (workspace-host
              (aitools.workspace.infrastructure:make-host-workspace-boundaries))
            (open-store (function aitools.store.infrastructure:make-posix-store))
@@ -66,12 +66,12 @@
               required-keys)
        :to-be t)
       (expect
-       (cl-boundary-kit:boundary-context-require boundaries :journal-workspace-host)
+       (cl-boundary-kit:boundary-context-require boundaries :workspace-host)
        :to-equal workspace-host)
       (expect
-       (cl-boundary-kit:boundary-context-require boundaries :journal-open-store)
+       (cl-boundary-kit:boundary-context-require boundaries :open-store)
        :to-equal open-store)
       (expect
        (functionp
-        (cl-boundary-kit:boundary-context-require boundaries :journal-open-store))
+        (cl-boundary-kit:boundary-context-require boundaries :open-store))
        :to-be t))))

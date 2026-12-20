@@ -16,7 +16,7 @@
     (append
      (when (and (eq (first form) (quote cl-boundary-kit:boundary-context-require))
                 (keywordp (third form))
-                (search "EDIT-" (symbol-name (third form))))
+                (or (search "EDIT-" (symbol-name (third form))) (member (third form) (quote (:workspace-host :open-store :text-source)))))
        (list (third form)))
      (%edit-boundary-keys-in-form (car form))
      (%edit-boundary-keys-in-form (cdr form)))))
@@ -56,14 +56,13 @@
   (it "registers every capability required by edit application"
     (let* ((required-keys (%edit-required-boundary-keys))
            (expected-keys
-             (list :edit-workspace-host :edit-open-store :edit-text-source
+             (list :workspace-host :open-store :text-source
                    :edit-read-stdin-octets :edit-universal-now :edit-serialize-document))
            (workspace-host (aitools.workspace.infrastructure:make-host-workspace-boundaries))
            (text-source (aitools.text.infrastructure:make-host-text-source))
            (open-store (function identity))
            (boundaries
-             (aitools.edit.composition::make-edit-dependencies
-              :workspace-host workspace-host
+             (aitools.edit.composition::make-edit-dependencies :stdin-reader (function aitools.text.infrastructure:read-stdin-octets) :workspace-host workspace-host
               :open-store open-store
               :text-source text-source)))
       (expect required-keys :to-be-truthy)
@@ -75,26 +74,11 @@
                        (cl-boundary-kit:boundary-context-require boundaries key))
                      required-keys)
               :to-be t)
-      (expect (cl-boundary-kit:boundary-context-require boundaries :edit-workspace-host)
+      (expect (cl-boundary-kit:boundary-context-require boundaries :workspace-host)
               :to-equal workspace-host)
-      (expect (cl-boundary-kit:boundary-context-require boundaries :edit-open-store)
+      (expect (cl-boundary-kit:boundary-context-require boundaries :open-store)
               :to-equal open-store)
-      (expect (cl-boundary-kit:boundary-context-require boundaries :edit-text-source)
+      (expect (cl-boundary-kit:boundary-context-require boundaries :text-source)
               :to-equal text-source))))
 
-(describe "aitools edit shared write boundaries"
-  (it "provides only the workspace and store capabilities for shared writes"
-    (let* ((workspace-host :workspace)
-           (open-store (function identity))
-           (boundaries
-             (aitools.edit.application:make-edit-write-boundaries
-              workspace-host open-store)))
-      (expect (cl-boundary-kit:boundary-context-require
-               boundaries :edit-workspace-host)
-              :to-be workspace-host)
-      (expect (cl-boundary-kit:boundary-context-require boundaries :edit-open-store)
-              :to-be open-store)
-      (dolist (key (list :edit-text-source :edit-read-stdin-octets
-                         :edit-universal-now :edit-serialize-document))
-        (expect (cl-boundary-kit:boundary-context-present-p boundaries key)
-                :to-be nil)))))
+(describe "aitools edit shared write boundaries" (it "passes the same context and required capabilities to shared writes" (let* ((workspace-host :workspace) (open-store (function identity)) (boundaries (cl-boundary-kit:boundary-context-with (cl-boundary-kit:boundary-context-with (cl-boundary-kit:boundary-context-with (cl-boundary-kit:make-boundary-context) :workspace-host workspace-host) :open-store open-store) :extra-capability :present)) (received nil)) (cl-weave:with-mocked-functions (((symbol-function (quote aitools.edit.application:run-write-command/k)) (lambda (context plan &rest arguments) (declare (ignore plan)) (setf received context) (funcall (getf arguments :on-ok) nil)))) (aitools.util.application::%write-decoded boundaries "hex" "00" #(0) "/out" :on-ok (function identity) :on-error (lambda (&rest arguments) (declare (ignore arguments))))) (expect received :to-be boundaries) (expect (cl-boundary-kit:boundary-context-require received :workspace-host) :to-be workspace-host) (expect (cl-boundary-kit:boundary-context-require received :open-store) :to-be open-store) (expect (cl-boundary-kit:boundary-context-require received :extra-capability) :to-be :present))))

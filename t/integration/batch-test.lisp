@@ -63,8 +63,33 @@ with standard input reading STDIN (a string)."
 (defun history-count ()
   (length (value (nth-value 1 (run-aitools '("history"))) "items")))
 
+(progn
 (defun open-tx-count ()
-  (length (value (nth-value 1 (run-aitools '("tx" "status"))) "items")))
+  (length (value (nth-value 1 (run-aitools '("tx" "status"))) "items")))(progn
+(describe "batch child output limit"
+  (it "stops later edits when a child envelope exceeds the limit"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (put "large.dat" (make-string (* 9 1024 1024) :initial-element #\a))
+      (put "a.txt" "one")
+      (multiple-value-bind (code envelope)
+          (run-batch (list (list "util" "encode" "hex" "--content-file" "large.dat")
+                           (list "edit" "a.txt" "--old" "one" "--new" "two")))
+        (expect code :to-be 1)
+        (expect (value envelope "error" "code") :to-equal "refusal.too-large")
+        (expect (statuses (value envelope "error" "diagnostics")) :to-equal '("error" "skipped")))
+      (expect (text "a.txt") :to-equal "one"))))(describe "batch invalid child output"
+  (it "preserves a later serialization error after the output limit"
+    (let* ((value (vector (make-string 16777217 :initial-element #\a) :invalid))
+           (sink (make-two-way-stream (make-string-input-stream "") (make-broadcast-stream)))
+           (expected (handler-case (progn (json-kit:write-json value sink :max-output-length nil) nil)
+                       (json-kit:json-serialization-error (error) (princ-to-string error))))
+           (actual (handler-case (progn (aitools/cli::%check-child-envelope-size value) nil)
+                     (json-kit:json-serialization-error (error) (princ-to-string error)))))
+      (expect (not (null expected)) :to-be t)
+      (expect actual :to-equal expected))))
+)
+)
 
 (describe "aitools batch"
   (it "inserts the transaction after the command rather than a matching global value"

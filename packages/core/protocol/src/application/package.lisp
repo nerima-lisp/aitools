@@ -8,7 +8,7 @@
    #:command-result-kind
    #:command-result-fields
    #:normalize-command-continuations
-   #:call-with-command-result/k
+   #:call-with-command-result/k #:run-command-flow
    ;; command-registry.lisp
    #:command-declaration
    #:make-command-declaration
@@ -27,6 +27,10 @@
    #:all-command-schemas
    ;; redaction-flow.lisp
    #:redact-json-value
+   ;; redaction-flow.lisp
+   #:call-with-redaction-scope
+   ;; redaction-flow.lisp
+   #:redact-envelope-value
    ;; schema-flow.lisp
    #:render-command-summary
    #:render-command-detail))

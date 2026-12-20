@@ -16,9 +16,8 @@
         (request-headers nil)
         (failure nil)
         (supported (member coding (list "gzip" "deflate") :test (function string-equal)))
-        (requester (make-http-requester (http-test-resolver (http-test-public-address)))))
-    (let ((aitools.net.infrastructure::*http-client-send-function*
-            (lambda (client method uri &key timeout deadline on-response-headers
+        (requester (http-test-make-requester (http-test-resolver (http-test-public-address)))))
+    (let ((*http-test-send-function* (lambda (client method uri &key timeout deadline on-response-headers
                             &allow-other-keys)
               (setf (http-kit/client:http-client-transport-function client)
                     (lambda (request &key on-response-headers &allow-other-keys)
@@ -59,14 +58,12 @@
       (let* ((send-count 0)
              (resolved-hosts nil)
              (requester
-               (make-http-requester
-                (http-test-resolver
+               (http-test-make-requester (http-test-resolver
                  (http-test-public-address)
                  (lambda (host timeout deadline)
                    (declare (ignore timeout deadline))
                    (push host resolved-hosts))))))
-        (let ((aitools.net.infrastructure::*http-client-send-function*
-                (lambda (&rest arguments)
+        (let ((*http-test-send-function* (lambda (&rest arguments)
                   (declare (ignore arguments))
                   (incf send-count)
                   (if (<= send-count redirects)
@@ -95,14 +92,12 @@
            (send-count 0)
            (resolved-hosts nil)
            (requester
-             (make-http-requester
-              (http-test-resolver
+             (http-test-make-requester (http-test-resolver
                (http-test-public-address)
                (lambda (host timeout deadline)
                  (declare (ignore timeout deadline))
                  (push host resolved-hosts))))))
-      (let ((aitools.net.infrastructure::*http-client-send-function*
-              (lambda (&rest arguments)
+      (let ((*http-test-send-function* (lambda (&rest arguments)
                 (declare (ignore arguments))
                 (incf send-count)
                 (http-test-response 301 :location target-url))))
@@ -119,14 +114,12 @@
            (send-count 0)
            (resolved-hosts nil)
            (requester
-             (make-http-requester
-              (http-test-resolver
+             (http-test-make-requester (http-test-resolver
                (http-test-public-address)
                (lambda (host timeout deadline)
                  (declare (ignore timeout deadline))
                  (push host resolved-hosts))))))
-      (let ((aitools.net.infrastructure::*http-client-send-function*
-              (lambda (&rest arguments)
+      (let ((*http-test-send-function* (lambda (&rest arguments)
                 (declare (ignore arguments))
                 (incf send-count)
                 (http-test-response 302 :location target))))

@@ -68,7 +68,7 @@
 
 (defun sys-source-e2e-dependencies (&rest arguments)
   (let* ((boundaries
-           (apply #'aitools.env.infrastructure:make-production-env-boundaries arguments))
+           (apply (function aitools.env.infrastructure:make-production-env-boundaries) :workspace-root (function aitools.workspace.infrastructure:workspace-marker-root) arguments))
          (mode (uiop:getenv "AITOOLS_E2E_SYS_SOURCE_MODE")))
     (unless (and mode
                  (member mode '("uptime-missing" "uptime-corrupt"

@@ -12,9 +12,9 @@
            (cl-weave:with-mocked-functions
                (((symbol-function (quote aitools.edit.application:run-write-command/k))
                  (lambda (boundaries plan &rest write-arguments)
-                   (expect (cl-boundary-kit:boundary-context-require boundaries :edit-workspace-host)
+                   (expect (cl-boundary-kit:boundary-context-require boundaries :workspace-host)
                            :to-be-truthy)
-                   (expect (cl-boundary-kit:boundary-context-require boundaries :edit-open-store)
+                   (expect (cl-boundary-kit:boundary-context-require boundaries :open-store)
                            :to-be-truthy)
                    (apply original boundaries plan write-arguments))))
              (aitools.protocol.application:call-with-command-result/k

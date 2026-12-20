@@ -6,12 +6,12 @@
       (let ((before (snapshot)))
         (let ((*boundaries*
                 (make-edit-test-boundaries
-                 :edit-workspace-host
-                 (cl-boundary-kit:boundary-context-require *boundaries* :edit-workspace-host)
-                 :edit-open-store
-                 (cl-boundary-kit:boundary-context-require *boundaries* :edit-open-store)
-                 :edit-text-source
-                 (cl-boundary-kit:boundary-context-require *boundaries* :edit-text-source)
+                 :workspace-host
+                 (cl-boundary-kit:boundary-context-require *boundaries* :workspace-host)
+                 :open-store
+                 (cl-boundary-kit:boundary-context-require *boundaries* :open-store)
+                 :text-source
+                 (cl-boundary-kit:boundary-context-require *boundaries* :text-source)
                  :edit-read-stdin-octets
                  (lambda (limit)
                    (declare (ignore limit))

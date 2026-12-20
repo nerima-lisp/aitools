@@ -61,9 +61,9 @@ edit, or fixture setup). CONTENT is a string or an octet vector."
          (boundaries (cl-boundary-kit:make-boundary-context)))
     (setf boundaries
           (cl-boundary-kit:boundary-context-with
-           boundaries :journal-workspace-host workspace-host))
+           boundaries :workspace-host workspace-host))
     (cl-boundary-kit:boundary-context-with
-     boundaries :journal-open-store opener)))
+     boundaries :open-store opener)))
 
 (defun context-for (store &key lock-timeout)
   (make-journal-context :root (aitools.store.application:store-root store) :lock-timeout lock-timeout))

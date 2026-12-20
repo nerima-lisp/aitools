@@ -61,6 +61,7 @@
                       :description (getf option :description))
                 (and document-format-option-p
                      (list :choices aitools.data:*document-format-choices*))
+                (and (eq (getf option :kind) :multi) (list :repeatable t))
                 (and (getf option :default)
                      (list :default (getf option :default))))))
            (getf spec :options)))
@@ -71,11 +72,15 @@
                           (getf spec :output-fields))
    :error-codes (remove-duplicates (%error-codes spec) :test #'string= :from-end t)))
 
-(defun %cli-option (option)
+(defun %cli-option (option spec)
   (let ((name (getf option :name)) (key (getf option :key)) (description (getf option :description)))
     (ecase (getf option :kind)
       (:flag (make-option :key key :name name :kind :flag :description description))
-      (:value (make-option :key key :name name :kind :value :description description))
+      (:value (apply #'make-option :key key :name name :kind :value :description description
+                     :choices (and (%structured-document-write-command-p spec)
+                                   (eq key :format)
+                                   aitools.data:*document-format-choices*)
+                     (when (getf option :default) (list :default (getf option :default)))))
       (:multi (make-option :key key :name name :kind :value :multiple-p t :description description))
       (:pair (make-option :key key :name name :kind :value :value-count 2 :description description)))))
 
@@ -90,8 +95,10 @@
                 if (getf positional :rest) append value
                 else if value collect value)
           (loop for option in (getf spec :options)
-                for value = (option-value invocation (getf option :key))
-                when value append (list (getf option :key) value))))
+                for key = (getf option :key)
+                for value = (option-value invocation key)
+                when (and value (not (eq (cl-cli:option-value-source invocation key) :default)))
+                  append (list key value))))
 
 (defun %handler (spec boundaries)
   (lambda (invocation)
@@ -124,7 +131,7 @@
                     :description (getf spec :summary)
                     :positionals
                     (mapcar (function %cli-positional) (getf spec :positionals))
-                    :options (mapcar (function %cli-option) (getf spec :options))
+                    :options (mapcar (lambda (option) (%cli-option option spec)) (getf spec :options))
                     :handler (%handler spec command-boundaries)))
                  :schema (%schema spec)))))
            (aitools.edit.application:edit-command-specs))

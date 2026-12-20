@@ -92,8 +92,7 @@ their number, else FUNCTION runs on each contiguous run."
   (if selector
       (aitools.kernel.domain:flow-call
         (resolve-lines/k document selector path)
-        (:on-error (code message &key (candidates nil candidates-p))
-          (if candidates-p
+        (:on-error (code message &rest options &key &allow-other-keys) (multiple-value-bind (candidates-p candidates) (get-properties options (list :candidates)) (if candidates-p
               (aitools.kernel.domain:flow-continue
                 :on-rejected
                 code
@@ -103,7 +102,7 @@ their number, else FUNCTION runs on each contiguous run."
               (aitools.kernel.domain:flow-continue
                 :on-rejected
                 code
-                message)))
+                message))))
         (:on-ranges (ranges)
           (if (eq (aitools.kernel.domain:selector-kind selector) :match)
               (aitools.kernel.domain:flow-call
@@ -142,9 +141,7 @@ their number, else FUNCTION runs on each contiguous run."
   (%run-transform-plan/k context path ops selector keywords &key on-committed on-rejected)
   (aitools.kernel.domain:flow-call
     (read-document/k context path)
-    (:on-error (code message &key candidates diagnostics conflicts repairs path)
-      (declare (ignore path))
-      (aitools.kernel.domain:flow-continue
+    (:on-error (code message &key candidates diagnostics conflicts repairs &allow-other-keys) (aitools.kernel.domain:flow-continue
         :on-rejected
         code
         message
@@ -164,9 +161,7 @@ their number, else FUNCTION runs on each contiguous run."
             :on-committed
             requests
             extra))
-        (:on-rejected (code message &key (candidates nil candidates-p)
-                                          (diagnostics nil diagnostics-p))
-          (cond
+        (:on-rejected (code message &rest options &key &allow-other-keys) (multiple-value-bind (candidates-p candidates) (get-properties options (list :candidates)) (multiple-value-bind (diagnostics-p diagnostics) (get-properties options (list :diagnostics)) (cond
             (candidates-p
              (aitools.kernel.domain:flow-continue
                :on-rejected
@@ -180,7 +175,7 @@ their number, else FUNCTION runs on each contiguous run."
                message
                :diagnostics diagnostics))
             (t
-             (aitools.kernel.domain:flow-continue :on-rejected code message))))))
+             (aitools.kernel.domain:flow-continue :on-rejected code message))))))))
     (:on-filtered ())))
 
 (defun %transform-plan (ops selector keywords)

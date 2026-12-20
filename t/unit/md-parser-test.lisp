@@ -13,7 +13,7 @@
                           newline child newline newline newline title newline newline newline)))
      (multiple-value-bind (document code message offset)
          (aitools.md.application::%md-parse-octets
-          #'aitools.md.infrastructure:parse-md-source
+          #'aitools.md.domain:parse-md-source
           (sb-ext:string-to-octets source :external-format :utf-8))
        (declare (ignore message offset))
        (expect code :to-be nil)
@@ -38,13 +38,12 @@
           (original (sb-ext:string-to-octets source :external-format :utf-8))
           (replacement (sb-ext:string-to-octets replacement-text :external-format :utf-8)))
      (multiple-value-bind (document code message offset)
-         (aitools.md.application::%md-parse-octets #'aitools.md.infrastructure:parse-md-source original)
+         (aitools.md.application::%md-parse-octets #'aitools.md.domain:parse-md-source original)
        (declare (ignore message offset))
        (expect code :to-be nil)
        (let ((heading (aitools.md.domain:md-document-heading document 1)))
-         (expect (aitools.md.infrastructure::section-bytes document heading)
-                 :to-equalp (sb-ext:string-to-octets section :external-format :utf-8))
-         (expect (aitools.md.infrastructure::splice-section-bytes document heading replacement)
+         (multiple-value-bind (start end) (aitools.md.domain::%section-byte-offsets source heading) (expect (subseq original start end) :to-equalp (sb-ext:string-to-octets section :external-format :utf-8)))
+         (expect (aitools.md.domain:splice-section-bytes document heading replacement)
                  :to-equalp
                  (sb-ext:string-to-octets (concatenate 'string prefix replacement-text suffix)
                                           :external-format :utf-8))))))
@@ -59,7 +58,7 @@
      (setf (aref octets (length prefix)) 255)
      (replace octets bytes :start1 (1+ (length prefix)) :start2 (length prefix))
      (multiple-value-bind (document code message offset)
-         (aitools.md.application::%md-parse-octets #'aitools.md.infrastructure:parse-md-source octets)
+         (aitools.md.application::%md-parse-octets #'aitools.md.domain:parse-md-source octets)
        (declare (ignore document message))
        (expect code :to-equal "input.not-utf8")
        (expect offset :to-be (length prefix)))))
@@ -72,7 +71,7 @@
      (setf (aref octets 0) 255 (aref octets 1) 254)
      (replace octets encoded :start1 2)
      (multiple-value-bind (document code message offset)
-         (aitools.md.application::%md-parse-octets #'aitools.md.infrastructure:parse-md-source octets)
+         (aitools.md.application::%md-parse-octets #'aitools.md.domain:parse-md-source octets)
        (declare (ignore document message))
        (expect code :to-equal "input.not-utf8")
        (expect offset :to-be 0))))
@@ -84,7 +83,7 @@
                          (write-string "nested" output))
           do (multiple-value-bind (document code message offset)
                  (aitools.md.application::%md-parse-octets
-                  #'aitools.md.infrastructure:parse-md-source
+                  #'aitools.md.domain:parse-md-source
                   (sb-ext:string-to-octets source :external-format :utf-8))
                (declare (ignore document))
                (if (<= depth cl-markdown-kit::+default-max-nesting-depth+)

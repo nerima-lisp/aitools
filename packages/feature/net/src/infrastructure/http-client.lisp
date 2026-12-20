@@ -64,8 +64,7 @@
                   (make-array 0 :element-type '(unsigned-byte 8)))
         :url (http-kit:http-uri-string uri)))
 
-(defun %perform-http-request (resolver method uri deadline)
-  (let* ((current-uri uri)
+(defun %perform-http-request (resolver send-function method uri deadline) (let* ((current-uri uri)
          (addresses (%resolve-addresses resolver current-uri deadline)))
     (unless addresses
       (%raise-net-error "environment.io" "The request host did not resolve."))
@@ -76,8 +75,7 @@
         (setf addresses
               (remove-if-not (function %public-address-p) addresses)))
       (loop
-       for response = (%send-http-request
-                       method current-uri addresses deadline)
+       for response = (%send-http-request send-function method current-uri addresses deadline)
        for target = (%redirect-target current-uri response)
        do (when (or (null target)
                     (>= redirect-count +max-redirects+))
@@ -93,8 +91,7 @@
                addresses next-addresses)
          (incf redirect-count))))))
 
-(defun make-http-requester (resolve-host)
-  (unless (functionp resolve-host)
+(defun make-http-requester (resolve-host send-function) (unless (functionp resolve-host)
     (%raise-net-error "argument.invalid" "A host resolver function is required."))
   (lambda (method uri timeout-seconds)
     (handler-case
@@ -104,8 +101,7 @@
           (unless normalized-method
             (%raise-net-error "argument.invalid"
                               "Only GET and HEAD requests are supported."))
-          (%perform-http-request resolve-host normalized-method
-                                 parsed-uri deadline))
+          (%perform-http-request resolve-host send-function normalized-method parsed-uri deadline))
       (net-error (condition)
                  (error condition))
       (http-kit:http-timeout (condition)

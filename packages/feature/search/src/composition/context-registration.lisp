@@ -1,11 +1,12 @@
 (in-package #:aitools.search.composition)
 
-(defun make-search-dependencies (&key workspace-host text-source open-store &allow-other-keys)
+(defun make-search-dependencies (&key workspace-host text-source open-store stdin-reader &allow-other-keys)
   (let ((boundaries (cl-boundary-kit:make-boundary-context)))
     (dolist (capability
-             (append (list (cons :search-workspace-host workspace-host)
+             (append (list (cons :workspace-host workspace-host)
                            (cons :search-text-context text-source)
-                           (cons :search-open-store open-store))
+                           (cons :open-store open-store)
+                           (cons :search-read-stdin-octets (lambda (limit) (multiple-value-list (funcall stdin-reader limit)))))
                      (aitools.search.infrastructure:make-production-search-capabilities)))
       (setf boundaries
             (cl-boundary-kit:boundary-context-with

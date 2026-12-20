@@ -55,7 +55,7 @@ relative `--stdout-to` means."
 (aitools.kernel.domain:define-flow
     (%call-with-stdout-target boundaries root target &key on-error on-resolved)
   "Check TARGET against the workspace boundary and call ON-RESOLVED with the real and reported paths, or report refusal through ON-ERROR."
-  (let ((host (cl-boundary-kit:boundary-context-require boundaries :process-workspace-host)))
+  (let ((host (cl-boundary-kit:boundary-context-require boundaries :workspace-host)))
     (if (null host)
         (aitools.kernel.domain:flow-continue
          :on-error
@@ -65,8 +65,7 @@ relative `--stdout-to` means."
          (list (repair "capture-instead"
                        "Capture stdout in the result instead."
                        "aitools schema run")))
-        (aitools.workspace.application:call-with-resolved-root/k
-         host
+        (aitools.workspace.application:call-with-current-root/k host
          :root root
          :on-error
          (lambda (reason path)

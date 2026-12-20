@@ -14,7 +14,7 @@
                                   :default "all"))
              (%org-time-options))
    :handler (lambda (invocation)
-              (apply #'%run-flow #'aitools.org.application:org-agenda/k boundaries
+              (apply #'aitools.protocol.application:run-command-flow #'aitools.org.application:org-agenda/k boundaries
                      (append
                       (list :paths (positional-value invocation :paths)
                             :from (option-value invocation :from)

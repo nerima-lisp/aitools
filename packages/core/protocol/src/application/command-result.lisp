@@ -65,3 +65,10 @@ the flow, not a case this function recovers from."
                            :error (list :code code :message message :candidates candidates
                                        :diagnostics diagnostics :conflicts conflicts
                                        :repairs repairs))))))))
+
+(defun run-command-flow (flow &rest arguments)
+  "Call FLOW with ARGUMENTS followed by the three command-result
+continuations, returning the resulting COMMAND-RESULT."
+  (aitools.protocol.application:call-with-command-result/k
+   (lambda (&rest continuations)
+     (apply flow (append arguments continuations)))))

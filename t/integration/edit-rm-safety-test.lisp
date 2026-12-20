@@ -18,9 +18,9 @@
              (read-limit nil)
              (*boundaries*
                (make-edit-test-boundaries
-                :edit-workspace-host
+                :workspace-host
                 (aitools.workspace.infrastructure:make-host-workspace-boundaries)
-                :edit-open-store
+                :open-store
                 (lambda (root)
                   (let* ((io (aitools.store.infrastructure:make-posix-store-io :root root))
                          (read-file (cl-boundary-kit:boundary-context-require io :read-file))
@@ -36,8 +36,8 @@
                                   (funcall read-file path :max-bytes max-bytes))))))
                     (aitools.store.application:make-store
                      test-io root *home* :temporary (%temporary-area-p root))))
-                :edit-text-source
-                (cl-boundary-kit:boundary-context-require *boundaries* :edit-text-source)
+                :text-source
+                (cl-boundary-kit:boundary-context-require *boundaries* :text-source)
                 :edit-read-stdin-octets
                 (cl-boundary-kit:boundary-context-require *boundaries* :edit-read-stdin-octets)
                 :edit-universal-now (function aitools.edit.infrastructure:universal-now))))
@@ -67,10 +67,10 @@
         (let* ((host (aitools.workspace.infrastructure:make-host-workspace-boundaries :home-directory
                       (symbol-function 'aitools.workspace.infrastructure::%home-directory)))
                (*boundaries* (make-edit-test-boundaries
-                         :edit-workspace-host host
-                         :edit-open-store (function open-store)
-                         :edit-text-source
-                         (cl-boundary-kit:boundary-context-require *boundaries* :edit-text-source)
+                         :workspace-host host
+                         :open-store (function open-store)
+                         :text-source
+                         (cl-boundary-kit:boundary-context-require *boundaries* :text-source)
                          :edit-read-stdin-octets
                          (cl-boundary-kit:boundary-context-require *boundaries* :edit-read-stdin-octets)
                          :edit-universal-now (function aitools.edit.infrastructure:universal-now)))
@@ -113,10 +113,10 @@
                 (cl-boundary-kit:boundary-context-require base-host :working-directory)))
              (*boundaries*
                (make-edit-test-boundaries
-                :edit-workspace-host host
-                :edit-open-store (function open-store)
-                :edit-text-source
-                (cl-boundary-kit:boundary-context-require *boundaries* :edit-text-source)
+                :workspace-host host
+                :open-store (function open-store)
+                :text-source
+                (cl-boundary-kit:boundary-context-require *boundaries* :text-source)
                 :edit-read-stdin-octets
                 (cl-boundary-kit:boundary-context-require *boundaries* :edit-read-stdin-octets)
                 :edit-universal-now (function aitools.edit.infrastructure:universal-now))))

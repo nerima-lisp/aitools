@@ -11,13 +11,6 @@
 ;;;; values keeps that trivially true.
 (in-package #:aitools.edit.domain)
 
-(defstruct (json-obj (:constructor make-json-obj (members)) (:copier nil))
-  ;; ((key . value) ...) in document order
-  (members '() :type list :read-only t))
-
-(defstruct (json-num (:constructor make-json-num (text)) (:copier nil))
-  (text "" :type string :read-only t))
-
 (defun json-string-literal (string)
   "STRING written as a JSON string."
   (json-kit:stringify string))

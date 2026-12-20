@@ -7,14 +7,14 @@
 
 (defun %empty-org-boundaries ()
   (cl-boundary-kit:make-boundary-context
- :org-workspace-host nil
- :org-text-source nil
+ :workspace-host nil
+ :text-source nil
  :org-max-input-bytes nil
  :org-parse nil
  :org-outline nil
  :org-query nil
  :org-export nil
- :org-open-store nil
+ :open-store nil
  :org-write nil
  :org-edit nil
  :org-agenda nil
@@ -27,8 +27,8 @@
            (aitools.org.composition::make-org-dependencies
             :workspace-host host :text-source source)))
     (cl-boundary-kit:make-boundary-context
-     :org-workspace-host host
-     :org-text-source source
+     :workspace-host host
+     :text-source source
      :org-max-input-bytes
      (cl-boundary-kit:boundary-context-require production :org-max-input-bytes)
      :org-parse
@@ -143,18 +143,18 @@
               (dolist (boundaries
                        (list
                         (cl-boundary-kit:make-boundary-context
-                         :org-workspace-host nil :org-text-source t
+                         :workspace-host nil :text-source t
                          :org-max-input-bytes 0 :org-parse (function identity))
                         (cl-boundary-kit:make-boundary-context
-                         :org-workspace-host t :org-text-source nil
+                         :workspace-host t :text-source nil
                          :org-max-input-bytes 0 :org-parse (function identity))
                         (cl-boundary-kit:make-boundary-context
-                         :org-workspace-host t :org-text-source t
+                         :workspace-host t :text-source t
                          :org-max-input-bytes 0 :org-parse nil)
                         (cl-boundary-kit:make-boundary-context
-                         :org-workspace-host
+                         :workspace-host
                          (aitools.workspace.infrastructure:make-host-workspace-boundaries)
-                         :org-text-source (aitools.text.infrastructure:make-host-text-source)
+                         :text-source (aitools.text.infrastructure:make-host-text-source)
                          :org-max-input-bytes nil
                          :org-parse (function identity))))
                 (%expect-org-flow-error

@@ -13,15 +13,19 @@
 ;;;; each with the tx id and tx op number.
 (in-package #:aitools.store.application)
 
-(defun %touch (store index path previous)
+(defun %touch (store index path previous &optional (planned nil planned-p) planned-octets)
   "Record PATH's disk state and prior staged state; retain bytes for tx diff after disk drift."
   (let ((entry (tx-index-find index path)))
     (unless (assoc path (car previous) :test #'string=)
       (push (cons path (and entry (tx-path-staged entry))) (car previous)))
     (unless entry
-      (let ((base (workspace-state store path)))
+      (multiple-value-bind (base octets)
+          (if (and planned-p
+                   (or (not (eq (entry-state-kind planned) :file)) planned-octets))
+              (values planned planned-octets)
+              (%state-at store (%workspace-path store path)))
         (when (eq (entry-state-kind base) :file)
-          (write-blob store (%io store read-file (%workspace-path store path))))
+          (write-blob store octets :known-hash (entry-state-hash base)))
         (tx-index-put index path base base)))))
 (defun %set-staged (index path state)
   (setf (tx-path-staged (tx-index-find index path)) state))
@@ -32,14 +36,16 @@
       (let ((path (change-result-path result))
             (after (change-result-after result)))
         (when (change-result-from result)
-          (%touch store index (change-result-from result) previous)
+          (%touch store index (change-result-from result) previous
+                  (change-result-source-before result) (change-result-after-content result))
           (%set-staged index (change-result-from result) (absent-state)))
-        (%touch store index path previous)
+        (%touch store index path previous
+                (change-result-before result) (change-result-before-content result))
         ;; A mode-only change carries no content: its staged hash is one
         ;; whose blob %TOUCH or an earlier op already wrote.
         (when (and (eq (entry-state-kind after) :file) (change-result-after-content result))
           (write-blob store (change-result-after-content result)))
-        (%set-staged index path after)))
+        (let* ((entry (tx-index-find index path)) (prior (tx-path-staged entry)) (base (tx-path-base entry)) (returned-to-base (and (eq (entry-state-kind after) :file) (change-result-after-content result) (null (entry-state-mtime after)) (eq (entry-state-kind base) :file) (equal (entry-state-hash base) (entry-state-hash after)) (eql (entry-state-mode base) (entry-state-mode after)))) (mtime (and (not returned-to-base) (eq (entry-state-kind after) :file) (or (entry-state-mtime after) (and (change-result-after-content result) (aitools.kernel.domain:universal-time-to-unix-seconds (cl-boundary-kit:clock-now (store-clock store)))) (and (eq (entry-state-kind prior) :file) (equal (entry-state-hash prior) (entry-state-hash after)) (entry-state-mtime prior)))))) (%set-staged index path (if mtime (file-state (entry-state-hash after) (entry-state-mode after) mtime) after)))))
     (let ((previous (reverse (car previous))))
       (values previous
               (mapcar (lambda (pair) (cons (car pair) (tx-path-staged (tx-index-find index (car pair)))))

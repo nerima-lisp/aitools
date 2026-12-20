@@ -118,8 +118,7 @@
 
   (it "fails when an exclusion no longer matches an uncovered location"
     (let* ((rule
-             (list :kind :expression :package "TEST.PACKAGE" :symbol "MISSING"
-                   :reason "A stale rule must fail."))
+             (list :kind :expression :package "TEST.PACKAGE" :symbol "MISSING" :reason "A stale rule must fail." :expected-uncovered-count 1))
            (failure
              (handler-case
                  (progn
@@ -160,25 +159,22 @@
           (invalid-baseline-p
            :store
            (list (list :kind :expression :package "TEST.PACKAGE" :symbol "TARGET"
-                       :reason "Store exclusions require counts."))))
+                       :reason "Store exclusions require counts.")))
+          (invalid-baseline-p :protocol (list (list :kind :expression :package "TEST.PACKAGE" :symbol "TARGET" :reason "Every context requires counts."))))
      :to-be-truthy)
     (expect
      (and (invalid-baseline-p
            :protocol
-           (list (list :kind :expression :package "TEST.PACKAGE" :symbol "TARGET"
-                       :reason "First record.")
-                 (list :kind :expression :package "test.package" :symbol "target"
-                       :reason "Duplicate after case folding.")))
+           (list (list :kind :expression :package "TEST.PACKAGE" :symbol "TARGET" :reason "First record." :expected-uncovered-count 1)
+                 (list :kind :expression :package "test.package" :symbol "target" :reason "Duplicate after case folding." :expected-uncovered-count 1)))
           (invalid-baseline-p
            :aggregate
-           (list (list :kind :expression :package "TEST.PACKAGE" :symbol "TARGET"
-                       :reason "Aggregate exclusions are not context-scoped."))))
+           (list (list :kind :expression :package "TEST.PACKAGE" :symbol "TARGET" :reason "Aggregate exclusions are not context-scoped." :expected-uncovered-count 1))))
      :to-be-truthy)))
 
   (it "keeps unknown uncovered locations in the measured total"
     (let* ((rule
-             (list :kind :expression :package "TEST.PACKAGE" :symbol "KNOWN"
-                   :reason "Only the known owner is excluded."))
+             (list :kind :expression :package "TEST.PACKAGE" :symbol "KNOWN" :reason "Only the known owner is excluded." :expected-uncovered-count 1))
            (owned-locations
              (list (list (list :kind :expression)
                          (list :package "TEST.PACKAGE" :symbol "KNOWN"))

@@ -18,7 +18,7 @@
    #:normalize-path
    #:join-path
    #:path-components
-   #:path-parent
+   #:path-parent #:find-ancestor
    #:path-basename
    ;; entry.lisp
    #:workspace-entry

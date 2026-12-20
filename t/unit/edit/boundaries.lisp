@@ -16,7 +16,7 @@
            (*stdin-outcome* nil)
            (*boundaries*
             (cl-weave:with-mocked-functions
-                (((symbol-function (quote aitools.edit.infrastructure:read-stdin-octets))
+                (((symbol-function (quote aitools.text.infrastructure:read-stdin-octets))
                   (lambda (limit)
                     (expect limit :to-be aitools.edit.application:+max-input-bytes+)
                     (case *stdin-outcome*
@@ -27,11 +27,11 @@
                            (values :octets *stdin*)
                            (values :failure "the test did not expect stdin to be read")))))))
               (make-edit-test-boundaries
-               :edit-workspace-host (aitools.workspace.infrastructure:make-host-workspace-boundaries)
-               :edit-open-store (function open-store)
-               :edit-text-source (aitools.text.infrastructure:make-host-text-source)
+               :workspace-host (aitools.workspace.infrastructure:make-host-workspace-boundaries)
+               :open-store (function open-store)
+               :text-source (aitools.text.infrastructure:make-host-text-source)
                :edit-read-stdin-octets
-               (symbol-function (quote aitools.edit.infrastructure:read-stdin-octets))
+               (symbol-function (quote aitools.text.infrastructure:read-stdin-octets))
                :edit-universal-now (function aitools.edit.infrastructure:universal-now)
                :edit-serialize-document (function aitools.edit.infrastructure::serialize-document)))))
        (funcall function)))

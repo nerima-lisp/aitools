@@ -47,6 +47,7 @@
    ;; root.lisp
    #:find-git-repository
    #:call-with-resolved-root/k
+   #:call-with-current-root/k
    #:user-path-absolute
    #:resolve-user-path/k
    #:workspace-relative-path

@@ -34,19 +34,6 @@
               (list :failure (princ-to-string condition))))))
     (values-list outcome)))
 
-(defun read-stdin-octets (limit)
-  "Read file descriptor 0 as raw octets, independent of the character external format."
-  (let ((outcome
-          (handler-case
-              (multiple-value-list
-               (%read-bounded
-                (sb-sys:make-fd-stream 0 :input t :element-type '(unsigned-byte 8)
-                                       :buffering :full)
-                limit))
-            (error (condition)
-              (list :failure (princ-to-string condition))))))
-    (values-list outcome)))
-
 (defun make-production-util-capabilities ()
   (let ((random-source (make-os-random-source)))
     (list
@@ -64,7 +51,6 @@
      (cons :util-unix-ms
            (let ((clock (cl-boundary-kit:make-clock :now-fn #'%unix-ms)))
              (lambda () (cl-boundary-kit:clock-now clock))))
-     (cons :util-read-file-octets #'read-file-octets)
-     (cons :util-read-stdin-octets #'read-stdin-octets))))
+     (cons :util-read-file-octets #'read-file-octets))))
 
 (defun %open-regular-input (path) (let ((fd (handler-case (sb-posix:open path (logior sb-posix:o-rdonly sb-posix:o-nonblock)) (sb-posix:syscall-error (condition) (if (member (sb-posix:syscall-errno condition) (list sb-posix:enoent sb-posix:enotdir)) (return-from %open-regular-input nil) (error condition)))))) (handler-case (if (sb-posix:s-isreg (sb-posix:stat-mode (sb-posix:fstat fd))) (sb-sys:make-fd-stream fd :input t :element-type (quote (unsigned-byte 8)) :auto-close t) (error "Input is not a regular file.")) (error (condition) (sb-posix:close fd) (error condition)))))

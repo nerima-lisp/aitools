@@ -19,7 +19,7 @@
                                   (:file "archive-data") (:file "archive-format") (:file "lisp-scan") (:file "code-extent-common") (:file "code-extents")))
             (:module "application"
                      :components ((:file "package") (:file "source")))
-            (:module "infrastructure" :components ((:file "package") (:file "host-source")))))
+            (:module "infrastructure" :components ((:file "package") (:file "host-source") (:file "stdin" :depends-on ("package"))))))
 (defsystem "aitools/test/text"
            :description "text context tests."
            :depends-on ("aitools/test/base" "aitools/core/text")

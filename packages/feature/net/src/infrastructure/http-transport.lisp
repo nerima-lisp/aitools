@@ -1,10 +1,9 @@
 (in-package #:aitools.net.infrastructure)
 
 (defconstant +max-http-body-bytes+ (* 16 1024 1024))
+(defun http-sender-function () (function http-kit/client:http-client-send))
 
 ;; The sender seam keeps redirect policy tests entirely off the network.
-(defvar *http-client-send-function* #'http-kit/client:http-client-send)
-
 (defun %http-kit-address-opener ()
   (let* ((symbol (quote http-kit/network::%network-open-address))
          (function (and (fboundp symbol)
@@ -110,11 +109,9 @@
                 while comma
                 do (setf start (1+ comma))))))
 
-(defun %send-http-request (method uri addresses deadline)
-  (let* ((client (%make-http-client (http-kit:http-uri-host uri) addresses))
+(defun %send-http-request (send-function method uri addresses deadline) (let* ((client (%make-http-client (http-kit:http-uri-host uri) addresses))
          (response
-          (funcall *http-client-send-function*
-                   client method uri
+          (funcall send-function client method uri
                    :timeout nil
                    :deadline deadline
                    :on-response-headers

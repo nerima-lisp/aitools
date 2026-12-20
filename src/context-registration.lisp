@@ -3,13 +3,14 @@
 ;;;; presentation system. Context order follows the CLI presentation dependencies.
 (in-package #:aitools/cli)
 
+(defun %invocation-workspace-host ()
+  (let ((host (aitools.workspace.infrastructure:make-host-workspace-boundaries)))
+    (cl-boundary-kit:boundary-context-with
+     host :workspace-current-root (lambda (root) (%cached-invocation-root host root)))))
+
 (defun %context-dependency-arguments ()
   "Shared keyword arguments used to build each feature context's runtime dependencies."
-  (list :state-directory-function #'current-state-directory
-        :workspace-host (aitools.workspace.infrastructure:make-host-workspace-boundaries)
-        :text-source (aitools.text.infrastructure:make-host-text-source)
-        :open-store #'%open-invocation-store
-        :with-span #'%call-with-port-span))
+  (list :workspace-root (function aitools.workspace.infrastructure:workspace-marker-root) :state-directory-function (function current-state-directory) :workspace-host (%invocation-workspace-host) :text-source (aitools.text.infrastructure:make-host-text-source) :open-store (function %open-invocation-store) :stdin-reader (function aitools.text.infrastructure:read-stdin-octets) :md-parse-markdown (function aitools.md.domain:parse-md-source) :md-splice-section (function aitools.md.domain:splice-section-bytes) :with-span (function %call-with-port-span)))
 
 (defun %call-with-port-span (kind name operation arguments &key outcome-function)
   (if *trace-session*

@@ -14,8 +14,8 @@
 ;;;; serializer to inject other than a real stream.
 ;;;;
 ;;;; Streaming must not leave a partial envelope behind when the writer
-;;;; refuses a value halfway: each envelope is serialized twice, first into a
-;;;; sink that keeps nothing (no string is assembled), then into STREAM.
+;;;; refuses a value halfway: output is buffered in chunks before it is published.
+;;;; If the output limit is exceeded, a discarding pass preserves value errors.
 (in-package #:aitools.protocol.infrastructure)
 
 (defun %with-redaction-count (envelope count)
@@ -51,31 +51,65 @@ MAX-OUTPUT-LENGTH, passed explicitly so the check and the write agree.")
 (defun %discarding-character-stream ()
   (make-two-way-stream (make-string-input-stream "") (make-broadcast-stream)))
 
-(defun %check-serializable (value)
-  "Serialize VALUE into a sink that keeps nothing, so a value the writer
-refuses fails here, before a byte reaches the real stream: signals
-ENVELOPE-TOO-LARGE when only the output limit stands in the way, and lets
-any other serialization error through."
-  (let ((sink (%discarding-character-stream)))
-    (handler-case (json-kit:write-json value sink :max-output-length +envelope-max-length+)
-      (json-kit:json-serialization-error ()
-        ;; A second pass without the limit tells the limit apart from every
-        ;; other refusal without parsing the kit's message.
-        (json-kit:write-json value sink :max-output-length nil)
-        (error 'envelope-too-large :limit +envelope-max-length+)))))
+(progn
+  (defclass envelope-buffer (sb-gray:fundamental-character-output-stream)
+    ((chunks :initform nil :accessor envelope-buffer-chunks)
+     (current :initform nil :accessor envelope-buffer-current)
+     (used :initform 0 :accessor envelope-buffer-used)
+     (total :initform 0 :accessor envelope-buffer-total)))
+  (defmethod sb-gray:stream-write-char ((stream envelope-buffer) character)
+    (when (< (envelope-buffer-total stream) +envelope-max-length+)
+      (when (or (null (envelope-buffer-current stream))
+                (= (envelope-buffer-used stream) 65536))
+        (let ((chunk (make-string 65536)))
+          (push chunk (envelope-buffer-chunks stream))
+          (setf (envelope-buffer-current stream) chunk
+                (envelope-buffer-used stream) 0)))
+      (setf (char (envelope-buffer-current stream) (envelope-buffer-used stream)) character)
+      (incf (envelope-buffer-used stream)))
+    (incf (envelope-buffer-total stream))
+    character)
+  (progn
+  (defmethod sb-gray:stream-write-string ((stream envelope-buffer) string &optional (start 0) end)
+    (let* ((end (or end (length string)))
+           (length (- end start))
+           (keep (min length (max 0 (- +envelope-max-length+ (envelope-buffer-total stream))))))
+      (incf (envelope-buffer-total stream) length)
+      (loop with cursor = start
+            with limit = (+ start keep)
+            while (< cursor limit)
+            do (when (or (null (envelope-buffer-current stream))
+                         (= (envelope-buffer-used stream) 65536))
+                 (let ((chunk (make-string 65536)))
+                   (push chunk (envelope-buffer-chunks stream))
+                   (setf (envelope-buffer-current stream) chunk
+                         (envelope-buffer-used stream) 0)))
+               (let* ((used (envelope-buffer-used stream))
+                      (size (min (- limit cursor) (- 65536 used))))
+                 (replace (envelope-buffer-current stream) string
+                          :start1 used :start2 cursor :end2 (+ cursor size))
+                 (incf (envelope-buffer-used stream) size)
+                 (incf cursor size))))
+    string)
+  (defun flush-envelope-buffer (buffer stream)
+    (when (> (envelope-buffer-total buffer) +envelope-max-length+)
+      (error (quote envelope-too-large) :limit +envelope-max-length+))
+    (let ((chunks (reverse (envelope-buffer-chunks buffer))))
+      (loop for chunk in chunks
+            for tail on chunks
+            do (write-string chunk stream :end (if (cdr tail) 65536 (envelope-buffer-used buffer))))))))
 
 (defun write-envelope (value stream)
-  "Redact VALUE (a json-kit value tree, from AITOOLS.PROTOCOL.DOMAIN's
-envelope constructors) via AITOOLS.PROTOCOL.APPLICATION:REDACT-JSON-VALUE,
-write it as one line of JSON to STREAM with a top-level `redactions` count
-when anything was masked, and flush STREAM. Returns the total redaction
-count. The envelope is serialized once into a discarding sink first, so an
-envelope past +ENVELOPE-MAX-LENGTH+ signals ENVELOPE-TOO-LARGE with nothing
-written: STREAM never receives a partial envelope."
+  "Redact VALUE and write one complete JSON envelope to STREAM."
   (multiple-value-bind (redacted count) (aitools.protocol.application:redact-json-value value)
-    (let ((envelope (%with-redaction-count redacted count)))
-      (%check-serializable envelope)
-      (json-kit:write-json envelope stream :max-output-length +envelope-max-length+))
+    (let ((buffer (make-instance 'envelope-buffer))
+          (envelope (%with-redaction-count redacted count)))
+      (handler-case
+          (json-kit:write-json envelope buffer :max-output-length +envelope-max-length+)
+        (json-kit:json-serialization-error ()
+          (json-kit:write-json envelope (%discarding-character-stream) :max-output-length nil)
+          (error 'envelope-too-large :limit +envelope-max-length+)))
+      (flush-envelope-buffer buffer stream))
     (terpri stream)
     (finish-output stream)
     count))

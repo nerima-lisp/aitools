@@ -41,21 +41,28 @@
     (and schema (mapcar (lambda (arg) (getf arg :name)) (aitools.protocol.domain:command-schema-args schema)))))
 
 (defun command-drift (registry typed-name command)
-  "NIL when COMMAND's parser and its schema agree, else a string saying how
-they differ."
-  (let* ((args (%schema-args registry typed-name))
-         (schema-options (remove-if-not (lambda (name) (eql 0 (search "-" name))) args))
-         (schema-positionals (- (length args) (length schema-options)))
+  "Return a description of parser and schema mismatches, or NIL."
+  (let* ((schema (aitools.protocol.application:find-command-schema registry (substitute #\. #\Space typed-name)))
+         (args (and schema (aitools.protocol.domain:command-schema-args schema)))
+         (schema-options (remove-if-not (lambda (arg) (let ((name (getf arg :name))) (and (stringp name) (eql 0 (search "-" name))))) args))
+         (names (mapcar (lambda (arg) (getf arg :name)) schema-options))
          (options (cl-cli:command-options command))
-         (undocumented (loop for option in options
-                             for spellings = (%option-spellings option)
-                             unless (intersection spellings schema-options :test #'string=)
-                               collect (first spellings)))
-         (unknown (set-difference schema-options (mapcan #'%option-spellings options) :test #'string=))
-         (positionals (length (cl-cli:command-positionals command))))
-    (when (or undocumented unknown (/= positionals schema-positionals))
-      (format nil "~A: parser-only options ~S, schema-only options ~S, ~D parser positionals vs ~D in schema"
-              typed-name undocumented unknown positionals schema-positionals))))
+         (undocumented (loop for option in options for spellings = (%option-spellings option) unless (intersection spellings names :test (function string=)) collect (first spellings)))
+         (unknown (set-difference names (mapcan (function %option-spellings) options) :test (function string=)))
+         (schema-positionals (- (length args) (length schema-options)))
+         (positionals (length (cl-cli:command-positionals command)))
+         (attributes nil))
+    (dolist (arg schema-options)
+      (let ((option (find-if (lambda (candidate) (member (getf arg :name) (%option-spellings candidate) :test (function string=))) options)))
+        (when option
+          (dolist (pair (list (list :choices (getf arg :choices) (cl-cli:option-choices option))
+                              (list :default (getf arg :default) (if (member (getf arg :name) (mapcar (lambda (name) (format nil "--~A" name)) (cl-cli:option-negated-names option)) :test #'string=) (not (cl-cli:option-default option)) (cl-cli:option-default option)))
+                              (list :repeatable (or (getf arg :repeatable) (getf arg :multiple-p)) (cl-cli:option-multiple-p option))
+                              (list :required (or (getf arg :required) (getf arg :required-p)) (cl-cli:option-required-p option))))
+            (unless (equalp (second pair) (third pair))
+              (push (list (getf arg :name) (first pair) (second pair) (third pair)) attributes))))))
+    (when (or (null schema) undocumented unknown (/= positionals schema-positionals) attributes)
+      (format nil "~A: parser-only ~S, schema-only ~S, positionals ~D/~D, attributes ~S" typed-name undocumented unknown positionals schema-positionals (nreverse attributes)))))
 
 (describe "aitools schema matches the parser"
   (it "gives every command's options and positionals in schema <command>'s args"

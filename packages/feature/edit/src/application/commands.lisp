@@ -48,9 +48,8 @@ commands."
                             conflicts
                             :repairs
                             repairs)))
-         (let ((host (cl-boundary-kit:boundary-context-require boundaries :edit-workspace-host)))
-           (aitools.workspace.application:call-with-resolved-root/k
-             host
+         (let ((host (cl-boundary-kit:boundary-context-require boundaries :workspace-host)))
+           (aitools.workspace.application:call-with-current-root/k host
              :root
              root
              :on-error

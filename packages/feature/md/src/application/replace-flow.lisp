@@ -102,7 +102,7 @@
                                                                              :repairs
                                                                              (%md-schema-repair "md replace"
                                                                                                 "Pass a positive section ordinal and --expect-hash HASH.")))
-                                       ((or (null (cl-boundary-kit:boundary-context-require boundaries :md-workspace-host)) (null (cl-boundary-kit:boundary-context-require boundaries :md-open-store)))
+                                       ((or (null (cl-boundary-kit:boundary-context-require boundaries :workspace-host)) (null (cl-boundary-kit:boundary-context-require boundaries :open-store)))
                                         (aitools.kernel.domain:flow-continue :on-error
                                                                              "internal.unexpected"
                                                                              "the md write context is missing required capabilities"
@@ -113,7 +113,7 @@
                                                                          (:on-replacement (replacement)
                                                                                           (let ((outcome nil))
                                                                                             (aitools.edit.application:run-write-command/k
-                                                                                             (aitools.edit.application:make-edit-write-boundaries (cl-boundary-kit:boundary-context-require boundaries :md-workspace-host) (cl-boundary-kit:boundary-context-require boundaries :md-open-store))
+                                                                                             boundaries
                                                                                              (%md-write-plan boundaries
                                                                                                              path
                                                                                                              number

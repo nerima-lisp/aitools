@@ -96,10 +96,7 @@ keeps an explicit format usable for extensionless paths."
      context
      path
      :on-error
-     (lambda (code message &key candidates diagnostics conflicts repairs
-                   ((:path ignored-path)))
-       (declare (ignore ignored-path))
-       (let ((repair-suggestions
+     (lambda (code message &key candidates diagnostics conflicts repairs &allow-other-keys) (let ((repair-suggestions
              (or repairs
                  (if repairs-function
                      (funcall repairs-function

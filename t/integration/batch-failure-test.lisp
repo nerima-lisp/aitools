@@ -8,6 +8,39 @@
 (defun state-directory ()
   (aitools.store.application:store-state-directory (aitools.store.infrastructure:make-posix-store *root*)))
 
+(describe "required option compatibility"
+  (it "retains application errors and repairs for omitted required options"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (dolist (case '((("batch") "batch reads its argv arrays from standard input: pass --stdin" "aitools schema batch")
+                      (("org" "query" "a.org") "--match, --at, and --tz are required" "aitools schema org query")
+                      (("org" "query" "a.org" "--at" "2026-01-01T00:00:00" "--tz" "UTC") "--match, --at, and --tz are required" "aitools schema org query")
+                      (("org" "query" "a.org" "--match" "TODO" "--tz" "UTC") "--match, --at, and --tz are required" "aitools schema org query")
+                      (("org" "query" "a.org" "--match" "TODO" "--at" "2026-01-01T00:00:00") "--match, --at, and --tz are required" "aitools schema org query")
+                      (("org" "export" "a.org") "--backend must be html, gfm, or ascii" "aitools schema org export")
+                      (("similar" "eval") "--labels is required" "aitools schema similar eval")))
+        (multiple-value-bind (code envelope stream) (run-aitools (first case))
+          (expect (list code stream) :to-equal '(1 :stderr))
+          (expect (value envelope "error" "code") :to-equal "argument.invalid")
+          (expect (value envelope "error" "message") :to-equal (second case))
+          (expect (value envelope "error" "repairs" 0 "command") :to-equal (third case))
+          (expect (value envelope "error" "repairs" 0 "action") :to-equal
+                  (if (equal (first (first case)) "org") "show-command" "inspect-schema"))
+          (expect (value envelope "error" "repairs" 0 "detail") :to-equal
+                  (cond ((equal (first case) '("batch")) "Show batch's input format and rules.")
+                        ((equal (first (first case)) "similar") "Show this command's arguments and rules.")
+                        ((equal (second (first case)) "query") "Pass all required query options.")
+                        (t "Pass a supported --backend value.")))))))
+  (it "keeps nested-batch and transaction checks before missing child options"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (multiple-value-bind (code envelope) (run-batch (list (list "batch")) "--atomic")
+        (expect code :to-be 1)
+        (expect (value envelope "error" "message") :to-equal "element 0 is a batch; batches do not nest"))
+      (multiple-value-bind (code envelope) (run-batch (list (list "similar" "eval" "--tx" "tx-x")) "--atomic")
+        (expect code :to-be 1)
+        (expect (value envelope "error" "message") :to-equal "element 0 has --tx; batch --atomic runs every element in its own tx")))))
+
 (describe "aitools batch: elements refused or failing before they run"
   (it-each (((("edit" "a.txt" "--old" "one" "--new" "two" "--tx=tx-x")) ("--atomic")
                       "element 0 has --tx; batch --atomic runs every element in its own tx")

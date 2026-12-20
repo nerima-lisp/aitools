@@ -3,15 +3,12 @@
 (defun http-ssrf-used-addresses (answers url)
   (let ((used-addresses nil)
         (requester
-         (make-http-requester
-          (lambda (host &key timeout deadline)
+         (http-test-make-requester (lambda (host &key timeout deadline)
             (declare (ignore host timeout deadline))
             answers))))
     (cl-weave:with-mocked-functions
      (((symbol-function 'aitools.net.infrastructure::%send-http-request)
-       (lambda (method uri addresses deadline)
-         (declare (ignore method uri deadline))
-         (setf used-addresses addresses)
+       (lambda (send-function method uri addresses deadline) (declare (ignore send-function method uri deadline)) (setf used-addresses addresses)
          (http-test-response 200))))
      (funcall requester "GET" url 5d0))
     (mapcar #'net-address-value used-addresses)))
@@ -23,13 +20,11 @@
                                           :family :inet :octets (vector first-octet a b c)))
         (resolved nil) (sent nil) (count 0)
         (make-client (symbol-function 'aitools.net.infrastructure::%make-http-client))
-        (requester (make-http-requester
-                    (lambda (host &key timeout deadline)
+        (requester (http-test-make-requester (lambda (host &key timeout deadline)
                      (declare (ignore timeout deadline))
                      (push host resolved)
                      (list (if (string= host origin) (http-test-loopback-address) target-address))))))
-  (let ((aitools.net.infrastructure::*http-client-send-function*
-          (lambda (&rest ignored) (declare (ignore ignored)) (incf count)
+  (let ((*http-test-send-function* (lambda (&rest ignored) (declare (ignore ignored)) (incf count)
            (if (= count 1) (http-test-response 302 :location target-url) (http-test-response 200)))))
    (cl-weave:with-mocked-functions
     (((symbol-function 'aitools.net.infrastructure::%make-http-client)
@@ -56,15 +51,13 @@
                                                                (ldb (byte 8 8) suffix) (ldb (byte 8 0) suffix))))
         (resolved nil) (sent nil) (count 0)
         (make-client (symbol-function 'aitools.net.infrastructure::%make-http-client))
-        (requester (make-http-requester
-                    (lambda (host &key timeout deadline)
+        (requester (http-test-make-requester (lambda (host &key timeout deadline)
                      (declare (ignore timeout deadline))
                      (push host resolved)
                      (if (string= host origin)
                          (if allowed (list public) (if private-first (list private public) (list public private)))
                          (if allowed (list public ipv6) (list public private)))))))
-  (let ((aitools.net.infrastructure::*http-client-send-function*
-          (lambda (&rest ignored) (declare (ignore ignored)) (incf count)
+  (let ((*http-test-send-function* (lambda (&rest ignored) (declare (ignore ignored)) (incf count)
             (if (= count 1) (http-test-response 302 :location target-url) (http-test-response 200)))))
    (cl-weave:with-mocked-functions
     (((symbol-function 'aitools.net.infrastructure::%make-http-client)
@@ -137,16 +130,13 @@
                    (list ipv6-address)))))
       (cl-weave:with-mocked-functions
           (((symbol-function (quote aitools.net.infrastructure::%send-http-request))
-            (lambda (method uri addresses deadline)
-              (declare (ignore method deadline))
-              (incf send-count)
+            (lambda (send-function method uri addresses deadline) (declare (ignore send-function method deadline)) (incf send-count)
               (push (mapcar (function net-address-value) addresses) sent-addresses)
               (if (string= (http-kit:http-uri-host uri) "origin.test")
                   (http-test-response 302 :location "http://target.test/")
                   (http-test-response 200)))))
         (let ((response
-                (aitools.net.infrastructure::%perform-http-request
-                 resolver "GET" (http-kit:parse-http-uri "http://origin.test/")
+                (aitools.net.infrastructure::%perform-http-request resolver (function http-kit/client:http-client-send) "GET" (http-kit:parse-http-uri "http://origin.test/")
                  (+ (aitools.net.infrastructure::%monotonic-time) 10d0))))
           (expect send-count :to-be 2)
           (expect (reverse resolved-hosts) :to-equal (list "origin.test" "target.test"))

@@ -4,14 +4,14 @@
           (it
            "rejects an empty path and missing write capabilities"
            (let ((boundaries (cl-boundary-kit:make-boundary-context
- :org-workspace-host nil
- :org-text-source nil
+ :workspace-host nil
+ :text-source nil
  :org-max-input-bytes nil
  :org-parse nil
  :org-outline nil
  :org-query nil
  :org-export nil
- :org-open-store nil
+ :open-store nil
  :org-write nil
  :org-edit nil
  :org-agenda nil

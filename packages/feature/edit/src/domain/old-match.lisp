@@ -54,48 +54,28 @@ ties go to the earlier line."
   (let* ((width (max 1 (length needle-lines)))
          (needle (%clip (format nil "~{~A~^~%~}" (mapcar #'trim-whitespace needle-lines))))
          (count (length lines))
-         (scored '()))
-    (when (plusp count)
-      (loop
-        for
-        start
-        from
-        0
-        to
-        (max 0 (- count width))
-        repeat
-        +similarity-window-limit+
-        do
-        (let* ((end (min count (+ start width)))
-               (window
-                (%clip
-                 (format nil
-                         "~{~A~^~%~}"
-                         (loop
-                           for
-                           index
-                           from
-                           start
-                           below
-                           end
-                           collect
-                           (trim-whitespace (aref lines index)))))))
-          (push
-           (list (levenshtein-distance needle window)
-                 (1+ start)
-                 (format nil "~{~A~^~%~}" (coerce (subseq lines start end) 'list)))
-           scored))))
-    (loop
-      for
-      (nil line text)
-      in
-      (sort scored
-            (lambda (a b)
-              (or (< (first a) (first b)) (and (= (first a) (first b)) (< (second a) (second b))))))
-      repeat
-      limit
-      collect
-      (cons line text))))
+         (best nil))
+    (when (and (plusp count) (plusp limit))
+      (loop for start from 0 to (max 0 (- count width))
+            repeat +similarity-window-limit+
+            do (let* ((end (min count (+ start width)))
+                      (window (%clip (format nil "~{~A~^~%~}"
+                                             (loop for index from start below end
+                                                   collect (trim-whitespace (aref lines index))))))
+                      (bound (abs (- (length needle) (length window)))))
+                 (when (or (< (length best) limit)
+                           (< bound (first (car (last best)))))
+                   (let ((distance (levenshtein-distance needle window)))
+                     (push (list distance start end) best)
+                     (setf best (sort best (lambda (a b)
+                                             (or (< (first a) (first b))
+                                                 (and (= (first a) (first b))
+                                                      (< (second a) (second b)))))))
+                     (when (> (length best) limit)
+                       (setf best (butlast best))))))))
+    (loop for (nil start end) in best
+          collect (cons (1+ start)
+                        (format nil "~{~A~^~%~}" (coerce (subseq lines start end) 'list))))))
 
 (defun %all-occurrences (needle haystack)
   (loop

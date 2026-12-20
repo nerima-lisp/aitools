@@ -112,17 +112,17 @@
            (store (lambda (&rest arguments) (declare (ignore arguments)) tag))
            (boundaries (cl-boundary-kit:boundary-context-with
                         (cl-boundary-kit:boundary-context-with
-                         (cl-boundary-kit:make-boundary-context) :util-workspace-host host)
-                        :util-open-store store))
+                         (cl-boundary-kit:make-boundary-context) :workspace-host host)
+                        :open-store store))
            (seen nil))
       (cl-weave:with-mocked-functions
           (((symbol-function (quote aitools.edit.application:run-write-command/k))
             (lambda (received plan &rest arguments)
               (declare (ignore plan))
               (let ((received-host
-                      (cl-boundary-kit:boundary-context-require received :edit-workspace-host))
+                      (cl-boundary-kit:boundary-context-require received :workspace-host))
                     (received-store
-                      (cl-boundary-kit:boundary-context-require received :edit-open-store)))
+                      (cl-boundary-kit:boundary-context-require received :open-store)))
                 (setf seen
                       (list (cl-boundary-kit:working-directory-get
                              (cl-boundary-kit:boundary-context-require received-host :working-directory))
@@ -137,15 +137,15 @@
            (store (function identity))
            (boundaries (cl-boundary-kit:boundary-context-with
                         (cl-boundary-kit:boundary-context-with
-                         (cl-boundary-kit:make-boundary-context) :util-workspace-host host)
-                        :util-open-store store))
+                         (cl-boundary-kit:make-boundary-context) :workspace-host host)
+                        :open-store store))
            (seen nil))
       (cl-weave:with-mocked-functions
           (((symbol-function (quote aitools.edit.application:run-write-command/k))
             (lambda (received plan &rest arguments)
               (declare (ignore plan))
-              (setf seen (list (cl-boundary-kit:boundary-context-require received :edit-workspace-host)
-                               (cl-boundary-kit:boundary-context-require received :edit-open-store)))
+              (setf seen (list (cl-boundary-kit:boundary-context-require received :workspace-host)
+                               (cl-boundary-kit:boundary-context-require received :open-store)))
               (funcall (getf arguments :on-ok) nil))))
         (aitools.util.application::%write-decoded boundaries "hex" "6869" #(104 105) "/out"
          :on-ok (function identity)

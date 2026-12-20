@@ -12,10 +12,9 @@
     (:name "--no-header" :type "flag" :description "Treat the first row as data; columns are named 1, 2, ...")
     (:name "--ws-columns" :type "integer"
      :description "With --format ws: split into at most N columns, the last keeping the rest of the line (awk's $N). Without it every whitespace run splits.")
-    (:name "--where" :type "string" :multiple t
+    (:name "--where" :type "string" :repeatable t
      :description "<column><op><value>, op one of = != < <= > >= ~ (regex); repeat for AND. Columns by name or 1-based number.")
-    (:name "--encoding" :type "enum" :choices ("utf-8" "shift_jis" "euc-jp" "iso-8859-1" "utf-16le" "utf-16be")
-     :description "Decode from this encoding instead of UTF-8."))
+    (:name "--encoding" :type "string" :description "Decode with utf-8 (utf8), shift_jis (shift-jis, sjis, cp932, windows-31j, ms932), euc-jp (eucjp, euc_jp), iso-8859-1 (iso8859-1, latin1, latin-1), utf-16le (utf16le), or utf-16be (utf16be); names are case-insensitive."))
   "Reading options shared by `table read` and `table agg`.")
 
 (defun %document-format-arg (description)
@@ -78,9 +77,9 @@
             '(:name "pointer" :kind "positional" :type "string" :required t
               :description "Pointer to the array.")
             (%document-format-arg "Document format; defaults from the path extension.")
-            '(:name "--where" :type "string" :multiple t
+            '(:name "--where" :type "string" :repeatable t
               :description "Condition on each element.")
-            '(:name "--pick" :type "string" :multiple t
+            '(:name "--pick" :type "string" :repeatable t
               :description "Relative pointer to return instead of the element.")
             '(:name "--sort-by" :type "string"
               :description "Relative pointer to order by.")
@@ -137,7 +136,7 @@
      :summary "Group table rows and count, sum, average, or take min, max, or distinct counts."
      :description "Without --group-by all rows form one group. --sum, --avg, --min, --max need a numeric column; other values fail with the offending rows in diagnostics. count is reported with --count or when no other aggregate is asked for. Groups are in key order unless --sort."
      :args ((:name "path" :kind "positional" :type "string" :required t :description "Table file.")
-            (:name "--group-by" :type "string" :multiple t :description "Grouping column (repeatable).")
+            (:name "--group-by" :type "string" :repeatable t :description "Grouping column (repeatable).")
             (:name "--count" :type "flag" :description "Rows per group.")
             (:name "--sum" :type "string" :description "Column to sum.")
             (:name "--avg" :type "string" :description "Column to average.")

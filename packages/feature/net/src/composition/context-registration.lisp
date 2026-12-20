@@ -2,7 +2,7 @@
 (defun make-net-dependencies (&rest arguments)
   (declare (ignore arguments))
   (let* ((resolve-host (aitools.net.infrastructure:make-os-resolver))
-         (http-send (aitools.net.infrastructure:make-http-requester resolve-host))
+         (http-send (aitools.net.infrastructure:make-http-requester resolve-host (aitools.net.infrastructure:http-sender-function)))
          (boundaries (cl-boundary-kit:make-boundary-context)))
     (setf boundaries
           (cl-boundary-kit:boundary-context-with

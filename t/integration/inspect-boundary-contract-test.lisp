@@ -57,8 +57,8 @@
       (expect legacy-adapter-files :to-equal nil)))
   (it "registers every inspect and text boundary required by application flows"
     (let* ((required-keys (%inspect-required-boundary-keys))
-           (inspect-keys (list :inspect-workspace-host :inspect-text-context
-                               :inspect-open-store :inspect-state-directory))
+           (inspect-keys (list :workspace-host :inspect-text-context
+                               :open-store :inspect-state-directory))
            (text-keys (list :text-read-octets :text-read-range
                             :text-file-size :text-call-with-chunks))
            (expected-keys (append inspect-keys text-keys))
@@ -80,13 +80,13 @@
               inspect-keys)
        :to-be t)
       (expect (cl-boundary-kit:boundary-context-require
-               boundaries :inspect-workspace-host)
+               boundaries :workspace-host)
               :to-equal workspace-host)
       (expect (cl-boundary-kit:boundary-context-require
                boundaries :inspect-text-context)
               :to-equal text-context)
       (expect (cl-boundary-kit:boundary-context-require
-               boundaries :inspect-open-store)
+               boundaries :open-store)
               :to-equal open-store)
       (expect (cl-boundary-kit:boundary-context-require
                boundaries :inspect-state-directory)

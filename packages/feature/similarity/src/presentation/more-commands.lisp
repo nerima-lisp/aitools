@@ -7,9 +7,13 @@
      :output-fields (getf entry :output-fields) :error-codes (getf entry :error-codes))))
 
 (defun %scan-options ()
-  (list (%value "glob" :multiple-p t) (%value "lang")
-        (make-option :name "no-ignore" :kind :flag :description "Include ignored files.")
-        (%value "skip-larger-than") (%value "newer") (%value "tx")))
+  (mapcar (lambda (definition)
+            (let ((name (getf definition :name)))
+              (apply #'make-option :description (if (string= name "no-ignore")
+                                                    "Include ignored files."
+                                                    name)
+                     definition)))
+          (aitools.protocol.domain:scan-option-definitions)))
 
 (defun %scan-arguments (invocation)
   (list :paths (positional-value invocation :paths) :root (option-value invocation :root)
@@ -39,7 +43,7 @@
                           (%value "depth" :type :integer :min 1 :default 40)
                           (%value "min-words" :type :integer :min 0 :default 6))
                     (if eval-p
-                        (list (%value "labels" :multiple-p t)
+                        (list (%value "labels" :multiple-p t :required-p t)
                               (%value "reference" :choices '("content" "trigram" "char5" "bm25") :default "content"))
                         (list (%value "judged" :multiple-p t)))
                     (%scan-options))

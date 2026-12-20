@@ -66,14 +66,11 @@
   (it "registers each capability required by util application"
     (let* ((required-keys (%util-required-boundary-keys))
            (expected-keys
-             (list :util-random-octets :util-uuid-v4 :util-unix-ms
-                   :util-read-file-octets :util-read-stdin-octets
-                   :util-workspace-host :util-open-store))
+             (list :util-random-octets :util-uuid-v4 :util-unix-ms :util-read-file-octets :util-read-stdin-octets))
            (workspace-host (cl-boundary-kit:make-boundary-context))
            (open-store (function identity))
            (boundaries
-             (aitools.util.composition::make-util-dependencies
-              :workspace-host workspace-host :open-store open-store)))
+             (aitools.util.composition::make-util-dependencies :stdin-reader (function aitools.text.infrastructure:read-stdin-octets) :workspace-host workspace-host :open-store open-store)))
       (expect required-keys :to-be-truthy)
       (expect (length required-keys) :to-be (length expected-keys))
       (expect (every (lambda (key) (member key required-keys)) expected-keys)
@@ -81,13 +78,13 @@
       (expect (every (lambda (key) (member key expected-keys)) required-keys)
               :to-be t)
       (expect (cl-boundary-kit:boundary-context-require
-               boundaries :util-workspace-host)
+               boundaries :workspace-host)
               :to-equal workspace-host)
       (expect (cl-boundary-kit:boundary-context-require
-               boundaries :util-open-store)
+               boundaries :open-store)
               :to-equal open-store)
-      (dolist (key (remove :util-workspace-host
-                           (remove :util-open-store expected-keys)))
+      (dolist (key (remove :workspace-host
+                           (remove :open-store expected-keys)))
         (expect (functionp
                  (cl-boundary-kit:boundary-context-require boundaries key))
                 :to-be t)))))

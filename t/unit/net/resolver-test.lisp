@@ -115,8 +115,8 @@
             do (expect (resolver-error-code (lambda () (funcall resolver host)))
                        :to-equal (if (= last-length 61) :no-error "argument.invalid")))
       (expect lookups :to-be 1)
-      (expect (aitools.net.infrastructure::%valid-ipv6-host-p "lookup.example") :to-be nil)
-      (expect (aitools.net.infrastructure::%valid-dns-host-p (make-string 254 :initial-element #\a)) :to-be nil)))
+      (expect (aitools.net.domain:valid-ipv6-host-p "lookup.example") :to-be nil)
+      (expect (aitools.net.domain:valid-dns-host-p (make-string 254 :initial-element #\a)) :to-be nil)))
 
   (cl-weave:it-property "accepts positive and rejects nonpositive generated resolver timeouts"
       ((timeout (cl-weave:gen-map (lambda (n) (/ n 10)) (cl-weave:gen-integer :min -10000 :max 10000))))
@@ -218,7 +218,7 @@
               :to-be nil)
       (expect (aitools.net.infrastructure::%finite-real-p nan)
               :to-be nil)
-      (expect (aitools.net.infrastructure::%valid-ipv6-host-p "not-ipv6")
+      (expect (aitools.net.domain:valid-ipv6-host-p "not-ipv6")
               :to-be nil)
       (sb-int:with-float-traps-masked (:overflow)
         (expect (resolver-error-code

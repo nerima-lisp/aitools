@@ -152,7 +152,7 @@ with half its files."
                (unless chmod
                  (error 'store-io-error :operation "finalize-directory" :path path
                                         :detail "identity-checked chmod unavailable"))
-               (funcall chmod path (intent-step-mode step) (intent-step-identity step)))
+               (progn (dolist (cache *disk-view-caches*) (clrhash (cdr cache))) (funcall chmod path (intent-step-mode step) (intent-step-identity step))))
            (fault-point :after-directory-mode (intent-op-id intent))
            ;; Persist removal of each child before a parent loses search permission.
            (setf intent (%checkpoint-intent store intent (rest (intent-steps intent))))))

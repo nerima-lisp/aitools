@@ -148,7 +148,7 @@ start-kind): ENTRIES are the scan entries in path order."
               on-ok on-partial on-error)
   "`find`. TYPE is :FILE, :DIRECTORY, :SYMLINK, or NIL; SORT :PATH, :MTIME,
 or :SIZE; OUTPUT :FLAT or :TREE; MIN-SIZE and MAX-SIZE are size strings."
-  (declare (ignore pattern type depth empty executable sizes))
+  (declare (ignore pattern type executable))
   (declare (type function on-ok on-partial on-error))
   (let ((request (list* :sort sort :output output :limit limit request)))
     (aitools.kernel.domain:flow-call
@@ -169,7 +169,8 @@ or :SIZE; OUTPUT :FLAT or :TREE; MIN-SIZE and MAX-SIZE are size strings."
                          session
                          ;; `find` lists large files rather than skipping them unless
                          ;; `--skip-larger-than` is given explicitly.
-                         (list* :skip-larger-than
+                         (list* :max-depth (and depth (not sizes) (not empty) depth)
+                                :skip-larger-than
                                 (and skip-larger-than (getf options :skip-larger-than)) options)
                          (first (or (%start-paths session (and path (list path)))
                                     (list (%root-path session)))))

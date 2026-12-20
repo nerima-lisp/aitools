@@ -20,7 +20,7 @@
 (defvar *held-locks* '()
   "Lock file paths this thread holds in the current dynamic extent.")
 
-(defun %ensure-directory (store path)
+(defun ensure-store-directory (store path)
   "mkdir -p for a state-directory path, creating each missing directory 0700
 (the state holds workspace content and argv). An existing symlink counts as
 the directory, as for mkdir -p: the state home may be one ($XDG_STATE_HOME
@@ -29,7 +29,7 @@ pointing at a symlinked directory)."
     (unless (present-p)
       (let ((parent (subseq path 0 (or (position #\/ path :from-end t) 0))))
         (when (plusp (length parent))
-          (%ensure-directory store parent)))
+          (ensure-store-directory store parent)))
       (handler-case (%io store mkdir path :mode #o700)
         (store-io-error (condition)
           (unless (present-p)
@@ -46,7 +46,7 @@ another umask left it readable by others."
   (let ((state (store-state-directory store)))
     (dolist (path (list (commit-directory state) (journal-directory state)
                         (blobs-directory state) (tx-root-directory state)))
-      (%ensure-directory store path))
+      (ensure-store-directory store path))
     (%tighten-directory store (workspace-state-root state))
     (%tighten-directory store state)))
 
@@ -126,7 +126,12 @@ Call ON-TIMEOUT when retry exhaustion or the deadline prevents acquisition
        timeout-ms
        t)
     (:on-acquired ()
-      (aitools.kernel.domain:flow-continue :on-acquired))
+      (let* ((key (lock-file-path (store-state-directory store)))
+             (existing (assoc key *disk-view-caches* :test #'equal))
+             (*disk-view-caches* (if existing *disk-view-caches*
+                                     (acons key (make-hash-table :test #'equal)
+                                            *disk-view-caches*))))
+        (aitools.kernel.domain:flow-continue :on-acquired)))
     (:on-timeout ()
       (aitools.kernel.domain:flow-continue :on-timeout))))
 

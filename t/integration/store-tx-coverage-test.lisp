@@ -216,7 +216,7 @@
                   (aitools.store.application::%make-store
                    boundaries (store-clock store) (aitools.store.application::store-sleeper store)
                    (store-root store) (store-state-directory store) nil)))
-           (aitools.store.application::%ensure-directory test-store path)
+           (aitools.store.application:ensure-store-directory test-store path)
            (expect (nreverse calls)
                    :to-equal `((:lstat ,path) (:mkdir ,path #o700)))))
        :io nil))

@@ -75,7 +75,7 @@
     (let ((ipv6 (make-array 16 :initial-element 0)))
       (replace ipv6 #(0 100 255 155))
       (replace ipv6 ipv4 :start1 12)
-      (expect (aitools.net.infrastructure::%public-ipv6-p ipv6)
+      (expect (aitools.net.domain:public-ipv6-p ipv6)
               :to-be (reference-public-ipv4-p ipv4))))
   (cl-weave:it-property "classifies IPv4-mapped using the embedded IPv4 address"
       ((ipv4 (cl-weave:gen-vector (cl-weave:gen-integer :min 0 :max 255)
@@ -83,7 +83,7 @@
     (let ((ipv6 (make-array 16 :initial-element 0)))
       (setf (aref ipv6 10) 255 (aref ipv6 11) 255)
       (replace ipv6 ipv4 :start1 12)
-      (expect (aitools.net.infrastructure::%public-ipv6-p ipv6)
+      (expect (aitools.net.domain:public-ipv6-p ipv6)
               :to-be (reference-public-ipv4-p ipv4))))
   (cl-weave:it-property "classifies IPv4-compatible using the embedded IPv4 address"
       ((ipv4 (cl-weave:gen-vector (cl-weave:gen-integer :min 0 :max 255)
@@ -91,7 +91,7 @@
     (let ((ipv6 (make-array 16 :initial-element 0)))
 
       (replace ipv6 ipv4 :start1 12)
-      (expect (aitools.net.infrastructure::%public-ipv6-p ipv6)
+      (expect (aitools.net.domain:public-ipv6-p ipv6)
               :to-be (reference-public-ipv4-p ipv4))))
   (cl-weave:it-property "classifies 6to4 using the embedded IPv4 address"
       ((ipv4 (cl-weave:gen-vector (cl-weave:gen-integer :min 0 :max 255)
@@ -99,7 +99,7 @@
     (let ((ipv6 (make-array 16 :initial-element 0)))
       (replace ipv6 #(32 2))
       (replace ipv6 ipv4 :start1 2)
-      (expect (aitools.net.infrastructure::%public-ipv6-p ipv6)
+      (expect (aitools.net.domain:public-ipv6-p ipv6)
               :to-be (reference-public-ipv4-p ipv4))))
   (cl-weave:it-property "classifies Teredo using the embedded IPv4 address"
       ((ipv4 (cl-weave:gen-vector (cl-weave:gen-integer :min 0 :max 255)
@@ -107,7 +107,7 @@
     (let ((ipv6 (make-array 16 :initial-element 0)))
       (replace ipv6 #(32 1))
       (replace ipv6 (map 'vector (lambda (byte) (logxor byte 255)) ipv4) :start1 12)
-      (expect (aitools.net.infrastructure::%public-ipv6-p ipv6)
+      (expect (aitools.net.domain:public-ipv6-p ipv6)
               :to-be (reference-public-ipv4-p ipv4))))
   (it "checks all embedded IPv4 address formats"
     (dolist (case (list (list #(0 100 255 155) 12 nil)
@@ -122,12 +122,12 @@
             (replace ipv6 (if inverted (map 'vector (lambda (b) (logxor b 255)) address)
                               address)
                      :start1 offset)
-            (expect (aitools.net.infrastructure::%public-ipv6-p ipv6)
+            (expect (aitools.net.domain:public-ipv6-p ipv6)
                     :to-be (reference-public-ipv4-p address)))))))
   (it "rejects both endpoints of every reserved IPv6 network"
     (dolist (network *reserved-ipv6-networks*)
       (dolist (byte (list 0 255))
-        (expect (aitools.net.infrastructure::%public-ipv6-p
+        (expect (aitools.net.domain:public-ipv6-p
                  (reserved-ipv6-with-host-bits network (make-array 16 :initial-element byte)))
                 :to-be nil))))
   (cl-weave:it-property "classifies 2001::/23 and its neighboring range"
@@ -136,7 +136,7 @@
        (host (cl-weave:gen-vector (cl-weave:gen-integer :min 0 :max 255)
                                   :min-length 16 :max-length 16)))
     (replace host (vector 32 1 third fourth))
-    (expect (aitools.net.infrastructure::%public-ipv6-p host)
+    (expect (aitools.net.domain:public-ipv6-p host)
             :to-be (reference-public-ipv6-p host)))
   (it "checks 2001::/23 boundary and its embedded IPv4 exception"
     (let ((embedded (make-array 16 :initial-element 0))
@@ -148,10 +148,10 @@
       (replace reserved-a #(32 1 0 1))
       (replace reserved-b #(32 1 1 0))
       (replace public #(32 1 2 0))
-      (expect (aitools.net.infrastructure::%public-ipv6-p embedded) :to-be t)
-      (expect (aitools.net.infrastructure::%public-ipv6-p reserved-a) :to-be nil)
-      (expect (aitools.net.infrastructure::%public-ipv6-p reserved-b) :to-be nil)
-      (expect (aitools.net.infrastructure::%public-ipv6-p public) :to-be t)))
+      (expect (aitools.net.domain:public-ipv6-p embedded) :to-be t)
+      (expect (aitools.net.domain:public-ipv6-p reserved-a) :to-be nil)
+      (expect (aitools.net.domain:public-ipv6-p reserved-b) :to-be nil)
+      (expect (aitools.net.domain:public-ipv6-p public) :to-be t)))
   (it "rejects reserved IPv4 network endpoints and accepts adjacent addresses"
     (dolist (network *reserved-ipv4-networks*)
       (loop for host in (list #(0 0 0 0) #(255 255 255 255))
@@ -160,9 +160,9 @@
             for number = (reduce (lambda (acc octet) (+ (* acc 256) octet))
                                  address :initial-value 0)
             for neighbor = (+ number direction)
-            do (expect (aitools.net.infrastructure::%public-ipv4-p address) :to-be nil)
+            do (expect (aitools.net.domain:public-ipv4-p address) :to-be nil)
             (when (<= 0 neighbor #xffffffff)
-              (expect (aitools.net.infrastructure::%public-ipv4-p
+              (expect (aitools.net.domain:public-ipv4-p
                        (map (quote vector)
                             (lambda (index) (ldb (byte 8 (* 8 (- 3 index))) neighbor))
                             #(0 1 2 3)))
@@ -172,9 +172,9 @@
                                   :min-length 4 :max-length 4))
        (ipv6 (cl-weave:gen-vector (cl-weave:gen-integer :min 0 :max 255)
                                   :min-length 16 :max-length 16)))
-    (expect (aitools.net.infrastructure::%public-ipv4-p ipv4)
+    (expect (aitools.net.domain:public-ipv4-p ipv4)
             :to-be (reference-public-ipv4-p ipv4))
-    (expect (aitools.net.infrastructure::%public-ipv6-p ipv6)
+    (expect (aitools.net.domain:public-ipv6-p ipv6)
             :to-be (reference-public-ipv6-p ipv6)))
   (cl-weave:it-property "accepts generated public global IPv6 addresses"
       ((octets (cl-weave:gen-such-that
@@ -186,7 +186,7 @@
                      address))
                  (cl-weave:gen-vector (cl-weave:gen-integer :min 0 :max 255)
                                       :min-length 16 :max-length 16)))))
-    (expect (aitools.net.infrastructure::%public-ipv6-p octets) :to-be t))
+    (expect (aitools.net.domain:public-ipv6-p octets) :to-be t))
   (cl-weave:it-property "validates generated resolver addresses by family and type"
       ((ipv4 (cl-weave:gen-vector (cl-weave:gen-integer :min 0 :max 255) :min-length 4 :max-length 4))
        (ipv6 (cl-weave:gen-vector (cl-weave:gen-integer :min 0 :max 255) :min-length 16 :max-length 16)))
@@ -197,19 +197,17 @@
       (expect (aitools.net.infrastructure::%valid-net-address-p address6) :to-be t)
       (expect (aitools.net.infrastructure::%valid-net-address-p mismatch) :to-be nil)
       (expect (aitools.net.infrastructure::%public-address-p address4)
-              :to-be (aitools.net.infrastructure::%public-ipv4-p ipv4))
+              :to-be (aitools.net.domain:public-ipv4-p ipv4))
       (expect (aitools.net.infrastructure::%public-address-p address6)
-              :to-be (aitools.net.infrastructure::%public-ipv6-p ipv6))))
+              :to-be (aitools.net.domain:public-ipv6-p ipv6))))
   (it "checks valid, empty, and malformed resolver answers"
     (let ((address (make-net-address :type "A" :value "8.0.0.1"
                                      :family :inet :octets #(8 0 0 1))))
       (loop for answer in (list (list address) nil 42)
             for valid = t then nil
             do (let ((send-count 0))
-                 (let ((requester (make-http-requester
-                                   (lambda (&rest args) (declare (ignore args)) answer)))
-                       (aitools.net.infrastructure::*http-client-send-function*
-                        (lambda (&rest args) (declare (ignore args))
+                 (let ((requester (http-test-make-requester (lambda (&rest args) (declare (ignore args)) answer)))
+                       (*http-test-send-function* (lambda (&rest args) (declare (ignore args))
                           (incf send-count) (http-test-response 200))))
                    (let ((result (handler-case
                                      (list :ok (funcall requester "GET" "http://origin.test/" 10d0))
@@ -227,12 +225,10 @@
                                       :family :inet :octets (vector 8 0 0 octet)))
            (seen-host nil)
            (send-count 0)
-           (requester (make-http-requester
-                       (lambda (actual-host &key timeout deadline)
+           (requester (http-test-make-requester (lambda (actual-host &key timeout deadline)
                          (declare (ignore timeout deadline))
                          (setf seen-host actual-host) (list address)))))
-      (let ((aitools.net.infrastructure::*http-client-send-function*
-             (lambda (&rest arguments) (declare (ignore arguments))
+      (let ((*http-test-send-function* (lambda (&rest arguments) (declare (ignore arguments))
                (incf send-count) (http-test-response status))))
         (let ((result (funcall requester "GET" url 10d0)))
           (expect seen-host :to-equal host)

@@ -8,22 +8,10 @@
 (defun %schema (name &key scan-args)
   (let ((entry (find name aitools.data:*search-command-schemas*
                      :key (lambda (entry) (getf entry :name)) :test #'string=)))
-    (aitools.protocol.domain:make-command-schema
-     name (getf entry :summary)
-     :description (getf entry :description)
-     :args (append (getf entry :args) (when scan-args aitools.data:*search-scan-args*))
-     :output-fields (getf entry :output-fields)
-     :error-codes (getf entry :error-codes))))
+    (aitools.protocol.domain:make-command-schema-from-plist name entry :args (append (getf entry :args) (when scan-args aitools.data:*search-scan-args*)))))
 
 (defun %summary (name)
   (aitools.protocol.domain:command-schema-summary (%schema name)))
-
-(defun %run-flow (flow &rest arguments)
-  "Call FLOW with ARGUMENTS followed by the three command-result
-continuations, returning the resulting COMMAND-RESULT."
-  (aitools.protocol.application:call-with-command-result/k
-   (lambda (&rest continuations)
-     (apply flow (append arguments continuations)))))
 
 (defun %flag (name description)
   (make-option :name name :kind :flag :description description))
@@ -38,12 +26,17 @@ continuations, returning the resulting COMMAND-RESULT."
   (%value "tx" "Read through this tx." :value-name "TX"))
 
 (defun %scan-options ()
-  (list (%value "glob" "Only paths matching this glob; repeatable." :multiple-p t :value-name "GLOB")
-        (%value "lang" "Only files of this language." :value-name "LANG")
-        (%flag "no-ignore" "Do not apply .gitignore or the builtin excludes.")
-        (%value "skip-larger-than" "Skip files larger than this size." :value-name "SIZE")
-        (%value "newer" "Only entries newer than this path or duration." :value-name "PATH|DURATION")
-        (%tx-option)))
+  (mapcar (lambda (definition)
+            (let* ((name (getf definition :name))
+                   (detail (assoc name '(("glob" "Only paths matching this glob; repeatable." "GLOB")
+                                         ("lang" "Only files of this language." "LANG")
+                                         ("no-ignore" "Do not apply .gitignore or the builtin excludes." nil)
+                                         ("skip-larger-than" "Skip files larger than this size." "SIZE")
+                                         ("newer" "Only entries newer than this path or duration." "PATH|DURATION")
+                                         ("tx" "Read through this tx." "TX")) :test #'string=)))
+              (apply #'make-option :description (second detail)
+                     (append definition (when (third detail) (list :value-name (third detail)))))))
+          (aitools.protocol.domain:scan-option-definitions)))
 
 (defun %scan-arguments (invocation)
   (list :glob (option-value invocation :glob)
@@ -100,7 +93,7 @@ continuations, returning the resulting COMMAND-RESULT."
             (stdin (and (option-value invocation :stdin) t))
             ;; With --pattern or --stdin every positional is a path.
             (patterns-elsewhere (or option-patterns stdin)))
-       (apply #'%run-flow #'aitools.search.application:search/k boundaries
+       (apply #'aitools.protocol.application:run-command-flow #'aitools.search.application:search/k boundaries
               :patterns (if patterns-elsewhere option-patterns (and positional (list positional)))
               :paths (if (and patterns-elsewhere positional) (cons positional rest) rest)
               :stdin stdin
@@ -139,7 +132,7 @@ continuations, returning the resulting COMMAND-RESULT."
    :handler
    (lambda (invocation)
      (let ((type (option-value invocation :type)))
-       (apply #'%run-flow #'aitools.search.application:find/k boundaries
+       (apply #'aitools.protocol.application:run-command-flow #'aitools.search.application:find/k boundaries
               :pattern (positional-value invocation :pattern)
               :path (positional-value invocation :path)
               :type (%keyword type)
@@ -162,7 +155,7 @@ continuations, returning the resulting COMMAND-RESULT."
    :positionals (list (make-positional :key :path :name "path" :required-p t))
    :options (list (%limit-option 200) (%tx-option))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.search.application:code-outline/k boundaries
+              (aitools.protocol.application:run-command-flow #'aitools.search.application:code-outline/k boundaries
                          :path (positional-value invocation :path)
                          :limit (option-value invocation :limit)
                          :tx (option-value invocation :tx)
@@ -177,7 +170,7 @@ continuations, returning the resulting COMMAND-RESULT."
                   (%value "kind" "Only definitions of this kind." :value-name "KIND")
                   (%limit-option 50) (%tx-option))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.search.application:code-defs/k boundaries
+              (aitools.protocol.application:run-command-flow #'aitools.search.application:code-defs/k boundaries
                          :name (positional-value invocation :name)
                          :path (positional-value invocation :path)
                          :prefix (and (option-value invocation :prefix) t)
@@ -193,7 +186,7 @@ continuations, returning the resulting COMMAND-RESULT."
                       (make-positional :key :path :name "path" :required-p nil))
    :options (list (%limit-option 50) (%tx-option))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.search.application:code-refs/k boundaries
+              (aitools.protocol.application:run-command-flow #'aitools.search.application:code-refs/k boundaries
                          :name (positional-value invocation :name)
                          :path (positional-value invocation :path)
                          :limit (option-value invocation :limit)
@@ -208,7 +201,7 @@ continuations, returning the resulting COMMAND-RESULT."
                   (%flag "no-ignore" "Include ignored files.")
                   (%tx-option))
    :handler (lambda (invocation)
-              (%run-flow #'aitools.search.application:overview/k boundaries
+              (aitools.protocol.application:run-command-flow #'aitools.search.application:overview/k boundaries
                          :path (positional-value invocation :path)
                          :limit (option-value invocation :limit)
                          :no-ignore (and (option-value invocation :no-ignore) t)

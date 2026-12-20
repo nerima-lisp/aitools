@@ -122,19 +122,6 @@
                                                           (:file "spec-execution-policy-test")
                                                           (:file "structure-budget-baseline")
                                                           ;; Keep dynamically loaded per-context budgets in filtered source trees.
-                                                          (:module "structure-budget-baseline-data"
-                                                           :pathname "structure-budget-baselines/"
-                                                           :depends-on ("structure-budget-baseline")
-                                                           :serial t
-                                                           :components
-                                                           ((:file "edit")
-                                                            (:file "env")
-                                                            (:file "md")
-                                                            (:file "inspect")
-                                                            (:file "process")
-                                                            (:file "store")
-                                                            (:file "text")
-                                                            (:file "workspace")))
                                                           (:file "structure-budget-reader")
                                                           (:file "structure-budget-lines-test")
                                                           (:file "structure-budget-literals-test")
@@ -144,6 +131,7 @@
                                                           (:file "structure-budget-complexity-fixture-test"
                                                                  :depends-on ("structure-budget-complexity-test"))
                                                           (:file "context-registration-test")
+                                                          (:file "structure-presentation-parity-test" :depends-on ("structure-test" "context-registration-test"))
                                                           (:file "composition-coverage-test")))
                                     ;; Keep the correspondence meta-test last so its cases see earlier rows.
                                     (:module "e2e" :pathname "e2e/" :serial t

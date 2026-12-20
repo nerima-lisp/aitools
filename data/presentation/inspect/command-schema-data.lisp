@@ -31,7 +31,7 @@
             (:name "--bytes" :type "string" :default "0:256" :description "With --as hex: byte span S:E or S: (0-based, E exclusive).")
             (:name "--min-length" :type "integer" :default 4 :description "With --as strings: shortest run reported.")
             (:name "--escape-invisible" :type "flag" :description "Show control, zero-width, NBSP, ideographic-space, and line-end CR characters as \\u{XXXX}.")
-            (:name "--encoding" :type "enum" :choices ("utf-8" "shift_jis" "euc-jp" "iso-8859-1" "utf-16le" "utf-16be") :description "Decode from this encoding instead of UTF-8.")
+            (:name "--encoding" :type "string" :description "Decode with utf-8 (utf8), shift_jis (shift-jis, sjis, cp932, windows-31j, ms932), euc-jp (eucjp, euc_jp), iso-8859-1 (iso8859-1, latin1, latin-1), utf-16le (utf16le), or utf-16be (utf16be); names are case-insensitive.")
             (:name "--max-lines" :type "integer" :default 80 :description "Maximum lines (text), rows of 16 bytes (hex), or strings returned."))
      :selectors t
      :output-fields ((:name "path" :description "The file read: workspace-relative, or absolute outside the workspace.")

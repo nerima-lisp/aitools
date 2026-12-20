@@ -92,7 +92,7 @@
                  (incf (gethash (car key) counts 0)))))))
     (maphash
      (lambda (file keys)
-       (when (zerop (gethash file counts 0))
+       (when (or (null context) (zerop (gethash file counts 0)))
          (unless (every (lambda (key) (zerop (gethash key pending 0))) keys)
            (push (format nil "test file ~A has no executed spec or allowed skip for every spec"
                          file) problems))))

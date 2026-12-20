@@ -2,10 +2,10 @@
 
 (defun %org-workspace-path (boundaries root path)
   "PATH as a workspace-relative path, or its absolute form when it lies outside the workspace."
-  (let* ((host (cl-boundary-kit:boundary-context-require boundaries :org-workspace-host))
+  (let* ((host (cl-boundary-kit:boundary-context-require boundaries :workspace-host))
          (absolute (aitools.workspace.application:user-path-absolute host path))
          (relative nil))
-    (aitools.workspace.application:call-with-resolved-root/k
+    (aitools.workspace.application:call-with-current-root/k
      host :root root
      :on-resolved (lambda (workspace-root)
                     (setf relative (aitools.workspace.application:workspace-relative-path host workspace-root absolute)))
@@ -103,12 +103,14 @@ first path that cannot be read."
         (values result nil))))
 
 (defun %org-read-options-failure (parser read-result command)
-  "The failure fields when READ-RESULT rejects an empty document, which validates its options before any file is read."
+  "Return option failure fields and an optional scope for prepared values."
   (multiple-value-bind (document failure)
       (funcall parser (make-array 0 :element-type '(unsigned-byte 8)))
     (if failure
-        (%org-failure-fields failure command nil)
-        (nth-value 1 (%org-evaluate-document read-result document nil command)))))
+        (values (%org-failure-fields failure command nil) nil)
+        (multiple-value-bind (result read-failure scope) (funcall read-result document)
+          (declare (ignore result))
+          (values (and read-failure (%org-failure-fields read-failure command nil)) scope)))))
 
 (aitools.kernel.domain:define-flow
     (%org-map-files/k workspace-root host source max-input-bytes parser paths command read-result
@@ -117,33 +119,46 @@ first path that cannot be read."
            (destructuring-bind (code message diagnostics repairs) fields
              (aitools.kernel.domain:flow-continue
               :on-error code message :diagnostics diagnostics :repairs repairs))))
-    (let ((invalid (%org-read-options-failure parser read-result command)))
-      (if invalid
+    (multiple-value-bind (invalid scope) (%org-read-options-failure parser read-result command) (flet ((run () (if invalid
           (reject invalid)
           (aitools.kernel.domain:flow-call
               (%org-collect-files/k host workspace-root paths command)
             (:on-error (code message &key repairs)
               (aitools.kernel.domain:flow-continue :on-error code message :repairs repairs))
             (:on-files (files)
-              (let ((results nil)
-                    (rejection nil))
-                (loop for (relative . absolute) in files
-                      until rejection
-                      do (aitools.kernel.domain:flow-call
-                             (%org-read-file/k
-                              source max-input-bytes parser absolute relative command
-                              :report-parse-path t)
-                           (:on-error (code message &key diagnostics repairs)
-                             (setf rejection (list code message diagnostics repairs)))
-                           (:on-document (document)
-                             (multiple-value-bind (result failure)
-                                 (%org-evaluate-document read-result document relative command)
-                               (if failure
-                                   (setf rejection failure)
-                                   (push (cons relative result) results))))))
+              (let ((results nil) (rejection nil))
+                (labels ((read-one (file)
+                           (handler-case
+                               (aitools.kernel.domain:flow-call
+                                   (%org-read-file/k source max-input-bytes parser
+                                                     (cdr file) (car file) command
+                                                     :report-parse-path t)
+                                 (:on-error (code message &key diagnostics repairs)
+                                   (list :error code message diagnostics repairs))
+                                 (:on-document (document) (list :document document)))
+                             (error (condition) (list :condition condition))))
+                         (consume (file outcome)
+                           (case (first outcome)
+                             (:condition (error (second outcome)))
+                             (:error (setf rejection (rest outcome)))
+                             (:document
+                              (multiple-value-bind (result failure)
+                                  (%org-evaluate-document read-result (second outcome) (car file) command)
+                                (if failure
+                                    (setf rejection failure)
+                                    (push (cons (car file) result) results)))))))
+                  (aitools.workspace.application:host-call-with-ordered-mapper
+                   host
+                   (lambda (mapper)
+                     (loop while (and files (not rejection))
+                           do (let ((batch (loop repeat 16 while files collect (pop files))))
+                                (loop for file in batch
+                                      for outcome in (funcall mapper #'read-one batch)
+                                      until rejection
+                                      do (consume file outcome)))))))
                 (if rejection
                     (reject rejection)
-                    (aitools.kernel.domain:flow-continue :on-results (nreverse results))))))))))
+                    (aitools.kernel.domain:flow-continue :on-results (nreverse results))))))))) (if (functionp scope) (funcall scope (function run)) (run))))))
 
 (aitools.kernel.domain:define-flow
     (%org-map-documents/k boundaries paths root command read-result &key on-results on-error)

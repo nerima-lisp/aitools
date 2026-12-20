@@ -18,8 +18,6 @@
     (store-state-directory (context-store context)))
    "snapshots"))
 
-(defun %ensure-directory (store path) (aitools.store.application::%ensure-directory store path))
-
 (defun %snapshot-path (context id)
   (join-path (%snapshot-directory context) (concatenate 'string id ".json")))
 
@@ -33,7 +31,7 @@
                              ".~A.~A.tmp"
                              (snapshot-id snapshot)
                              (funcall (%store-io store :random-hex) 8)))))
-    (%ensure-directory store directory)
+    (aitools.store.application:ensure-store-directory store directory)
     (funcall (%store-io store :create-file)
              temp
              (sb-ext:string-to-octets (encode-snapshot snapshot)

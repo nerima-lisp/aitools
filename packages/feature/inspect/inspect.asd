@@ -1,15 +1,8 @@
 (in-package #:asdf-user)
 
-(defsystem "aitools/data/inspect"
-  :description "Static JSON query data for inspect."
-  :depends-on ("aitools/data")
-  :pathname "../../../data/"
-  :components
-  ((:file "domain/inspect/json-query-operators-data")))
-
 (defsystem "aitools/feature/inspect"
            :description "Inspection, archive, snapshot, and table features."
-           :depends-on ("aitools/data/inspect" "aitools/core/kernel" "aitools/core/protocol"
+           :depends-on ("aitools/data" "aitools/core/kernel" "aitools/core/protocol"
                                               "aitools/core/workspace"
                                               "aitools/core/text"
                                               "aitools/core/store"
@@ -95,7 +88,7 @@
 
 (defsystem "aitools/test/inspect"
   :description "Inspection context tests."
-  :depends-on ("aitools/test/base" "aitools/data/inspect" "aitools/feature/inspect" "aitools/feature/inspect/presentation" "aitools/cli")
+  :depends-on ("aitools/test/base" "aitools/data" "aitools/feature/inspect" "aitools/feature/inspect/presentation" "aitools/cli")
   :pathname "../../../"
   :components
   ((:module "t" :pathname "t/" :serial t

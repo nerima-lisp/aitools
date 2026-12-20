@@ -22,18 +22,18 @@
                                                     (list :too-large)
                                                     (list :octets replacement-octets))))
                                           :parse-markdown
-                                          #'aitools.md.infrastructure:parse-md-source
+                                          #'aitools.md.domain:parse-md-source
                                           :splice-section
-                                          #'aitools.md.infrastructure::splice-section-bytes)))
+                                          #'aitools.md.domain:splice-section-bytes)))
 
 (defun %md-flow-result (flow &rest arguments)
   (let ((edit-write (symbol-function 'aitools.edit.application:run-write-command/k)))
     (cl-weave:with-mocked-functions
         (((symbol-function 'aitools.edit.application:run-write-command/k)
           (lambda (boundaries plan &rest write-arguments)
-            (expect (cl-boundary-kit:boundary-context-require boundaries :edit-workspace-host)
+            (expect (cl-boundary-kit:boundary-context-require boundaries :workspace-host)
                     :to-be-truthy)
-            (expect (cl-boundary-kit:boundary-context-require boundaries :edit-open-store)
+            (expect (cl-boundary-kit:boundary-context-require boundaries :open-store)
                     :to-be-truthy)
             (apply edit-write boundaries plan write-arguments))))
       (aitools.protocol.application:call-with-command-result/k
@@ -43,9 +43,9 @@
                                             read-stdin-octets parse-markdown splice-section)
   (let ((boundaries (cl-boundary-kit:make-boundary-context)))
     (dolist (capability
-             (list (cons :md-workspace-host workspace-host)
+             (list (cons :workspace-host workspace-host)
                    (cons :md-text-context text-context)
-                   (cons :md-open-store open-store)
+                   (cons :open-store open-store)
                    (cons :md-read-stdin-octets read-stdin-octets)
                    (cons :md-parse-markdown parse-markdown)
                    (cons :md-splice-section splice-section)))

@@ -6,10 +6,7 @@
   "Read and preflight one bounded YAML or TOML document before applying an edit."
   (aitools.kernel.domain:flow-call
     (read-document/k context path :max-bytes +max-format-document-bytes+)
-    (:on-error (code message &key candidates diagnostics conflicts repairs
-                     ((:path ignored-path)))
-      (declare (ignore ignored-path))
-      (aitools.kernel.domain:flow-continue
+    (:on-error (code message &key candidates diagnostics conflicts repairs &allow-other-keys) (aitools.kernel.domain:flow-continue
         :on-error code message
         :candidates candidates
         :diagnostics diagnostics
@@ -22,9 +19,9 @@
              (document-logical-text document)
              :max-input-length +max-format-document-bytes+
              :max-depth +max-format-document-depth+)
-            (:on-value (json-text comment-count)
+            (:on-value (json-value comment-count)
               (aitools.kernel.domain:flow-continue
-                :on-json (parse-json-text json-text) document comment-count))
+                :on-json json-value document comment-count))
             (:on-error (code message)
               (aitools.kernel.domain:flow-continue
                 :on-error code message
@@ -33,9 +30,9 @@
             (aitools.inspect.application:parse-toml-write-document/k
              (document-logical-text document)
              :max-depth +max-format-document-depth+)
-            (:on-value (json-text comment-count)
+            (:on-value (json-value comment-count)
               (aitools.kernel.domain:flow-continue
-                :on-json (parse-json-text json-text) document comment-count))
+                :on-json json-value document comment-count))
             (:on-error (code message)
               (aitools.kernel.domain:flow-continue
                 :on-error code message

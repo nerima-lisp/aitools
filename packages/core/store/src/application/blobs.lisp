@@ -8,9 +8,11 @@
 ;;;; but not yet referenced.
 (in-package #:aitools.store.application)
 
-(defun write-blob (store octets)
-  "Store OCTETS as a blob and return its content hash."
-  (let* ((hash (aitools.kernel.domain:content-hash octets))
+(defun write-blob (store octets &key known-hash)
+  "Store OCTETS and return its hash. KNOWN-HASH must already identify OCTETS."
+  (when (and known-hash (not (valid-blob-hash-p known-hash)))
+    (error (quote store-format-error) :detail "Invalid precomputed blob hash"))
+  (let* ((hash (or known-hash (aitools.kernel.domain:content-hash octets)))
          (path (blob-file-path (store-state-directory store) hash)))
     (unless (eq (%kind-at store path) :file)
       (let ((temp-path (join-path (blobs-directory (store-state-directory store))

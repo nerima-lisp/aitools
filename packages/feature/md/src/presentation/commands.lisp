@@ -9,24 +9,10 @@
                  (getf row :name))
                :test
                #'string=)))
-    (aitools.protocol.domain:make-command-schema name
-                                                 (getf entry :summary)
-                                                 :description
-                                                 (getf entry :description)
-                                                 :args
-                                                 (getf entry :args)
-                                                 :output-fields
-                                                 (getf entry :output-fields)
-                                                 :error-codes
-                                                 (getf entry :error-codes))))
+    (aitools.protocol.domain:make-command-schema-from-plist name entry)))
 
 (defun %summary (name)
   (aitools.protocol.domain:command-schema-summary (%schema name)))
-
-(defun %run-flow (flow &rest arguments)
-  (aitools.protocol.application:call-with-command-result/k
-   (lambda (&rest continuations)
-     (apply flow (append arguments continuations)))))
 
 (defun %path-positional ()
   (make-positional :key :path :name "path" :required-p t))
@@ -49,7 +35,7 @@
                 (list (%path-positional))
                 :handler
                 (lambda (invocation)
-                  (%run-flow #'aitools.md.application:md-headings/k
+                  (aitools.protocol.application:run-command-flow #'aitools.md.application:md-headings/k
                              boundaries
                              (positional-value invocation :path)
                              :root
@@ -64,7 +50,7 @@
                 (list (%path-positional) (%section-positional))
                 :handler
                 (lambda (invocation)
-                  (%run-flow #'aitools.md.application:md-read/k
+                  (aitools.protocol.application:run-command-flow #'aitools.md.application:md-read/k
                              boundaries
                              (positional-value invocation :path)
                              (positional-value invocation :section)
@@ -85,7 +71,7 @@
                       (%value-option "tx" "TX" "Stage the write in this transaction."))
                 :handler
                 (lambda (invocation)
-                  (%run-flow #'aitools.md.application:md-replace/k
+                  (aitools.protocol.application:run-command-flow #'aitools.md.application:md-replace/k
                              boundaries
                              (positional-value invocation :path)
                              (positional-value invocation :section)

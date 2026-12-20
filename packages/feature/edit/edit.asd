@@ -10,6 +10,8 @@
                                      "aitools/feature/journal"
                                      "aitools/feature/inspect"
                                      "cl-json-kit"
+                                     "cl-yaml-kit"
+                                     "cl-toml-kit"
                                      "cl-regex-kit"
                                      "cl-codec-kit"
                                      "cl-boundary-kit")
@@ -30,6 +32,7 @@
                          (:file "json-doc")
                          (:file "yaml-doc")
                          (:file "toml-doc")
+                         (:file "format-serialize")
                          (:file "regex")
                          (:file "mtime")
                          (:file "table")
