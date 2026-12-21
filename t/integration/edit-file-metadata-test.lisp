@@ -49,7 +49,7 @@
         (with-error (code nil keys)
             (run "link" (list "replacement.txt" "l") :overwrite t)
           (expect code :to-equal "argument.invalid")
-          (expect (repair-commands keys) :to-equal (list "aitools info l")))
+          (expect (repair-commands keys) :to-equal (list "aitools info l --fields hash")))
         (expect (snapshot) :to-equal before)
         (expect (sb-posix:readlink (disk "l")) :to-equal "target.txt")))))
   (it "refuses chmod of a symlink staged in a transaction"

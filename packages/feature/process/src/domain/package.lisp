@@ -50,6 +50,7 @@
    #:process-outcome-stderr-capped
    #:process-outcome-stdout-bytes
    #:run-result-fields
+   #:run-result-fields-matches-only
    ;; bg-record.lisp
    #:bg-record
    #:make-bg-record

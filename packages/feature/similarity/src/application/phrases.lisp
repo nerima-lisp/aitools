@@ -35,16 +35,16 @@
                        (cdr entry))))))
 
 (aitools.kernel.domain:define-flow
-    (similar-phrases/k boundaries &key paths root tx (words 8) (limit 40)
-      glob lang no-ignore skip-larger-than newer on-ok on-partial on-error)
+    (similar-phrases/k boundaries &key paths root tx (words 8) (limit 40) (offset 0)
+      glob lang no-ignore skip-larger-than newer on-ok on-partial on-error max-runs)
   (%scan/k boundaries paths root tx :phrase words glob lang no-ignore skip-larger-than newer
    :on-error (lambda (code message &key repairs)
                (aitools.kernel.domain:flow-continue :on-error code message :repairs repairs))
    :on-scanned
    (lambda (units files skipped)
      (let* ((pairs (%phrase-pairs units words))
-            (truncated (> (length pairs) limit))
-            (fields (list (cons "pairs" (mapcar #'%phrase-pair-json (subseq pairs 0 (min limit (length pairs)))))
+            (truncated (> (length pairs) (+ offset limit)))
+            (fields (list (cons "pairs" (mapcar (lambda (entry) (%phrase-pair-json (cons (car entry) (if max-runs (subseq (cdr entry) 0 (min max-runs (length (cdr entry)))) (cdr entry))))) (subseq pairs (min offset (length pairs)) (min (+ offset limit) (length pairs)))))
                           (cons "files_scanned" files) (cons "skipped" skipped)
                           (cons "truncated" (aitools.protocol.domain:json-boolean truncated)))))
        (if truncated
@@ -54,12 +54,11 @@
                     (list (cons "next_commands"
                                 (list (aitools.protocol.domain:command-line
                                        (append (list "aitools") (when root (list "--root" root))
-                                               (list "similar" "phrases" "--words" (princ-to-string words)
-                                                     "--limit" (princ-to-string (length pairs)))
+                                               (list "similar" "phrases" "--words" (princ-to-string words) "--offset" (princ-to-string (+ offset limit)) "--limit" (princ-to-string limit))
                                                (loop for pattern in glob append (list "--glob" pattern))
                                                (when lang (list "--lang" lang))
                                                (when no-ignore (list "--no-ignore"))
                                                (when skip-larger-than (list "--skip-larger-than" skip-larger-than))
                                                (when newer (list "--newer" newer))
-                                               (when tx (list "--tx" tx)) paths)))))))
+                                               (append (when max-runs (list "--max-runs" (princ-to-string max-runs))) (when tx (list "--tx" tx))) paths)))))))
            (aitools.kernel.domain:flow-continue :on-ok fields))))))

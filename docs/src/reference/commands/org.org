@@ -33,6 +33,8 @@ Match syntax errors appear in =error.diagnostics=. Source positions use one-base
 | Argument | Type | Default | Description |
 |---+---+---+---|
 | =path= (positional, required) | string, repeatable |  | One or more files or directories, relative to the working directory. |
+| =--limit= | integer |  | Maximum entries. |
+| =--offset= | integer | =0= | Entries skipped. |
 | =--match=, required | string |  | Org match syntax covers tag, TODO, level, property, and planning predicates. =+= means AND; a vertical bar separates OR alternatives; for example, ~work+LEVEL=2/TODO~ combines tag, level, and TODO. Relative planning dates use =--at= as their reference date; for example, =DEADLINE<"<today>"=. This is not a title substring search. |
 | =--at=, required | string |  | Zone-less local datetime in =YYYY-MM-DDTHH:MM:SS= form; seconds must be =00= because the Org time context has minute precision. |
 | =--tz=, required | string |  | Resolvable IANA time zone name. |
@@ -42,6 +44,7 @@ Match syntax errors appear in =error.diagnostics=. Source positions use one-base
 |---+---|
 | =matches= | [{line,level,title,todo,tags,heading_path,path}] in document order within each file. line is one-based; title omits its TODO keyword and tags; todo is a keyword or null; tags is a string array. heading_path is an array of ={title,index}= objects from root to match. Each index is the one-based ordinal among siblings with the same title and parent. Matches are grouped by path in lexicographic order. |
 | =count= | Number of matching headings. |
+| =truncated= | Whether more results remain. |
 
 Errors: =argument.invalid=, =input.not-found=, =input.not-utf8=, =input.unsupported-format=, =input.syntax-error=, =refusal.too-large=, =refusal.outside-workspace=, =refusal.not-a-file=, =environment.io=, =internal.unexpected=.
 
@@ -86,6 +89,8 @@ For a headline target, select exactly one heading. For a datetree target, --at s
 | =--body= | string |  | Optional heading body. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -117,9 +122,11 @@ Creates the destination file and heading when absent. Archive metadata records t
 | =--dst-policy= | enum: =compatible=, =earlier=, =later=, =strict= | =compatible= | DST gap and overlap policy for local timestamps. |
 | =--to=, required | string |  | Destination Org file. |
 | =--target-heading=, required | string |  | Destination heading title. |
-| =--expect-hash= | string, repeatable |  | Guard an existing destination with ~PATH=HASH~. |
+| =--expect-hash= | string, repeatable, repeatable |  | Guard an existing destination with ~PATH=HASH~. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -153,6 +160,8 @@ The state must be defined in the document TODO workflow. The optional note follo
 | =--note= | string |  | Optional TODO logging note. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -188,6 +197,8 @@ Adds an unregistered property when needed. The property value must be a single l
 | =--value=, required | string |  | Single-line property value. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -221,6 +232,8 @@ A missing property is a no-op. Duplicate same-name properties in the drawer are 
 | =--name=, required | string |  | Property name. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -252,6 +265,8 @@ Set the priority of one heading.
 | =--priority=, required | string |  | Priority value, for example A. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -281,6 +296,8 @@ Remove the priority of one heading.
 | =--dst-policy= | enum: =compatible=, =earlier=, =later=, =strict= | =compatible= | DST gap and overlap policy for local timestamps. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -311,6 +328,8 @@ Add local tags to one heading.
 | =--tags=, required | string |  | Comma-separated tag names. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -341,6 +360,8 @@ Remove local tags from one heading.
 | =--tags=, required | string |  | Comma-separated tag names. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -371,6 +392,8 @@ Replace local tags on one heading.
 | =--tags=, required | string |  | Comma-separated tag names; an empty value clears them. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -401,6 +424,8 @@ Change the text of one heading.
 | =--title=, required | string |  | New heading text. If it contains a statistics cookie, it replaces the existing cookies; otherwise existing cookies are appended. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -433,6 +458,8 @@ Changes [X] to [ ], and [ ] or [-] to [X]. For an item without child checkboxes,
 | =--item=, required | integer |  | One-based checkbox number in document order, including nested items but excluding child headings. The numbering of checkboxes in inline tasks is undefined. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -467,6 +494,8 @@ Accepts one active timestamp for scheduled or deadline and one inactive timestam
 | =--timestamp=, required | string |  | One timestamp in the supported Org planning subset. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -501,6 +530,8 @@ A missing timestamp of the requested kind is a no-op.
 | =--kind=, required | enum: =scheduled=, =deadline=, =closed= |  | Planning kind to delete. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -533,6 +564,8 @@ Requires an explicit local time context. A heading with an existing running cloc
 | =--dst-policy= | enum: =compatible=, =earlier=, =later=, =strict= | =compatible= | DST gap and overlap policy for local timestamps. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -565,6 +598,8 @@ The selected heading must contain exactly one running clock.
 | =--dst-policy= | enum: =compatible=, =earlier=, =later=, =strict= | =compatible= | DST gap and overlap policy for local timestamps. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -590,6 +625,8 @@ Both range endpoints are required. Future repeats default to all. The explicit t
 | Argument | Type | Default | Description |
 |---+---+---+---|
 | =path= (positional, required) | string, repeatable |  | One or more files or directories, relative to the working directory. |
+| =--limit= | integer |  | Maximum entries. |
+| =--offset= | integer | =0= | Entries skipped. |
 | =--from=, required | string |  | Inclusive start date in YYYY-MM-DD form. |
 | =--through=, required | string |  | Inclusive end date in YYYY-MM-DD form. |
 | =--future-repeats= | enum: =all=, =next=, =none= | =all= | Include all future occurrences, the next one, or none. |
@@ -603,6 +640,7 @@ Both range endpoints are required. Future repeats default to all. The explicit t
 | =through= | Inclusive end date. |
 | =entries= | Entries are [{date,kind,line,title,todo,tags,path}] in date order within each file. Entries are grouped by path in lexicographic order. |
 | =count= | Number of agenda entries. |
+| =truncated= | Whether more results remain. |
 
 Errors: =input.not-found=, =input.not-utf8=, =input.unsupported-format=, =input.syntax-error=, =refusal.too-large=, =environment.io=, =internal.unexpected=, =argument.invalid=, =refusal.outside-workspace=, =refusal.not-a-file=.
 
@@ -649,6 +687,8 @@ Selects the table by its one-based document order. No table is selected implicit
 | =--table=, required | integer |  | One-based table number in the document. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -682,6 +722,8 @@ Rows are one-based and exclude horizontal rules. Type defaults to lexical and or
 | =--end= | integer |  | Last standard row in the inclusive sort range. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -710,6 +752,8 @@ Uses the first formula directive following the selected table. No directive is a
 | =--table=, required | integer |  | One-based table number in the document. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -736,12 +780,14 @@ Select a block by its one-based document order. The clocktable :scope must be ni
 |---+---+---+---|
 | =path= (positional, required) | string |  | Org file inside the selected workspace root. |
 | =--block=, required | integer |  | One-based dynamic block number in document order. |
-| =--agenda-glob= | string, repeatable |  | Workspace-relative glob for agenda files. |
+| =--agenda-glob= | string, repeatable, repeatable |  | Workspace-relative glob for agenda files. |
 | =--at=, required | string |  | Zone-less local date-time in YYYY-MM-DDTHH:MM:SS form; seconds must be 00. |
 | =--tz=, required | string |  | Resolvable IANA time zone name. |
 | =--dst-policy= | enum: =compatible=, =earlier=, =later=, =strict= | =compatible= | DST gap and overlap policy for local timestamps. |
 | =--dry-run= | flag |  | Validate and show the diff without changing disk or a transaction overlay. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|

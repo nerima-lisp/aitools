@@ -2,24 +2,20 @@
 
 (aitools.kernel.domain:define-flow
     (%run-search session request matcher scan-options &key on-ok on-partial on-error)
-  (destructuring-bind (&key paths output before after limit &allow-other-keys) request
+  (destructuring-bind (&key paths output before after limit (offset 0) &allow-other-keys) request
     (let* ((programs (matcher-programs matcher))
            (with-index (> (length programs) 1))
-           (items '()) (remaining limit) (truncated nil) (characters 0)
+           (items '()) (remaining limit) (skipping offset) (truncated nil) (characters 0)
            (total 0) (entries 0) (files-scanned 0) (skipped '())
            (deadline (%run-deadline))
-           (worker (%search-worker session matcher output limit deadline))
+           (worker (%search-worker session matcher output (+ offset limit) deadline))
            (count-worker (%search-worker session matcher :count limit deadline
                                          :count-matches (eq output :matches))))
       (flet ((skip (path reason)
                (push (json-object-from-alist
                       (list (cons "path" path) (cons "reason" reason)))
                      skipped))
-             (entry-item (item)
-               (incf entries)
-               (if (plusp remaining)
-                   (progn (push item items) (decf remaining))
-                   (setf truncated t))))
+             (entry-item (item) (incf entries) (cond ((plusp skipping) (decf skipping)) ((plusp remaining) (push item items) (decf remaining)) (t (setf truncated t)))))
         (apply #'aitools.workspace.application:call-with-workspace-scan/k
                (%host session) (session-root session)
                :paths (%start-paths session paths)
@@ -53,14 +49,16 @@
                           (:blocks
                            (incf total selected)
                            (when (plusp selected)
-                             (let ((taken (min remaining selected)))
-                               (when (< taken selected) (setf truncated t))
+                             (let* ((drop (min skipping selected))
+                                    (taken (min remaining (- selected drop))))
+                               (decf skipping drop)
+                               (when (< (+ drop taken) selected) (setf truncated t))
                                (when (plusp taken)
                                  (multiple-value-bind (blocks count)
                                      (build-blocks
                                       path
                                       (file-outcome-octets result)
-                                      (subseq (file-outcome-selected result) 0 taken)
+                                      (subseq (file-outcome-selected result) drop (+ drop taken))
                                       before
                                       after)
                                    (incf characters count)
@@ -69,9 +67,8 @@
                           (:matches
                            (let ((count (file-outcome-match-count result)))
                              (incf total count)
-                             (let ((taken (min remaining count)))
-                               (when (< taken count) (setf truncated t))
-                               (loop for match in (file-outcome-matches result)
+                             (let* ((drop (min skipping count)) (taken (min remaining (- count drop)))) (decf skipping drop) (when (< (+ drop taken) count) (setf truncated t))
+                               (loop for match in (nthcdr drop (file-outcome-matches result))
                                      repeat taken
                                      do (multiple-value-bind (object count)
                                             (render-match
@@ -124,12 +121,7 @@
                         (%result-fields
                          fields
                          (list
-                          (%search-command-line
-                           request
-                           :limit
-                           (if (member output '(:blocks :matches))
-                               total
-                               entries)))))
+                          (%search-command-line (list* :offset (+ offset limit) request) :limit limit))))
                        (aitools.kernel.domain:flow-continue
                         :on-ok
                         (%result-fields fields)))))

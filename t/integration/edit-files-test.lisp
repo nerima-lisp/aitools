@@ -131,7 +131,7 @@
             (run "rm" '("tree/missing.txt"))
           (expect code :to-equal "input.not-found")
           (expect message :to-equal "tree/missing.txt does not exist")
-          (expect (repair-commands keys) :to-equal '("aitools find tree/missing.txt")))
+          (expect (repair-commands keys) :to-equal '("aitools find missing.txt")))
         (expect-unchanged before)))))
 
   (it "removes a leaf symlink without following it and undoes the removal"
@@ -194,7 +194,7 @@
             (expect code :to-equal "input.not-found")
             (expect message :to-equal "tree/missing.txt does not exist")
             (expect (repair-commands keys)
-                    :to-equal (list "aitools find tree/missing.txt")))
+                    :to-equal (list "aitools find missing.txt")))
           (expect-unchanged before))))))
 
   (it "reports the destination repair when a staged move is refused"

@@ -13,7 +13,7 @@
     (command-line
      (append (list "aitools" "find")
              (when pattern (list pattern))
-             (when path (list path))
+             (when path (if pattern (list path) (list "--path" path)))
              (when type (list "--type" (kind-option-name type)))
              (when depth (list "--depth" (princ-to-string depth)))
              (unless (eq sort :path) (list "--sort" (string-downcase (symbol-name sort))))
@@ -21,9 +21,9 @@
              (when max-size (list "--max-size" max-size))
              (when empty (list "--empty"))
              (when executable (list "--executable"))
-             (when (eq output :tree) (list "--output" "tree"))
+             (unless (eq output :flat) (list "--output" (string-downcase (symbol-name output))))
              (when sizes (list "--sizes"))
-             (list "--limit" (princ-to-string limit))
+             (list "--offset" (princ-to-string (+ (getf request :offset 0) limit)) "--limit" (princ-to-string (max 1 limit)))
              (loop for glob in glob append (list "--glob" glob))
              (when lang (list "--lang" lang))
              (when no-ignore (list "--no-ignore"))
@@ -95,7 +95,7 @@ start-kind): ENTRIES are the scan entries in path order."
     (%find-results request entries sizes occupied source start-relative start-kind
                    &key min-size max-size on-ok on-partial)
   (destructuring-bind (&key pattern type depth sort empty executable output ((:sizes with-sizes)) limit
-                       &allow-other-keys)
+                       (offset 0) &allow-other-keys)
       request
     (let ((found '()))
       (dolist (entry entries)
@@ -121,36 +121,36 @@ start-kind): ENTRIES are the scan entries in path order."
                   found))))
       (let* ((found (nreverse found))
              (total (length found))
-             (truncated (> total limit))
+             (truncated (> total (+ offset limit)))
              (fields
                (append
-                (list (cons "mode" (if (eq output :tree) "tree" "flat")))
+                (list (cons "mode" (ecase output (:tree "tree") (:flat "flat") (:paths "paths"))))
                 (if (eq output :tree)
-                    (list (cons "tree" (build-find-tree start-relative start-kind found limit)))
-                    (list (cons "items"
-                                (mapcar #'found-entry-json
+                    (list (cons "tree" (build-find-tree start-relative start-kind (subseq found (min offset total)) limit)))
+                    (list (cons (if (eq output :paths) "paths" "items")
+                                (mapcar (if (eq output :paths) (function found-entry-path) (function found-entry-json))
                                         (let ((sorted (sort-found-entries found sort)))
-                                          (subseq sorted 0 (min limit total)))))))
+                                          (subseq sorted (min offset total) (min (+ offset limit) total)))))))
                 (list (cons "total" total)
                       (cons "ignore_source" (%ignore-source-name source))
                       (cons "truncated" (json-boolean truncated))))))
         (if truncated
             (aitools.kernel.domain:flow-continue
              :on-partial
-             (%result-fields fields (list (%find-command-line request total))))
+             (%result-fields fields (list (%find-command-line request limit))))
             (aitools.kernel.domain:flow-continue
              :on-ok (%result-fields fields)))))))
 
 (aitools.kernel.domain:define-flow
     (find/k boundaries &rest request
             &key pattern path type depth (sort :path) min-size max-size empty executable
-              (output :flat) sizes (limit 50) root tx glob lang no-ignore skip-larger-than newer
+              (output :flat) sizes (limit 50) (offset 0) root tx glob lang no-ignore skip-larger-than newer
               on-ok on-partial on-error)
   "`find`. TYPE is :FILE, :DIRECTORY, :SYMLINK, or NIL; SORT :PATH, :MTIME,
 or :SIZE; OUTPUT :FLAT or :TREE; MIN-SIZE and MAX-SIZE are size strings."
   (declare (ignore pattern type executable))
   (declare (type function on-ok on-partial on-error))
-  (let ((request (list* :sort sort :output output :limit limit request)))
+  (let ((request (list* :sort sort :output output :limit limit :offset offset request)))
     (aitools.kernel.domain:flow-call
         (%parse-size-option/k min-size "--min-size")
       (:on-value (min-bytes)

@@ -1,6 +1,5 @@
 (in-package #:aitools.edit.test)
-(describe "aitools.edit.application pipeline helpers"
-  (it "inspects static write options without reading workspace state"
+(describe "aitools.edit.application pipeline helpers" (it "inspects static write options without reading workspace state"
     (let ((ok-calls 0)
           (error-calls 0)
           (result nil))
@@ -12,8 +11,9 @@
         :expect-count "2"
         :plan (lambda (context &key on-committed on-rejected)
                 (declare (ignore context on-committed on-rejected))))
-       nil nil (quote ("edit" "a.txt")) "a.txt"
-       :on-ok (lambda (lock-timeout-ms hash-entries expect-count)
+       nil nil (quote ("edit" "a.txt")) "a.txt" nil
+       :on-ok (lambda (lock-timeout-ms hash-entries expect-count diff-limit)
+                (declare (ignore diff-limit))
                 (incf ok-calls)
                 (setf result (list lock-timeout-ms hash-entries expect-count)))
        :on-error (lambda (code message repairs)
@@ -35,8 +35,9 @@
         :inputs (list aitools.edit.application::+redaction-placeholder+)
         :plan (lambda (context &key on-committed on-rejected)
                 (declare (ignore context on-committed on-rejected))))
-       nil nil (quote ("edit")) nil
-       :on-ok (lambda (lock-timeout-ms hash-entries expect-count)
+       nil nil (quote ("edit")) nil nil
+       :on-ok (lambda (lock-timeout-ms hash-entries expect-count diff-limit)
+                (declare (ignore diff-limit))
                 (declare (ignore lock-timeout-ms hash-entries expect-count))
                 (incf ok-calls))
        :on-error (lambda (code message repairs)
@@ -225,5 +226,20 @@
                         (declare (ignore message))
                         (setf result (list code keys)))))
       (expect (first result) :to-equal "selection.no-match")
-      (expect (getf (second result) :candidates) :to-be-truthy))))
+      (expect (getf (second result) :candidates) :to-be-truthy)))
+(flet ((surrounding-lines-p (number operation)
+         (every (lambda (ending)
+                  (let* ((before (format nil "first~Aold~Alast~A" ending ending ending))
+                         (replacement (format nil "new~D" number))
+                         (expected (format nil "first~A~A~Alast~A" ending replacement ending ending)))
+                    (equal (funcall operation before replacement) expected)))
+                (list (string #\Newline) (format nil "~C~%" #\Return)))))
+  (it-property "edit apply preserves surrounding lines and endings"
+      ((number (cl-weave:gen-integer :min 0 :max 99)))
+    (expect (surrounding-lines-p number (lambda (before replacement)
+              (doc-string (document-replace-lines (doc before) 1 2 (list replacement))))) :to-be-truthy))
+  (it "edit apply preserves surrounding lines and endings broken suffix is detected"
+    (let ((broken (surrounding-lines-p 1 (lambda (before replacement)
+                    (doc-string (document-replace-lines (doc before) 1 3 (list replacement)))))))
+      (expect broken :to-be-falsy)))))
 (describe "move-lines destination guard" (it "forwards a missing destination hash rejection from the plan" (call-with-edit-workspace (lambda () (put "source.txt" (format nil "one~%")) (put "destination.txt" (format nil "two~%")) (let* ((view (aitools.store.application:disk-view (open-store *root*))) (plan (aitools.edit.application::%move-lines-plan (aitools.kernel.domain:make-range-selector "1") :start nil nil)) (context (aitools.edit.application::make-write-context :view view :paths (list "source.txt" "destination.txt"))) (result nil)) (funcall plan context :on-committed (lambda (&rest values) (declare (ignore values)) (setf result (list :committed))) :on-rejected (lambda (code message &rest keys) (setf result (list code message keys)))) (expect (first result) :to-equal "argument.invalid") (expect (search "--expect-hash destination.txt=<hash>" (second result)) :to-be-truthy) (expect (getf (third result) :repairs) :to-be-truthy))))))

@@ -30,7 +30,7 @@ A relative path argument resolves against the current working directory, as in a
 * Conventions shared by many commands
 - *Selectors* pick the part of a file a command acts on: =--old=, =--range=, =--symbol= (with =--kind=), =--between= (with =--exclusive=), and =--match= (with =--invert=). A call may use only one; two selectors fail with =argument.invalid=. =--range= is =S:E=, =S:= (to the end of the file), or =N= (line N alone), 1-based and inclusive, written in ASCII digits with no sign or whitespace: =3:5= is a range, while =+3=, =3: 5=, and a 3 with a leading space fail with =argument.invalid=.
 - *Guards* make a write fail without writing when its assumptions no longer hold: =--expect-hash <hash>= (or ~<path>=<hash>~) and =--expect-count <n>=. A position-based selector (=--range=, =--symbol=) on a write, or an overwrite of an existing destination, requires =--expect-hash=. A write whose selection can match more than once (=--match=, =replace=) requires =--expect-count=, except under =--dry-run=, which writes nothing and reports the count it selected as =expect_count=. A missing required guard fails with =argument.invalid= and a repair that shows how to obtain the value. A bare =--expect-hash <hash>= guards only the first target of a write. When a write touches a second file, such as =move-lines --to= with a position-based selector, that file needs its own ~<path>=<hash>~.
-- *Input* comes from command-specific sources such as =--content=, =--content-file=, or =--stdin=. aitools reads standard input only when =--stdin= is given. For content-input writes, =--stdin-data <text>= supplies the same payload inline; the journal records this as =--stdin=. Every command that accepts =--stdin-data= also accepts =--stdin=, but not the reverse: =search=, the =util= commands, and =batch= read =--stdin= and have no =--stdin-data=.
+- *Input* comes from command-specific sources such as =--content=, =--content-file=, or =--stdin=. aitools reads standard input only when =--stdin= is given. For content-input writes, =--stdin-data <text>= supplies the same payload inline; the journal records this as =--stdin=. Every command that accepts =--stdin-data= also accepts =--stdin=, but not the reverse: =search= and the =util= commands read =--stdin= and have no =--stdin-data=.
 - *Writes* accept =--dry-run= (validate and show the diff, write nothing) and =--tx <tx>= (stage the write in a transaction), except where the argument table omits them. Every write returns the shape described in [[file:../json-schema.org::*Write output][JSON output]].
 - *Limits* are command-specific: =read --max-lines= and list-like commands such as =search= or =find= use =--limit=; =doc get --max-bytes= limits a rendered document value. When more data remains, the response becomes =status:"partial"= with exit code 3 and a =next_commands= entry where the command supports paging.
 - *Durations* are =<n>ms=, =<n>s=, =<n>m=, =<n>h=, or =<n>d=. *Sizes* are =<n>=, =<n>KiB=, =<n>MiB=, or =<n>GiB=. =<n>= is written in ASCII digits, optionally with a decimal fraction; a sign, whitespace, or a digit from another script fails with =argument.invalid=.
@@ -168,12 +168,12 @@ The meaning and exit code of each error code are in [[file:../errors.org][Errors
 :END:
 List implemented commands, or show one command's full schema.
 
-With no arguments, list every implemented command as {name, summary}. With command words (a group path followed by its subcommand token, e.g. schema org todo set), return those commands' full detail. =--all= returns every command's detail.
+With no arguments, list every implemented command as {name, summary}. A group path returns summaries of its descendant commands; leaf commands return full detail. =--all= returns full detail for selected commands or groups, or every command when none are specified.
 
 | Argument | Type | Default | Description |
 |---+---+---+---|
 | =commands= | string, repeatable |  | Command names as typed, such as read, doc get, or org todo set. |
-| =--all= | flag |  | Return every command's full detail. |
+| =--all= | flag |  | Return full detail for selected commands, or all commands when none are specified. |
 
 | Output field | Description |
 |---+---|
@@ -187,13 +187,16 @@ Errors: =input.not-found=, =argument.invalid=.
 :END:
 Run several aitools invocations from one JSON input, optionally as one tx.
 
---stdin is a JSON array of argv arrays without the leading aitools, e.g. [["read","a.lisp"],["edit","a.lisp","--old","x","--new","y"]]. Each element is parsed and validated exactly as a standalone call, with batch's --root and --lock-timeout placed before it. Elements run in order; after the first failure the rest are skipped unless --continue-on-error. Without --atomic each write commits on its own: undo the successful elements' op_id values to reverse a partial batch. --atomic runs tx begin, every element with --tx <tx>, then tx commit, as one op; a failing element or a conflicting commit aborts the tx and writes nothing. An element may not be a batch, may not read --stdin (batch has consumed it; pass --content or --stdin-data), and under --atomic may not carry --tx. On failure the answer is an error with the first failing element's error.code and exit code, and results[] in error.diagnostics.
+--stdin or --stdin-data supplies a JSON array of argv arrays without the leading aitools, e.g. =[["read","a.lisp"],["edit","a.lisp","--old","x","--new","y"]]=. Each element is parsed and validated exactly as a standalone call, with batch's --root and --lock-timeout placed before it. Elements run in order; after the first failure the rest are skipped unless --continue-on-error. Without --atomic each write commits on its own: undo the successful elements' op_id values to reverse a partial batch. --atomic runs tx begin, every element with --tx <tx>, then tx commit, as one op; a failing element or a conflicting commit aborts the tx and writes nothing. An element may not be a batch, may not read --stdin (batch has consumed it; pass --content or --stdin-data), and under --atomic may not carry --tx. On failure the answer is an error with the first failing element's error.code and exit code, and results[] in error.diagnostics.
 
 | Argument | Type | Default | Description |
 |---+---+---+---|
-| =--stdin=, required | flag |  | Read the argv arrays from standard input. |
+| =--stdin= | flag |  | Read argv arrays from standard input. |
+| =--stdin-data= | string |  | Read argv arrays from JSON. |
 | =--continue-on-error= | flag |  | Keep running after a failed element; not with --atomic. |
 | =--atomic= | flag |  | All elements in one tx, committed at the end, or nothing; not with --continue-on-error. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|

@@ -25,6 +25,7 @@
 (in-package #:aitools/cli)
 
 (defvar %batch-registry% nil)
+(defvar *batch-output-options* nil)
 
 (defconstant +batch-max-input-chars+ (* 16 1024 1024))
 
@@ -45,7 +46,7 @@
   (let ((value (handler-case (json-kit:parse text)
                  (json-kit:json-kit-error (condition)
                    (return-from %parse-batch-argvs
-                     (values nil "input.syntax-error" (format nil "--stdin is not JSON: ~A" condition)))))))
+                     (values nil "input.syntax-error" (format nil "Batch input is not JSON: ~A" condition)))))))
     (if (and (vectorp value) (not (stringp value))
              (every (lambda (element)
                       (and (vectorp element) (not (stringp element)) (plusp (length element))
@@ -53,7 +54,7 @@
                     value))
         (values (map 'list (lambda (element) (coerce element 'list)) value) nil)
         (values nil "argument.invalid"
-                "--stdin must be a JSON array of argv arrays of strings, such as [[\"read\",\"a.lisp\"]]"))))
+                "Batch input must be a JSON array of argv arrays of strings, such as [[\"read\",\"a.lisp\"]]"))))
 
 (defun %element-invocation (app argv)
   "ARGV's invocation when it parses, else NIL (DISPATCH reports the
@@ -234,22 +235,3 @@ parse error when the element runs)."
 (defun %batch-command-line (globals &rest words)
   (format nil "aitools~{ ~A~}" (append globals (list "batch") words)))
 
-(defun %run-elements (app registry argvs globals tx continue-on-error)
-  "Dispatch every element (with `--tx TX` when TX). Returns (values results
-failure), FAILURE being (index argv envelope) of the first failing element
-or NIL; after it every element is skipped unless CONTINUE-ON-ERROR."
-  (let ((failure nil) (results '()))
-    (loop for argv in argvs
-          for index from 0
-          do (if (and failure (not continue-on-error))
-                 (push (%skipped argv) results)
-                 (multiple-value-bind (code envelope)
-                     (%dispatch-captured app registry (append globals (if tx (%with-tx app argv tx) argv)))
-                   (push envelope results)
-                   (unless (or failure (member code '(0 3)))
-                     (setf failure (list index argv envelope))))))
-    (values (nreverse results) failure)))
-
-(defun %element-failure-message (failure count)
-  (destructuring-bind (index argv envelope) failure
-    (format nil "element ~D of ~D (~{~A~^ ~}) failed: ~A" index count argv (%member envelope "error" "message"))))

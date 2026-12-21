@@ -33,7 +33,7 @@
 (defun read-outcome (source path &key max-bytes)
   (call-with-text-file/k source path
                          :max-bytes max-bytes
-                         :on-text (lambda (bytes layout) (list :text (length bytes) (text-layout-line-ending layout)))
+                         :on-text (lambda (bytes layout) (list :text (length bytes) (aitools.text.domain::text-layout-line-ending layout)))
                          :on-binary (lambda (prefix size) (list :binary (length prefix) size))
                          :on-missing (lambda (path) (list :missing path))
                          :on-unreadable (lambda (path) (list :unreadable path))

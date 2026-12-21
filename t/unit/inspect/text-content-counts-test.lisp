@@ -19,7 +19,7 @@
     (declare (ignore label))
     (let ((bytes (apply #'octets parts)))
       (expect (nth-value 4 (aitools.inspect.domain::%valid-utf8-text-counts bytes 0)) :to-be t)
-      (expect (multiple-value-list (text-content-counts bytes))
+      (expect (multiple-value-list (aitools.inspect.domain::text-content-counts bytes))
               :to-equal (multiple-value-list (aitools.inspect.domain::%decoded-text-counts bytes 0)))))
 
   (it-each (("a lone continuation byte" ((#x80)) ((13 10) "c"))
@@ -40,7 +40,7 @@
     (declare (ignore label))
     (let ((bytes (apply #'octets "a b" (append parts suffix))))
       (expect (nth-value 4 (aitools.inspect.domain::%valid-utf8-text-counts bytes 0)) :to-be nil)
-      (expect (subseq (multiple-value-list (text-content-counts bytes)) 0 2) :to-equal '(2 3))))
+      (expect (subseq (multiple-value-list (aitools.inspect.domain::text-content-counts bytes)) 0 2) :to-equal '(2 3))))
 
   (it-each ((:lf "lf") (:crlf "crlf") (:mixed "mixed") (:none "none"))
       "names line ending ~S ~S"
@@ -49,7 +49,7 @@
   (it "counts empty lines in the decoded fallback"
     (let ((bytes (octets '(#xFF) '(10 10) "x")))
       (expect (nth-value 4 (aitools.inspect.domain::%valid-utf8-text-counts bytes 0)) :to-be nil)
-      (expect (multiple-value-list (text-content-counts bytes))
+      (expect (multiple-value-list (aitools.inspect.domain::text-content-counts bytes))
               :to-equal '(3 2 1 4))
-      (expect (multiple-value-list (text-content-counts bytes))
+      (expect (multiple-value-list (aitools.inspect.domain::text-content-counts bytes))
               :to-equal (multiple-value-list (aitools.inspect.domain::%decoded-text-counts bytes 0))))))

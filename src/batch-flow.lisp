@@ -41,26 +41,19 @@
              (aitools.kernel.domain:flow-continue
               :on-error code message :repairs schema-repair)))
       (cond
-        ((not (option-value invocation :stdin))
-         (invalid
-          "argument.invalid"
-          "batch reads its argv arrays from standard input: pass --stdin"))
+        ((eq (not (null (option-value invocation :stdin))) (not (null (option-value invocation :stdin-data)))) (invalid "argument.invalid" (if (option-value invocation :stdin) "Specify exactly one of --stdin and --stdin-data." "batch reads its argv arrays from standard input: pass --stdin")))
         ((and atomic continue-on-error)
          (invalid
           "argument.invalid"
           "--atomic and --continue-on-error cannot be combined"))
         (t
-         (let ((text (%read-batch-input *standard-input*)))
+         (let ((text (let ((data (option-value invocation :stdin-data))) (if data (and (<= (length data) +batch-max-input-chars+) data) (%read-batch-input *standard-input*)))))
            (if (null text)
-               (invalid
-                "argument.invalid"
-                (format nil
-                        "--stdin is larger than ~D characters"
-                        +batch-max-input-chars+))
+               (invalid "argument.invalid" (format nil (if (option-value invocation :stdin) "--stdin is larger than ~D characters" "Batch input is larger than ~D characters") +batch-max-input-chars+))
                (multiple-value-bind (argvs code message)
                    (%parse-batch-argvs text)
                  (if code
-                     (invalid code message)
+                     (invalid code (if (and (option-value invocation :stdin) (uiop:string-prefix-p "Batch input" message)) (concatenate (quote string) "--stdin" (subseq message 11)) message))
                      (let ((problem
                              (loop for argv in argvs
                                    for index from 0
@@ -97,7 +90,7 @@
                                :repairs repairs)))))))))))))))
 
 (defun %batch-handler (invocation)
-  (let ((*batch-recovered-root* *invocation-workspace-root*) (*batch-recovered-identity* *invocation-root-identity*) (*batch-recovery-dirty* nil)) (aitools.protocol.application:call-with-command-result/k (lambda (&key on-ok on-partial on-error) (declare (ignore on-partial))
+  (let ((*batch-recovered-root* *invocation-workspace-root*) (*batch-recovered-identity* *invocation-root-identity*) (*batch-recovery-dirty* nil) (*batch-output-options* (list :no-diff (option-value invocation :no-diff) :limit (option-value invocation :max-diff-lines) :limit-explicit (not (eq (cl-cli:option-value-source invocation :max-diff-lines) :default))))) (aitools.protocol.application:call-with-command-result/k (lambda (&key on-ok on-partial on-error) (declare (ignore on-partial))
      (aitools.kernel.domain:flow-call
          (%batch-flow
           (invocation-app invocation) %batch-registry% invocation)
@@ -125,15 +118,13 @@
           :description
           "Run several aitools invocations from one JSON input, optionally as one tx."
           :options
-          (list
-           (make-option :name "stdin" :kind :flag :required-p t :description "Read the JSON array of argv arrays from standard input (required).")
-           (make-option
+          (list (make-option :name "stdin" :kind :flag :description "Read argv arrays from standard input.") (make-option :name "stdin-data" :kind :value :value-name "JSON" :description "Read argv arrays from JSON.") (make-option
             :name "continue-on-error" :kind :flag
             :description "Run every element even after one fails.")
            (make-option
             :name "atomic" :kind :flag
             :description
-            "Run every element in one tx and commit it at the end, or write nothing."))
+            "Run every element in one tx and commit it at the end, or write nothing.") (make-option :name "no-diff" :kind :flag :description "Omit diffs from changes.") (make-option :name "max-diff-lines" :kind :value :type :integer :min 0 :default 200 :description "Maximum diff lines per change."))
           :handler #'%batch-handler))
        :schema
        (aitools.protocol.domain:make-command-schema
@@ -141,7 +132,7 @@
         "Run several aitools invocations from one JSON input, optionally as one tx."
         :description
         (format nil "~{~A~}"
-                '("--stdin is a JSON array of argv arrays without the leading aitools, e.g. "
+                '("--stdin or --stdin-data supplies a JSON array of argv arrays without the leading aitools, e.g. "
                   "[[\"read\",\"a.lisp\"],[\"edit\",\"a.lisp\",\"--old\",\"x\",\"--new\",\"y\"]]. "
                   "Each element is parsed and validated exactly as a standalone call, with "
                   "batch's --root and --lock-timeout placed before it. "
@@ -157,12 +148,13 @@
                   "On failure the answer is an error with the first failing element's error.code "
                   "and exit code, and results[] in error.diagnostics."))
         :args
-        '((:name "--stdin" :type "flag" :required t
-           :description "Read the argv arrays from standard input.")
+        '((:name "--stdin" :type "flag" :description "Read argv arrays from standard input.") (:name "--stdin-data" :type "string" :description "Read argv arrays from JSON.")
           (:name "--continue-on-error" :type "flag" :description
            "Keep running after a failed element; not with --atomic.")
           (:name "--atomic" :type "flag" :description
-           "All elements in one tx, committed at the end, or nothing; not with --continue-on-error."))
+           "All elements in one tx, committed at the end, or nothing; not with --continue-on-error.")
+          (:name "--no-diff" :type "flag" :description "Omit diffs from changes.")
+          (:name "--max-diff-lines" :type "integer" :default 200 :description "Maximum diff lines per change."))
         :output-fields
         '((:name "results" :description
            "One envelope per element, in order; {status:\"skipped\",argv} for an element not run after a failure.")

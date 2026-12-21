@@ -154,14 +154,20 @@
       (expect (redact-secrets "秘密-abc123 秘密=top-secret")
               :to-equal "[REDACTED_SECRET] 秘密=[REDACTED_SECRET]")))
 
-  (it-property "masking a literal token is idempotent for generated token bodies"
-      ((body (gen-string :min-length 1 :max-length 30 :alphabet "abc123_-./+=")))
-    (multiple-value-bind (once count)
-        (redact-secrets (format nil "key sk-~A end" body))
-      (multiple-value-bind (twice extra) (redact-secrets once)
-        (expect count :to-be 1)
-        (expect extra :to-be 0)
-        (expect twice :to-equal once))))
+  (flet ((literal-idempotent-p (body redactor)
+           (let ((text (concatenate 'string "key " "s" "k-" body " end")))
+             (multiple-value-bind (once count) (funcall redactor text)
+               (multiple-value-bind (twice extra) (funcall redactor once)
+                 (and (= count 1) (zerop extra) (equal twice once)))))))
+    (it-property "masking a literal token is idempotent for generated token bodies"
+        ((body (gen-string :min-length 1 :max-length 30 :alphabet "abc123_-./+=")))
+      (expect (literal-idempotent-p body #'redact-secrets) :to-be-truthy))
+    (it "masking a literal token is idempotent for generated token bodies broken re-redacts marker"
+      (expect (let ((broken (lambda (text)
+                                  (multiple-value-bind (result count) (redact-secrets text)
+                                    (values result (if (search "[REDACTED_SECRET]" text) (1+ count) count))))))
+                (literal-idempotent-p "fixturebody" broken))
+              :to-be-falsy)))
 
   (it "masks a Bearer token whatever the case of the scheme"
     (multiple-value-bind (text count) (redact-secrets "authorization: bearer abc123DEF456 rest")

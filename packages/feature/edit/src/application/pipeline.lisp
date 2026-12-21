@@ -137,7 +137,7 @@ that path's change, (:LIMIT-CHANGES . N) keeps the first N changes, and
                                (repair "get-hash"
                                        "Read the current hash, then pass that as --expect-hash."
                                        (format nil
-                                               "aitools info ~A"
+                                               "aitools info ~A --fields hash"
                                                (aitools.protocol.domain:shell-quote
                                                 (or path display-path))))))))) (:expect-count
                     (unless (or expect-count dry-run)
@@ -150,14 +150,7 @@ that path's change, (:LIMIT-CHANGES . N) keeps the first N changes, and
         finally (return failure)))
 
 (aitools.kernel.domain:define-flow
- (%inspect-write-plan/k write-plan
-                        lock-timeout
-                        dry-run
-                        argv
-                        display-path
-                        &key
-                        on-ok
-                        on-error)
+ (%inspect-write-plan/k write-plan lock-timeout dry-run argv display-path max-diff-lines &key on-ok on-error)
  "Inspect WRITE-PLAN without reading workspace state and call one continuation."
  (multiple-value-bind (lock-timeout-ms lock-timeout-valid)
      (%lock-timeout-ms lock-timeout)
@@ -166,6 +159,7 @@ that path's change, (:LIMIT-CHANGES . N) keeps the first N changes, and
      (let* ((expect-count-text (write-plan-expect-count write-plan))
             (expect-count
              (and expect-count-text (parse-count expect-count-text)))
+            (diff-limit (if (integerp max-diff-lines) (and (not (minusp max-diff-lines)) max-diff-lines) (parse-count (or max-diff-lines "200"))))
             (failure
              (cond
               ((not lock-timeout-valid)
@@ -175,6 +169,7 @@ that path's change, (:LIMIT-CHANGES . N) keeps the first N changes, and
                              lock-timeout)
                      nil))
               (hash-error (list "argument.invalid" hash-error nil))
+              ((null diff-limit) (list "argument.invalid" "--max-diff-lines must be a non-negative integer" nil))
               ((and expect-count-text (null expect-count))
                (list "argument.invalid"
                      (format nil
@@ -206,8 +201,4 @@ that path's change, (:LIMIT-CHANGES . N) keeps the first N changes, and
             (first failure)
             (second failure)
             (third failure))
-           (aitools.kernel.domain:flow-continue
-            :on-ok
-            lock-timeout-ms
-            hash-entries
-            expect-count))))))
+           (aitools.kernel.domain:flow-continue :on-ok lock-timeout-ms hash-entries expect-count diff-limit))))))

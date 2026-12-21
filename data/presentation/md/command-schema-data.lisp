@@ -74,7 +74,9 @@
             (:name "--expect-hash" :type "string" :required t :description "Required SHA-256 of the current target.")
             (:name "--stdin" :type "flag" :required t :description "Read the replacement section from standard input.")
             (:name "--dry-run" :type "flag" :description "Validate the replacement and show a diff without writing.")
-            (:name "--tx" :type "string" :description "Stage the write in this transaction."))
+            (:name "--tx" :type "string" :description "Stage the write in this transaction.")
+            (:name "--no-diff" :type "flag" :description "Omit diffs from changes.")
+            (:name "--max-diff-lines" :type "integer" :default 200 :description "Maximum diff lines per change."))
            :output-fields
            ((:name "changes"
                    :description

@@ -47,7 +47,7 @@
       (expect (field fields "total_matches") :to-be 60)
       (expect (loop for block in (field fields "blocks") sum (length (jfield block "match_lines"))) :to-be 3)
       (expect (false-p (field fields "truncated")) :to-be nil)
-      (expect (first (field fields "next_commands")) :to-contain "--limit 60")))
+      (expect (first (field fields "next_commands")) :to-contain "--limit 3 --offset 3")))
 
   (it "reports files in path order whatever order the filesystem lists them in"
     (multiple-value-bind (kind fields)

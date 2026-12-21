@@ -1,4 +1,10 @@
 (in-package #:aitools.protocol.test)
+(defun %redaction-boundary-p (redactor input secret)
+  (multiple-value-bind (masked count) (funcall redactor input)
+    (and (= count 1) (null (search secret masked)))))
+(defun %quoted-boundary-p (quoter suffix)
+  (equal (funcall quoter (format nil "~A 'x" suffix))
+         (format nil "'~A '~C''x'" suffix #\\)))
 
 (describe "aitools.protocol.domain shared value helpers"
   (it "maps NIL to JSON null and preserves non-NIL values"
@@ -49,3 +55,27 @@
       (expect (funcall boundary-before-p "sk-token" 0) :to-be-truthy)
       (expect (funcall boundary-before-p " key" 1) :to-be-truthy)
       (expect (funcall boundary-before-p "desk-lamp" 2) :to-be-falsy))))
+
+(describe "protocol secret and shell quote"
+  (it-property "protocol secret masking and shell quoting preserve boundaries"
+      ((suffix (gen-string :min-length 4 :max-length 8 :alphabet "xyz")))
+    (let ((input (concatenate 'string "pass" "word=" suffix)))
+      (expect (%redaction-boundary-p #'redact-secrets input suffix) :to-be t)
+      (expect (shell-quote suffix) :to-equal suffix)
+      (expect (%quoted-boundary-p #'shell-quote suffix) :to-be t)))
+  (it "protocol secret masking and shell quoting preserve boundaries broken quote"
+    (let ((suffix "xyz")
+          (broken (lambda (text)
+                    (let ((quoted (shell-quote text)))
+                      (subseq quoted 1 (1- (length quoted)))))))
+      (expect (%quoted-boundary-p #'shell-quote suffix) :to-be t)
+      (expect (%quoted-boundary-p broken suffix) :to-be-falsy)))
+  (it "protocol secret masking and shell quoting preserve boundaries broken redaction"
+    (let* ((suffix "xxxx")
+           (input (concatenate 'string "pass" "word=" suffix))
+           (broken (lambda (text)
+                     (multiple-value-bind (masked count) (redact-secrets text)
+                       (declare (ignore masked))
+                       (values text count)))))
+      (expect (%redaction-boundary-p #'redact-secrets input suffix) :to-be t)
+      (expect (%redaction-boundary-p broken input suffix) :to-be-falsy))))

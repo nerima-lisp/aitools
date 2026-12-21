@@ -11,8 +11,7 @@
                "--kind" kind "--timestamp" timestamp)
   (text "order.org"))
 
-(describe "Org planning keyword order"
-  (it "puts the keyword being set first, as Emacs org-add-planning-info does"
+(describe "Org planning keyword order" (flet ((planning-order-p (operation target other) (let* ((rendered (funcall operation)) (first (search target rendered)) (second (search other rendered))) (and first second (< first second))))) (it "puts the keyword being set first, as Emacs org-add-planning-info does"
     ;; Each expected line was produced by Org 9.8.10 `org-schedule` / `org-deadline`
     ;; on the same input (batch Emacs, temp buffer).
     (call-with-edit-workspace
@@ -44,4 +43,15 @@
                         "SCHEDULED: <2026-11-30 Mon> CLOSED: [2026-11-20 Fri 10:00]")))
          (destructuring-bind (planning kind timestamp expected) case
            (expect (%planning-order (format nil "* TODO A~%~A~%" planning) kind timestamp)
-                   :to-equal (format nil "* TODO A~%~A~%" expected))))))))
+                   :to-equal (format nil "* TODO A~%~A~%" expected)))))))
+ (it-property "org planning permutations put updated keyword first" ((number (cl-weave:gen-integer :min 0 :max 99)))
+  (let ((hits (make-array 4 :initial-element 0)))
+   (loop for initial in (list "SCHEDULED: <2026-11-18 Wed> DEADLINE: <2026-11-30 Mon>" "DEADLINE: <2026-11-30 Mon> SCHEDULED: <2026-11-18 Wed>") for order from 0
+    do (loop for kind in '("scheduled" "deadline") for i from 0
+      for source = (format nil "* TODO Task~D~%~A~%" number initial)
+      for document = (multiple-value-bind (value failure) (aitools.org.infrastructure:parse-org-octets (aitools.test.support:string-bytes source)) (assert (null failure)) value)
+      for engine = (aitools.org.domain:org-document-engine-value document)
+      for options = (list :match "/TODO" :at "2026-10-19T09:00:00" :tz "UTC" :dst-policy "compatible" :kind kind :timestamp "<2026-11-20>")
+      do (let* ((target (if (string= kind "scheduled") "SCHEDULED:" "DEADLINE:")) (other (if (string= kind "scheduled") "DEADLINE:" "SCHEDULED:")) (rendered nil) (operation (lambda () (multiple-value-bind (updated fields failure) (aitools.org.infrastructure::%org-planning-edit engine options nil) (declare (ignore fields)) (assert (null failure)) (multiple-value-bind (octets write-failure) (aitools.org.infrastructure::write-org-octets updated) (assert (null write-failure)) (setf rendered (sb-ext:octets-to-string octets :external-format :utf-8))))))) (assert (planning-order-p operation target other)) (let ((first (search target rendered)) (second (search other rendered))) (assert (and first second (< first second))) (assert (search "2026-11-20" rendered)) (incf (aref hits (+ (* order 2) i)))))))
+   (expect (every #'plusp hits) :to-be t)))
+ (it "org planning permutations put updated keyword first broken order is detected" (call-with-edit-workspace (lambda () (let* ((source (format nil "* TODO A~%SCHEDULED: <2026-11-18 Wed>~%")) (actual (lambda () (%planning-order source "deadline" "<2026-11-30>"))) (broken (lambda () (let* ((rendered (funcall actual)) (first (search "DEADLINE:" rendered)) (second (search "SCHEDULED:" rendered)) (end (position #\Newline rendered :start second))) (concatenate (quote string) (subseq rendered 0 first) (subseq rendered second end) " " (string-right-trim (list #\Space) (subseq rendered first second)) (subseq rendered end)))))) (assert (planning-order-p actual "DEADLINE:" "SCHEDULED:")) (expect (planning-order-p broken "DEADLINE:" "SCHEDULED:") :to-be-falsy)))))))

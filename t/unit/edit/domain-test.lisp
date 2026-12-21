@@ -46,12 +46,11 @@
               :to-equal (format nil "a~C~%B~%c~C~%" #\Return #\Return)))))
 
 (describe "aitools.edit.domain --old matching"
-  (flet ((edit (text old new)
-           (apply-old-edit (doc text) old new
+  (flet ((edit (text old new) (apply-old-edit (doc text) old new
                            :on-edited (lambda (document strategy line) (list (doc-string document) strategy line))
                            :on-ambiguous (lambda (matches) (list :ambiguous (mapcar #'car matches)))
                            :on-no-match (lambda (candidates) (list :no-match (mapcar #'car candidates))))))
-    (it "replaces a unique exact match"
+  (it "replaces a unique exact match"
       (expect (edit (format nil "one~%two~%") "two" "2") :to-equal (list (format nil "one~%2~%") :exact 2)))
 
     (it "reports every line of an ambiguous match"
@@ -67,14 +66,37 @@
 
     (it "matches --old written with LF in a CRLF file and keeps CRLF"
       (expect (first (edit (format nil "a~C~%b~C~%" #\Return #\Return) (format nil "a~%b") (format nil "A~%B")))
-              :to-equal (format nil "A~C~%B~C~%" #\Return #\Return)))))
+              :to-equal (format nil "A~C~%B~C~%" #\Return #\Return)))
+  (flet ((reindent-cases-p (width editor)
+           (let ((indent (make-string width :initial-element #\Space)))
+             (every
+              (lambda (ending)
+                (every
+                 (lambda (blank)
+                   (let* ((prefix (if blank ending ""))
+                          (text (format nil "prefix~A~A~Aold~Atail~A" ending prefix indent ending ending))
+                          (expected (format nil "prefix~A~A~Anew~Atail~A" ending prefix indent ending ending))
+                          (old (if blank (format nil "~%old ") "old "))
+                          (new (if blank (format nil "~%new") "new"))
+                          (result (funcall editor text old new)))
+                     (and (equal (first result) expected) (eq (second result) :whitespace))))
+                 (list nil t)))
+              (list (string #\Newline) (format nil "~C~%" #\Return))))))
+    (it-property "edit old reindent preserves leading blank and line ending"
+        ((width (cl-weave:gen-integer :min 1 :max 4)))
+      (expect (reindent-cases-p width #'edit) :to-be-truthy))
+    (it "edit old reindent preserves leading blank and line ending broken indent is detected"
+      (let ((broken (reindent-cases-p 2
+                      (lambda (text old new)
+                        (let ((result (edit text old new)))
+                          (cons (remove #\Space (first result)) (rest result)))))))
+        (expect broken :to-be-falsy))))))
 
 (describe "aitools.edit.domain replacement templates"
-  (flet ((expand (template &rest groups)
-           (expand-template (parse-replacement-template template)
+  (flet ((expand (template &rest groups) (expand-template (parse-replacement-template template)
                             (lambda (designator)
                               (if (integerp designator) (nth designator groups) (getf groups (intern (string-upcase designator) :keyword)))))))
-    (it "expands $0, $1, ${1} and $$"
+  (it "expands $0, $1, ${1} and $$"
       (expect (expand "[$0|$1|${1}x|$$]" "whole" "one") :to-equal "[whole|one|onex|$]"))
 
     (it-each (("upper" "${1:upper}" "Mixed Case" "MIXED CASE")
@@ -101,7 +123,20 @@
     (it "finds perl \\N references only for groups the pattern has"
       (expect (perl-backreferences "\\1 and \\2 and \\9" 2) :to-equal '(1 2))
       (expect (perl-backreferences "\\1" 0) :to-equal '())
-      (expect (rewrite-perl-backreferences "a\\1b") :to-equal "a${1}b"))))
+      (expect (rewrite-perl-backreferences "a\\1b") :to-equal "a${1}b"))
+  (flet ((template-cases-p (seed expander)
+           (let* ((value (format nil "Ab~D" seed))
+                  (cases (list (list "$1" value) (list "${1:upper}" (string-upcase value))
+                               (list "${1:lower}" (string-downcase value))
+                               (list "[$$:$1]" (format nil "[$:~A]" value)))))
+             (every (lambda (case) (equal (funcall expander (first case) value) (second case))) cases))))
+    (it-property "edit template group and filter expansion" ((seed (cl-weave:gen-integer :min 0 :max 100)))
+      (expect (template-cases-p seed (lambda (template value) (expand template "whole" value))) :to-be-truthy))
+    (it "edit template group and filter expansion broken uppercase is detected"
+      (let ((broken (template-cases-p 3
+                      (lambda (template value)
+                        (expand (if (equal template "${1:upper}") "${1:lower}" template) "whole" value)))))
+        (expect broken :to-be-falsy))))))
 
 (describe "aitools.edit.domain transform ops"
   (flet ((op (name lines &rest keys) (apply #'transform-lines name lines keys)))
@@ -167,20 +202,26 @@
                       (split-by-lines (bytes (format nil "a~%b~%")) 1))
               :to-equal (list (list 0 2 1) (list 2 4 1))))))
 (describe "aitools.edit parser and codec properties"
-  (it-property "round-trips generated UTF-8 text through text documents"
-      ((text (gen-string :min-length 0 :max-length 80
-                         :alphabet (format nil "aB09\"\\~%~C~C漢字" #\Return #\Tab))))
-    (expect (doc-string (doc text)) :to-equal text))
-  (it-property "round-trips generated edit values through recorded argv"
-      ((path (gen-string :min-length 1 :max-length 24 :alphabet "abA-./"))
-       (old (gen-string :min-length 0 :max-length 30
-                        :alphabet (format nil "aB09 -\"\\~%~C" #\Tab)))
-       (new (gen-string :min-length 0 :max-length 30
-                        :alphabet (format nil "cD18 -\"\\~%~C" #\Tab))))
-    (let ((argv (options-argv "edit" (list path) (list :old old :new new))))
-      (expect (parse-recorded-argv argv :on-parsed (function list)
-                                         :on-invalid (function identity))
-              :to-equal (list "edit" (list path) (list :old old :new new))))))
+  (flet ((document-roundtrip-p (text operation) (equal (funcall operation text) text))) (it-property "round-trips generated UTF-8 text through text documents"
+        ((text (gen-string :min-length 0 :max-length 80 :alphabet (format nil "aB09\"\\~%~C~C漢字" #\Return #\Tab))))
+      (expect (document-roundtrip-p text (lambda (input) (doc-string (doc input)))) :to-be-truthy))
+    (it "round-trips generated UTF-8 text through text documents broken drops carriage returns"
+      (dolist (text (list (format nil "a~Cb" #\Return) (format nil "漢~C~%" #\Return)))
+        (let ((broken (document-roundtrip-p text (lambda (input) (remove #\Return (doc-string (doc input)))))))
+          (expect broken :to-be-falsy)))))
+  (flet ((argv-roundtrip-p (path old new encoder)
+           (equal (parse-recorded-argv (funcall encoder path old new) :on-parsed #'list :on-invalid #'identity)
+                  (list "edit" (list path) (list :old old :new new)))))
+    (it-property "round-trips generated edit values through recorded argv"
+        ((path (gen-string :min-length 1 :max-length 24 :alphabet "abA-./"))
+         (old (gen-string :min-length 0 :max-length 30 :alphabet (format nil "aB09 -\"\\~%~C" #\Tab)))
+         (new (gen-string :min-length 0 :max-length 30 :alphabet (format nil "cD18 -\"\\~%~C" #\Tab))))
+      (expect (argv-roundtrip-p path old new (lambda (path old new) (options-argv "edit" (list path) (list :old old :new new)))) :to-be-truthy))
+    (it "round-trips generated edit values through recorded argv broken omits replacement option"
+      (dolist (new (list "x" "y z" "é"))
+        (let ((broken (argv-roundtrip-p "a.txt" "a" new
+                        (lambda (path old new) (declare (ignore new)) (options-argv "edit" (list path) (list :old old))))))
+          (expect broken :to-be-falsy))))))
 
 (describe "aitools.edit.domain empty-EOL replacement"
   (it "preserves the empty EOL when inserting into an empty document"
@@ -202,8 +243,7 @@
               (type-error () t))
             :to-be t)))
 
-(describe "aitools.edit.domain transform default columns"
-  (it "wraps at 80 columns when columns is omitted"
+(describe "aitools.edit.domain transform default columns" (it "wraps at 80 columns when columns is omitted"
     (let ((left (make-string 40 :initial-element #\a))
           (right (make-string 40 :initial-element #\b)))
       (expect (transform-lines "wrap" (list (format nil "~A ~A" left right)))

@@ -71,38 +71,68 @@
        (or parser (function aitools.md.domain:parse-md-source))))))
 
 (describe "Markdown commands through the loaded dispatcher"
-  (cl-weave:it-property "lists duplicate headings and reads each selected section completely"
-      ((heading (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet aitools.md.test::*md-text-alphabet*))
- (child (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet aitools.md.test::*md-text-alphabet*))
- (body (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet aitools.md.test::*md-text-alphabet*))
- (missing (cl-weave:gen-integer :min 4 :max 104)))
-    (aitools.test.support:with-workspace (root state :chdir t)
-      (declare (ignore state))
-      (let* ((first-section (format nil "# ~A~%~A~%## ~A~%nested~%" heading body child))
-             (last-section (format nil "# ~A~%second~%" heading))
-             (source (format nil "---~%title: demo~%---~%~A~A" first-section last-section)))
-        (aitools.test.support:write-text (concatenate (quote string) root "/guide.md") source)
-        (let* ((listed (%md-ok root (quote ("md" "headings" "guide.md")) "md headings"))
-               (entries (coerce (aitools.test.support:envelope-value listed "headings") (quote list))))
-          (expect (mapcar (lambda (entry)
-                            (mapcar (lambda (key) (aitools.test.support:envelope-value entry key))
-                                    (quote ("section" "heading" "level" "line"))))
-                          entries)
-                  :to-equal (list (list 1 heading 1 4) (list 2 child 2 6) (list 3 heading 1 8)))
-          (expect (aitools.test.support:envelope-value
-                   (%md-ok root (quote ("md" "read" "guide.md" "1")) "md read") "content")
-                  :to-equal first-section)
-          (expect (aitools.test.support:envelope-value
-                   (%md-ok root (quote ("md" "read" "guide.md" "3")) "md read") "content")
-                  :to-equal last-section))
-        (%md-error root (list "md" "read" "guide.md" (write-to-string missing)) "md read" "selection.no-match"))))
+  (progn
+    (flet ((selects-last-p (root last-section select-section)
+             (equal (aitools.test.support:envelope-value
+                     (%md-ok root (list "md" "read" "guide.md" (funcall select-section)) "md read")
+                     "content")
+                    last-section)))
+      (cl-weave:it-property "lists duplicate headings and reads each selected section completely"
+          ((heading (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet aitools.md.test::*md-text-alphabet*))
+           (child (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet aitools.md.test::*md-text-alphabet*))
+           (body (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet aitools.md.test::*md-text-alphabet*))
+           (missing (cl-weave:gen-integer :min 4 :max 104)))
+        (aitools.test.support:with-workspace (root state :chdir t)
+          (declare (ignore state))
+          (let* ((first-section (format nil "# ~A~%~A~%## ~A~%nested~%" heading body child))
+                 (last-section (format nil "# ~A~%second~%" heading))
+                 (source (format nil "---~%title: demo~%---~%~A~A" first-section last-section)))
+            (aitools.test.support:write-text (concatenate 'string root "/guide.md") source)
+            (let* ((listed (%md-ok root '("md" "headings" "guide.md") "md headings"))
+                   (entries (coerce (aitools.test.support:envelope-value listed "headings") 'list)))
+              (expect (mapcar (lambda (entry)
+                                (mapcar (lambda (key) (aitools.test.support:envelope-value entry key))
+                                        '("section" "heading" "level" "line")))
+                              entries)
+                      :to-equal (list (list 1 heading 1 4) (list 2 child 2 6) (list 3 heading 1 8)))
+              (expect (aitools.test.support:envelope-value
+                       (%md-ok root '("md" "read" "guide.md" "1") "md read") "content")
+                      :to-equal first-section)
+              (expect (selects-last-p root last-section (lambda () "3")) :to-be-truthy))
+            (%md-error root (list "md" "read" "guide.md" (write-to-string missing))
+                       "md read" "selection.no-match"))))
+      (it "lists duplicate headings and reads each selected section completely broken picks first duplicate"
+        (aitools.test.support:with-workspace (root state :chdir t)
+          (declare (ignore state))
+          (let ((first (format nil "# Same~%first~%")) (last (format nil "# Same~%second~%")))
+            (aitools.test.support:write-text (concatenate 'string root "/guide.md")
+                                             (concatenate 'string first last))
+            (let ((broken (selects-last-p root last (lambda () "1"))))
+              (expect broken :to-be-falsy)))))))
   ;; The alphabet has no digits at all: the cl-cli integer positional accepts
   ;; non-ASCII digits as ordinals (ledger item), so only digit-free text is
   ;; guaranteed to be refused here.
-  (cl-weave:it-property "rejects non-numeric sections through the dispatcher"
-      ((section (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "abcxyz+- é日本!")))
-    (aitools.test.support:with-workspace (root state :chdir t)
-      (declare (ignore state))
-      (aitools.test.support:write-text (concatenate (quote string) root "/guide.md")
-                                       (format nil "# One~%body~%"))
-      (%md-error root (list "md" "read" "guide.md" section) "md read" "argument.invalid"))))
+  (progn
+    (flet ((rejects-section-p (section dispatch)
+             (aitools.test.support:with-workspace (root state :chdir t)
+               (declare (ignore state))
+               (aitools.test.support:write-text (concatenate 'string root "/guide.md")
+                                                (format nil "# One~%body~%"))
+               (multiple-value-bind (code envelope stream) (funcall dispatch root section)
+                 (and (= code (aitools.protocol.domain:error-code-exit-code "argument.invalid"))
+                      (eq stream :stderr)
+                      (equal (aitools.test.support:envelope-value envelope "command") "md read")
+                      (equal (aitools.test.support:envelope-value envelope "status") "error")
+                      (equal (aitools.test.support:envelope-value envelope "error" "code") "argument.invalid"))))))
+      (cl-weave:it-property "rejects non-numeric sections through the dispatcher"
+          ((section (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "abcxyz+- é日本!")))
+        (expect (rejects-section-p section
+                   (lambda (root value)
+                     (aitools.test.support:run-aitools root (list "md" "read" "guide.md" value))))
+                :to-be-truthy))
+      (it "rejects non-numeric sections through the dispatcher broken selects first section"
+        (let ((broken (rejects-section-p "abc"
+                        (lambda (root value)
+                          (declare (ignore value))
+                          (aitools.test.support:run-aitools root (list "md" "read" "guide.md" "1"))))))
+          (expect broken :to-be-falsy))))))

@@ -122,7 +122,7 @@
                                                        "Read its hash to overwrite it deliberately."
                                                        (format
                                                          nil
-                                                         "aitools info ~A"
+                                                         "aitools info ~A --fields hash"
                                                          (aitools.protocol.domain:shell-quote target)))))))
                                 (t
                                  (funcall on-rejected
@@ -133,11 +133,7 @@
                                             target
                                             (aitools.store.domain:entry-state-kind state)))))))
                           :record-options
-                          (let ((copy (copy-list options)))
-                            (when (or (getf options :stdin) (getf options :stdin-data))
-                              (remf copy :stdin-data)
-                              (setf (getf copy :stdin) t))
-                            copy)
+                          options
                           :record-positionals
                           (lambda (paths)
                             (list (first paths))))))

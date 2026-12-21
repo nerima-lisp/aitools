@@ -22,7 +22,9 @@
   '((:name "--dry-run" :type "flag"
      :description "Validate and show the diff without changing disk or a transaction overlay.")
     (:name "--tx" :type "string"
-     :description "Stage the write in this transaction.")))
+     :description "Stage the write in this transaction.")
+    (:name "--no-diff" :type "flag" :description "Omit diffs from changes.")
+    (:name "--max-diff-lines" :type "integer" :default 200 :description "Maximum diff lines per change.")))
 
 (defparameter *org-write-output-fields*
   '((:name "changes" :description "Standard write changes with path, action, hashes, and a diff when available.")

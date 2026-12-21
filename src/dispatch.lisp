@@ -49,14 +49,16 @@
                      :recovered recovered)))))
 
 (defun %write-schema-envelope (registry name stdout)
-  (let ((schema (and name (find-command-schema registry name))))
+  (let ((schema (and name (find-command-schema registry name)))
+        (group (and name (%group-schemas registry name))))
     (%emit-envelope (if schema
-         (aitools.protocol.application:render-command-detail schema)
-         (aitools.protocol.domain:json-object-from-alist
-          (list (cons "schema_version" 2) (cons "status" "ok") (cons "command" "schema")
-                (cons "commands" (mapcar #'aitools.protocol.application:render-command-summary
-                                         (all-command-schemas registry))))))
-     stdout))
+                        (aitools.protocol.application:render-command-detail schema)
+                        (aitools.protocol.domain:json-object-from-alist
+                         (list (cons "schema_version" 2) (cons "status" "ok")
+                               (cons "command" "schema")
+                               (cons "commands" (mapcar (function aitools.protocol.application:render-command-summary)
+                                                        (or group (all-command-schemas registry)))))))
+                    stdout))
   0)
 
 (defun %write-version-envelope (app stdout)

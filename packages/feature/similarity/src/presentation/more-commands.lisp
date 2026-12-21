@@ -25,14 +25,12 @@
   (make-command
    :name "phrases" :description "Find shared word sequences."
    :positionals (list (make-positional :key :paths :name "path" :rest-p t :required-p nil))
-   :options (append (list (%value "words" :type :integer :min 4 :default 8)
-                          (%value "limit" :type :integer :min 1 :default 40)) (%scan-options))
+   :options (append (list (%value "words" :type :integer :min 4 :default 8) (%value "limit" :type :integer :min 1 :default 40)
+                          (%value "offset" :type :integer :min 0 :default 0) (%value "max-runs" :type :integer :min 0)) (%scan-options))
    :handler (lambda (invocation)
               (aitools.protocol.application:call-with-command-result/k
                (lambda (&rest continuations)
-                 (apply #'aitools.similarity.application:similar-phrases/k boundaries
-                        :words (option-value invocation :words) :limit (option-value invocation :limit)
-                        (append (%scan-arguments invocation) continuations)))))))
+                 (apply #'aitools.similarity.application:similar-phrases/k boundaries :words (option-value invocation :words) :limit (option-value invocation :limit) :offset (option-value invocation :offset) :max-runs (option-value invocation :max-runs) (append (%scan-arguments invocation) continuations)))))))
 
 (defun %pool-eval-command (boundaries eval-p)
   (make-command

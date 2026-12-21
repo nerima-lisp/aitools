@@ -1,12 +1,9 @@
 (in-package #:aitools.net.test)
 
-(describe "aitools.net.infrastructure content coding"
-          (cl-weave:it-property "advertises supported codings and rejects unsupported codings"
-    ((arbitrary (cl-weave:gen-string :min-length 0 :max-length 20
+(describe "aitools.net.infrastructure content coding" (flet ((advertises-codings-p (operation) (equal (funcall operation) (list "gzip, deflate")))) (progn (cl-weave:it-property "advertises supported codings and rejects unsupported codings" ((arbitrary (cl-weave:gen-string :min-length 0 :max-length 20
                                         :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&'*+-.^_`|~"))
        (kind (cl-weave:gen-integer :min 0 :max 2))
-       (case-mask (cl-weave:gen-integer :min 0 :max 127)))
-  (let* ((base (case kind (0 "gzip") (1 "deflate") (otherwise nil)))
+       (case-mask (cl-weave:gen-integer :min 0 :max 127))) (let* ((base (case kind (0 "gzip") (1 "deflate") (otherwise nil)))
        (coding (if base
                    (coerce (loop for ch across base for i from 0
                                  collect (if (logbitp i case-mask) (char-upcase ch) ch))
@@ -45,12 +42,12 @@
               (http-kit/client:http-client-send
                client method uri :timeout timeout :deadline deadline
                :on-response-headers on-response-headers))))
-      (setf failure
-            (http-test-error (lambda () (funcall requester "GET" "https://origin.test/" 10d0)))))
+      (progn (setf failure (http-test-error (lambda () (funcall requester "GET" "https://origin.test/" 10d0)))) (expect (advertises-codings-p (lambda () (http-test-error (lambda () (funcall requester "GET" "https://origin.test/" 10d0))) accept-encoding)) :to-be-truthy)))
     (expect accept-encoding :to-equal (list "gzip, deflate"))
     (expect (http-kit:http-header-values request-headers "Authorization") :to-equal nil)
     (expect (http-kit:http-header-values request-headers "Proxy-Authorization") :to-equal nil)
-    (expect (first failure) :to-equal (if supported nil "environment.io")))))
+    (expect (first failure) :to-equal (if supported nil "environment.io"))))
+ (it "advertises supported codings and rejects unsupported codings broken omits deflate advertisement" (let ((advertised nil) (requester (http-test-make-requester (http-test-resolver (http-test-public-address))))) (flet ((actual () (let ((*http-test-send-function* (lambda (client method uri &rest ignored) (declare (ignore method uri ignored)) (setf advertised (http-kit:http-header-values (http-kit/client:http-client-default-headers client) "Accept-Encoding")) (http-test-response 200)))) (funcall requester "GET" "http://origin.test/" 10d0)) advertised)) (assert (advertises-codings-p (function actual))) (let ((broken (lambda () (let ((value (first (actual)))) (list (subseq value 0 (position #\, value))))))) (expect (advertises-codings-p broken) :to-be-falsy))))))))
 
 (describe "aitools.net.infrastructure redirect policy"
   (it "follows zero through five redirects and stops at the limit"

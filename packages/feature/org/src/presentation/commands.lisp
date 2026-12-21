@@ -39,8 +39,7 @@
   (make-command
    :name "query" :description (%summary "org.query")
    :positionals (list (%paths-positional))
-   :options (list (%value-option "match" "MATCH" "An Org match expression." :required-p t)
-                  (%value-option "at" "LOCAL-DATETIME" "The local reference time." :required-p t)
+   :options (list (%value-option "match" "MATCH" "An Org match expression." :required-p t) (%value-option "limit" "N" "Maximum entries." :type :integer :min 0) (%value-option "offset" "N" "Entries skipped." :type :integer :min 0 :default 0) (%value-option "at" "LOCAL-DATETIME" "The local reference time." :required-p t)
                   (%value-option "tz" "ZONE" "IANA time zone name." :required-p t)
                   (%value-option "dst-policy" "POLICY" "DST gap and overlap policy."
                                  :choices '("compatible" "earlier" "later" "strict")
@@ -52,7 +51,7 @@
                          :at (option-value invocation :at)
                          :tz (option-value invocation :tz)
                          :dst-policy (option-value invocation :dst-policy)
-                         :root (option-value invocation :root)))))
+                         :root (option-value invocation :root) :limit (option-value invocation :limit) :offset (option-value invocation :offset)))))
 
 (defun %export-command (boundaries)
   (make-command

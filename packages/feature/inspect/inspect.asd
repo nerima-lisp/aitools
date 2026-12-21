@@ -124,6 +124,7 @@
       :components ((:file "inspect-boundary-contract-test")
                    (:file "inspect-snapshot-test")
                    (:file "inspect-cli-test")
+                   (:file "inspect-redaction-cli-test")
                    (:file "inspect-cli-commands-test")
                    (:file "inspect-yaml-toml-read-test")
                    (:file "inspect-cli-store-test")))

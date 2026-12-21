@@ -1,16 +1,7 @@
 (in-package #:aitools.edit.application)
 
 (aitools.kernel.domain:define-flow
- (run-write-command/k boundaries
-                      write-plan
-                      &key
-                      root
-                      lock-timeout
-                      dry-run
-                      tx
-                      display-argv
-                      on-ok
-                      on-error)
+ (run-write-command/k boundaries write-plan &key root lock-timeout dry-run tx display-argv no-diff max-diff-lines on-ok on-error)
  "Run WRITE-PLAN (a WRITE-PLAN) as one write command and call exactly one of
 ON-OK (fields) with the write-output alist (`changes`, then `op_id`, or
 `tx`/`tx_op` for --tx, or `dry_run`; the plan extra fields; then
@@ -37,9 +28,8 @@ it reports the count it selected as `expect_count` instead."
                              (%record-options write-plan paths)))))
         (command-line (command-line argv)))
    (aitools.kernel.domain:flow-call
-    (%inspect-write-plan/k write-plan lock-timeout dry-run argv display-path)
-    (:on-ok (lock-timeout-ms hash-entries expect-count)
-            (aitools.workspace.application:call-with-current-root/k host
+    (%inspect-write-plan/k write-plan lock-timeout dry-run argv display-path max-diff-lines)
+    (:on-ok (lock-timeout-ms hash-entries expect-count diff-limit) (aitools.workspace.application:call-with-current-root/k host
                                                                      :root
                                                                      root
                                                                      :on-error
@@ -73,16 +63,7 @@ it reports the count it selected as `expect_count` instead."
                                                                      (lambda
                                                                          (workspace-root)
                                                                        (aitools.kernel.domain:flow-call
-                                                                        (%run-resolved
-                                                                         boundaries
-                                                                         write-plan
-                                                                         workspace-root
-                                                                         hash-entries
-                                                                         expect-count
-                                                                         lock-timeout-ms
-                                                                         dry-run
-                                                                         tx
-                                                                         command-line)
+                                                                        (%run-resolved boundaries write-plan workspace-root hash-entries expect-count lock-timeout-ms dry-run tx command-line no-diff diff-limit)
                                                                         (:on-ok
                                                                          (fields)
                                                                          (aitools.kernel.domain:flow-continue

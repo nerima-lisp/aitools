@@ -51,13 +51,7 @@
                           (eq (getf option :key) :format))))
                (append
                 (list :name (format nil "--~A" (getf option :name))
-                      :type (if document-format-option-p
-                                "enum"
-                                (ecase (getf option :kind)
-                                  (:flag "flag")
-                                  (:value "string")
-                                  (:multi "string, repeatable")
-                                  (:pair "two strings")))
+                      :type (cond (document-format-option-p "enum") ((eq (getf option :key) :max-diff-lines) "integer") (t (ecase (getf option :kind) (:flag "flag") (:value "string") (:multi "string, repeatable") (:pair "two strings"))))
                       :description (getf option :description))
                 (and document-format-option-p
                      (list :choices aitools.data:*document-format-choices*))
@@ -80,7 +74,7 @@
                      :choices (and (%structured-document-write-command-p spec)
                                    (eq key :format)
                                    aitools.data:*document-format-choices*)
-                     (when (getf option :default) (list :default (getf option :default)))))
+                     (append (when (eq key :max-diff-lines) (list :type :integer :min 0)) (when (getf option :default) (list :default (getf option :default))))))
       (:multi (make-option :key key :name name :kind :value :multiple-p t :description description))
       (:pair (make-option :key key :name name :kind :value :value-count 2 :description description)))))
 

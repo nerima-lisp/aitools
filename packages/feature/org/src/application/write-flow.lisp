@@ -82,10 +82,8 @@
                            :diagnostics diagnostics
                            :repairs repairs
                            :path path))))))))
-(aitools.kernel.domain:define-flow
-    (%org-write-result boundaries path command operation options &key prepare-options root lock-timeout dry-run tx display-argv expect-count expect-hash
-       on-ok on-error on-partial)
-  (declare (ignore expect-count expect-hash on-partial))
+(aitools.kernel.domain:define-flow (%org-write-result boundaries path command operation options &key prepare-options root lock-timeout dry-run tx display-argv expect-count expect-hash
+       on-ok on-error on-partial no-diff max-diff-lines) (declare (ignore expect-count expect-hash on-partial))
   (cond
     ((or (not (stringp path)) (zerop (length path)))
      (aitools.kernel.domain:flow-continue
@@ -99,13 +97,9 @@
       :repairs (%schema-repair command "Show this command's requirements.")))
     (t
      (let ((outcome nil))
-       (aitools.edit.application:run-write-command/k
-        boundaries
+       (aitools.edit.application:run-write-command/k boundaries
         (%org-write-plan boundaries path command operation options prepare-options)
-        :root root :lock-timeout lock-timeout :dry-run dry-run :tx tx
-        :display-argv display-argv
-        :on-ok (lambda (fields) (setf outcome (list :ok fields)))
-        :on-error (lambda (code message &key candidates diagnostics conflicts repairs)
+        :root root :lock-timeout lock-timeout :dry-run dry-run :tx tx :display-argv display-argv :no-diff no-diff :max-diff-lines max-diff-lines :on-ok (lambda (fields) (setf outcome (list :ok fields))) :on-error (lambda (code message &key candidates diagnostics conflicts repairs)
                     (setf outcome
                           (list :error code message candidates diagnostics
                                 conflicts repairs))))

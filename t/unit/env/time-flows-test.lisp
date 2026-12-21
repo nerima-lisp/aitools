@@ -10,23 +10,29 @@
     (field fields "result")))
 
 (describe "aitools.env.application time now"
-  (cl-weave:it-property "reports generated clock instants consistently in every field"
-      ((now (cl-weave:gen-integer :min aitools.env.domain::*minimum-epoch-milliseconds*
-                                  :max aitools.env.domain::*maximum-epoch-milliseconds*)))
-    (multiple-value-bind (offset daylight abbreviation) (zone-offset-at *tokyo* now)
-      (declare (ignore daylight))
-      (multiple-value-bind (kind fields) (run-flow (function time-now/k)
-                                                  (make-fake-env-boundaries :now now) :tz "Asia/Tokyo")
-        (expect kind :to-be :ok)
-        (expect (field fields "epoch_ms") :to-be now)
-        (expect (field fields "timezone") :to-equal "Asia/Tokyo")
-        (expect (field fields "utc_offset") :to-equal (format-utc-offset offset))
-        (expect (field fields "abbreviation") :to-equal abbreviation)
-        (expect (time-input-milliseconds (parse-time-input (field fields "utc"))) :to-be now)
-        (when (and (zerop (mod offset 60))
-                   (aitools.env.domain:epoch-milliseconds-in-range-p (+ now (* offset 1000))))
-          (expect (time-input-milliseconds (parse-time-input (field fields "iso8601"))) :to-be now)))))
-
+  (flet ((now-consistent-p (now operation)
+           (multiple-value-bind (offset daylight abbreviation) (zone-offset-at *tokyo* now)
+             (declare (ignore daylight))
+             (multiple-value-bind (kind fields) (funcall operation now)
+               (and (eq kind :ok) (= (field fields "epoch_ms") now)
+                    (equal (field fields "timezone") "Asia/Tokyo")
+                    (equal (field fields "utc_offset") (format-utc-offset offset))
+                    (equal (field fields "abbreviation") abbreviation)
+                    (= (time-input-milliseconds (parse-time-input (field fields "utc"))) now)
+                    (or (not (and (zerop (mod offset 60))
+                                  (aitools.env.domain:epoch-milliseconds-in-range-p (+ now (* offset 1000)))))
+                        (= (time-input-milliseconds (parse-time-input (field fields "iso8601"))) now)))))))
+    (cl-weave:it-property "reports generated clock instants consistently in every field"
+        ((now (cl-weave:gen-integer :min aitools.env.domain::*minimum-epoch-milliseconds*
+                                    :max aitools.env.domain::*maximum-epoch-milliseconds*)))
+      (expect (now-consistent-p now (lambda (value) (run-flow #'time-now/k (make-fake-env-boundaries :now value) :tz "Asia/Tokyo"))) :to-be-truthy))
+    (it "reports generated clock instants consistently in every field broken truncates milliseconds"
+      (let ((broken (now-consistent-p 123456789
+                      (lambda (value)
+                        (multiple-value-bind (kind fields) (run-flow #'time-now/k (make-fake-env-boundaries :now value) :tz "Asia/Tokyo")
+                          (values kind (acons "epoch_ms" (* 1000 (floor (field fields "epoch_ms") 1000))
+                                              (remove "epoch_ms" fields :key #'car :test #'string=))))))))
+        (expect broken :to-be-falsy))))
   (it "rejects an unknown zone with argument.invalid and a repair"
     (multiple-value-bind (kind error) (run-flow #'time-now/k (make-fake-env-boundaries) :tz "Nowhere/City")
       (expect kind :to-be :error)

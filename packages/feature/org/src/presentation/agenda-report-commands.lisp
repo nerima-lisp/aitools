@@ -5,9 +5,7 @@
    :name "agenda" :description (%summary "org.agenda")
    :positionals (list (%paths-positional))
    :options (append
-             (list (%value-option "from" "DATE" "Inclusive start date in YYYY-MM-DD form."
-                                  :required-p t)
-                   (%value-option "through" "DATE" "Inclusive end date in YYYY-MM-DD form."
+             (list (%value-option "from" "DATE" "Inclusive start date in YYYY-MM-DD form." :required-p t) (%value-option "limit" "N" "Maximum entries." :type :integer :min 0) (%value-option "offset" "N" "Entries skipped." :type :integer :min 0 :default 0) (%value-option "through" "DATE" "Inclusive end date in YYYY-MM-DD form."
                                   :required-p t)
                    (%value-option "future-repeats" "MODE" "How to include future repeating entries."
                                   :choices '("all" "next" "none")
@@ -16,10 +14,7 @@
    :handler (lambda (invocation)
               (apply #'aitools.protocol.application:run-command-flow #'aitools.org.application:org-agenda/k boundaries
                      (append
-                      (list :paths (positional-value invocation :paths)
-                            :from (option-value invocation :from)
-                            :through (option-value invocation :through)
-                            :future-repeats (option-value invocation :future-repeats))
+                      (list :paths (positional-value invocation :paths) :from (option-value invocation :from) :through (option-value invocation :through) :future-repeats (option-value invocation :future-repeats) :limit (option-value invocation :limit) :offset (option-value invocation :offset))
                       (%org-time-arguments invocation)
                       (%org-read-arguments invocation))))))
 

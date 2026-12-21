@@ -23,10 +23,12 @@ Replace text selected by --old or a selector; --new '' deletes it.
 | =--invert= | flag |  | With --match: the lines that do not match. |
 | =--stdin= | flag |  | Read the input from standard input (never read otherwise). |
 | =--stdin-data= | string |  | The --stdin input given inline; history records --stdin writes this way. |
-| =--expect-hash= | string, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
+| =--expect-hash= | string, repeatable, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
 | =--expect-count= | string |  | Guard: expected number of selected lines, replacements, or entries to remove. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -65,10 +67,12 @@ Insert content at the start or end of a file, or before/after the lines a select
 | =--content-file= | string |  | Content read as bytes from this file. |
 | =--stdin= | flag |  | Read the input from standard input (never read otherwise). |
 | =--stdin-data= | string |  | The --stdin input given inline; history records --stdin writes this way. |
-| =--expect-hash= | string, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
+| =--expect-hash= | string, repeatable, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
 | =--expect-count= | string |  | Guard: expected number of selected lines, replacements, or entries to remove. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -106,17 +110,19 @@ Replaces every non-overlapping match per line (whole file with --multiline). Tem
 | =--exclusive= | flag |  | With --between: exclude both ends. |
 | =--match= | string |  | Every line matching RE. |
 | =--invert= | flag |  | With --match: the lines that do not match. |
-| =--glob= | string, repeatable |  | Only paths matching this glob; repeatable. |
+| =--glob= | string, repeatable, repeatable |  | Only paths matching this glob; repeatable. |
 | =--lang= | string |  | Only files of this language. |
 | =--no-ignore= | flag |  | Include ignored files. |
 | =--skip-larger-than= | string | =10MiB= | Skip larger files. |
 | =--newer= | string |  | Only files newer than PATH or a duration ago. |
 | =--stdin= | flag |  | Read the input from standard input (never read otherwise). |
 | =--stdin-data= | string |  | The --stdin input given inline; history records --stdin writes this way. |
-| =--expect-hash= | string, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
+| =--expect-hash= | string, repeatable, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
 | =--expect-count= | string |  | Guard: expected number of selected lines, replacements, or entries to remove. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -144,9 +150,11 @@ Apply a unified diff from --stdin to the workspace, all files or none.
 | =--strip= | string |  | Leading path components dropped; default drops a/ and b/. |
 | =--stdin= | flag |  | Read the input from standard input (never read otherwise). |
 | =--stdin-data= | string |  | The --stdin input given inline; history records --stdin writes this way. |
-| =--expect-hash= | string, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
+| =--expect-hash= | string, repeatable, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -170,7 +178,7 @@ Apply line operations (sort, unique, wrap, comment, ...) to a file or a selectio
 | Argument | Type | Default | Description |
 |---+---+---+---|
 | =path= (positional, required) | string |  |  |
-| =--op= | string, repeatable |  | Operation; repeat to chain. |
+| =--op= | string, repeatable, repeatable |  | Operation; repeat to chain. |
 | =--width= | string |  | Indent width or tab stop. |
 | =--key= | string |  | Sort/unique key field (1-based). |
 | =--delimiter= | string |  | Key field separator regex (default whitespace). |
@@ -183,10 +191,12 @@ Apply line operations (sort, unique, wrap, comment, ...) to a file or a selectio
 | =--exclusive= | flag |  | With --between: exclude both ends. |
 | =--match= | string |  | Every line matching RE. |
 | =--invert= | flag |  | With --match: the lines that do not match. |
-| =--expect-hash= | string, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
+| =--expect-hash= | string, repeatable, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
 | =--expect-count= | string |  | Guard: expected number of selected lines, replacements, or entries to remove. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -218,10 +228,12 @@ Move selected lines to another place in the same file or into another file.
 | =--exclusive= | flag |  | With --between: exclude both ends. |
 | =--match= | string |  | Every line matching RE. |
 | =--invert= | flag |  | With --match: the lines that do not match. |
-| =--expect-hash= | string, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
+| =--expect-hash= | string, repeatable, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
 | =--expect-count= | string |  | Guard: expected number of selected lines, replacements, or entries to remove. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -245,13 +257,15 @@ Create a file from --content, --content-file (repeatable, concatenated) or --std
 | =path= (positional, required) | string |  |  |
 | =--separator= | string |  | Inserted between concatenated inputs. |
 | =--overwrite= | flag |  | Replace an existing file (needs --expect-hash). |
-| =--content= | string, repeatable |  | Content text; repeat to concatenate. |
-| =--content-file= | string, repeatable |  | Content bytes from this file; repeat to concatenate. |
+| =--content= | string, repeatable, repeatable |  | Content text; repeat to concatenate. |
+| =--content-file= | string, repeatable, repeatable |  | Content bytes from this file; repeat to concatenate. |
 | =--stdin= | flag |  | Read the input from standard input (never read otherwise). |
 | =--stdin-data= | string |  | The --stdin input given inline; history records --stdin writes this way. |
-| =--expect-hash= | string, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
+| =--expect-hash= | string, repeatable, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -279,6 +293,8 @@ Split a file into numbered pieces by line count, before matching lines, or by by
 | =--suffix-digits= | string | =3= | Digits of the piece number. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -304,9 +320,11 @@ Convert a file between utf-8, shift_jis (CP932), euc-jp, iso-8859-1, utf-16le an
 | =--from= | string |  | Source encoding (default: guessed). |
 | =--to= | string | =utf-8= | Target encoding. |
 | =--replace-unmappable= | flag |  | Write ? for characters the target cannot represent. |
-| =--expect-hash= | string, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
+| =--expect-hash= | string, repeatable, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -332,9 +350,11 @@ Move or rename a file or directory; never merges into an existing directory.
 | =src= (positional, required) | string |  |  |
 | =dst= (positional, required) | string |  |  |
 | =--overwrite= | flag |  | Replace an existing destination file (needs --expect-hash ~dst=hash~). |
-| =--expect-hash= | string, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
+| =--expect-hash= | string, repeatable, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -361,9 +381,11 @@ Copy a file, or a directory with --recursive, byte for byte.
 | =--overwrite= | flag |  | Replace an existing destination file (needs --expect-hash ~dst=hash~). |
 | =--recursive= | flag |  | Copy a directory tree. |
 | =--max-bytes= | string | =1GiB= | Largest total size copied. |
-| =--expect-hash= | string, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
+| =--expect-hash= | string, repeatable, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -391,10 +413,12 @@ A tree needs --recursive and --expect-count (including its root); preview with -
 | =--recursive= | flag |  | Remove a directory tree; requires --expect-count except in dry-run. |
 | =--max-entries= | string | =1000= | Maximum deleted entries, including directories and symlinks. |
 | =--max-bytes= | string | =64MiB= | Maximum total deleted regular-file bytes; not a memory limit. |
-| =--expect-hash= | string, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
+| =--expect-hash= | string, repeatable, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
 | =--expect-count= | string |  | Guard: expected number of selected lines, replacements, or entries to remove. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -420,6 +444,8 @@ Create a directory and its parents; an existing directory is a no-op.
 | =path= (positional, required) | string |  |  |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -445,6 +471,8 @@ Set or clear the executable bits, or set an octal mode.
 | =--mode= | string |  | Octal mode, such as 644. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -468,9 +496,11 @@ Create a symlink LINK pointing at TARGET inside the workspace.
 | =target= (positional, required) | string |  |  |
 | =link= (positional, required) | string |  |  |
 | =--overwrite= | flag |  | Replace an existing symlink (not a file). |
-| =--expect-hash= | string, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
+| =--expect-hash= | string, repeatable, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -496,6 +526,8 @@ Journaled like every write: undo deletes a file touch created, or sets an existi
 | =--mtime= | string |  | Unix seconds, @seconds, or ISO 8601 (default now). |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -540,9 +572,11 @@ Set a JSON value in a JSON, YAML, or TOML document at a JSON Pointer; string val
 | =--format= | enum: =json=, =yaml=, =toml= |  | json, yaml, or toml (default: from the path extension). |
 | =--stdin= | flag |  | Read the input from standard input (never read otherwise). |
 | =--stdin-data= | string |  | The --stdin input given inline; history records --stdin writes this way. |
-| =--expect-hash= | string, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
+| =--expect-hash= | string, repeatable, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -566,9 +600,11 @@ Delete a value from a JSON, YAML, or TOML document at a JSON Pointer.
 | =path= (positional, required) | string |  |  |
 | =pointer= (positional, required) | string |  |  |
 | =--format= | enum: =json=, =yaml=, =toml= |  | json, yaml, or toml (default: from the path extension). |
-| =--expect-hash= | string, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
+| =--expect-hash= | string, repeatable, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -593,9 +629,11 @@ Apply an RFC 7386 JSON Merge Patch from --stdin to a JSON, YAML, or TOML documen
 | =--format= | enum: =json=, =yaml=, =toml= |  | json, yaml, or toml (default: from the path extension). |
 | =--stdin= | flag |  | Read the input from standard input (never read otherwise). |
 | =--stdin-data= | string |  | The --stdin input given inline; history records --stdin writes this way. |
-| =--expect-hash= | string, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
+| =--expect-hash= | string, repeatable, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -620,9 +658,11 @@ Apply an RFC 6902 JSON Patch from --stdin to a JSON, YAML, or TOML document; all
 | =--format= | enum: =json=, =yaml=, =toml= |  | json, yaml, or toml (default: from the path extension). |
 | =--stdin= | flag |  | Read the input from standard input (never read otherwise). |
 | =--stdin-data= | string |  | The --stdin input given inline; history records --stdin writes this way. |
-| =--expect-hash= | string, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
+| =--expect-hash= | string, repeatable, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -648,9 +688,11 @@ Format a JSON, YAML, or TOML document; JSON supports --indent, --minify, and --s
 | =--indent= | string |  | Indent width; defaults to detected width, or 2. |
 | =--minify= | flag |  | Write on one line. |
 | =--sort-keys= | flag |  | Sort object keys. |
-| =--expect-hash= | string, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
+| =--expect-hash= | string, repeatable, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -677,9 +719,11 @@ Set one cell of a CSV or TSV file by data row and column name.
 | =--value= | string |  | New cell text. |
 | =--stdin= | flag |  | Read the input from standard input (never read otherwise). |
 | =--stdin-data= | string |  | The --stdin input given inline; history records --stdin writes this way. |
-| =--expect-hash= | string, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
+| =--expect-hash= | string, repeatable, repeatable |  | Guard: HASH (the target) or ~PATH=HASH~; refusal.target-changed when it differs. The hash is the one =aitools info PATH= reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -702,11 +746,13 @@ Extract a zip, tar, tar.gz or gz archive after validating every entry.
 |---+---+---+---|
 | =path= (positional, required) | string |  |  |
 | =--to= | string |  | Destination directory (required). |
-| =--entry= | string, repeatable |  | Entry to extract; repeat (default: all). |
+| =--entry= | string, repeatable, repeatable |  | Entry to extract; repeat (default: all). |
 | =--max-bytes= | string | =1GiB= | Largest total extracted size. |
 | =--max-entries= | string | =100000= | Most entries extracted. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|
@@ -730,13 +776,15 @@ Create a zip, tar, tar.gz or gz archive from workspace files (ignored files excl
 | =path= (positional, required) | string |  |  |
 | =src= (positional) | string |  | Repeatable. |
 | =--format= | string |  | zip, tar, tar.gz or gz (default: from the extension). |
-| =--glob= | string, repeatable |  | Only paths matching this glob; repeatable. |
+| =--glob= | string, repeatable, repeatable |  | Only paths matching this glob; repeatable. |
 | =--lang= | string |  | Only files of this language. |
 | =--no-ignore= | flag |  | Include ignored files. |
 | =--skip-larger-than= | string | =10MiB= | Skip larger files. |
 | =--newer= | string |  | Only files newer than PATH or a duration ago. |
 | =--dry-run= | flag |  | Validate and show the diff; write nothing. |
 | =--tx= | string |  | Stage the write in this tx instead of the working tree. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|

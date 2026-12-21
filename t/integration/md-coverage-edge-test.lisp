@@ -27,20 +27,25 @@
         (expect code :to-equal "input.syntax-error")
         (expect actual-message :to-equal message)
         (expect offset :to-be nil)))))
-  (cl-weave:it-property "preserves the stdin option from a parsed invocation"
-      ((choice (cl-weave:gen-integer :min 0 :max 2)))
-    (let* ((stdin (not (zerop choice)))
-           (command (aitools.md.presentation::%replace-command (%make-md-test-boundaries)))
-           (invocation
-             (cl-cli::%make-invocation
-              :app nil :command command :command-path (list command) :action :dispatch
-              :argv0 "aitools"
-              :raw-argv (append (quote ("md" "replace" "guide.md" "1" "--expect-hash" "current"))
-                                (when stdin (list "--stdin")))
-              :global-options nil :command-options (list :expect-hash "current" :stdin stdin)
-              :positionals (quote (:path "guide.md" :section "1"))
-              :option-sources nil :stdout nil :stderr nil))
-           (result (funcall (cl-cli:command-handler command) invocation)))
-      (expect (cl-cli:option-value invocation :stdin) :to-be stdin)
-      (expect (getf (aitools.protocol.application:command-result-fields result) :code)
-              :to-equal (if stdin "internal.unexpected" "argument.invalid")))))
+  (progn
+    (flet ((stdin-option-p (choice alter)
+             (let* ((stdin (not (zerop choice)))
+                    (command (aitools.md.presentation::%replace-command (%make-md-test-boundaries)))
+                    (invocation (cl-cli::%make-invocation
+                                 :app nil :command command :command-path (list command) :action :dispatch
+                                 :argv0 "aitools"
+                                 :raw-argv (append '("md" "replace" "guide.md" "1" "--expect-hash" "current")
+                                                   (when stdin (list "--stdin")))
+                                 :global-options nil :command-options (list :expect-hash "current" :stdin (funcall alter stdin))
+                                 :positionals '(:path "guide.md" :section "1")
+                                 :option-sources nil :stdout nil :stderr nil))
+                    (result (funcall (cl-cli:command-handler command) invocation)))
+               (and (eq (cl-cli:option-value invocation :stdin) stdin)
+                    (equal (getf (aitools.protocol.application:command-result-fields result) :code)
+                           (if stdin "internal.unexpected" "argument.invalid"))))))
+      (cl-weave:it-property "preserves the stdin option from a parsed invocation"
+          ((choice (cl-weave:gen-integer :min 0 :max 2)))
+        (expect (stdin-option-p choice #'identity) :to-be-truthy))
+      (it "preserves the stdin option from a parsed invocation broken drops stdin option"
+        (let ((broken (stdin-option-p 1 (lambda (stdin) (and stdin nil)))))
+          (expect broken :to-be-falsy))))))

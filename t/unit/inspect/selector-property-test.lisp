@@ -1,20 +1,18 @@
 (in-package #:aitools.inspect.test)
 
 (describe "selector option parsing"
-          (cl-weave:it-property
-           "rejects generated combinations of extra exclusive flags"
-           ((count (cl-weave:gen-integer :min 0 :max 4)))
-           (let* ((extras
-                   (loop for index below
-                         count
-                         collect (cons (format nil "--extra-~D" index) t)))
-                  (outcome
-                   (nth-value 0 (parse-options :read :extra-exclusive extras))))
-             (expect outcome
-                     :to-be
-                     (if (> count 1)
-                         :invalid
-                       :none))))
+          (flet ((exclusive-flags-p (count parser)
+           (let ((extras (loop for index below count collect (cons (format nil "--extra-~D" index) t))))
+             (eq (funcall parser extras) (if (> count 1) :invalid :none)))))
+    (cl-weave:it-property "rejects generated combinations of extra exclusive flags"
+        ((count (cl-weave:gen-integer :min 0 :max 4)))
+      (expect (exclusive-flags-p count (lambda (extras) (nth-value 0 (parse-options :read :extra-exclusive extras)))) :to-be-truthy))
+    (it "rejects generated combinations of extra exclusive flags broken allows two flags"
+      (let ((broken (exclusive-flags-p 2
+                      (lambda (extras)
+                        (let ((result (nth-value 0 (parse-options :read :extra-exclusive extras))))
+                          (if (= (length extras) 2) :none result))))))
+        (expect broken :to-be-falsy))))
           (it
            "kills a comparison mutation in the production conflict predicate"
            (let* ((form

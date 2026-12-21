@@ -160,7 +160,7 @@
 (aitools.kernel.domain:define-flow
     (search/k boundaries &rest request
               &key patterns stdin fixed ignore-case word line-regexp invert multiline
-                (context 2) before after (output :blocks) (limit 15) paths root tx
+                (context 2) before after (output :blocks) (limit 15) (offset 0) paths root tx
                 glob lang no-ignore skip-larger-than newer
                 on-ok on-partial on-error)
   "PATTERNS is the list of patterns (the positional pattern, or each
@@ -173,6 +173,7 @@ OUTPUT is :BLOCKS, :MATCHES, :COUNT, :FILES, or :FILES-WITHOUT-MATCH."
                         :after (or after context)
                         :output output
                         :limit limit
+                        :offset offset
                         request)))
     (if stdin
         (aitools.kernel.domain:flow-call

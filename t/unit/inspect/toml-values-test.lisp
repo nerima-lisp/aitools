@@ -53,15 +53,19 @@
   (it "maps malformed TOML to a syntax condition"
     (signals toml-syntax-error (parse-toml-document "x = [")))
 
-  (cl-weave:it-property
-   "round-trips generated strings through the TOML parser"
-   ((value (cl-weave:gen-string
-            :min-length 0
-            :max-length 80
-            :alphabet (format nil "aB09\"\\~%~C" #\Tab))))
-   (let* ((text (format nil "value = ~A~%" (render-json value)))
-          (object (parse-toml-document text)))
-     (expect (json-object-get object "value") :to-equal value))))
+  (flet ((toml-string-roundtrip-p (value parser)
+           (let ((text (format nil "value = ~A~%" (render-json value))))
+             (equal (funcall parser text) value)))
+         (parse-value (text)
+           (json-object-get (parse-toml-document text) "value")))
+    (cl-weave:it-property "round-trips generated strings through the TOML parser"
+        ((value (cl-weave:gen-string :min-length 0 :max-length 80
+                                     :alphabet (format nil "aB09\"\\~%~C" #\Tab))))
+      (expect (toml-string-roundtrip-p value #'parse-value) :to-be-truthy))
+    (it "round-trips generated strings through the TOML parser broken drops embedded tab"
+      (let ((broken (toml-string-roundtrip-p (format nil "a~Cb" #\Tab)
+                      (lambda (text) (remove #\Tab (parse-value text))))))
+        (expect broken :to-be-falsy)))))
 
 (describe "TOML write validation"
   (it "validates JSON values and reports source comment spans"

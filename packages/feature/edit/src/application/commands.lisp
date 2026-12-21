@@ -76,19 +76,7 @@ commands."
                         :on-plan
                         (lambda (plan)
                           (aitools.kernel.domain:flow-call
-                            (run-write-command/k
-                              boundaries
-                              plan
-                              :root
-                              root
-                              :lock-timeout
-                              lock-timeout
-                              :dry-run
-                              (getf options :dry-run)
-                              :tx
-                              (getf options :tx)
-                              :display-argv
-                              display-argv)
+                            (run-write-command/k boundaries plan :root root :lock-timeout lock-timeout :dry-run (getf options :dry-run) :tx (getf options :tx) :display-argv display-argv :no-diff (getf options :no-diff) :max-diff-lines (getf options :max-diff-lines))
                             (:on-ok (fields)
                                     (aitools.kernel.domain:flow-continue
                                       :on-ok

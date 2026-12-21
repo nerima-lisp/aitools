@@ -10,15 +10,16 @@ Feature contexts group command-specific behavior across domain, application, inf
 | core/text       | domain, application, infrastructure                            | Byte decoding, line index, binary sniffing, line endings and BOM, charsets and encoding guesses, MIME, the language table, and byte-format codecs (DEFLATE and gzip via =cl-deflate-kit=, ZIP, and TAR). |
 | core/store      | domain, application, infrastructure                            | State directory, locks, the write protocol and recovery, the journal, blobs, the tx overlay.                                                                                                             |
 | feature/search  | domain, application, infrastructure, presentation, composition | =search=, =find=, =code outline=, =code defs=, =code refs=, =overview=                                                                                                                                   |
-| feature/inspect | domain, application, infrastructure, presentation, composition | =read=, =info=, =check=, =diff=, =doc get/select/diff=, =table read/agg=, =archive list/read=, =snapshot create/diff=                                                                                    |
+| feature/inspect | domain, application, presentation, composition | =read=, =info=, =check=, =diff=, =doc get/select/diff=, =table read/agg=, =archive list/read=, =snapshot create/diff=                                                                                    |
 | feature/edit    | domain, application, infrastructure, presentation, composition | The =edit= context's write commands, from =edit= through =archive create= in the [[file:commands/index.org::*Command index][command index]]                                                              |
-| feature/journal | domain, application, infrastructure, presentation, composition | =history=, =undo=, the =tx= group                                                                                                                                                                        |
+| feature/journal | domain, application, presentation, composition | =history=, =undo=, the =tx= group                                                                                                                                                                        |
 | feature/process | domain, application, infrastructure, presentation, composition | =run=, =wait=, =signal=, the =bg= group                                                                                                                                                                  |
 | feature/org     | domain, application, infrastructure, presentation, composition | Org outline, query, export, agenda and clock reports; TODO, property, planning, clock, and table updates                                                                                                 |
 | feature/env     | domain, application, infrastructure, presentation, composition | The =sys= and =time= groups                                                                                                                                                                              |
 | feature/md      | domain, application, infrastructure, presentation, composition | =md headings=, =md read=, =md replace=                                                                                                                                                                   |
 | feature/util    | domain, application, infrastructure, presentation, composition | The =util= group                                                                                                                                                                                         |
 | feature/net     | domain, application, infrastructure, presentation, composition | =net get=, =net head=, =net resolve=                                                                                                                                                                     |
+| feature/similarity | domain, application, presentation, composition | =similar pairs=, =similar phrases=, =similar pool=, =similar eval= |
 
 =schema= and =batch= read or run commands of every context, so they belong to no context; they live in the composition root, =src/schema.lisp= and =src/batch.lisp=.
 
@@ -50,7 +51,7 @@ Store application uses =resilience-kit:make-retry-policy= only to describe lock 
 
 Each context/layer pair is one package, =aitools.<context>.<layer>= (=aitools.search.domain=). Table data lives in the shared =aitools.data= package, filled by =data/<layer>/<context>/*-data.lisp= files that each export their own symbols.
 
-Secret format prefixes and assignment key names live in =data/domain/protocol/redaction-patterns-data.lisp=. The protocol matcher derives its first-character dispatch table from those values for each masking scan. Add a pattern there, rebuild =aitools=, and cover its masking behavior in the protocol tests. The scanner needs no branch change.
+Secret format prefixes and assignment key names live in =data/domain/protocol/redaction-patterns-data.lisp=. The protocol matcher derives its first-character dispatch table from those values and precomputes the default table. Add a pattern there, rebuild =aitools=, and cover its masking behavior in the protocol tests. The scanner needs no branch change.
 
 ** The structure test
 =t/integration/structure-test.lisp= enforces the table. For every =packages/<core|feature>/<context>/src/<layer>/*.lisp= file, it strips comments, strings, and character literals and looks for package-qualified references (=name:= or =name::=) to any package it knows. It also checks package designators in =DEFPACKAGE= clauses such as =:USE=, =:IMPORT-FROM=, =:SHADOWING-IMPORT-FROM=, and =:LOCAL-NICKNAMES=. A dependency that the file's layer may not make is a violation.
@@ -147,7 +148,7 @@ Each function invokes a callback for every element. A callback's =:stop= return 
 | =map-matches=, =map-selected-lines= | Regex matches and selected lines       | no               | =packages/feature/search/src/domain/matcher-scan.lisp= |
 | =map-word-occurrences=              | Identifier occurrences for =code refs= | no               | =packages/feature/search/src/domain/code.lisp=         |
 | =map-journal-entries=               | Journal entries                        | yes              | =packages/core/store/src/application/journal.lisp=     |
-| =scan-lisp-delimiters=              | Delimiters for =check --format lisp=   | yes              | =packages/feature/inspect/src/domain/lisp-scan.lisp=   |
+| =scan-lisp-delimiters=              | Delimiters for =check --format lisp=   | yes              | =packages/core/text/src/domain/lisp-scan.lisp=   |
 
 The search hot path marks its per-line callbacks =dynamic-extent= in =packages/feature/search/src/domain/results.lisp=, =packages/feature/search/src/domain/matcher-scan.lisp=, and =packages/feature/search/src/domain/code.lisp=. The declaration limits their lifetime to the call. =t/perf/search-allocation-test.lisp= checks that allocation does not grow with the number of non-matching lines. See [[file:benchmarks.org::*Allocation][Benchmarks]].
 
@@ -175,4 +176,4 @@ Each has a single outcome (or signals a condition that its caller's =/k= functio
 
 The delivered binary is built in two SBCL processes (=overrideOutputs= in =flake.nix=). The first compiles every fasl of the =aitools/cli= closure and never dumps an image. The second runs =program-op= through cl-nix-forge's =mkExecutable= over that precompiled tree, so the dumping process loads the fasls without compiling and the dumped core never shares a heap with the compiler. See [[file:../project/development.org::*Building the binary][Development]].
 
-=aitools.asd= loads each context's ASD in order: core kernel, protocol, workspace, text, store, then feature search, inspect, journal, edit, process, org, env, md, util, net. See [[file:../project/development.org::*The component lists][Development]].
+=aitools.asd= loads each context's ASD in order: core kernel, protocol, workspace, text, store, then feature search, inspect, journal, edit, process, org, env, md, util, net, similarity. See [[file:../project/development.org::*The component lists][Development]].

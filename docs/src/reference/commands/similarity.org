@@ -14,6 +14,7 @@ Find similar text in files.
 | =--measure= | enum: =content=, =trigram=, =char5=, =bm25= | =content= | Similarity measure. |
 | =--min= | number | =0.5= | Minimum score from 0 to 1 inclusive. |
 | =--limit= | integer | =40= | Maximum pairs. |
+| =--offset= | integer | =0= | Results skipped. |
 | =--min-words= | integer | =6= | Minimum words in a unit. |
 | =--scope= | enum: =across=, =within=, =all= | =across= | File scope. |
 | =--glob= | string, repeatable |  | Filter paths. |
@@ -22,6 +23,7 @@ Find similar text in files.
 | =--skip-larger-than= | size |  | Skip large files. |
 | =--newer= | string |  | Filter by modification time. |
 | =--tx= | string |  | Read staged changes. |
+| =--locations-only= | flag |  | Omit pair text. |
 
 | Output field | Description |
 |---+---|
@@ -46,6 +48,8 @@ Work grows roughly with the square of the input unit count and has no work limit
 | =path= (positional) | string, repeatable |  | Files and directories to scan. |
 | =--words= | integer | =8= | Minimum run length. |
 | =--limit= | integer | =40= | Maximum file pairs. |
+| =--offset= | integer | =0= | Results skipped. |
+| =--max-runs= | integer |  | Maximum runs per file pair. |
 | =--glob= | string, repeatable |  | Filter paths. |
 | =--lang= | string |  | Filter languages. |
 | =--no-ignore= | flag |  | Include ignored files. |

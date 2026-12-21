@@ -174,7 +174,7 @@
         (expect names :to-equal '(("src/core.lisp" "parse")))
         (expect (field fields "total") :to-be 2)
         (expect (field fields "next_commands")
-                :to-equal '("aitools code defs parse src --prefix --kind function --limit 2"))))
+                :to-equal '("aitools code defs parse src --prefix --kind function --offset 1 --limit 1"))))
 
     (it "reports a --path that does not exist as input.not-found"
       (multiple-value-bind (kind fields)
@@ -189,7 +189,7 @@
       (expect kind :to-be :partial)
       (expect (length (field fields "refs")) :to-be 1)
       (expect (field fields "total") :to-be 3)
-      (expect (field fields "next_commands") :to-equal '("aitools code refs parse src --limit 3"))))
+      (expect (field fields "next_commands") :to-equal '("aitools code refs parse src --offset 1 --limit 1"))))
 
   (it "bounds a reference at the file start and end, and by a non-ASCII identifier character"
     (multiple-value-bind (kind fields)

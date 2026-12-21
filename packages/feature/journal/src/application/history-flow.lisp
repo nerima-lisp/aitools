@@ -15,7 +15,7 @@ outside the workspace."
    :on-outside (constantly nil)))
 
 (aitools.kernel.domain:define-flow
-    (history-flow boundaries context &key path (limit +default-history-limit+) on-ok on-partial on-error)
+    (history-flow boundaries context &key path (limit +default-history-limit+) (offset 0) on-ok on-partial on-error)
   (declare (type function on-ok on-partial on-error))
   (aitools.kernel.domain:flow-call
     (%call-with-store boundaries context "history")
@@ -38,19 +38,18 @@ outside the workspace."
               (aitools.store.application:map-journal-entries
                store
                (lambda (entry)
-                 (when (< total limit)
+                 (when (and (>= total offset) (< total (+ offset limit)))
                    (push (history-item entry) items))
                  (incf total)
                  nil)
                :path (and relative (plusp (length relative)) relative))
               (let ((fields (list (cons "items" (nreverse items))
                                   (cons "total" total)
-                                  (cons "truncated" (json-boolean (> total limit))))))
-                (if (> total limit)
+                                  (cons "truncated" (json-boolean (> total (+ offset limit)))))))
+                (if (> total (+ offset limit))
                     (aitools.kernel.domain:flow-continue
                      :on-partial (append fields
                                          (list (cons "next_commands"
-                                                     (list (%aitools context "history" path
-                                                                     "--limit" (princ-to-string total)))))))
+                                                     (list (%aitools context "history" path "--offset" (princ-to-string (+ offset limit)) "--limit" (princ-to-string limit)))))))
                     (aitools.kernel.domain:flow-continue
                      :on-ok fields)))))))))

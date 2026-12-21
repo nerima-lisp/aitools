@@ -30,32 +30,34 @@
         (cons "value" value)))
 
 (describe "aitools.net.application resolve"
-  (cl-weave:it-property
-      "returns generated A and AAAA records and forwards host and timeout"
-      ((label (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789"))
-       (octet (cl-weave:gen-integer :min 0 :max 255))
-       (millis (cl-weave:gen-integer :min 1 :max 10000)))
-    (let* ((host (format nil "~A.example" label))
-           (v4 (format nil "192.0.2.~D" octet))
-           (v6 (format nil "2001:db8::~(~X~)" octet))
-           (timeout (format nil "~Dms" millis))
-           (addresses (list (make-resolve-test-address "A" v4 :inet (vector 192 0 2 octet))
-                            (make-resolve-test-address "AAAA" v6 :inet6
-                                                       (vector 32 1 13 184 0 0 0 0 0 0 0 0 0 0 0 octet))))
-           (call nil)
-           (resolver (lambda (seen-host &key timeout)
-                       (setf call (list seen-host timeout))
-                       addresses)))
-      (multiple-value-bind (kind fields)
-          (run-resolve-flow resolver host :timeout timeout)
-        (expect kind :to-be :ok)
-        (expect (mapcar (function car) fields) :to-equal (list "records"))
-        (let ((records (cdr (assoc "records" fields :test (function string=)))))
-          (expect (every (function aitools.protocol.domain:json-object-p) records) :to-be t)
-          (expect (mapcar (function aitools.protocol.domain:json-object-members) records)
-                  :to-equal (list (resolve-test-record host "A" v4)
-                                  (resolve-test-record host "AAAA" v6))))
-        (expect call :to-equal (list host (/ millis 1000))))))
+  (progn
+    (flet ((resolve-records-p (label octet millis alter)
+             (let* ((host (format nil "~A.example" label))
+                    (v4 (format nil "192.0.2.~D" octet))
+                    (v6 (format nil "2001:db8::~(~X~)" octet))
+                    (timeout (format nil "~Dms" millis))
+                    (addresses (list (make-resolve-test-address "A" v4 :inet (vector 192 0 2 octet))
+                                     (make-resolve-test-address "AAAA" v6 :inet6
+                                                                (vector 32 1 13 184 0 0 0 0 0 0 0 0 0 0 0 octet))))
+                    (call nil)
+                    (resolver (lambda (seen-host &key timeout)
+                                (setf call (list seen-host timeout))
+                                (funcall alter addresses))))
+               (multiple-value-bind (kind fields) (run-resolve-flow resolver host :timeout timeout)
+                 (let ((records (cdr (assoc "records" fields :test #'string=))))
+                   (and (eq kind :ok) (equal (mapcar #'car fields) '("records"))
+                        (every #'aitools.protocol.domain:json-object-p records)
+                        (equal (mapcar #'aitools.protocol.domain:json-object-members records)
+                               (list (resolve-test-record host "A" v4) (resolve-test-record host "AAAA" v6)))
+                        (equal call (list host (/ millis 1000)))))))))
+      (cl-weave:it-property "returns generated A and AAAA records and forwards host and timeout"
+          ((label (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789"))
+           (octet (cl-weave:gen-integer :min 0 :max 255))
+           (millis (cl-weave:gen-integer :min 1 :max 10000)))
+        (expect (resolve-records-p label octet millis #'identity) :to-be-truthy))
+      (it "returns generated A and AAAA records and forwards host and timeout broken drops AAAA"
+        (let ((broken (resolve-records-p "example" 1 1500 #'butlast)))
+          (expect broken :to-be-falsy)))))
 
   (cl-weave:it-property "forwards generated fractional-second timeout strings"
       ((millis (cl-weave:gen-integer :min 1 :max 10000)))

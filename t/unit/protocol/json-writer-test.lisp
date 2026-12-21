@@ -7,6 +7,7 @@
   (with-output-to-string (out)
     (aitools.protocol.infrastructure:write-envelope
      (make-ok-envelope "read" fields) out)))
+(defun %json-value-p (envelope value) (equal (json-alist-value envelope "text") value))
 
 (describe "aitools.protocol.infrastructure write-envelope"
   (it "adds the top-level redactions count when a secret was masked"
@@ -46,14 +47,18 @@
               "the output would exceed the 16777216-character JSON output limit"))))
 
 (describe "aitools.protocol.infrastructure write-envelope JSON round trip"
-  (it-property "preserves generated strings through JSON encoding and parsing"
-      ((value (gen-string :min-length 0 :max-length 80
-                          :alphabet (format nil "aB09\"\\~%~C" #\Tab))))
-    (let* ((text (with-output-to-string (out)
+  (progn (it-property "preserves generated strings through JSON encoding and parsing" ((value (gen-string :min-length 0 :max-length 80
+                          :alphabet (format nil "aB09\"\\~%~C" #\Tab)))) (let* ((text (with-output-to-string (out)
                    (aitools.protocol.infrastructure:write-envelope
                     (make-ok-envelope "read" (list (cons "text" value))) out)))
            (envelope (json-kit:parse text)))
       (expect (json-alist-value envelope "schema_version") :to-be 2)
       (expect (json-alist-value envelope "status") :to-equal "ok")
       (expect (json-alist-value envelope "command") :to-equal "read")
-      (expect (json-alist-value envelope "text") :to-equal value))))
+      (expect (%json-value-p envelope value) :to-be t)))
+ (it "preserves generated strings through JSON encoding and parsing broken removes backslashes"
+    (let* ((value (format nil "a~Cb" #\Backslash))
+           (render (lambda (input) (json-kit:parse (%written-envelope (list (cons "text" input))))))
+           (broken (lambda (input) (funcall render (remove #\Backslash input)))))
+      (expect (%json-value-p (funcall render value) value) :to-be t)
+      (expect (%json-value-p (funcall broken value) value) :to-be-falsy)))))

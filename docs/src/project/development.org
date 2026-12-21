@@ -14,19 +14,14 @@ AITOOLS_TEST_CONTEXT=search sbcl --script run-tests.lisp
 AITOOLS_COVERAGE=1 sbcl --script run-tests.lisp
 #+end_src
 
-Outside it, set =CL_SOURCE_REGISTRY= to a parent directory containing a checkout directory for each dependency. For example, put these pinned checkouts below =$HOME/src/nerima-lisp=:
-
-- Direct dependencies: cl-cli, cl-weave, cl-json-kit, cl-regex-kit, cl-codec-kit, cl-host-kit, cl-boundary-kit, cl-concurrent-kit, cl-process-kit, cl-markdown-kit, cl-parser-kit, and cl-text-similarity-kit.
-- Transitive dependencies: cl-date-kit and cl-log-kit.
-
-Use the versions pinned in =flake.nix=.
+Outside it, set =CL_SOURCE_REGISTRY= to a parent directory containing a checkout for each dependency. Check each context system in =packages/*/*/*.asd= and the test systems for their dependencies. Use the versions pinned in =flake.nix=, including their transitive dependencies. For example, put the checkouts below =$HOME/src/nerima-lisp=:
 
 #+begin_src sh
 export CL_SOURCE_REGISTRY="$HOME/src/nerima-lisp//:"
 sbcl --script run-tests.lisp
 #+end_src
 
-The =//:= suffix makes ASDF search the dependency trees below that directory. =run-tests.lisp= adds this checkout to ASDF automatically, then loads =aitools= and runs =asdf:test-system "aitools/test"=. That operation discovers registered =aitools/test/<context>= systems through ASDF. With =AITOOLS_TEST_CONTEXT= set, it loads only that context's tests; without it, it loads every context system and =aitools/test/shared=. The =aitools/test= operation signals an error when a test fails or the execution policy rejects the result, including a file in a selected test system that registers specs but executes none, or a skip or todo outside its allowlist. A file whose specs are all skipped for allowed reasons is exempt from the execution requirement. =run-tests.lisp= catches that error, prints a one-line diagnostic, and exits 1; it exits 0 when the operation completes. The per-spec report printed to stdout includes the executed count and any allowed unrun specs. =AITOOLS_COVERAGE= always measures the full test set and cannot be combined with =AITOOLS_TEST_CONTEXT=.
+The =//:= suffix makes ASDF search the dependency trees below that directory. =run-tests.lisp= adds this checkout to ASDF automatically, then loads =aitools= and runs =asdf:test-system "aitools/test"=. That operation discovers registered =aitools/test/<context>= systems through ASDF. With =AITOOLS_TEST_CONTEXT= set, it loads only that context's tests; without it, it loads every context system and =aitools/test/shared=. The =aitools/test= operation signals an error when a test fails or the execution policy rejects the result, including a file in a selected test system that registers specs but executes none, or a skip or todo outside its allowlist. In a full run, every registered spec must produce a result or an allowed skip or todo. In a context-scoped run, a file with an executed spec may contain unrun registered specs; otherwise every spec in that file must have an allowed skip or todo. =run-tests.lisp= catches that error, prints a one-line diagnostic, and exits 1; it exits 0 when the operation completes. The per-spec report printed to stdout includes the executed count and any allowed unrun specs. =AITOOLS_COVERAGE= always measures the full test set and cannot be combined with =AITOOLS_TEST_CONTEXT=.
 
 For the full-suite host gate against the Nix-delivered binary, run:
 
@@ -95,7 +90,7 @@ nix build                    # -> ./result/bin/aitools
 1. =aitools-cli-fasls= compiles and loads every FASL (compiled Lisp file) in the =aitools/cli= closure through cl-nix-forge's =lispDerivation=, without dumping an image.
 2. cl-nix-forge's =mkExecutable= runs =asdf:program-op= on =aitools/cli= over that precompiled tree in a fresh process. The fasls carry the same normalized store timestamp as their sources, so ASDF loads them without recompiling, and the dumped core never shares a heap with the compiler.
 
-The result is copied, with =cl-process-kit-spawn= added to =bin/=, into =packages.default=. The pinned cl-nix-forge is v0.6.1, whose =.asd= reader evaluates a large =.asd= such as =aitools.asd= within Nix's default =max-call-depth=; see [[file:../reference/benchmarks.org::*Known dependency issues][Benchmarks]].
+The result is copied, with =cl-process-kit-spawn= added to =bin/=, into =packages.default=. The pinned cl-nix-forge is v0.8.0, whose =.asd= reader evaluates a large =.asd= such as =aitools.asd= within Nix's default =max-call-depth=; see [[file:../reference/benchmarks.org::*Known dependency issues][Benchmarks]].
 
 * Test layout
 #+begin_src text
@@ -123,7 +118,7 @@ Each context's ASD (ASDF system definition) under =packages/= owns its library a
 
 Each =.lisp= file under =t/= must be a component of exactly one test system. The registration check excludes =t/**/fixtures/=, =t/perf/=, =t/integration/structure-budget-baselines/=, and =t/integration/structure-context-allowances/=. The two pidfd files =t/unit/process/pidfd-test.lisp= and =t/integration/process-pidfd-test.lisp= may be unregistered on hosts other than Linux x86-64 or Linux arm64.
 
-The contexts appear in load order: core kernel, protocol, workspace, text, store, then feature search, inspect, journal, edit, process, org, env, md, util, and net. A context loads after every context whose application package it calls: journal before edit (edit registers its =tx rebase= replayers with journal), inspect before edit and edit before util.
+The contexts appear in load order: core kernel, protocol, workspace, text, store, then feature search, inspect, journal, edit, process, org, env, md, util, net, and similarity. A context loads after every context whose application package it calls: journal before edit (edit registers its =tx rebase= replayers with journal), inspect before edit and edit before util.
 
 To add or move context library or presentation files, edit that context's ASD. Update =aitools.asd= when adding shared data or changing root system dependencies. To add or move context tests, edit that context's =aitools/test/<context>= components in its ASD. Shared test components belong in =aitools-test-system.lisp=.
 

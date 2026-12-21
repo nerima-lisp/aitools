@@ -76,7 +76,7 @@
                                                                       :diagnostics diagnostics
                                                                       :repairs repairs))))))
 
-(aitools.kernel.domain:define-flow (md-replace/k boundaries path section &key root lock-timeout dry-run tx display-argv expect-hash stdin on-ok on-partial on-error)
+(aitools.kernel.domain:define-flow (md-replace/k boundaries path section &key root lock-timeout dry-run tx display-argv expect-hash stdin no-diff max-diff-lines on-ok on-partial on-error)
                                    (declare (type function on-ok on-partial on-error))
                                    (let ((number (%md-section-number section)))
                                      (cond
@@ -112,8 +112,7 @@
                                         (aitools.kernel.domain:flow-call (%md-read-replacement/k boundaries "md replace")
                                                                          (:on-replacement (replacement)
                                                                                           (let ((outcome nil))
-                                                                                            (aitools.edit.application:run-write-command/k
-                                                                                             boundaries
+                                                                                            (aitools.edit.application:run-write-command/k boundaries
                                                                                              (%md-write-plan boundaries
                                                                                                              path
                                                                                                              number
@@ -126,14 +125,8 @@
                                                                                              :dry-run
                                                                                              dry-run
                                                                                              :tx
-                                                                                             tx
-                                                                                             :display-argv
-                                                                                             display-argv
-                                                                                             :on-ok
-                                                                                             (lambda (fields)
-                                                                                               (setf outcome (list :ok fields)))
-                                                                                             :on-error
-                                                                                             (lambda
+                                                                                             tx :display-argv display-argv :no-diff no-diff :max-diff-lines max-diff-lines :on-ok (lambda (fields)
+                                                                                               (setf outcome (list :ok fields))) :on-error (lambda
                                                                                                  (code message
                                                                                                        &key
                                                                                                        candidates

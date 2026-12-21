@@ -95,7 +95,6 @@
    #:scan-strings-chunk
    ;; file-facts.lisp
    #:text-content-facts
-   #:text-content-counts
    #:line-ending-name
    #:format-file-mode
    #:iso8601-from-unix

@@ -131,7 +131,7 @@
           (expect code :to-equal "input.not-found")
           (expect message :to-equal "src/missing.txt does not exist")
           (expect (repair-commands keys)
-                  :to-equal (list "aitools find src/missing.txt")))
+                  :to-equal (list "aitools find missing.txt")))
         (expect-unchanged before))))))
 
 (describe "aitools replace stdin errors"

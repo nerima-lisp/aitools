@@ -1,4 +1,5 @@
 (in-package #:aitools.kernel.test)
+(defun %unix-roundtrip-p (from-seconds to-seconds seconds) (= seconds (funcall to-seconds (funcall from-seconds seconds))))
 
 (describe "aitools.kernel.domain duration and Unix time"
   ;; The 10ms row also guards against reading `ms` as `m` plus a dangling `s`.
@@ -39,8 +40,12 @@
     (expect (universal-time-to-unix-seconds universal-time) :to-be unix-seconds)
     (expect (unix-seconds-to-universal-time unix-seconds) :to-be universal-time))
 
-  (it-property "round-trips generated Unix seconds through universal time"
-      ((seconds (gen-integer :min -100000000000 :max 100000000000)))
-    (expect (universal-time-to-unix-seconds
-             (unix-seconds-to-universal-time seconds))
-            :to-be seconds)))
+  (progn
+    (it-property "round-trips generated Unix seconds through universal time"
+        ((seconds (gen-integer :min -100000000000 :max 100000000000)))
+      (expect (%unix-roundtrip-p #'unix-seconds-to-universal-time #'universal-time-to-unix-seconds seconds) :to-be t))
+    (it "round-trips generated Unix seconds through universal time broken off-by-one epoch"
+      (let ((broken (lambda (seconds) (1+ (unix-seconds-to-universal-time seconds)))))
+        (dolist (seconds (list -100000000000 -1 0 1 100000000000))
+          (expect (%unix-roundtrip-p #'unix-seconds-to-universal-time #'universal-time-to-unix-seconds seconds) :to-be t)
+          (expect (%unix-roundtrip-p broken #'universal-time-to-unix-seconds seconds) :to-be-falsy))))))

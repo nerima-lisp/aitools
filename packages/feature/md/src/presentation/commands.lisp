@@ -68,16 +68,12 @@
                 (list (%value-option "expect-hash" "HASH" "Required SHA-256 of the current target." :required-p t)
                       (%flag-option "stdin" "Read the complete replacement section from standard input." :required-p t)
                       (%flag-option "dry-run" "Validate the replacement without writing.")
-                      (%value-option "tx" "TX" "Stage the write in this transaction."))
+                      (%value-option "tx" "TX" "Stage the write in this transaction.")
+                      (%flag-option "no-diff" "Omit diffs from changes.")
+                      (%value-option "max-diff-lines" "N" "Maximum diff lines per change." :type :integer :min 0 :default 200))
                 :handler
                 (lambda (invocation)
-                  (aitools.protocol.application:run-command-flow #'aitools.md.application:md-replace/k
-                             boundaries
-                             (positional-value invocation :path)
-                             (positional-value invocation :section)
-                             :expect-hash
-                             (option-value invocation :expect-hash)
-                             :stdin
+                  (aitools.protocol.application:run-command-flow #'aitools.md.application:md-replace/k boundaries (positional-value invocation :path) (positional-value invocation :section) :expect-hash (option-value invocation :expect-hash) :stdin
                              (and (option-value invocation :stdin) t)
                              :dry-run
                              (and (option-value invocation :dry-run) t)
@@ -88,4 +84,4 @@
                              :lock-timeout
                              (option-value invocation :lock-timeout)
                              :display-argv
-                             (rest (cl-cli:invocation-raw-argv invocation))))))
+                             (rest (cl-cli:invocation-raw-argv invocation)) :no-diff (option-value invocation :no-diff) :max-diff-lines (option-value invocation :max-diff-lines)))))

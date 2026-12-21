@@ -21,7 +21,7 @@
                       (command-line (list "aitools" "read" path))))))
 
 (aitools.kernel.domain:define-flow
-    (code-outline/k boundaries &key path (limit 200) root tx on-ok on-partial on-error)
+    (code-outline/k boundaries &key path (limit 200) (offset 0) root tx on-ok on-partial on-error)
   "`code outline`: the definitions of the file PATH, in line order."
   (declare (type function on-ok on-partial on-error))
   (aitools.kernel.domain:flow-call (call-with-session/k boundaries "code outline" :root root :tx tx)
@@ -48,12 +48,12 @@
               (:on-text (octets)
                 (let* ((definitions (file-definitions index octets))
                        (total (length definitions))
-                       (truncated (> total limit))
+                       (truncated (> total (+ offset limit)))
                        (fields (list (cons "path" (or relative absolute))
                                      (cons "lang" (aitools.text.domain:language-name
                                                    (language-index-language index)))
                                      (cons "symbols" (mapcar #'%definition-json
-                                                             (subseq definitions 0 (min limit total))))
+                                                             (subseq definitions (min offset total) (min (+ offset limit) total))))
                                      (cons "total" total)
                                      (cons "truncated" (json-boolean truncated)))))
                   (if truncated
@@ -61,7 +61,8 @@
                         (%result-fields fields
                           (list (command-line
                                  (list "aitools" "code" "outline" path
-                                       "--limit" (princ-to-string total))))))
+                                       "--offset" (princ-to-string (+ offset limit))
+                                       "--limit" (princ-to-string limit))))))
                       (aitools.kernel.domain:flow-continue :on-ok
                         (%result-fields fields)))))))))
     (:on-error (code message &key repairs)
@@ -117,7 +118,7 @@ on the pool, EMIT receiving (relative-path result) in path order."
   (coerce (aitools.text.domain:encode-utf8 name) 'octets))
 
 (aitools.kernel.domain:define-flow
-    (code-defs/k boundaries &key name prefix kind path (limit 50) root tx on-ok on-partial on-error)
+    (code-defs/k boundaries &key name prefix kind path (limit 50) (offset 0) root tx on-ok on-partial on-error)
   "`code defs`: definitions named NAME (starting with NAME under PREFIX), of
 KIND when given, in the supported-language files below PATH."
   (declare (type function on-ok on-partial on-error))
@@ -139,10 +140,10 @@ KIND when given, in the supported-language files below PATH."
           (:on-emit (relative definitions)
             (dolist (definition definitions)
               (incf total)
-              (when (<= total limit) (push (%definition-json definition relative) items)))
+              (when (and (> total offset) (<= total (+ offset limit))) (push (%definition-json definition relative) items)))
             nil)
           (:on-done (source) (declare (ignore source))
-            (let* ((truncated (> total limit))
+            (let* ((truncated (> total (+ offset limit)))
                    (fields (list (cons "defs" (nreverse items)) (cons "total" total)
                                  (cons "truncated" (json-boolean truncated)))))
               (if truncated
@@ -156,7 +157,7 @@ KIND when given, in the supported-language files below PATH."
                        (list "aitools" "code" "defs" name)
                        (when path (list path)) (when prefix (list "--prefix"))
                        (when kind (list "--kind" kind))
-                       (list "--limit" (princ-to-string total))
+                       (list "--offset" (princ-to-string (+ offset limit)) "--limit" (princ-to-string limit))
                        (when tx (list "--tx" tx)))))))
                   (aitools.kernel.domain:flow-continue
                    :on-ok (%result-fields fields)))))
@@ -168,7 +169,7 @@ KIND when given, in the supported-language files below PATH."
          :on-error code message :repairs repairs)))))
 
 (aitools.kernel.domain:define-flow
-    (code-refs/k boundaries &key name path (limit 50) root tx
+    (code-refs/k boundaries &key name path (limit 50) (offset 0) root tx
                  on-ok on-partial on-error)
   "`code refs`: the lines holding NAME as a whole word in the supported-language
 files below PATH; `kind` is `def` on a line that defines NAME."
@@ -202,7 +203,7 @@ files below PATH; `kind` is `def` on a line that defines NAME."
             (destructuring-bind (octets . lines) result
               (loop for (line kind start end) in lines
                     do (incf total)
-                       (when (<= total limit)
+                       (when (and (> total offset) (<= total (+ offset limit)))
                          (let ((text (aitools.text.domain:decode-utf8
                                       octets :start start :end end)))
                            (incf characters (length text))
@@ -216,7 +217,7 @@ files below PATH; `kind` is `def` on a line that defines NAME."
             nil)
           (:on-done (source)
             (declare (ignore source))
-            (let* ((truncated (> total limit))
+            (let* ((truncated (> total (+ offset limit)))
                    (fields
                      (list (cons "refs" (nreverse items))
                            (cons "total" total)
@@ -234,7 +235,7 @@ files below PATH; `kind` is `def` on a line that defines NAME."
                       (append
                        (list "aitools" "code" "refs" name)
                        (when path (list path))
-                       (list "--limit" (princ-to-string total))
+                       (list "--offset" (princ-to-string (+ offset limit)) "--limit" (princ-to-string limit))
                        (when tx (list "--tx" tx)))))))
                   (aitools.kernel.domain:flow-continue
                    :on-ok (%result-fields fields)))))

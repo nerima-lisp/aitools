@@ -5,14 +5,14 @@
 (in-package #:aitools.process.application)
 
 (defstruct (run-request (:constructor make-run-request
-                            (&key argv (timeout "120s") (head 50) (tail 150) grep (grep-limit 50)
-                                  (strip-ansi t) stdout-to root stdin stdin-data stdin-file cwd env))
+                            (&key argv (timeout "120s") (head 50) (tail 150) grep (grep-limit 50) matches-only (strip-ansi t) stdout-to root stdin stdin-data stdin-file cwd env))
                         (:copier nil) (:predicate nil))
   (argv nil :type list :read-only t)
   (timeout "120s" :type string :read-only t)
   (head 50 :type (integer 0) :read-only t)
   (tail 150 :type (integer 0) :read-only t)
   (grep nil :type (or null string) :read-only t)
+  (matches-only nil :type boolean :read-only t)
   (grep-limit 50 :type (integer 0) :read-only t)
   (strip-ansi t :type boolean :read-only t)
   (stdout-to nil :type (or null string) :read-only t)
@@ -39,8 +39,7 @@
            (stderr
              (summarize (aitools.process.domain:process-outcome-stderr outcome)))
            (fields
-             (aitools.process.domain:run-result-fields
-              outcome stdout stderr :stdout-path stdout-path))
+             (if (and pattern (run-request-matches-only request)) (aitools.process.domain:run-result-fields-matches-only outcome stdout stderr :stdout-path stdout-path) (aitools.process.domain:run-result-fields outcome stdout stderr :stdout-path stdout-path)))
            (limit (run-request-grep-limit request)))
       (if (or (aitools.process.domain:output-report-grep-exceeded-p stdout limit)
               (aitools.process.domain:output-report-grep-exceeded-p stderr limit))

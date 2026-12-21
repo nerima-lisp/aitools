@@ -64,8 +64,7 @@
           (expect stream :to-equal :stdout)
           (expect (aitools.test.support:envelope-value envelope "truncated") :to-be t)
           (let ((command (aitools.test.support:envelope-value envelope "next_commands" 0)))
-            (dolist (part (list "--unit paragraph" "--measure trigram" "--min 0.0" "--min-words 1"
-                                "--skip-larger-than 1MiB" "--scope all" "--limit 3" "--glob" "*.txt" "--no-ignore" "--newer 1d"
-                                "--tx" tx "a.txt" "b.txt" "c.txt"))
-              (expect (search part command) :to-be-truthy))))
+            (dolist (part (cons "--offset 1" (list "--unit paragraph" "--measure trigram" "--min 0.0" "--min-words 1"
+                                "--skip-larger-than 1MiB" "--scope all" "--limit 1" "--glob" "*.txt" "--no-ignore" "--newer 1d"
+                                "--tx" tx "a.txt" "b.txt" "c.txt"))) (expect (search part command) :to-be-truthy))))
         (%run-ok root (list "tx" "abort" tx))))))

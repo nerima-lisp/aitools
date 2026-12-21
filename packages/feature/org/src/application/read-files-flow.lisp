@@ -179,3 +179,20 @@ first path that cannot be read."
       (aitools.kernel.domain:flow-continue
        :on-error "argument.invalid" "an Org file path is required"
        :repairs (%schema-repair command "Pass an Org file or directory."))))
+
+(defun %org-page-fields (key items fields offset limit arguments paths) (let* ((total (length items))
+         (start (min offset total))
+         (end (if limit (min total (+ start limit)) total))
+         (page (subseq items start end))
+         (truncated (< end total))
+         (result (append fields
+                         (list (cons key page)
+                               (cons "count" (length page))
+                               (cons "truncated" (aitools.protocol.domain:json-boolean truncated))))))
+    (values (if truncated
+                (append result
+                        (list (cons "next_commands"
+                                    (list (aitools.protocol.domain:command-line
+                                           (append arguments (list "--offset" (princ-to-string end) "--limit" (princ-to-string (max 1 limit))) paths))))))
+                result)
+            truncated)))

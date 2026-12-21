@@ -60,9 +60,10 @@
                    "environment.busy" "environment.io"))
     (:name "info"
      :summary "Describe a path: location, kind, size, lines, words, encoding, mode, hash, and digests."
-     :description "Path fields always; content fields for an existing file. --allow-missing turns a missing path into exists:false with the path fields only. digest uses a standard algorithm (compare with sha256sum and friends); hash is aitools' change-detection hash."
+     :description "By default returns path fields and, for a file, content fields. --fields selects fields while retaining path. --allow-missing reports a missing path. --digest adds a standard digest; hash is the change-detection hash."
      :args ((:name "path" :kind "positional" :type "string" :required t :description "Path to describe.")
             (:name "--digest" :type "enum" :choices ("sha256" "sha1" "md5") :description "Add {algorithm,value} for this digest of the file bytes.")
+            (:name "--fields" :type "string, repeatable" :repeatable t :description "Return only these comma-separated fields; path is always returned.")
             (:name "--allow-missing" :type "flag" :description "Succeed with exists:false when the path does not exist."))
      :output-fields ((:name "path" :description "The path reported: workspace-relative, or absolute outside the workspace.")
                      (:name "absolute" :description "Lexical absolute path.")

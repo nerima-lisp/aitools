@@ -3,7 +3,9 @@
 (defparameter *edit-option-groups*
   `((:write
      (:key :dry-run :name "dry-run" :kind :flag :description "Validate and show the diff; write nothing.")
-     (:key :tx :name "tx" :kind :value :description "Stage the write in this tx instead of the working tree."))
+     (:key :tx :name "tx" :kind :value :description "Stage the write in this tx instead of the working tree.")
+     (:key :no-diff :name "no-diff" :kind :flag :description "Omit diffs from changes.")
+     (:key :max-diff-lines :name "max-diff-lines" :kind :value :default 200 :description "Maximum diff lines per change."))
     (:hash
      (:key :expect-hash :name "expect-hash" :kind :multi
       :description "Guard: HASH (the target) or PATH=HASH; refusal.target-changed when it differs. The hash is the one `aitools info PATH` reports: SHA-256 of the regular file the path leads to (symlinks followed), or for a symlink leading to no regular file, SHA-256 of its target text."))

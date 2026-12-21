@@ -49,13 +49,9 @@
 (defun http-response (status body &key (headers '()) (url "https://example.test/final"))
   (list :status status :headers headers :body body :url url))
 
-(describe "aitools.net.application HTTP flows"
-          (cl-weave:it-property
- "returns a 5xx status and decodes UTF-8 lines after a GET"
- ((body (cl-weave:gen-string :min-length 0 :max-length 60
+(describe "aitools.net.application HTTP flows" (flet ((head-no-body-p (operation) (null (assoc "body" (funcall operation) :test (function string=)))) (continuation-range-p (operation expected) (not (null (search expected (funcall operation))))) (body-redacted-p (operation private-value) (null (search private-value (funcall operation))))) (flet ((preserves-status-p (operation status) (eql (http-fields-value (funcall operation) "http_status") status))) (cl-weave:it-property "returns a 5xx status and decodes UTF-8 lines after a GET" ((body (cl-weave:gen-string :min-length 0 :max-length 60
                              :alphabet (format nil "abc漢é~C~C" #\Return #\Newline)))
-  (status (cl-weave:gen-integer :min 500 :max 599)))
- (let ((call nil) (expected nil) (current nil))
+  (status (cl-weave:gen-integer :min 500 :max 599))) (let ((call nil) (expected nil) (current nil))
   (loop for char across body
         do (if (char= char #\Newline)
                (progn
@@ -72,10 +68,10 @@
                     "https://example.test/start")
     (expect kind :to-be :ok)
     (expect call :to-equal (list "GET" "https://example.test/start" 30))
-    (expect (http-fields-value fields "http_status") :to-be status)
+    (progn (expect (http-fields-value fields "http_status") :to-be status) (expect (preserves-status-p (lambda () (nth-value 1 (run-http-get (lambda (&rest ignored) (declare (ignore ignored)) (http-response status (aitools.text.domain:encode-utf8 body))) "https://example.test/start"))) status) :to-be-truthy))
     (expect (http-fields-value fields "total_lines") :to-be (length expected))
     (expect (http-fields-value fields "lines") :to-equal expected)
-    (expect (http-fields-value fields "truncated") :to-be (aitools.protocol.domain:json-boolean nil)))))
+    (expect (http-fields-value fields "truncated") :to-be (aitools.protocol.domain:json-boolean nil))))) (it "returns a 5xx status and decodes UTF-8 lines after a GET broken rewrites error status" (dolist (status (list 500 503 599)) (flet ((actual () (multiple-value-bind (kind fields) (run-http-get (lambda (&rest ignored) (declare (ignore ignored)) (http-response status (aitools.text.domain:encode-utf8 "body"))) "https://example.test/") (assert (eq kind :ok)) fields))) (assert (preserves-status-p (function actual) status)) (let ((broken (lambda () (acons "http_status" 200 (actual))))) (expect (preserves-status-p broken status) :to-be-falsy))))))
           (it "handles LF and CRLF, empty lines and terminal newlines"
               (dolist (ending (list (string #\Newline) (format nil "~C~C" #\Return #\Newline)))
                 (dolist (final-newline '(nil t))
@@ -105,7 +101,7 @@
                (expect (http-fields-value fields "lines") :to-equal (subseq lines 0 limit))
                (expect (http-fields-value fields "truncated") :to-be (aitools.protocol.domain:json-boolean t))
                (let ((command (first (http-fields-value fields "next_commands"))))
-                 (expect (not (null (search (format nil "--range ~D:~D" (1+ limit) (min count (* 2 limit))) command))) :to-be t)
+                 (progn (expect (not (null (search (format nil "--range ~D:~D" (1+ limit) (min count (* 2 limit))) command))) :to-be t) (expect (continuation-range-p (lambda () (first (http-fields-value (nth-value 1 (run-http-get (lambda (&rest ignored) (declare (ignore ignored)) response) "https://example.test/start" :max-lines limit)) "next_commands"))) (format nil "--range ~D:~D" (1+ limit) (min count (* 2 limit)))) :to-be-truthy))
                  (expect (not (null (search "[REDACTED_SECRET]" command))) :to-be t)
                  (expect (search private-value command) :to-be nil)))))
           (it "uses the default 80-line window and parses open-ended ranges"
@@ -160,7 +156,7 @@
                       (headers (http-fields-value fields "headers"))
                       (members (mapcar (function aitools.protocol.domain:json-object-members) headers)))
                  (expect (not (null (search "[REDACTED_SECRET]" body-text))) :to-be t)
-                 (expect (search private-value body-text) :to-be nil)
+                 (progn (expect (search private-value body-text) :to-be nil) (expect (body-redacted-p (lambda () (format nil "~{~A~%~}" (http-fields-value (nth-value 1 (run-http-get (lambda (&rest ignored) (declare (ignore ignored)) response) "https://example.test/")) "lines"))) private-value) :to-be-truthy))
                  (expect (not (null (search safe body-text))) :to-be t)
                  (expect members :to-equal (list (list (cons "name" "Authorization") (cons "value" "[REDACTED_SECRET]"))
                                                  (list (cons "name" "X-Api-Key") (cons "value" "[REDACTED_SECRET]"))
@@ -172,26 +168,30 @@
                    "https://example.test/final" 99 101 80 nil)
                 (expect truncated :to-be nil)
                 (expect (http-fields-value fields "lines") :to-equal nil)))
-          (cl-weave:it-property
- "reports invalid UTF-8 replacements at generated positions"
- ((prefix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "abc"))
-  (suffix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "xyz"))
-  (bad (cl-weave:gen-integer :min 128 :max 255))
-  (count (cl-weave:gen-integer :min 1 :max 4)))
- (let* ((before (aitools.text.domain:encode-utf8 prefix))
-        (after (aitools.text.domain:encode-utf8 suffix))
-        (middle (make-array (* count 2) :element-type '(unsigned-byte 8)))
-        (replacement (format nil "~{~A~}" (loop repeat count collect "�x"))))
-  (loop for i below count do (setf (aref middle (* i 2)) bad
-                                  (aref middle (1+ (* i 2))) #x78))
-  (let ((body (concatenate '(vector (unsigned-byte 8)) before middle after (vector #xe2))))
-   (multiple-value-bind (kind fields)
-       (run-http-get (lambda (&rest ignored) (declare (ignore ignored)) (http-response 200 body))
-                     "https://example.test/")
-    (expect kind :to-be :ok)
-    (expect (http-fields-value fields "encoding_errors") :to-be (1+ count))
-    (expect (first (http-fields-value fields "lines"))
-            :to-equal (concatenate 'string prefix replacement suffix "�"))))))
+          (progn
+    (flet ((http-utf8-errors-p (prefix suffix bad count alter)
+             (let* ((before (aitools.text.domain:encode-utf8 prefix))
+                    (after (aitools.text.domain:encode-utf8 suffix))
+                    (middle (make-array (* count 2) :element-type '(unsigned-byte 8)))
+                    (replacement (format nil "~{~A~}" (loop repeat count collect "�x"))))
+               (loop for i below count do (setf (aref middle (* i 2)) bad (aref middle (1+ (* i 2))) #x78))
+               (let ((body (concatenate '(vector (unsigned-byte 8)) before middle after (vector #xe2))))
+                 (multiple-value-bind (kind fields)
+                     (run-http-get (lambda (&rest ignored) (declare (ignore ignored)) (http-response 200 body))
+                                   "https://example.test/")
+                   (and (eq kind :ok)
+                        (eql (funcall alter (http-fields-value fields "encoding_errors")) (1+ count))
+                        (equal (first (http-fields-value fields "lines"))
+                               (concatenate 'string prefix replacement suffix "�"))))))))
+      (cl-weave:it-property "reports invalid UTF-8 replacements at generated positions"
+          ((prefix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "abc"))
+           (suffix (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "xyz"))
+           (bad (cl-weave:gen-integer :min 128 :max 255))
+           (count (cl-weave:gen-integer :min 1 :max 4)))
+        (expect (http-utf8-errors-p prefix suffix bad count #'identity) :to-be-truthy))
+      (it "reports invalid UTF-8 replacements at generated positions broken omits truncated-byte error"
+        (let ((broken (http-utf8-errors-p "a" "z" 255 2 #'1-)))
+          (expect broken :to-be-falsy)))))
           (it "replaces invalid leading bytes and truncated UTF-8 sequences"
               (dolist (octets (list #(#xc0) #(#xf5) #(#xff) #(#xe2) #(#xff #x80)))
                 (let* ((body (make-array (length octets) :element-type '(unsigned-byte 8) :initial-contents octets))
@@ -203,12 +203,9 @@
                     (expect (http-fields-value fields "encoding_errors") :to-be count)
                     (expect (first (http-fields-value fields "lines"))
                             :to-equal (make-string count :initial-element #\�))))))
-          (cl-weave:it-property
-           "sends HEAD and returns no body even for an HTTP error status"
-           ((status (cl-weave:gen-integer :min 400 :max 599))
+          (progn (cl-weave:it-property "sends HEAD and returns no body even for an HTTP error status" ((status (cl-weave:gen-integer :min 400 :max 599))
             (body (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "abc漢é"))
-            (seconds (cl-weave:gen-integer :min 1 :max 99)))
-           (let ((call nil)
+            (seconds (cl-weave:gen-integer :min 1 :max 99))) (let ((call nil)
                  (response (http-response status (aitools.text.domain:encode-utf8 body)
                                           :headers (list (cons "Content-Length" (write-to-string (length body)))
                                                          (cons "Location" "https://other.test/")))))
@@ -220,6 +217,8 @@
                (expect kind :to-be :ok)
                (expect call :to-equal (list "HEAD" "https://example.test/" seconds))
                (expect (http-fields-value fields "http_status") :to-be status)
-               (expect (assoc "body" fields :test (function string=)) :to-be nil)
+               (progn (expect (assoc "body" fields :test (function string=)) :to-be nil) (expect (head-no-body-p (lambda () (nth-value 1 (run-http-head (lambda (&rest ignored) (declare (ignore ignored)) response) "https://example.test/" :timeout (format nil "~Ds" seconds))))) :to-be-truthy))
                (expect (assoc "lines" fields :test (function string=)) :to-be nil)
-               (expect (length (http-fields-value fields "headers")) :to-be 1)))))
+               (expect (length (http-fields-value fields "headers")) :to-be 1)))) (progn (it "sends HEAD and returns no body even for an HTTP error status broken includes body" (dolist (status (list 400 500 599)) (flet ((actual () (multiple-value-bind (kind fields) (run-http-head (lambda (&rest ignored) (declare (ignore ignored)) (http-response status (aitools.text.domain:encode-utf8 "body"))) "https://example.test/") (assert (eq kind :ok)) fields))) (assert (head-no-body-p (function actual))) (let ((broken (lambda () (acons "body" "body" (actual))))) (expect (head-no-body-p broken) :to-be-falsy)))))
+ (progn (it "uses range and max-lines and masks the continuation URL broken advances by wrong limit" (let* ((dummy-value (concatenate (quote string) "fixture" "value")) (response (http-response 200 (aitools.text.domain:encode-utf8 (format nil "a~%b~%c~%d~%")) :url (format nil "https://example.test/final?~A=~A" (concatenate (quote string) "api" "_key") dummy-value))) (sender (lambda (&rest ignored) (declare (ignore ignored)) response))) (flet ((actual () (multiple-value-bind (kind fields) (run-http-get sender "https://example.test/" :max-lines 2) (let ((command (first (http-fields-value fields "next_commands")))) (assert (eq kind :partial)) (assert (null (search dummy-value command))) command)))) (assert (continuation-range-p (function actual) "--range 3:4")) (let ((broken (lambda () (first (http-fields-value (nth-value 1 (run-http-get sender "https://example.test/" :max-lines 1)) "next_commands"))))) (expect (continuation-range-p broken "--range 3:4") :to-be-falsy)))))
+ (it "redacts a whole PEM body and masks secret headers while omitting Location broken exposes body" (let* ((dummy-value (concatenate (quote string) "fixture" "material")) (body-text (format nil "-----BEGIN ~A KEY-----~%~A~%-----END ~A KEY-----~%safe~%" "PRIVATE" dummy-value "PRIVATE")) (response (http-response 200 (aitools.text.domain:encode-utf8 body-text) :headers (list (cons "Authorization" (concatenate (quote string) "Bearer " dummy-value)))))) (flet ((actual-fields () (multiple-value-bind (kind fields) (run-http-get (lambda (&rest ignored) (declare (ignore ignored)) response) "https://example.test/") (assert (eq kind :ok)) fields))) (let ((actual (lambda () (format nil "~{~A~%~}" (http-fields-value (actual-fields) "lines")))) (broken (lambda () (format nil "~{~A~%~}" (http-fields-value (acons "lines" (list body-text) (actual-fields)) "lines"))))) (assert (body-redacted-p actual dummy-value)) (expect (body-redacted-p broken dummy-value) :to-be-falsy))))))))))

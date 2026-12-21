@@ -30,11 +30,14 @@
    :name "history" :description (%summary "history")
    :positionals (list (make-positional :key :path :name "path" :required-p nil))
    :options (list (make-option :name "limit" :kind :value :type :integer :min 1 :default 50
-                               :description "Ops returned."))
+                               :description "Ops returned.")
+                  (make-option :name "offset" :kind :value :type :integer :min 0 :default 0
+                               :description "Ops skipped."))
    :handler (lambda (invocation)
               (aitools.protocol.application:run-command-flow #'aitools.journal.application:history-flow boundaries (%context invocation)
                          :path (positional-value invocation :path)
-                         :limit (option-value invocation :limit)))))
+                         :limit (option-value invocation :limit)
+                         :offset (option-value invocation :offset)))))
 
 (defun %undo-command (boundaries)
   (make-command

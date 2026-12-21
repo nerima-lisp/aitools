@@ -1,25 +1,7 @@
 (in-package #:aitools.edit.application)
 
 (aitools.kernel.domain:define-flow
-  (%run-write-operation/k boundaries
-                          store
-                          write-plan
-                          workspace-root
-                          workspace-store
-                          hash-entries
-                          paths
-                          area
-                          temporary-root
-                          command-line
-                          expect-count
-                          lock-timeout-ms
-                          dry-run
-                          tx
-                          argv
-                          extra
-                          &key
-                          on-ok
-                          on-error)
+  (%run-write-operation/k boundaries store write-plan workspace-root workspace-store hash-entries paths area temporary-root command-line expect-count lock-timeout-ms dry-run tx argv extra no-diff diff-limit &key on-ok on-error)
   (labels ((rejected (code message &key candidates diagnostics conflicts repairs path)
              (if path
                  (aitools.kernel.domain:flow-continue
@@ -54,7 +36,7 @@
              (aitools.kernel.domain:flow-continue
                :on-ok
                (%with-extra-fields
-                (apply #'aitools.store.domain:write-result-fields results keys)
+                (apply (function aitools.store.domain:write-result-fields) results :no-diff no-diff :max-diff-lines diff-limit :max-changes-with-diff (cdr (assoc :limit-changes extra)) keys)
                 extra))))
     (handler-case
         (cond

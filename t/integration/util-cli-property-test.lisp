@@ -27,34 +27,35 @@
       (expect code :to-be 1)
       (expect (aitools.test.support:envelope-value envelope "error" "code") :to-equal "argument.invalid")))
 
-  (cl-weave:it-property "round-trips arbitrary file bytes through base64"
-      ((bytes (cl-weave:gen-list (cl-weave:gen-integer :min 0 :max 255)
-                                 :min-length 0 :max-length 32)))
-    (let* ((octets (coerce bytes (quote (vector (unsigned-byte 8)))))
-           (expected-hex (aitools.util.test::hex-oracle bytes)))
-      (multiple-value-bind (valid text)
-          (handler-case (values t (sb-ext:octets-to-string octets :external-format :utf-8))
-            (sb-int:character-decoding-error () (values nil nil)))
-        (uiop:with-temporary-file (:pathname path :type "bin"
-                                   :element-type (quote (unsigned-byte 8))
-                                   :stream stream :direction :output)
-          (write-sequence octets stream)
-          (finish-output stream)
-          (multiple-value-bind (code envelope)
-              (run-util-command "util" "encode" "base64" "--content-file"
-                                (uiop:native-namestring path))
-            (expect code :to-be 0)
-            (multiple-value-bind (decode-code decoded)
-                (run-util-command "util" "decode" "base64" "--content"
-                                  (aitools.test.support:envelope-value envelope "output"))
-              (expect decode-code :to-be 0)
-              (expect (aitools.test.support:envelope-value decoded "bytes") :to-be (length bytes))
-              (if valid
-                  (expect (aitools.test.support:envelope-value decoded "output") :to-equal text)
-                  (progn
-                    (expect (aitools.test.support:envelope-value decoded "binary") :to-be t)
-                    (expect (aitools.test.support:envelope-value decoded "output_hex")
-                            :to-equal expected-hex)))))))))
+  (progn
+    (flet ((base64-file-p (bytes alter)
+             (let* ((octets (coerce bytes '(vector (unsigned-byte 8))))
+                    (expected-hex (aitools.util.test::hex-oracle bytes)))
+               (multiple-value-bind (valid text)
+                   (handler-case (values t (sb-ext:octets-to-string octets :external-format :utf-8))
+                     (sb-int:character-decoding-error () (values nil nil)))
+                 (uiop:with-temporary-file (:pathname path :type "bin" :element-type '(unsigned-byte 8)
+                                            :stream stream :direction :output)
+                   (write-sequence octets stream)
+                   (finish-output stream)
+                   (multiple-value-bind (code envelope)
+                       (run-util-command "util" "encode" "base64" "--content-file" (uiop:native-namestring path))
+                     (multiple-value-bind (decode-code decoded)
+                         (run-util-command "util" "decode" "base64" "--content"
+                                           (aitools.test.support:envelope-value envelope "output"))
+                       (and (= code 0) (= decode-code 0)
+                            (eql (aitools.test.support:envelope-value decoded "bytes") (length bytes))
+                            (if valid
+                                (equal (funcall alter (aitools.test.support:envelope-value decoded "output")) text)
+                                (and (eq (aitools.test.support:envelope-value decoded "binary") t)
+                                     (equal (funcall alter (aitools.test.support:envelope-value decoded "output_hex"))
+                                            expected-hex)))))))))))
+      (cl-weave:it-property "round-trips arbitrary file bytes through base64"
+          ((bytes (cl-weave:gen-list (cl-weave:gen-integer :min 0 :max 255) :min-length 0 :max-length 32)))
+        (expect (base64-file-p bytes #'identity) :to-be-truthy))
+      (it "round-trips arbitrary file bytes through base64 broken drops last decoded byte"
+        (let ((broken (base64-file-p '(0 255 1 254) (lambda (text) (subseq text 0 (- (length text) 2))))))
+          (expect broken :to-be-falsy)))))
 
   (it "reports input.not-found for a missing --content-file"
     (multiple-value-bind (code envelope) (run-util-command "util" "tokens" "--content-file" "/nonexistent/aitools-util-test")
@@ -103,35 +104,38 @@
         (expect (find name names :test #'string=) :to-equal name)))))
 
 (describe "aitools util edit boundary handoff"
-  (cl-weave:it-property "passes generated host and store capabilities to the write flow"
-      ((tag (cl-weave:gen-string :min-length 1 :max-length 20
-                                 :alphabet "abcdefghijklmnopqrstuvwxyz")))
-    (let* ((directory (concatenate (quote string) "/" tag))
-           (host (aitools.workspace.infrastructure:make-host-workspace-boundaries
-                  :current-directory (lambda () directory)))
-           (store (lambda (&rest arguments) (declare (ignore arguments)) tag))
-           (boundaries (cl-boundary-kit:boundary-context-with
-                        (cl-boundary-kit:boundary-context-with
-                         (cl-boundary-kit:make-boundary-context) :workspace-host host)
-                        :open-store store))
-           (seen nil))
-      (cl-weave:with-mocked-functions
-          (((symbol-function (quote aitools.edit.application:run-write-command/k))
-            (lambda (received plan &rest arguments)
-              (declare (ignore plan))
-              (let ((received-host
-                      (cl-boundary-kit:boundary-context-require received :workspace-host))
-                    (received-store
-                      (cl-boundary-kit:boundary-context-require received :open-store)))
-                (setf seen
-                      (list (cl-boundary-kit:working-directory-get
-                             (cl-boundary-kit:boundary-context-require received-host :working-directory))
-                            (funcall received-store))))
-              (funcall (getf arguments :on-ok) nil))))
-        (aitools.util.application::%write-decoded boundaries "hex" "6869" #(104 105) "/out"
-         :on-ok (function identity)
-         :on-error (lambda (&rest arguments) (declare (ignore arguments)))))
-      (expect seen :to-equal (list directory tag))))
+  (progn
+    (flet ((handoff-p (tag select-store)
+             (let* ((directory (concatenate 'string "/" tag))
+                    (host (aitools.workspace.infrastructure:make-host-workspace-boundaries
+                           :current-directory (lambda () directory)))
+                    (store (lambda (&rest arguments) (declare (ignore arguments)) tag))
+                    (boundaries (cl-boundary-kit:boundary-context-with
+                                 (cl-boundary-kit:boundary-context-with (cl-boundary-kit:make-boundary-context)
+                                                                       :workspace-host host)
+                                 :open-store (funcall select-store store)))
+                    (seen nil))
+               (cl-weave:with-mocked-functions
+                   (((symbol-function 'aitools.edit.application:run-write-command/k)
+                     (lambda (received plan &rest arguments)
+                       (declare (ignore plan))
+                       (let ((received-host (cl-boundary-kit:boundary-context-require received :workspace-host))
+                             (received-store (cl-boundary-kit:boundary-context-require received :open-store)))
+                         (setf seen (list (cl-boundary-kit:working-directory-get
+                                           (cl-boundary-kit:boundary-context-require received-host :working-directory))
+                                          (funcall received-store))))
+                       (funcall (getf arguments :on-ok) nil))))
+                 (aitools.util.application::%write-decoded boundaries "hex" "6869" #(104 105) "/out"
+                  :on-ok #'identity :on-error (lambda (&rest arguments) (declare (ignore arguments)))))
+               (equal seen (list directory tag)))))
+      (cl-weave:it-property "passes generated host and store capabilities to the write flow"
+          ((tag (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abcdefghijklmnopqrstuvwxyz")))
+        (expect (handoff-p tag #'identity) :to-be-truthy))
+      (it "passes generated host and store capabilities to the write flow broken swaps store capability"
+        (let ((broken (handoff-p "correct"
+                        (lambda (store) (lambda (&rest args) (declare (ignore args))
+                                          (concatenate 'string (funcall store) "-wrong"))))))
+          (expect broken :to-be-falsy)))))
   (it "passes the same workspace and store objects to the write flow"
     (let* ((host (aitools.workspace.infrastructure:make-host-workspace-boundaries))
            (store (function identity))

@@ -1,7 +1,6 @@
 (in-package #:aitools.net.test)
 
-(cl-weave:describe "aitools.net.infrastructure HTTP client edge behavior"
-  (cl-weave:it "checks scheme and missing-component boundaries"
+(cl-weave:describe "aitools.net.infrastructure HTTP client edge behavior" (flet ((scheme-contract-p (operation uri supported) (eq (not (null (funcall operation uri))) supported))) (cl-weave:it "checks scheme and missing-component boundaries"
     (dolist (case (list (cons "http" t) (cons "HTTP" t)
                         (cons "https" t) (cons "HTTPS" t)
                         (cons "ftp" nil) (cons "" nil)))
@@ -67,8 +66,7 @@
       (cl-weave:with-mocked-functions
           (((symbol-function (quote http-kit:http-uri-scheme))
             (lambda (ignored) (declare (ignore ignored)) scheme)))
-        (expect (not (null (aitools.net.infrastructure::%valid-http-uri-p uri)))
-                :to-be supported)
+        (progn (expect (not (null (aitools.net.infrastructure::%valid-http-uri-p uri))) :to-be supported) (expect (scheme-contract-p (function aitools.net.infrastructure::%valid-http-uri-p) uri supported) :to-be-truthy))
         (expect (first (http-test-error
                         (lambda () (aitools.net.infrastructure::%parse-request-uri uri))))
                 :to-equal (if supported nil "argument.invalid")))))
@@ -206,4 +204,4 @@
                 (expect (first failure) :to-equal "argument.invalid")
                 (expect lookup-count :to-be 0)
                 (expect send-count :to-be 0)))))))
-)
+ (cl-weave:it "accepts only HTTP and HTTPS URI schemes broken FTP allowance" (let ((uri (http-kit:parse-http-uri "http://origin.test/"))) (cl-weave:with-mocked-functions (((symbol-function (quote http-kit:http-uri-scheme)) (lambda (ignored) (declare (ignore ignored)) "ftp"))) (assert (scheme-contract-p (function aitools.net.infrastructure::%valid-http-uri-p) uri nil)) (let ((broken (lambda (value) (or (aitools.net.infrastructure::%valid-http-uri-p value) (string-equal (http-kit:http-uri-scheme value) "ftp"))))) (expect (scheme-contract-p broken uri nil) :to-be-falsy)))))))

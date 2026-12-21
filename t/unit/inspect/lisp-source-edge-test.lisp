@@ -58,5 +58,5 @@
       (expect (multiple-value-list
                (aitools.inspect.domain::%valid-utf8-text-counts bytes 3))
               :to-equal '(1 1 2 2 t))
-      (expect (multiple-value-list (text-content-counts bytes))
+      (expect (multiple-value-list (aitools.inspect.domain::text-content-counts bytes))
               :to-equal '(1 1 2 2)))))

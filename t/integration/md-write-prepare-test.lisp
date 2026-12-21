@@ -73,16 +73,25 @@
           (expect (nth 2 outcome) :to-equal "input.syntax-error")
           (expect (length (fifth outcome)) :to-be 1)))))
 
+  (flet ((plan-p (heading body alter)
+         (%with-md-write-view (root boundaries view)
+           (aitools.test.support:write-text (concatenate 'string root "/notes.md")
+                                            (format nil "# ~A~%~A~%" heading body))
+           (let ((outcome (funcall alter
+                            (%md-prepare-values boundaries view 1
+                              (sb-ext:string-to-octets (format nil "# ~A~%new~%" heading)
+                                                       :external-format :utf-8)))))
+             (and (null (nth 2 outcome))
+                  (= (length (first outcome)) 1)
+                  (eql (cdr (assoc "section" (second outcome) :test #'string=)) 1)
+                  (equal (cdr (assoc "heading" (second outcome) :test #'string=)) heading))))))
   (cl-weave:it-property "returns a plan carrying the generated heading and body"
       ((heading (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdef123"))
        (body (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "xyz18 é漢")))
-    (%with-md-write-view (root boundaries view)
-      (aitools.test.support:write-text (concatenate 'string root "/notes.md")
-                                       (format nil "# ~A~%~A~%" heading body))
-      (let ((outcome (%md-prepare-values
-                      boundaries view 1
-                      (sb-ext:string-to-octets (format nil "# ~A~%new~%" heading) :external-format :utf-8))))
-        (expect (nth 2 outcome) :to-be nil)
-        (expect (length (first outcome)) :to-be 1)
-        (expect (cdr (assoc "section" (second outcome) :test #'string=)) :to-be 1)
-        (expect (cdr (assoc "heading" (second outcome) :test #'string=)) :to-equal heading)))))
+    (expect (plan-p heading body #'identity) :to-be-truthy))
+  (it "returns a plan carrying the generated heading and body broken drops heading"
+    (let ((broken (plan-p "Alpha" "body"
+                    (lambda (outcome)
+                      (list (first outcome) (remove "heading" (second outcome) :key #'car :test #'equal)
+                            (third outcome))))))
+      (expect broken :to-be-falsy)))))

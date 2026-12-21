@@ -1,0 +1,46 @@
+(in-package #:aitools.integration.batch-test)
+
+(defun review-result (args)
+  (multiple-value-bind (code envelope) (run-aitools args)
+    (unless (member code '(0 3)) (error "Unexpected exit ~S for ~S: ~S" code args envelope))
+    envelope))
+
+(describe "S5 output options through dispatch"
+  (it "run matches-only preserves matches and omits head and tail only with grep"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (let* ((command '("run" "--grep" "needle" "--" "printf" "needle\nother\n"))
+             (normal (review-result command))
+             (compact (review-result (append '("run" "--matches-only") (rest command))))
+             (without-grep (review-result '("run" "--matches-only" "--" "printf" "needle"))))
+        (expect (value compact "stdout" "matches") :to-equalp (value normal "stdout" "matches"))
+        (expect (value normal "stdout" "head") :to-be-truthy)
+        (expect (value compact "stdout" "head") :to-be nil)
+        (expect (value compact "stderr" "tail") :to-be nil)
+        (expect (value without-grep "stdout" "head") :to-be-truthy))))
+
+  (it "info fields select only requested fields and reject unknown names"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (put "a.txt" "abc")
+      (let* ((all (review-result '("info" "a.txt")))
+             (selected (review-result '("info" "a.txt" "--fields" "size,hash")))
+             (repeated (review-result '("info" "a.txt" "--fields" "size" "--fields" "hash"))))
+        (dolist (key '("size" "hash"))
+          (expect (value selected key) :to-equal (value all key))
+          (expect (value selected key) :to-equal (value repeated key)))
+        (expect (value selected "mtime") :to-be nil))
+      (multiple-value-bind (code envelope) (run-aitools '("info" "a.txt" "--fields" "not-a-field"))
+        (expect code :to-be 1)
+        (expect (value envelope "error" "code") :to-equal "argument.invalid"))))
+
+  (it "find paths returns the paths of the flat results in the same order"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (dolist (path '("a.txt" "b.txt" "c.txt")) (put path path))
+      (let* ((flat (review-result '("find" "." "--type" "file" "--output" "flat")))
+             (paths (review-result '("find" "." "--type" "file" "--output" "paths"))))
+        (expect (length (value paths "paths")) :to-be 3)
+        (expect (coerce (value paths "paths") 'list)
+                :to-equal (map 'list (lambda (item) (value item "path")) (value flat "items")))
+        (expect (value paths "items") :to-be nil)))))

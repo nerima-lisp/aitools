@@ -31,7 +31,6 @@
    #:workspace-entry-mode
    #:workspace-entry-device
    #:workspace-entry-inode
-   #:entry-order-key
    #:sort-entries
    ;; wildmatch.lisp
    #:wildmatch

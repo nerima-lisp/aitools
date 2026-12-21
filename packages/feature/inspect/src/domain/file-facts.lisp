@@ -51,7 +51,7 @@ U+FFFD substitution is counted exactly as DECODE-TEXT-LINES counts it."
         (tally line-start length)))
     (values line-count words max-chars (+ sum-line-length (max 0 (1- line-count))))))
 
-(defun %valid-utf8-text-counts (octets start)
+(defun %valid-utf8-text-counts (octets start &key with-ending)
   "(VALUES lines words max-line-chars characters T) for OCTETS[START:] counted
 directly on the bytes as strict UTF-8 (RFC 3629), or (VALUES 0 0 0 0 NIL) when
 a byte is not part of a valid sequence. A codepoint is one column; U+3000 (the
@@ -116,17 +116,20 @@ on bytes exactly as SPLIT-TEXT-LINES + LINE-TEXT-LENGTH run on characters."
               (t (invalid)))))
         (when (> cur-len 0)
           (end-line cur-len (- cur-len (if (>= cr-run 1) 1 0))))
-        (values line-count words max-chars (+ characters (max 0 (1- line-count))) t
-                (cond ((and (zerop lf) (zerop crlf)) :none)
-                      ((zerop lf) :crlf)
-                      ((zerop crlf) :lf)
-                      (t :mixed)))))))
+        (let ((total (+ characters (max 0 (1- line-count)))))
+          (if with-ending
+              (values line-count words max-chars total t
+                      (cond ((and (zerop lf) (zerop crlf)) :none)
+                            ((zerop lf) :crlf)
+                            ((zerop crlf) :lf)
+                            (t :mixed)))
+              (values line-count words max-chars total t)))))))
 
 (defun text-content-facts (octets &key (counts t))
   "Return text counts, UTF-8 validity, line ending, final newline, and BOM."
   (let ((start (utf8-bom-length octets)))
     (multiple-value-bind (lines words max-chars characters valid ending)
-        (%valid-utf8-text-counts octets start)
+        (%valid-utf8-text-counts octets start :with-ending t)
       (unless valid
         (when counts
           (multiple-value-setq (lines words max-chars characters)

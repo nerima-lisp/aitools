@@ -76,14 +76,21 @@
   (it "reports the length budget at its limit"
     (expect (calc-failure (make-string 4097 :initial-element #\1))
             :to-equal '(4096 "expression exceeds 4096 characters")))
-  (it-property "reports an invalid byte after generated valid ASCII expression prefixes"
-      ((left (gen-integer :min 0 :max 100000))
-       (right (gen-integer :min 0 :max 100000))
-       (space (gen-integer :min 0 :max 20)))
-    (let* ((prefix (format nil "~D + ~D~A" left right (make-string space :initial-element #\Space)))
-           (text (concatenate 'string prefix "$")))
-      (expect (calc-failure text)
-              :to-equal (list (length (string-bytes prefix)) "unexpected character"))))
+  (flet ((invalid-expression-offset-p (prefix parser)
+           (equal (funcall parser (concatenate 'string prefix "$"))
+                  (list (length (string-bytes prefix)) "unexpected character"))))
+    (it-property "reports an invalid byte after generated valid ASCII expression prefixes"
+        ((left (gen-integer :min 0 :max 100000))
+         (right (gen-integer :min 0 :max 100000))
+         (space (gen-integer :min 0 :max 20)))
+      (expect (invalid-expression-offset-p (format nil "~D + ~D~A" left right (make-string space :initial-element #\Space))
+                                           #'calc-failure) :to-be-truthy))
+    (it "reports an invalid byte after generated valid ASCII expression prefixes broken shifts offset"
+      (dolist (prefix (list "1+2" "123 + 4 " "0"))
+        (let ((broken (invalid-expression-offset-p prefix
+                        (lambda (text) (let ((actual (calc-failure text)))
+                                         (list (1+ (first actual)) (second actual)))))))
+          (expect broken :to-be-falsy)))))
 
   (it "accepts chained powers and nested calls at the depth limit and rejects the next"
     (loop for depth from 63 to 65

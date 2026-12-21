@@ -52,15 +52,13 @@
                                 "[the error envelope](errors.org#the-error-envelope) for its fields and "
                                 "how to use the suggested command. "
                                 *org-paths-description*)
-     :args (,*org-paths-arg*
-            (:name "--match" :type "string" :required t
+     :args (,*org-paths-arg* (:name "--limit" :type "integer" :description "Maximum entries.") (:name "--offset" :type "integer" :default 0 :description "Entries skipped.") (:name "--match" :type "string" :required t
              :description ,(concatenate 'string
                                         "Org match syntax covers tag, TODO, level, property, and planning predicates. "
                                         "`+` means AND; a vertical bar separates OR alternatives; for example, "
                                         "`work+LEVEL=2/TODO` combines tag, level, and TODO. "
                                         "Relative planning dates use `--at` as their reference date; for example, "
-                                        "`DEADLINE<\"<today>\"`. This is not a title substring search."))
-            (:name "--at" :type "string" :required t
+                                        "`DEADLINE<\"<today>\"`. This is not a title substring search.")) (:name "--at" :type "string" :required t
              :description ,(concatenate 'string
                                         "Zone-less local datetime in `YYYY-MM-DDTHH:MM:SS` form; "
                                         "seconds must be `00` because the Org time context has minute precision."))
@@ -83,8 +81,7 @@
                                     "tags is a string array. "
                                     "heading_path is an array of `{title,index}` objects from root to match. "
                                     "Each index is the one-based ordinal among siblings with the same title and parent. "
-                                    "Matches are grouped by path in lexicographic order."))
-                     (:name "count" :description "Number of matching headings."))
+                                    "Matches are grouped by path in lexicographic order.")) (:name "count" :description "Number of matching headings.") (:name "truncated" :description "Whether more results remain."))
      :error-codes ("argument.invalid" "input.not-found" "input.not-utf8"
                    "input.unsupported-format" "input.syntax-error" "refusal.too-large"
                    "refusal.outside-workspace" "refusal.not-a-file" "environment.io" "internal.unexpected"))

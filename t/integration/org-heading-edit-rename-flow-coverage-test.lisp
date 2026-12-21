@@ -148,7 +148,7 @@
   "(key type min required-p) of each option the command declares beyond selection, time, and write options."
   (loop for option in (cl-cli:command-options command)
         for key = (cl-cli::option-key option)
-        unless (member key '(:match :heading-path :at :tz :dst-policy :dry-run :tx))
+        unless (member key '(:match :heading-path :at :tz :dst-policy :dry-run :tx :no-diff :max-diff-lines))
           collect (list key (cl-cli::option-value-type option)
                         (cl-cli::option-value-min option)
                         (cl-cli::option-required-p option))))

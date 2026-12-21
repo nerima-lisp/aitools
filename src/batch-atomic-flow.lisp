@@ -1,4 +1,28 @@
 (in-package #:aitools/cli)
+(defun %run-elements (app registry argvs globals tx continue-on-error)
+  "Dispatch every element (with `--tx TX` when TX). Returns (values results
+failure), FAILURE being (index argv envelope) of the first failing element
+or NIL; after it every element is skipped unless CONTINUE-ON-ERROR."
+  (let ((failure nil) (results '()))
+    (loop for argv in argvs
+          for index from 0
+          do (if (and failure (not continue-on-error))
+                 (push (%skipped argv) results)
+                 (multiple-value-bind (code envelope)
+                     (%dispatch-captured app registry (append globals (%batch-insert-output-args app (if tx (%with-tx app argv tx) argv) *batch-output-options*)))
+                   (push envelope results)
+                   (unless (or failure (member code '(0 3)))
+                     (setf failure (list index argv envelope))))))
+    (values (nreverse results) failure)))
+
+(defun %element-failure-message (failure count)
+  (destructuring-bind (index argv envelope) failure
+    (format nil "element ~D of ~D (~{~A~^ ~}) failed: ~A" index count argv (%member envelope "error" "message"))))
+
+(defun %batch-without-diff (change) (aitools.protocol.domain:json-object-from-alist (remove-if (lambda (member) (member (car member) (list "diff" "diff_truncated") :test (function string=))) (json-kit:json-object-members change))))
+(defun %batch-output-args (invocation options) (let ((available (cl-cli:command-options (invocation-command invocation)))) (flet ((supports (name) (some (lambda (option) (member name (cl-cli:option-names option) :test (function string=))) available))) (append (when (and (getf options :no-diff) (supports "no-diff") (not (option-value invocation :no-diff))) (list "--no-diff")) (when (and (getf options :limit-explicit) (supports "max-diff-lines") (member (cl-cli:option-value-source invocation :max-diff-lines) (list nil :default))) (list "--max-diff-lines" (princ-to-string (getf options :limit))))))))
+(defun %batch-insert-output-args (app argv options) (let* ((invocation (%element-invocation app argv)) (args (and invocation (%batch-output-args invocation options))) (commands (and invocation (invocation-command-path invocation)))) (if (or (null commands) (null args)) argv (loop with remaining = commands for tail on argv for position from 0 for token = (car tail) do (cond ((and (plusp (length token)) (char= (char token 0) #\-)) (when (and (not (find #\= token)) (find-if (lambda (option) (and (eq (cl-cli:option-kind option) :value) (member (string-left-trim "-" token) (cl-cli:option-names option) :test (function string=)))) (cl-cli:app-global-options app))) (setf tail (cdr tail)) (incf position))) ((member token (cons (command-name (first remaining)) (cl-cli:command-aliases (first remaining))) :test (function string=)) (pop remaining) (when (null remaining) (return (append (subseq argv 0 (1+ position)) args (cdr tail))))))))))
+(defun %batch-strip-child-diff (result) (let ((changes (%member result "changes"))) (if (or (null changes) (%member result "dry_run")) result (aitools.protocol.domain:json-object-from-alist (loop for member in (json-kit:json-object-members result) for key = (car member) unless (string= key "next_commands") collect (if (string= key "changes") (cons key (map (quote vector) (function %batch-without-diff) changes)) member))))))
 
 (aitools.kernel.domain:define-flow
     (%atomic-commit-failed abort-tx tx committed results globals &key on-error)
@@ -73,7 +97,10 @@
         (let ((tx (%member begun "tx")))
           (flet ((abort-tx ()
                    (%dispatch-captured app registry
-                                       (append globals (list "tx" "abort" tx)))))
+                                       (append globals (list "tx" "abort" tx))))
+              (success-fields (results committed) (append
+                          (list (cons "results" (if results (mapcar (function %batch-strip-child-diff) results) #())) (cons "tx" tx))
+                          (loop for key in (list "changes" "op_id" "next_commands") for value = (%member committed key) when (and value (not (and (getf *batch-output-options* :no-diff) (string= key "next_commands")))) collect (cons key (if (and (getf *batch-output-options* :no-diff) (string= key "changes")) (map (quote vector) (function %batch-without-diff) value) value))))))
             (multiple-value-bind (results failure)
                 (%run-elements app registry argvs globals tx nil)
               (if failure
@@ -121,7 +148,7 @@
                              :repairs repairs)))))
                   (multiple-value-bind (code committed)
                       (%dispatch-captured app registry
-                                          (append globals (list "tx" "commit" tx)))
+                                          (append globals (list "tx" "commit" tx "--max-diff-lines" (princ-to-string (or (getf *batch-output-options* :limit) 200)))))
                     (if (/= code 0)
                         (aitools.kernel.domain:flow-call
                             (%atomic-commit-failed
@@ -135,8 +162,4 @@
                              :repairs repairs)))
                         (aitools.kernel.domain:flow-continue
                          :on-ok
-                         (append
-                          (list (cons "results" (or results #())) (cons "tx" tx))
-                          (loop for key in (list "changes" "op_id" "next_commands")
-                                for value = (%member committed key)
-                                when value collect (cons key value)))))))))))))
+                         (success-fields results committed)))))))))))

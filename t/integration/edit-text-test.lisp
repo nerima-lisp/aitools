@@ -98,7 +98,7 @@
     (call-with-edit-workspace (lambda () (put "a.txt" (format nil "a~%"))
       (with-error (code message keys) (run "edit" '("a.txt") :range "1" :new "b")
         (expect code :to-equal "argument.invalid")
-        (expect (repair-commands keys) :to-equal '("aitools info a.txt"))))))
+        (expect (repair-commands keys) :to-equal (quote ("aitools info a.txt --fields hash")))))))
 
   (it "requires --expect-count for --match writes and replace, with a --dry-run repair"
     (call-with-edit-workspace (lambda () (put "a.txt" (format nil "a~%"))

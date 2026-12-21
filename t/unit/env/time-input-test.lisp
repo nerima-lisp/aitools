@@ -20,40 +20,60 @@
       (time-syntax-error-reason condition))))
 
 (describe "aitools.env.domain time input detection"
-  (cl-weave:it-property "reads generated seconds, fractions, and milliseconds by digit count"
-      ((seconds (cl-weave:gen-integer :min 0 :max 99999999999))
-       (fraction (cl-weave:gen-integer :min 0 :max 999999999))
-       (milliseconds (cl-weave:gen-integer :min 100000000000 :max 253402300799999)))
-    (expect (parsed (princ-to-string seconds))
-            :to-equal (list :instant "epoch_s" (* seconds 1000)))
-    (let ((digits (format nil "~9,'0D" fraction)))
-      (loop for precision from 1 to 9
-            for text = (subseq digits 0 precision)
-            for expected = (floor (* (parse-integer text) 1000) (expt 10 precision))
-            do (expect (parsed (format nil "~D.~A" seconds text))
-                       :to-equal (list :instant "epoch_s" (+ (* seconds 1000) expected)))))
-    (expect (parsed (princ-to-string milliseconds))
-            :to-equal (list :instant "epoch_ms" milliseconds)))
+  (flet ((epoch-inputs-p (seconds fraction milliseconds parser)
+           (let ((digits (format nil "~9,'0D" fraction)))
+             (and (equal (funcall parser (princ-to-string seconds)) (list :instant "epoch_s" (* seconds 1000)))
+                  (loop for precision from 1 to 9
+                        for text = (subseq digits 0 precision)
+                        for expected = (floor (* (parse-integer text) 1000) (expt 10 precision))
+                        always (equal (funcall parser (format nil "~D.~A" seconds text))
+                                      (list :instant "epoch_s" (+ (* seconds 1000) expected))))
+                  (equal (funcall parser (princ-to-string milliseconds)) (list :instant "epoch_ms" milliseconds))))))
+    (cl-weave:it-property "reads generated seconds, fractions, and milliseconds by digit count"
+        ((seconds (cl-weave:gen-integer :min 0 :max 99999999999))
+         (fraction (cl-weave:gen-integer :min 0 :max 999999999))
+         (milliseconds (cl-weave:gen-integer :min 100000000000 :max 253402300799999)))
+      (expect (epoch-inputs-p seconds fraction milliseconds #'parsed) :to-be-truthy))
+    (it "reads generated seconds, fractions, and milliseconds by digit count broken seconds as milliseconds"
+      (dolist (seconds (list 1 12 99999999999))
+        (let ((broken (epoch-inputs-p seconds 0 100000000000
+                        (lambda (text)
+                          (let ((actual (parsed text)))
+                            (if (and (equal (second actual) "epoch_s") (not (find #\. text)))
+                                (list :instant "epoch_ms" (floor (third actual) 1000))
+                                actual))))))
+          (expect broken :to-be-falsy)))))
 
-  (cl-weave:it-property "reads extended and basic ISO instants with generated offsets"
-      ((year (cl-weave:gen-integer :min 0 :max 9999))
-       (month (cl-weave:gen-integer :min 1 :max 12))
-       (day-index (cl-weave:gen-integer :min 0 :max 30))
-       (hour (cl-weave:gen-integer :min 0 :max 23))
-       (minute (cl-weave:gen-integer :min 0 :max 59))
-       (second (cl-weave:gen-integer :min 0 :max 59))
-       (millisecond (cl-weave:gen-integer :min 0 :max 999))
-       (offset (cl-weave:gen-integer :min -1439 :max 1439)))
-    (let* ((day (1+ (mod day-index (test-days-in-month year month))))
-           (epoch (civil-to-epoch-milliseconds year month day hour minute second millisecond))
-           (offset-text (format nil "~A~2,'0D:~2,'0D" (if (minusp offset) "-" "+")
-                                (floor (abs offset) 60) (mod (abs offset) 60)))
-           (extended (format nil "~4,'0D-~2,'0D-~2,'0DT~2,'0D:~2,'0D:~2,'0D.~3,'0D~A"
-                             year month day hour minute second millisecond offset-text))
-           (basic (format nil "~4,'0D~2,'0D~2,'0DT~2,'0D~2,'0D~2,'0D.~3,'0DZ"
-                          year month day hour minute second millisecond)))
-      (expect (parsed extended) :to-equal (list :instant "iso8601" (- epoch (* offset 60000))))
-      (expect (parsed basic) :to-equal (list :instant "iso8601" epoch))))
+  (flet ((iso-instant-p (year month day-index hour minute second millisecond offset parser)
+           (let* ((day (1+ (mod day-index (test-days-in-month year month))))
+                  (epoch (civil-to-epoch-milliseconds year month day hour minute second millisecond))
+                  (offset-text (format nil "~A~2,'0D:~2,'0D" (if (minusp offset) "-" "+")
+                                       (floor (abs offset) 60) (mod (abs offset) 60)))
+                  (extended (format nil "~4,'0D-~2,'0D-~2,'0DT~2,'0D:~2,'0D:~2,'0D.~3,'0D~A"
+                                    year month day hour minute second millisecond offset-text))
+                  (basic (format nil "~4,'0D~2,'0D~2,'0DT~2,'0D~2,'0D~2,'0D.~3,'0DZ"
+                                 year month day hour minute second millisecond)))
+             (and (equal (funcall parser extended) (list :instant "iso8601" (- epoch (* offset 60000))))
+                  (equal (funcall parser basic) (list :instant "iso8601" epoch))))))
+    (cl-weave:it-property "reads extended and basic ISO instants with generated offsets"
+        ((year (cl-weave:gen-integer :min 0 :max 9999))
+         (month (cl-weave:gen-integer :min 1 :max 12))
+         (day-index (cl-weave:gen-integer :min 0 :max 30))
+         (hour (cl-weave:gen-integer :min 0 :max 23))
+         (minute (cl-weave:gen-integer :min 0 :max 59))
+         (second (cl-weave:gen-integer :min 0 :max 59))
+         (millisecond (cl-weave:gen-integer :min 0 :max 999))
+         (offset (cl-weave:gen-integer :min -1439 :max 1439)))
+      (expect (iso-instant-p year month day-index hour minute second millisecond offset #'parsed) :to-be-truthy))
+    (it "reads extended and basic ISO instants with generated offsets broken reversed offset"
+      (dolist (offset (list -120 -1 1 120))
+        (let ((broken (iso-instant-p 2026 3 7 10 0 0 0 offset
+                        (lambda (text)
+                          (let ((actual (parsed text)))
+                            (if (find #\: text)
+                                (list (first actual) (second actual) (+ (third actual) (* offset 120000)))
+                                actual))))))
+          (expect broken :to-be-falsy)))))
 
   (cl-weave:it-property "reads generated local wall times, dates, and lowercase UTC"
       ((year (cl-weave:gen-integer :min 0 :max 9999))
@@ -85,25 +105,33 @@
       (aitools.env.domain::make-time-input (gensym) "iso8601" 0))))
 
 (describe "aitools.env.domain time input offsets and bounds"
-  (cl-weave:it-property "reads compact offsets and fractions up to nine digits"
-      ((offset (cl-weave:gen-integer :min -1439 :max 1439))
-       (hour-offset (cl-weave:gen-integer :min -23 :max 23))
-       (minute (cl-weave:gen-integer :min 0 :max 59))
-       (fraction (cl-weave:gen-integer :min 0 :max 999999999)))
-    (let* ((absolute (abs offset))
-           (sign (if (minusp offset) "-" "+"))
-           (compact (format nil "~A~2,'0D~2,'0D" sign (floor absolute 60) (mod absolute 60)))
-           (whole-sign (if (minusp hour-offset) "-" "+"))
-           (whole (format nil "~A~2,'0D" whole-sign (abs hour-offset)))
-           (base (civil-to-epoch-milliseconds 2026 3 8 10 minute 0 0))
-           (compact-text (format nil "2026-03-08T10:~2,'0D:00~A" minute compact))
-           (whole-text (format nil "2026-03-08T10:~2,'0D~A" minute whole))
-           (fraction-text (format nil "2026-03-08 10:~2,'0D:00,~9,'0DZ" minute fraction))
-           (basic-text (format nil "20260308T10~2,'0DZ" minute)))
-      (expect (parsed compact-text) :to-equal (list :instant "iso8601" (- base (* offset 60000))))
-      (expect (parsed whole-text) :to-equal (list :instant "iso8601" (- base (* hour-offset 3600000))))
-      (expect (parsed fraction-text) :to-equal (list :instant "iso8601" (+ base (floor fraction 1000000))))
-      (expect (parsed basic-text) :to-equal (list :instant "iso8601" base))))
+  (flet ((compact-time-p (offset hour-offset minute fraction parser)
+           (let* ((absolute (abs offset)) (sign (if (minusp offset) "-" "+"))
+                  (compact (format nil "~A~2,'0D~2,'0D" sign (floor absolute 60) (mod absolute 60)))
+                  (whole (format nil "~A~2,'0D" (if (minusp hour-offset) "-" "+") (abs hour-offset)))
+                  (base (civil-to-epoch-milliseconds 2026 3 8 10 minute 0 0))
+                  (compact-text (format nil "2026-03-08T10:~2,'0D:00~A" minute compact))
+                  (whole-text (format nil "2026-03-08T10:~2,'0D~A" minute whole))
+                  (fraction-text (format nil "2026-03-08 10:~2,'0D:00,~9,'0DZ" minute fraction))
+                  (basic-text (format nil "20260308T10~2,'0DZ" minute)))
+             (and (equal (funcall parser compact-text) (list :instant "iso8601" (- base (* offset 60000))))
+                  (equal (funcall parser whole-text) (list :instant "iso8601" (- base (* hour-offset 3600000))))
+                  (equal (funcall parser fraction-text) (list :instant "iso8601" (+ base (floor fraction 1000000))))
+                  (equal (funcall parser basic-text) (list :instant "iso8601" base))))))
+    (cl-weave:it-property "reads compact offsets and fractions up to nine digits"
+        ((offset (cl-weave:gen-integer :min -1439 :max 1439))
+         (hour-offset (cl-weave:gen-integer :min -23 :max 23))
+         (minute (cl-weave:gen-integer :min 0 :max 59))
+         (fraction (cl-weave:gen-integer :min 0 :max 999999999)))
+      (expect (compact-time-p offset hour-offset minute fraction #'parsed) :to-be-truthy))
+    (it "reads compact offsets and fractions up to nine digits broken rounds nanoseconds"
+      (dolist (fraction (list 1500000 1999999 999999999))
+        (let ((broken (compact-time-p 0 0 0 fraction
+                        (lambda (text) (let ((actual (parsed text)))
+                                         (if (find #\, text)
+                                             (list (first actual) (second actual) (+ (third actual) (- (round fraction 1000000) (floor fraction 1000000))))
+                                             actual))))))
+          (expect broken :to-be-falsy)))))
 
   (it "accepts zero, the digit-count boundary, and the maximum epoch"
     (dolist (case (quote (("0" "epoch_s" 0) ("1" "epoch_s" 1000)

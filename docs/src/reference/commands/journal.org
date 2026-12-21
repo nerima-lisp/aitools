@@ -13,6 +13,7 @@ Every committed write, tx commit and undo is one op. With a path, only ops that 
 |---+---+---+---|
 | =path= (positional) | string |  | Only ops touching this path (absolute or relative to the working directory). |
 | =--limit= | integer | =50= | Ops returned. |
+| =--offset= | integer | =0= | Ops skipped. |
 
 | Output field | Description |
 |---+---|

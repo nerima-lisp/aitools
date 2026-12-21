@@ -24,33 +24,37 @@
           (expect (object-field (first (field fields "items")) "pid") :to-be pid)
           (expect (object-field (first (field fields "items")) "command") :to-equal "a")))))
 
-  (cl-weave:it-property "filters generated Linux commands and retains process fields"
-    ((pid (cl-weave:gen-integer :min 1 :max 99999))
-     (suffix (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
-  (let* ((pid-text (format nil "~D" pid))
-         (command suffix)
-         (prefix (format nil "/proc/~D/" pid))
-         (files (list (cons "/proc/stat" (format nil "cpu 1~%btime 1700000000~%"))
-                      (cons "/etc/passwd" (format nil "take:x:1000:100::/home/take:/bin/sh~%"))
-                      (cons (concatenate (quote string) prefix "stat")
-                            (format nil "~D (~A) S 1 ~D ~D 0 -1 0 1 0 0 0 1 1 0 0 20 0 1 0 250 1 1"
-                                    pid command pid pid))
-                      (cons (concatenate (quote string) prefix "status") (format nil "Uid: 1000~%"))
-                      (cons (concatenate (quote string) prefix "cmdline")
-                            (format nil "~A~C-m~Chttp.server~C" command (code-char 0) (code-char 0) (code-char 0)))))
-         (boundaries (make-fake-env-boundaries :identity *linux-identity* :files files
-                                                :directories (list (list "/proc" pid-text)))))
-    (multiple-value-bind (kind fields)
-        (run-flow (function sys-procs/k) boundaries :pattern (string-upcase suffix))
-      (expect kind :to-be :ok)
-      (expect (field fields "total") :to-be 1)
-      (let ((item (first (field fields "items"))))
-        (expect (mapcar (function car) (aitools.protocol.domain:json-object-members item))
-                :to-equal (list "pid" "ppid" "user" "command" "started"))
-        (expect (object-field item "pid") :to-be pid)
-        (expect (object-field item "user") :to-equal "take")
-        (expect (object-field item "command") :to-equal (format nil "~A -m http.server" command))
-        (expect (object-field item "started") :to-equal "2023-11-14T22:13:22.500Z")))))
+  (progn
+    (flet ((linux-process-p (pid suffix alter)
+             (let* ((pid-text (format nil "~D" pid)) (command suffix) (prefix (format nil "/proc/~D/" pid))
+                    (files (list (cons "/proc/stat" (format nil "cpu 1~%btime 1700000000~%"))
+                                 (cons "/etc/passwd" (format nil "take:x:1000:100::/home/take:/bin/sh~%"))
+                                 (cons (concatenate 'string prefix "stat")
+                                       (format nil "~D (~A) S 1 ~D ~D 0 -1 0 1 0 0 0 1 1 0 0 20 0 1 0 250 1 1"
+                                               pid command pid pid))
+                                 (cons (concatenate 'string prefix "status") (format nil "Uid: 1000~%"))
+                                 (cons (concatenate 'string prefix "cmdline")
+                                       (format nil "~A~C-m~Chttp.server~C" command (code-char 0) (code-char 0) (code-char 0)))))
+                    (boundaries (make-fake-env-boundaries :identity *linux-identity* :files files
+                                                          :directories (list (list "/proc" pid-text)))))
+               (multiple-value-bind (kind fields) (run-flow #'sys-procs/k boundaries :pattern (string-upcase suffix))
+                 (let* ((items (funcall alter (field fields "items") (string-upcase suffix)))
+                        (item (first items)))
+                   (and (eq kind :ok) (= (length items) 1) (eql (field fields "total") 1)
+                        (equal (mapcar #'car (aitools.protocol.domain:json-object-members item))
+                               '("pid" "ppid" "user" "command" "started"))
+                        (eql (object-field item "pid") pid) (equal (object-field item "user") "take")
+                        (equal (object-field item "command") (format nil "~A -m http.server" command))
+                        (equal (object-field item "started") "2023-11-14T22:13:22.500Z")))))))
+      (cl-weave:it-property "filters generated Linux commands and retains process fields"
+          ((pid (cl-weave:gen-integer :min 1 :max 99999))
+           (suffix (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyz0123456789")))
+        (expect (linux-process-p pid suffix (lambda (items pattern) (declare (ignore pattern)) items)) :to-be-truthy))
+      (it "filters generated Linux commands and retains process fields broken filters case-sensitively"
+        (let ((broken (linux-process-p 42 "worker"
+                        (lambda (items pattern)
+                          (remove-if-not (lambda (item) (search pattern (object-field item "command"))) items)))))
+          (expect broken :to-be-falsy)))))
 
   (it "runs no command at all on Linux"
     (let ((host (make-fake-host)))

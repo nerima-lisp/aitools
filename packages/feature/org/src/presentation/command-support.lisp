@@ -16,7 +16,9 @@
 (defun %org-write-options ()
   (list (make-option :name "dry-run" :kind :flag
                      :description "Validate the write and show its diff without changing files.")
-        (%value-option "tx" "TX" "Stage the write in this transaction.")))
+        (%value-option "tx" "TX" "Stage the write in this transaction.")
+        (make-option :name "no-diff" :kind :flag :description "Omit diffs from changes.")
+        (%value-option "max-diff-lines" "N" "Maximum diff lines per change." :type :integer :min 0 :default 200)))
 
 (defun %org-time-arguments (invocation)
   (list :at (option-value invocation :at)
@@ -24,13 +26,9 @@
         :dst-policy (option-value invocation :dst-policy)))
 
 (defun %org-write-arguments (invocation)
-  (list :root (option-value invocation :root)
-        :lock-timeout (option-value invocation :lock-timeout)
-        :tx (option-value invocation :tx)
-        :dry-run (and (option-value invocation :dry-run) t)
-        :expect-count nil
+  (list :root (option-value invocation :root) :lock-timeout (option-value invocation :lock-timeout) :tx (option-value invocation :tx) :dry-run (and (option-value invocation :dry-run) t) :expect-count nil
         :expect-hash nil
-        :display-argv (rest (cl-cli:invocation-raw-argv invocation))))
+        :display-argv (rest (cl-cli:invocation-raw-argv invocation)) :no-diff (option-value invocation :no-diff) :max-diff-lines (option-value invocation :max-diff-lines)))
 
 (defun %org-read-arguments (invocation)
   (list :root (option-value invocation :root)))

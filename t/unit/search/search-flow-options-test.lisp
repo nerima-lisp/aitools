@@ -100,7 +100,7 @@
       (expect (field fields "total_matches") :to-be 2)
       (expect (field fields "next_commands")
               :to-equal (list (format nil "aitools search --pattern 'it'\\''s' --ignore-case --word --before 0 --after 0 ~
-                                           --limit 2 --glob '*.lisp' --lang common-lisp --no-ignore --skip-larger-than 1MiB ~
+                                           --limit 1 --offset 1 --glob '*.lisp' --lang common-lisp --no-ignore --skip-larger-than 1MiB ~
                                            --newer 1000h a.lisp")))))
 
   (it "reproduces --line-regexp, --invert, and --multiline"
@@ -109,12 +109,12 @@
                    :patterns '("x") :line-regexp t :invert t :multiline t :limit 1 :context 1)
       (expect kind :to-be :partial)
       (expect (field fields "next_commands")
-              :to-equal '("aitools search --pattern x --line-regexp --invert --multiline --before 1 --after 1 --limit 2"))))
+              :to-equal '("aitools search --pattern x --line-regexp --invert --multiline --before 1 --after 1 --limit 1 --offset 1"))))
 
   (it "quotes an empty pattern in the next command"
     (multiple-value-bind (kind fields) (search-in (list (list "/w/a.txt" (format nil "x~%y~%"))) :patterns '("") :limit 1)
       (expect kind :to-be :partial)
-      (expect (field fields "next_commands") :to-equal '("aitools search --pattern '' --before 2 --after 2 --limit 2"))))
+      (expect (field fields "next_commands") :to-equal '("aitools search --pattern '' --before 2 --after 2 --limit 1 --offset 1"))))
 
   (it "bounds files mode by entries and asks for the entry total"
     (multiple-value-bind (kind fields)
@@ -124,7 +124,7 @@
       (expect (field fields "paths") :to-equal '("a.txt"))
       (expect (field fields "total") :to-be 3)
       (expect (field fields "total_matches") :to-be 4)
-      (expect (field fields "next_commands") :to-equal '("aitools search --pattern hit --output files --limit 3")))))
+      (expect (field fields "next_commands") :to-equal '("aitools search --pattern hit --output files --limit 1 --offset 1")))))
 
 (describe "aitools.search.application search/k reads, skips, and scan options"
   (it "skips a listed file that is gone or fails to read, and a directory it cannot list, as unreadable"

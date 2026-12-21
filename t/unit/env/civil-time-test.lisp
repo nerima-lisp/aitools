@@ -1,7 +1,6 @@
 (in-package #:aitools.env.test)
 
-(describe "aitools.env.domain civil time"
-  (cl-weave:it-property "converts consecutive civil days to consecutive epoch days"
+(describe "aitools.env.domain civil time" (cl-weave:it-property "converts consecutive civil days to consecutive epoch days"
       ((year (cl-weave:gen-integer :min 0 :max 9999))
        (month (cl-weave:gen-integer :min 1 :max 12))
        (day-index (cl-weave:gen-integer :min 0 :max 30)))
@@ -28,12 +27,15 @@
     (expect (civil-to-epoch-milliseconds 1969 12 31 0 0 0 0) :to-be -86400000)
     (expect (civil-to-epoch-milliseconds 1970 1 1 0 0 0 0) :to-be 0)
     (expect (civil-to-epoch-milliseconds 1970 1 2 0 0 0 0) :to-be 86400000))
-  (cl-weave:it-property "classifies generated ASCII and non-ASCII digit strings"
-      ((text (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "0123456789x０")))
-    (expect (ascii-digits-p text) :to-be
-            (and (plusp (length text))
-                 (every (lambda (c) (find c "0123456789")) text)
-                 t)))
+  (flet ((ascii-digit-property-p (text classifier)
+           (eql (funcall classifier text)
+                (and (plusp (length text))
+                     (every (lambda (c) (find c "0123456789")) text) t))))
+    (cl-weave:it-property "classifies generated ASCII and non-ASCII digit strings"
+        ((text (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "0123456789x０")))
+      (expect (ascii-digit-property-p text #'ascii-digits-p) :to-be-truthy))
+    (it "classifies generated ASCII and non-ASCII digit strings broken Unicode acceptance"
+      (let ((broken (ascii-digit-property-p "0０" (lambda (text) (ascii-digits-p (substitute #\0 #\０ text)))))) (expect broken :to-be-falsy))))
   (it "checks empty and singleton digit boundaries"
     (expect (ascii-digits-p "") :to-be nil)
     (expect (ascii-digits-p "0") :to-be t)
@@ -80,52 +82,27 @@
                           (64799 "+17:59:59") (64800 "+18:00"))))
       (expect (format-utc-offset (first pair)) :to-equal (second pair)))))
 
-(describe "civil time formatting and calendar boundaries"
-  (aitools/test:it-property
+(describe "civil time formatting and calendar boundaries" (aitools/test:it-property
       "round-trips generated instants and minute offsets or rejects out-of-range wall years"
       ((milliseconds (aitools/test:gen-integer
                       :min (- -62167219200000 64800000)
                       :max (+ 253402300799999 64800000)))
        (offset-minutes (aitools/test:gen-integer :min -1080 :max 1080)))
-    (let* ((wall (+ milliseconds (* offset-minutes 60000)))
-           (text (handler-case (format-iso8601 milliseconds (* offset-minutes 60))
-                   (time-format-range-error () nil))))
-      (if text
-          (progn
-            (expect (<= -62167219200000 wall 253402300799999) :to-be t)
-            (let ((input (parse-time-input text)))
-              (expect (time-input-kind input) :to-be :instant)
-              (expect (time-input-format input) :to-equal "iso8601")
-              (expect (time-input-milliseconds input) :to-be milliseconds)))
-          (expect (<= -62167219200000 wall 253402300799999) :to-be nil))))
+    (expect (%civil-time-roundtrip-p milliseconds offset-minutes #'format-iso8601) :to-be-truthy))
   (aitools/test:it-property
       "round-trips generated instants near the upper year boundary"
       ((milliseconds (aitools/test:gen-integer
                       :min (- 253402300799999 64800000)
                       :max (+ 253402300799999 64800000)))
        (offset-minutes (aitools/test:gen-integer :min -1080 :max 1080)))
-    (let* ((wall (+ milliseconds (* offset-minutes 60000)))
-           (text (handler-case (format-iso8601 milliseconds (* offset-minutes 60))
-                   (time-format-range-error () nil))))
-      (if text
-          (progn
-            (expect (<= -62167219200000 wall 253402300799999) :to-be t)
-            (expect (time-input-milliseconds (parse-time-input text)) :to-be milliseconds))
-          (expect (<= -62167219200000 wall 253402300799999) :to-be nil))))
+    (expect (%civil-time-roundtrip-p milliseconds offset-minutes #'format-iso8601) :to-be-truthy))
   (aitools/test:it-property
       "round-trips generated instants near the lower year boundary"
       ((milliseconds (aitools/test:gen-integer
                       :min (- -62167219200000 64800000)
                       :max (+ -62167219200000 64800000)))
        (offset-minutes (aitools/test:gen-integer :min -1080 :max 1080)))
-    (let* ((wall (+ milliseconds (* offset-minutes 60000)))
-           (text (handler-case (format-iso8601 milliseconds (* offset-minutes 60))
-                   (time-format-range-error () nil))))
-      (if text
-          (progn
-            (expect (<= -62167219200000 wall 253402300799999) :to-be t)
-            (expect (time-input-milliseconds (parse-time-input text)) :to-be milliseconds))
-          (expect (<= -62167219200000 wall 253402300799999) :to-be nil))))
+    (expect (%civil-time-roundtrip-p milliseconds offset-minutes #'format-iso8601) :to-be-truthy))
   (it "formats zero and converts a leap-day boundary"
     (expect (format-iso8601 0 0 :utc-designator t) :to-equal "1970-01-01T00:00:00Z")
     (expect (format-iso8601 0 0) :to-equal "1970-01-01T00:00:00+00:00")
@@ -150,4 +127,26 @@
       (destructuring-bind (year month day next-year next-month next-day) boundary
         (expect (- (civil-to-epoch-milliseconds next-year next-month next-day 0 0 0 0)
                    (civil-to-epoch-milliseconds year month day 0 0 0 0))
-                :to-be 86400000)))))
+                :to-be 86400000))))
+ (progn
+    (defun %civil-time-roundtrip-p (milliseconds offset-minutes formatter)
+      (let* ((offset (* offset-minutes 60))
+             (wall (+ milliseconds (* offset-minutes 60000)))
+             (text (handler-case (funcall formatter milliseconds offset)
+                     (time-format-range-error () nil)))
+             (in-range (<= -62167219200000 wall 253402300799999)))
+        (if text
+            (let ((input (parse-time-input text)))
+              (and in-range (eq (time-input-kind input) :instant)
+                   (equal (time-input-format input) "iso8601")
+                   (= (time-input-milliseconds input) milliseconds)))
+            (not in-range))))
+    (it-each (("round-trips generated instants and minute offsets or rejects out-of-range wall years" 0 60)
+              ("round-trips generated instants near the upper year boundary" 253402293599999 60)
+              ("round-trips generated instants near the lower year boundary" -62167212000000 -60))
+        "~A broken double offset" (label milliseconds offset-minutes)
+      (declare (ignore label))
+      (expect (%civil-time-roundtrip-p milliseconds offset-minutes #'format-iso8601) :to-be-truthy)
+      (expect (%civil-time-roundtrip-p milliseconds offset-minutes
+                (lambda (value offset) (format-iso8601 (+ value (* offset 1000)) offset)))
+              :to-be-falsy))))

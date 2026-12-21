@@ -40,6 +40,21 @@
         (expect (length (getf keys :candidates)) :to-be 2))
       (with-error (code) (run "edit" '("c.lisp") :symbol "zz" :new "x" :expect-hash (list (hash "c.lisp")))
         (expect code :to-equal "selection.no-match")))))
+  (it "bounds ambiguous old-text candidates and keeps the file unchanged"
+    (call-with-edit-workspace
+     (lambda ()
+       (let* ((line (concatenate 'string "needle" (make-string 500 :initial-element #\x)))
+              (original (format nil "~{~A~%~}" (make-list 12 :initial-element line))))
+         (put "a.txt" original)
+         (with-error (code message keys) (run "edit" '("a.txt") :old "needle" :new "y")
+           (expect code :to-equal "selection.ambiguous")
+           (let ((candidates (getf keys :candidates)))
+             (expect (length candidates) :to-be 8)
+             (expect (every (lambda (item)
+                              (equal (json-field item "text") (subseq line 0 400)))
+                            candidates)
+                     :to-be t)))
+         (expect (text "a.txt") :to-equal original)))))
 
   (it "inserts a --content-file's text"
     (call-with-edit-workspace (lambda () (put "a.txt" (format nil "a~%"))
@@ -157,7 +172,7 @@
           (expect code :to-equal "input.not-found")
           (expect message :to-equal "src/missing.txt does not exist")
           (expect (repair-commands keys)
-                  :to-equal '("aitools find src/missing.txt")))
+                  :to-equal '("aitools find missing.txt")))
         (expect-unchanged before)))))
 
   (it "uses the injected edit clock for --newer durations"

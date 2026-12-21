@@ -19,6 +19,7 @@
             (:name "--head" :type "integer" :default 50 :description "Leading lines kept per stream.")
             (:name "--tail" :type "integer" :default 150 :description "Trailing lines kept per stream.")
             (:name "--grep" :type "regex" :description "Report every matching line of the full output (before head/tail trimming) as matches[{n,text}].")
+            (:name "--matches-only" :type "flag" :description "With --grep, omit head and tail from captured streams.")
             (:name "--grep-limit" :type "integer" :default 50 :description "Matches reported per stream; more makes the result partial (exit 3).")
             (:name "--no-strip-ansi" :type "flag" :description "Keep ANSI escapes and \\r redraws.")
             (:name "--stdout-to" :type "string" :description "Write stdout, unmodified, to this new file (inside the workspace or the mktemp area; never overwrites; not journaled). stdout then reports {path,bytes}."))

@@ -1,52 +1,65 @@
 (in-package #:aitools.md.test)
 
 (describe "Markdown parser source spans"
-  (cl-weave:it-property
-   "selects generated ATX and setext headings outside front matter and fences"
-   ((title (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "Same漢é"))
-    (child (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "Child漢é"))
-    (separator (cl-weave:gen-integer :min 0 :max 2)))
-   (let* ((newline (if (zerop separator) (format nil "~C~C" #\Return #\Newline)
-                       (string #\Newline)))
-          (source (format nil "---~Atitle: demo~A---~A# ~A~Abody~A~~~~~~lisp~A# hidden~A~~~~~~~~~A## ~A~Anested~A~A~A~A===~Atail~A"
-                          newline newline newline title newline newline newline newline
-                          newline child newline newline newline title newline newline newline)))
-     (multiple-value-bind (document code message offset)
-         (aitools.md.application::%md-parse-octets
-          #'aitools.md.domain:parse-md-source
-          (sb-ext:string-to-octets source :external-format :utf-8))
-       (declare (ignore message offset))
-       (expect code :to-be nil)
-       (let ((headings (aitools.md.domain:md-document-headings document)))
-         (expect (mapcar #'aitools.md.domain:md-heading-heading headings)
-                 :to-equal (list title child title))
-         (expect (mapcar #'aitools.md.domain:md-heading-level headings) :to-equal '(1 2 1))
-         (expect (mapcar #'aitools.md.domain:md-heading-line headings) :to-equal '(4 9 12))
-         (expect (mapcar #'aitools.md.domain:md-heading-section headings) :to-equal '(1 2 3))))))
+  (progn
+    (flet ((heading-structure-p (title child separator parse)
+             (let* ((newline (if (zerop separator) (format nil "~C~C" #\Return #\Newline) (string #\Newline)))
+                    (source (format nil "---~Atitle: demo~A---~A# ~A~Abody~A~~~~~~lisp~A# hidden~A~~~~~~~~~A## ~A~Anested~A~A~A~A===~Atail~A"
+                                    newline newline newline title newline newline newline newline
+                                    newline child newline newline newline title newline newline newline)))
+               (multiple-value-bind (document code message offset) (funcall parse source)
+                 (declare (ignore message offset))
+                 (and (null code)
+                      (let ((headings (aitools.md.domain:md-document-headings document)))
+                        (and (equal (mapcar #'aitools.md.domain:md-heading-heading headings) (list title child title))
+                             (equal (mapcar #'aitools.md.domain:md-heading-level headings) '(1 2 1))
+                             (equal (mapcar #'aitools.md.domain:md-heading-line headings) '(4 9 12))
+                             (equal (mapcar #'aitools.md.domain:md-heading-section headings) '(1 2 3)))))))))
+      (cl-weave:it-property "selects generated ATX and setext headings outside front matter and fences"
+          ((title (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "Same漢é"))
+           (child (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "Child漢é"))
+           (separator (cl-weave:gen-integer :min 0 :max 2)))
+        (expect (heading-structure-p title child separator
+                  (lambda (source)
+                    (aitools.md.application::%md-parse-octets #'aitools.md.domain:parse-md-source
+                      (sb-ext:string-to-octets source :external-format :utf-8))))
+                :to-be-truthy))
+      (it "selects generated ATX and setext headings outside front matter and fences broken ignores fences"
+        (let ((broken (heading-structure-p "A" "B" 1
+                        (lambda (source)
+                          (aitools.md.application::%md-parse-octets #'aitools.md.domain:parse-md-source
+                            (sb-ext:string-to-octets (substitute #\Space #\~ source) :external-format :utf-8))))))
+          (expect broken :to-be-falsy)))))
 
-  (cl-weave:it-property
-   "maps generated UTF-8 sections to byte boundaries and splices them"
-   ((body (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet *md-utf8-width-alphabet*))
-    (replacement-text (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet (concatenate 'string *md-utf8-width-alphabet* (format nil "~%~C" #\Return))))
-    (separator (cl-weave:gen-integer :min 0 :max 2)))
-   (let* ((newline (if (zerop separator) (format nil "~C~C" #\Return #\Newline)
-                       (string #\Newline)))
-          (prefix (format nil "preamble 🚀~A" newline))
-          (section (format nil "# A~A~A~A## Child~Ainside~A" newline body newline newline newline))
-          (suffix (format nil "# Next 🚀~Atail" newline))
-          (source (concatenate 'string prefix section suffix))
-          (original (sb-ext:string-to-octets source :external-format :utf-8))
-          (replacement (sb-ext:string-to-octets replacement-text :external-format :utf-8)))
-     (multiple-value-bind (document code message offset)
-         (aitools.md.application::%md-parse-octets #'aitools.md.domain:parse-md-source original)
-       (declare (ignore message offset))
-       (expect code :to-be nil)
-       (let ((heading (aitools.md.domain:md-document-heading document 1)))
-         (multiple-value-bind (start end) (aitools.md.domain::%section-byte-offsets source heading) (expect (subseq original start end) :to-equalp (sb-ext:string-to-octets section :external-format :utf-8)))
-         (expect (aitools.md.domain:splice-section-bytes document heading replacement)
-                 :to-equalp
-                 (sb-ext:string-to-octets (concatenate 'string prefix replacement-text suffix)
-                                          :external-format :utf-8))))))
+  (progn
+    (flet ((section-bytes-p (body replacement-text separator adjust-start)
+             (let* ((newline (if (zerop separator) (format nil "~C~C" #\Return #\Newline) (string #\Newline)))
+                    (prefix (format nil "preamble 🚀~A" newline))
+                    (section (format nil "# A~A~A~A## Child~Ainside~A" newline body newline newline newline))
+                    (suffix (format nil "# Next 🚀~Atail" newline))
+                    (source (concatenate 'string prefix section suffix))
+                    (original (sb-ext:string-to-octets source :external-format :utf-8))
+                    (replacement (sb-ext:string-to-octets replacement-text :external-format :utf-8)))
+               (multiple-value-bind (document code message offset)
+                   (aitools.md.application::%md-parse-octets #'aitools.md.domain:parse-md-source original)
+                 (declare (ignore message offset))
+                 (and (null code)
+                      (let ((heading (aitools.md.domain:md-document-heading document 1)))
+                        (multiple-value-bind (start end) (aitools.md.domain::%section-byte-offsets source heading)
+                          (and (equalp (subseq original (funcall adjust-start start) end)
+                                       (sb-ext:string-to-octets section :external-format :utf-8))
+                               (equalp (aitools.md.domain:splice-section-bytes document heading replacement)
+                                       (sb-ext:string-to-octets (concatenate 'string prefix replacement-text suffix)
+                                                                :external-format :utf-8))))))))))
+      (cl-weave:it-property "maps generated UTF-8 sections to byte boundaries and splices them"
+          ((body (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet *md-utf8-width-alphabet*))
+           (replacement-text (cl-weave:gen-string :min-length 0 :max-length 20
+                               :alphabet (concatenate 'string *md-utf8-width-alphabet* (format nil "~%~C" #\Return))))
+           (separator (cl-weave:gen-integer :min 0 :max 2)))
+        (expect (section-bytes-p body replacement-text separator #'identity) :to-be-truthy))
+      (it "maps generated UTF-8 sections to byte boundaries and splices them broken shifts start byte"
+        (let ((broken (section-bytes-p "漢" "replacement" 1 #'1+)))
+          (expect broken :to-be-falsy)))))
 
   (cl-weave:it-property
    "reports the position of an invalid UTF-8 byte after an ASCII prefix"

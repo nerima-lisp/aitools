@@ -98,7 +98,10 @@ does not allow beside it."
       (let ((position 0))
         (loop
           (let* ((tick (position #\` text :start position))
-                 (link (position #\[ text :start position))
+                 (link (loop for start = (position #\[ text :start position)
+                             then (position #\[ text :start (1+ start))
+                             while start
+                             when (org-link (subseq text start)) return start))
                  (next (cond ((and tick link) (min tick link)) (t (or tick link)))))
             (unless next
               (emit (org-plain (subseq text position)))

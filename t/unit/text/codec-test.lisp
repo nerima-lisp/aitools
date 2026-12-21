@@ -82,14 +82,16 @@
               :to-be end)
       (signals archive-error
         (inflate stream :start (length prefix) :end (1- end)))))
-  (it-property "round-trips generated octet vectors through raw DEFLATE"
-    ((input (gen-map (lambda (bytes)
-                       (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
-                     (gen-vector (gen-integer :min 0 :max 255)
-                                 :min-length 0
-                                 :max-length 4096))))
-    (expect (equalp (inflate (deflate input)) input) :to-be t))
-
+  (flet ((deflate-roundtrip-p (input decoder) (equalp (funcall decoder (deflate input)) input)))
+    (it-property "round-trips generated octet vectors through raw DEFLATE"
+        ((input (gen-map (lambda (bytes) (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
+                         (gen-vector (gen-integer :min 0 :max 255) :min-length 0 :max-length 4096))))
+      (expect (deflate-roundtrip-p input #'inflate) :to-be-truthy))
+    (it "round-trips generated octet vectors through raw DEFLATE broken truncates output"
+      (let ((broken (deflate-roundtrip-p (octets 1 2 3)
+                      (lambda (compressed) (let ((decoded (inflate compressed)))
+                                             (subseq decoded 0 (1- (length decoded))))))))
+        (expect broken :to-be-falsy))))
   (it "compresses repetitive input"
     (expect (< (length (deflate (dynamic-vector-input))) 600) :to-be-truthy))
   (it-each (("empty input" 0)

@@ -24,3 +24,28 @@
               :to-equal common-dir)
       (expect (boundary-verdict host root "git-rebase-todo")
               :to-be :git-directory))))
+
+(defun workspace-boundary-property-host ()
+  (make-fake-workspace-boundaries :directories '("/ws/src" "/other")
+                                  :symlinks '(("/ws/link" . "/other"))))
+
+(describe "workspace gitignore boundary"
+  (flet ((workspace-cases-p (suffix checker)
+           (let* ((host (workspace-boundary-property-host)) (root (resolved-root host :root "/ws"))
+                  (ignored (format nil "~A.tmp" suffix)) (allowed (format nil "keep-~A.tmp" suffix))
+                  (rules (list "*.tmp" (format nil "!~A" allowed))))
+             (and (every (lambda (case) (eq (funcall checker host root (first case)) (second case)))
+                         (list (list (format nil "src/~A" suffix) :inside)
+                               (list (format nil "../other/~A" suffix) :outside-root)
+                               (list (format nil "link/~A" suffix) :symlink-escape)
+                               (list (format nil ".git/~A" suffix) :git-directory)))
+                  (eq (verdict rules ignored) :ignored) (eq (verdict rules allowed) :included)))))
+    (it-property "workspace gitignore and boundary distinguish safe paths"
+        ((suffix (gen-string :min-length 1 :max-length 8 :alphabet "abc")))
+      (expect (workspace-cases-p suffix #'boundary-verdict) :to-be-truthy))
+    (it "workspace gitignore and boundary distinguish safe paths broken symlink"
+      (let ((broken (workspace-cases-p "a"
+                      (lambda (host root path)
+                        (let ((actual (boundary-verdict host root path)))
+                          (if (eq actual :symlink-escape) :inside actual))))))
+        (expect broken :to-be-falsy)))))

@@ -21,6 +21,7 @@ Runs argv directly (no shell), in its own process group. By default stdin is /de
 | =--head= | integer | =50= | Leading lines kept per stream. |
 | =--tail= | integer | =150= | Trailing lines kept per stream. |
 | =--grep= | regex |  | Report every matching line of the full output (before head/tail trimming) as matches[{n,text}]. |
+| =--matches-only= | flag |  | With --grep, omit head and tail from captured streams. |
 | =--grep-limit= | integer | =50= | Matches reported per stream; more makes the result partial (exit 3). |
 | =--no-strip-ansi= | flag |  | Keep ANSI escapes and =\r= redraws. |
 | =--stdout-to= | string |  | Write stdout, unmodified, to this new file (inside the workspace or the mktemp area; never overwrites; not journaled). stdout then reports {path,bytes}. |

@@ -49,16 +49,20 @@
                (test-json-object "profile" (test-json-object "a/b" "new")))
               :to-equal (quote ((:replace ("profile" "a/b") "old" "new"))))))
 
-  (it-property "returns no diff operations for identical generated strings"
-      ((value (gen-string :min-length 0 :max-length 40)))
-    (expect (json-model-diff-ops (test-json-value-model) value value)
-            :to-equal nil))
+  (flet ((no-identical-diff-p (value differ) (null (funcall differ value value)))) (it-property "returns no diff operations for identical generated strings" ((value (gen-string :min-length 0 :max-length 40))) (expect (no-identical-diff-p value (lambda (left right) (json-model-diff-ops (test-json-value-model) left right))) :to-be-truthy))
+    (it "returns no diff operations for identical generated strings broken unconditional replace"
+      (dolist (value (list "" "abc" "unicode λ"))
+        (let ((broken (no-identical-diff-p value (lambda (left right) (append (json-model-diff-ops (test-json-value-model) left right) (list (list :replace nil left right))))))) (expect broken :to-be-falsy)))))
 
-  (it-property "round-trips generated JSON Pointer tokens"
-      ((tokens (gen-list (gen-string :min-length 0 :max-length 12 :alphabet "ab~/")
-                         :min-length 0 :max-length 8)))
-    (expect (parse-json-pointer (format-json-pointer tokens))
-            :to-equal tokens))
+  (flet ((pointer-roundtrip-p (tokens formatter) (equal (parse-json-pointer (funcall formatter tokens)) tokens)))
+    (it-property "round-trips generated JSON Pointer tokens"
+        ((tokens (gen-list (gen-string :min-length 0 :max-length 12 :alphabet "ab~/") :min-length 0 :max-length 8)))
+      (expect (pointer-roundtrip-p tokens #'format-json-pointer) :to-be-truthy))
+    (it "round-trips generated JSON Pointer tokens broken missing slash escaping"
+      (dolist (token (list "a/b" "/" "ab/"))
+        (let ((broken (pointer-roundtrip-p (list token)
+                        (lambda (tokens) (substitute #\/ #\~ (format-json-pointer tokens))))))
+          (expect broken :to-be-falsy)))))
 
   (it "recursively merges object patches and removes null members"
     (let* ((model (test-json-value-model))

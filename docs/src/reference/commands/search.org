@@ -26,6 +26,7 @@ Patterns use cl-regex-kit syntax and match the bytes of each file, with =.=, =\w
 | =--after= | integer |  | Context lines after; overrides --context. |
 | =--output= | enum: =blocks=, =matches=, =count=, =files=, =files-without-match= | =blocks= | The result shape; =mode= repeats it. |
 | =--limit= | integer | =15= | Selected lines (blocks), matches (matches), or entries (count, files, files-without-match) returned. |
+| =--offset= | integer | =0= | Results skipped. |
 | =--glob= | string, repeatable |  | Only paths matching this glob (wildmatch; =!= excludes; no =/= matches the base name). |
 | =--lang= | string |  | Only files of this language (the =code= language table). |
 | =--no-ignore= | flag |  | Do not apply .gitignore or the builtin excludes. =.git= and =.aitools-*.tmp= are always skipped. |
@@ -60,6 +61,7 @@ List files and directories by name or path pattern; ls, find, tree, and du in on
 |---+---+---+---|
 | =pattern= (positional) | string |  | A glob (when it holds *, ?, or [) or a substring. Without =/= it matches the last path component; with =/=, the workspace-relative path. Omit to list everything. |
 | =path= (positional) | string |  | Where to start; default the working directory (or the root when it is outside the workspace). |
+| =--path= | string |  | Where to start; cannot be combined with the positional path. |
 | =--type= | enum: =file=, =dir=, =symlink= |  | Only entries of this kind. |
 | =--depth= | integer |  | Only entries at most this many levels below the start (1: its direct entries, like ls -la). |
 | =--sort= | enum: =path=, =mtime=, =size= | =path= | path order; mtime newest first; size largest first. Flat output only. |
@@ -67,9 +69,10 @@ List files and directories by name or path pattern; ls, find, tree, and du in on
 | =--max-size= | size |  | Only entries at most this large (directories only with --sizes). |
 | =--empty= | flag |  | Only empty files and directories with no listed entries. |
 | =--executable= | flag |  | Only files with an execute bit. |
-| =--output= | enum: =flat=, =tree= | =flat= | flat items, or a nested tree. |
+| =--output= | enum: =flat=, =tree=, =paths= | =flat= | flat items, a nested tree, or paths. |
 | =--sizes= | flag |  | Give directories the total size of the files listed below them (du). |
 | =--limit= | integer | =50= | Entries returned. |
+| =--offset= | integer | =0= | Results skipped. |
 | =--glob= | string, repeatable |  | Only paths matching this glob (wildmatch; =!= excludes; no =/= matches the base name). |
 | =--lang= | string |  | Only files of this language (the =code= language table). |
 | =--no-ignore= | flag |  | Do not apply .gitignore or the builtin excludes. =.git= and =.aitools-*.tmp= are always skipped. |
@@ -79,8 +82,9 @@ List files and directories by name or path pattern; ls, find, tree, and du in on
 
 | Output field | Description |
 |---+---|
-| =mode= | flat or tree. |
+| =mode= | flat, tree, or paths. |
 | =items= | flat: [{path,kind,size,mode,mtime}]; kind is file, dir, symlink, or other; size is null for a directory without --sizes; mode is octal text; mtime is UTC ISO 8601. |
+| =paths= | paths: workspace-relative path strings. |
 | =tree= | tree: {name,kind,size?,children[],omitted?}; omitted counts matching entries past --limit below that node. |
 | =total= | Matching entries before --limit. |
 | =ignore_source= | gitignore, builtin, or none (--no-ignore). |
@@ -126,6 +130,7 @@ Definitions come from the language table shared with --symbol: Common Lisp, Emac
 |---+---+---+---|
 | =path= (positional, required) | string |  | The file. |
 | =--limit= | integer | =200= | Symbols returned. |
+| =--offset= | integer | =0= | Results skipped. |
 | =--tx= | string |  | Read the file as staged in this tx. |
 
 | Output field | Description |
@@ -151,6 +156,7 @@ Find where a name is defined across the workspace's source files.
 | =--prefix= | flag |  | Match names starting with NAME. |
 | =--kind= | string |  | Only this kind (function, macro, class, ...; see code outline). |
 | =--limit= | integer | =50= | Definitions returned. |
+| =--offset= | integer | =0= | Results skipped. |
 | =--tx= | string |  | Read through this tx. |
 
 | Output field | Description |
@@ -172,6 +178,7 @@ Find the lines that mention a name as a whole identifier.
 | =name= (positional, required) | string |  | The name. |
 | =path= (positional) | string |  | Where to look; default the working directory. |
 | =--limit= | integer | =50= | Lines returned. |
+| =--offset= | integer | =0= | Results skipped. |
 | =--tx= | string |  | Read through this tx. |
 
 | Output field | Description |

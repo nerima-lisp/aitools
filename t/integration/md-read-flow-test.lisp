@@ -2,6 +2,27 @@
 
 (defun %md-code (result)
   (getf (aitools.protocol.application:command-result-fields result) :code))
+(defun %md-error-code-p (reader input expected)
+  (let ((result (funcall reader input)))
+    (and (eq (aitools.protocol.application:command-result-kind result) :error)
+         (equal (%md-code result) expected))))
+(defun %md-ordinal-p (parser input)
+  (let ((expected (and (plusp (length input))
+                       (every (lambda (character) (char<= #\0 character #\9)) input)
+                       (let ((number (parse-integer input))) (and (plusp number) number)))))
+    (eql (funcall parser input) expected)))
+(defun %md-diagnostics-p (fields offset)
+  (and (equal (getf fields :code) "input.unparsable")
+       (eq (not (null (getf fields :diagnostics))) (not (null offset)))))
+(defun %md-dry-run-p (operation path source) (and (zerop (funcall operation)) (equal (aitools.test.support:read-text path) source)))
+(defun %md-headings-match-p (headings expected)
+  (equal (mapcar (lambda (heading)
+                   (mapcar (lambda (key)
+                             (cdr (assoc key (aitools.protocol.domain:json-object-members heading)
+                                         :test #'string=)))
+                           '("section" "heading" "level" "line")))
+                 headings)
+         expected))
 
 (defun %md-listed-hash (root markdown)
   (cdr (assoc "hash"
@@ -11,14 +32,12 @@
               :test #'string=)))
 
 (describe "Markdown application read flows"
-  (cl-weave:it-property "maps generated headings, levels and selected sections"
-      ((first-heading (aitools.md.test::md-title-generator))
+  (progn (cl-weave:it-property "maps generated headings, levels and selected sections" ((first-heading (aitools.md.test::md-title-generator))
        (second-heading (aitools.md.test::md-title-generator))
        (body (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "abc019 日本é"))
        (other-body (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "abc019 日本é"))
        (level (cl-weave:gen-integer :min 2 :max 6))
-       (newline-kind (cl-weave:gen-integer :min 0 :max 2)))
-    (aitools.test.support:with-workspace (root state :chdir t)
+       (newline-kind (cl-weave:gen-integer :min 0 :max 2))) (aitools.test.support:with-workspace (root state :chdir t)
       (declare (ignore state))
       (let* ((nl (if (zerop newline-kind) (format nil "~C~C" #\Return #\Newline) (string #\Newline)))
              (hashes (make-string level :initial-element #\#))
@@ -32,20 +51,27 @@
              (headings (cdr (assoc "headings" (aitools.protocol.application:command-result-fields listed)
                                    :test #'string=))))
         (expect (aitools.protocol.application:command-result-kind listed) :to-be :ok)
-        (expect (mapcar (lambda (heading)
-                          (mapcar (lambda (key)
-                                    (cdr (assoc key (aitools.protocol.domain:json-object-members heading)
-                                                :test (function string=))))
-                                  (list "section" "heading" "level" "line")))
-                        headings)
-                :to-equal (list (list 1 first-heading 1 1) (list 2 second-heading level 3)))
+        (expect (%md-headings-match-p headings (list (list 1 first-heading 1 1) (list 2 second-heading level 3))) :to-be t)
         (expect (%md-listed-hash root markdown) :to-equal (%md-listed-hash root markdown))
         (expect (%md-listed-hash root markdown) :not :to-equal (%md-listed-hash root changed))
         (let* ((read (%md-flow-result #'aitools.md.application:md-read/k boundaries "guide.md" "2" :root root))
                (read-fields (aitools.protocol.application:command-result-fields read)))
           (expect (mapcar (lambda (key) (cdr (assoc key read-fields :test #'string=)))
                           '("section" "heading" "level" "line" "content"))
-                  :to-equal (list 2 second-heading level 3 second-section))))))
+                  :to-equal (list 2 second-heading level 3 second-section)))))) (it "maps generated headings, levels and selected sections broken reverses section numbers"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (let* ((markdown (format nil "# One~%body~%## Two~%nested~%"))
+             (reader (lambda ()
+                       (let ((result (%md-flow-result #'aitools.md.application:md-headings/k
+                                                      (%md-read-boundaries root :markdown markdown)
+                                                      "guide.md" :root root)))
+                         (cdr (assoc "headings" (aitools.protocol.application:command-result-fields result)
+                                     :test #'string=)))))
+             (broken (lambda () (reverse (funcall reader))))
+             (expected '((1 "One" 1 1) (2 "Two" 2 3))))
+        (expect (%md-headings-match-p (funcall reader) expected) :to-be t)
+        (expect (%md-headings-match-p (funcall broken) expected) :to-be-falsy)))))
 
   (it "rejects every combination of missing replace arguments and reaches the write boundary otherwise"
     (let ((boundaries (%make-md-test-boundaries)))
@@ -59,21 +85,29 @@
                                     "internal.unexpected"
                                     "argument.invalid"))))))))
 
-  (cl-weave:it-property "refuses generated digit-free ordinal text from the read flow"
-      ((text (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "abcxyz+- é日本!")))
+  (progn (cl-weave:it-property "refuses generated digit-free ordinal text from the read flow" ((text (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "abcxyz+- é日本!"))) (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (expect (%md-error-code-p (lambda (value) (%md-flow-result #'aitools.md.application:md-read/k (%md-read-boundaries root) "guide.md" value :root root)) text "argument.invalid") :to-be t))) (it "refuses generated digit-free ordinal text from the read flow broken defaults to first section"
     (aitools.test.support:with-workspace (root state :chdir t)
       (declare (ignore state))
-      (expect (%md-code (%md-flow-result #'aitools.md.application:md-read/k
-                                         (%md-read-boundaries root) "guide.md" text :root root))
-              :to-equal "argument.invalid")))
+      (let* ((boundaries (%md-read-boundaries root :markdown (format nil "# One~%body~%")))
+             (reader (lambda (value) (%md-flow-result #'aitools.md.application:md-read/k boundaries "guide.md" value :root root)))
+             (broken (lambda (value) (declare (ignore value)) (funcall reader 1))))
+        (dolist (text (list "" "abc" "+"))
+          (expect (%md-error-code-p reader text "argument.invalid") :to-be t)
+          (expect (%md-error-code-p broken text "argument.invalid") :to-be-falsy))))))
 
-  (cl-weave:it-property "reports a generated ordinal past the last section as no match"
-      ((section (cl-weave:gen-integer :min 2 :max 102)))
+  (progn (cl-weave:it-property "reports a generated ordinal past the last section as no match" ((section (cl-weave:gen-integer :min 2 :max 102))) (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (expect (%md-error-code-p (lambda (value) (%md-flow-result #'aitools.md.application:md-read/k (%md-read-boundaries root) "guide.md" value :root root)) section "selection.no-match") :to-be t))) (it "reports a generated ordinal past the last section as no match broken clamps to first section"
     (aitools.test.support:with-workspace (root state :chdir t)
       (declare (ignore state))
-      (expect (%md-code (%md-flow-result #'aitools.md.application:md-read/k
-                                         (%md-read-boundaries root) "guide.md" section :root root))
-              :to-equal "selection.no-match")))
+      (let* ((boundaries (%md-read-boundaries root :markdown (format nil "# One~%body~%")))
+             (reader (lambda (value) (%md-flow-result #'aitools.md.application:md-read/k boundaries "guide.md" value :root root)))
+             (broken (lambda (value) (declare (ignore value)) (funcall reader 1))))
+        (dolist (section (list 2 3 102))
+          (expect (%md-error-code-p reader section "selection.no-match") :to-be t)
+          (expect (%md-error-code-p broken section "selection.no-match") :to-be-falsy))))))
 
   (it "reports a missing file from the read flow"
     (aitools.test.support:with-workspace (root state :chdir t)
@@ -89,18 +123,17 @@
              (expect (aitools.md.application::%md-section-number (write-to-string number)) :to-be expected))
     (expect (aitools.md.application::%md-section-number nil) :to-be nil))
 
-  (cl-weave:it-property "normalizes generated ordinal strings of digits, ASCII and non-ASCII text"
-      ((input (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "0123456789x３é")))
-    (let ((expected (and (plusp (length input))
-                         (every (lambda (character) (char<= #\0 character #\9)) input)
-                         (let ((number (parse-integer input))) (and (plusp number) number)))))
-      (expect (aitools.md.application::%md-section-number input) :to-be expected)))
+  (progn (cl-weave:it-property "normalizes generated ordinal strings of digits, ASCII and non-ASCII text" ((input (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "0123456789x３é"))) (expect (%md-ordinal-p #'aitools.md.application::%md-section-number input) :to-be t)) (it "normalizes generated ordinal strings of digits, ASCII and non-ASCII text broken accepts zero"
+    (let ((broken (lambda (text)
+                    (or (aitools.md.application::%md-section-number text)
+                        (parse-integer text :junk-allowed t)))))
+      (dolist (text (list "0" "00" "000"))
+        (expect (%md-ordinal-p #'aitools.md.application::%md-section-number text) :to-be t)
+        (expect (%md-ordinal-p broken text) :to-be-falsy)))))
 
-  (cl-weave:it-property "reports parser diagnostics exactly when the parser gives an offset"
-      ((message (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "abc 123é日本"))
+  (progn (cl-weave:it-property "reports parser diagnostics exactly when the parser gives an offset" ((message (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "abc 123é日本"))
        (offset-number (cl-weave:gen-integer :min 0 :max 40))
-       (offset-kind (cl-weave:gen-integer :min 0 :max 2)))
-    (aitools.test.support:with-workspace (root state :chdir t)
+       (offset-kind (cl-weave:gen-integer :min 0 :max 2))) (aitools.test.support:with-workspace (root state :chdir t)
       (declare (ignore state))
       (let* ((offset (and (/= offset-kind 0) offset-number))
              (parser (lambda (source octets) (declare (ignore source octets))
@@ -109,7 +142,24 @@
                       (%md-flow-result #'aitools.md.application:md-headings/k
                                        (%md-read-boundaries root :parser parser) "guide.md" :root root))))
         (expect (getf fields :code) :to-equal "input.unparsable")
-        (expect (not (null (getf fields :diagnostics))) :to-be (not (null offset))))))
+        (expect (%md-diagnostics-p fields offset) :to-be t)))) (it "reports parser diagnostics exactly when the parser gives an offset broken drops diagnostics"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (let* ((read-fields
+               (lambda (offset)
+                 (let ((parser (lambda (source octets)
+                                 (declare (ignore source octets))
+                                 (values nil "input.unparsable" "bad" offset))))
+                   (aitools.protocol.application:command-result-fields
+                    (%md-flow-result #'aitools.md.application:md-headings/k
+                                     (%md-read-boundaries root :parser parser) "guide.md" :root root)))))
+             (broken (lambda (offset)
+                       (let ((fields (copy-list (funcall read-fields offset))))
+                         (remf fields :diagnostics)
+                         fields))))
+        (dolist (offset (list 0 1 40))
+          (expect (%md-diagnostics-p (funcall read-fields offset) offset) :to-be t)
+          (expect (%md-diagnostics-p (funcall broken offset) offset) :to-be-falsy))))))
 
   (it "preserves document errors for paths, required capabilities, roots, sources, and parser offsets"
     (aitools.test.support:with-workspace (root state :chdir t)
@@ -150,10 +200,8 @@
                         :code)
                   :to-equal "argument.invalid")))))
 
-  (cl-weave:it-property "dispatches replace dry-run and write options in process"
-      ((old (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet aitools.md.test::*md-text-alphabet*))
-       (new (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet aitools.md.test::*md-text-alphabet*)))
-    (aitools.test.support:with-workspace (root state :chdir t)
+  (progn (cl-weave:it-property "dispatches replace dry-run and write options in process" ((old (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet aitools.md.test::*md-text-alphabet*))
+       (new (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet aitools.md.test::*md-text-alphabet*))) (aitools.test.support:with-workspace (root state :chdir t)
       (declare (ignore state))
       (let* ((source (format nil "# One~%~A~%" old))
              (replacement (format nil "# One~%~A~%" new))
@@ -169,10 +217,22 @@
                 (aitools.test.support:run-aitools root (append base (list "--dry-run"))))
             (expect (list code stream) :to-equal (quote (0 :stdout)))
             (expect (aitools.test.support:envelope-value envelope "status") :to-equal "ok")
-            (expect (aitools.test.support:read-text path) :to-equal source))
+            (expect (%md-dry-run-p (lambda () (aitools.test.support:with-stdin-from (stdin-path) (aitools.test.support:run-aitools root (append base (list "--dry-run"))))) path source) :to-be t))
           (multiple-value-bind (code envelope stream)
               (aitools.test.support:with-stdin-from (stdin-path)
                 (aitools.test.support:run-aitools root base))
             (expect (list code stream) :to-equal (quote (0 :stdout)))
             (expect (aitools.test.support:envelope-value envelope "status") :to-equal "ok")
-            (expect (aitools.test.support:read-text path) :to-equal replacement)))))))
+            (expect (aitools.test.support:read-text path) :to-equal replacement)))))) (it "dispatches replace dry-run and write options in process broken ignores dry-run"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (let* ((source (format nil "# One~%before~%")) (replacement (format nil "# One~%after~%"))
+             (path (concatenate 'string root "/guide.md")) (stdin-path (concatenate 'string root "/replacement.md")))
+        (aitools.test.support:write-text path source) (aitools.test.support:write-text stdin-path replacement)
+        (let* ((listed (%md-ok root '("md" "headings" "guide.md") "md headings"))
+               (hash (aitools.test.support:envelope-value listed "hash"))
+               (base (list "md" "replace" "guide.md" "1" "--expect-hash" hash "--stdin"))
+               (correct (lambda () (aitools.test.support:with-stdin-from (stdin-path) (aitools.test.support:run-aitools root (append base (list "--dry-run"))))))
+               (broken (lambda () (aitools.test.support:with-stdin-from (stdin-path) (aitools.test.support:run-aitools root base)))))
+          (expect (%md-dry-run-p correct path source) :to-be t)
+          (expect (%md-dry-run-p broken path source) :to-be-falsy)))))))

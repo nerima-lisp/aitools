@@ -16,12 +16,13 @@
                "path" path))
 
 (aitools.kernel.domain:define-flow
-    (org-query/k boundaries &key path paths match at tz dst-policy root on-ok on-partial on-error)
-  (declare (ignore on-partial) (type function on-ok on-error))
-  (if (and (stringp match) (plusp (length match))
-           (stringp at) (plusp (length at))
-           (stringp tz) (plusp (length tz)))
-      (let ((query (cl-boundary-kit:boundary-context-require boundaries :org-query)))
+    (org-query/k boundaries &key path paths match at tz dst-policy root limit (offset 0) on-ok on-partial on-error)
+  (declare (type function on-ok on-error))
+  (cond
+  ((not (and (integerp offset) (not (minusp offset))
+             (or (null limit) (and (integerp limit) (not (minusp limit))))))
+   (aitools.kernel.domain:flow-continue :on-error "argument.invalid" "--limit and --offset must be non-negative integers"))
+  ((and (stringp match) (plusp (length match)) (stringp at) (plusp (length at)) (stringp tz) (plusp (length tz))) (let ((query (cl-boundary-kit:boundary-context-require boundaries :org-query)))
         (if query
             (aitools.kernel.domain:flow-call
                 (%org-map-documents/k
@@ -34,12 +35,18 @@
                 (let ((matches (loop for (source . result) in results
                                      append (mapcar (lambda (item) (%query-match-json item source))
                                                     result))))
-                  (aitools.kernel.domain:flow-continue
-                   :on-ok (list (cons "matches" matches)
-                                (cons "count" (length matches)))))))
+                  (multiple-value-bind (fields truncated)
+    (%org-page-fields "matches" matches nil offset limit
+                      (append (list "aitools") (when root (list "--root" root))
+                              (list "org" "query" "--match" match "--at" at "--tz" tz)
+                              (when dst-policy (list "--dst-policy" dst-policy)))
+                      (or paths (and path (list path))))
+  (if truncated
+      (aitools.kernel.domain:flow-continue :on-partial fields)
+      (aitools.kernel.domain:flow-continue :on-ok fields))))))
             (aitools.kernel.domain:flow-continue
              :on-error "internal.unexpected" "the org context has no query boundary capability"
-             :repairs (%schema-repair "org query" "Show this command's requirements."))))
-      (aitools.kernel.domain:flow-continue
+             :repairs (%schema-repair "org query" "Show this command's requirements.")))))
+  (t (aitools.kernel.domain:flow-continue
        :on-error "argument.invalid" "--match, --at, and --tz are required"
-       :repairs (%schema-repair "org query" "Pass all required query options."))))
+       :repairs (%schema-repair "org query" "Pass all required query options.")))))

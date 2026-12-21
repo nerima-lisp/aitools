@@ -65,39 +65,50 @@ nor a group."
 
 (aitools.kernel.domain:define-flow
  (%schema-flow registry names all-p &key on-ok on-error)
- "NAMES is the (possibly empty) list of requested command names; ALL-P is
-`--all`. Always returns a single \"commands\" field: an array of {name,
-summary} plists for the zero-argument case, or of full detail objects for a
-named or --all request -- one uniform shape rather than a flat object for a
-single name and an array only otherwise."
- (cond
-   ((and (null names) (not all-p))
-    (aitools.kernel.domain:flow-continue
-     :on-ok
-     (list (cons "commands"
-                 (mapcar (function aitools.protocol.application:render-command-summary)
-                         (all-command-schemas registry))))))
-   (all-p
-    (aitools.kernel.domain:flow-continue
-     :on-ok
-     (list (cons "commands"
-                 (mapcar (function aitools.protocol.application:render-command-detail)
-                         (all-command-schemas registry))))))
-   (t
-    (multiple-value-bind (found missing) (%collect-requested-schemas registry names)
-      (if missing
-          (aitools.kernel.domain:flow-continue
-           :on-error "input.not-found"
-           (format nil "unknown command(s): ~{~A~^, ~}" missing)
-           :candidates (mapcar (function %typed-name) (all-command-schemas registry))
-           :repairs (list (list :action "browse-commands"
-                                :detail "List every implemented command."
-                                :command "aitools schema")))
-          (aitools.kernel.domain:flow-continue
-           :on-ok
-           (list (cons "commands"
-                       (mapcar (function aitools.protocol.application:render-command-detail)
-                               found)))))))))
+ (let* ((dispatch-names (%dispatch-names registry names))
+        (group-names (remove-if-not (lambda (name) (%group-schemas registry name))
+                                    dispatch-names)))
+   (multiple-value-bind (found missing)
+       (if names (%collect-requested-schemas registry names)
+           (values (all-command-schemas registry) nil))
+     (if missing
+         (let* ((target (substitute #\Space #\. (first missing)))
+                (all-names (mapcar (function %typed-name) (all-command-schemas registry)))
+                (ranked (aitools.inspect.domain:rank-similar target all-names :count (length all-names)))
+                (matches (remove-if-not
+                          (lambda (name)
+                            (or (search target name :test #'char-equal)
+                                (<= (aitools.inspect.domain:edit-distance
+                                     target (subseq name 0 (position #\Space name)))
+                                    1)))
+                          ranked))
+                (candidates (remove-duplicates (append matches ranked) :test #'equal :from-end t)))
+           (aitools.kernel.domain:flow-continue
+            :on-error "input.not-found"
+            (format nil "unknown command(s): ~{~A~^, ~}" missing)
+            :candidates (subseq candidates 0 (min 5 (length candidates)))
+            :repairs (list (list :action "browse-commands"
+                                 :detail "List every implemented command."
+                                 :command "aitools schema"))))
+         (aitools.kernel.domain:flow-continue
+          :on-ok
+          (list (cons "commands"
+                      (mapcar
+                       (lambda (schema)
+                         (let* ((name (aitools.protocol.domain:command-schema-name schema))
+                                (summary-p
+                                  (and (not all-p)
+                                       (or (null names)
+                                           (and (not (member name dispatch-names :test #'equal))
+                                                (some (lambda (group)
+                                                        (uiop:string-prefix-p
+                                                         (concatenate 'string group ".") name))
+                                                      group-names))))))
+                           (funcall (if summary-p
+                                        #'aitools.protocol.application:render-command-summary
+                                        #'aitools.protocol.application:render-command-detail)
+                                    schema)))
+                       found))))))))
 
 (defun %schema-handler (invocation)
   (let* ((names (positional-value invocation :commands))
@@ -130,19 +141,18 @@ single name and an array only otherwise."
           :name "schema"
           :description "List implemented commands, or show one command's full schema."
           :positionals (list (make-positional :name "commands" :key :commands :rest-p t :required-p nil))
-          :options (list (make-option :name "all" :kind :flag :description "Show every command's full schema."))
+          :options (list (make-option :name "all" :kind :flag :description "Show full detail for selected commands, or all commands when none are specified."))
           :handler (function %schema-handler)))
        :schema (aitools.protocol.domain:make-command-schema
                 "schema" "List implemented commands, or show one command's full schema."
                 :description (concatenate 'string
                                           "With no arguments, list every implemented command as {name, summary}. "
-                                          "With command words (a group path followed by its "
-                                          "subcommand token, e.g. schema org todo set), return "
-                                          "those commands' full detail. `--all` returns every command's detail.")
+                                          "A group path returns summaries of its descendant commands; leaf commands return full detail. "
+                                          "`--all` returns full detail for selected commands or groups, or every command when none are specified.")
                 :args (list (list :name "commands" :type "string" :required nil :repeatable t
                                   :description "Command names as typed, such as read, doc get, or org todo set.")
                             (list :name "--all" :type "flag" :required nil
-                                  :description "Return every command's full detail."))
+                                  :description "Return full detail for selected commands, or all commands when none are specified."))
                 :output-fields (list (list :name "commands"
                                            :description "Array of {name, summary}, or of full detail objects."))
                 :error-codes (list "input.not-found" "argument.invalid")))))

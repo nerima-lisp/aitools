@@ -227,7 +227,7 @@
       (flet ((outcome (name)
                (aitools.text.application:call-with-text-file/k
                 (source) (concatenate 'string scratch "/" name)
-                :on-text (lambda (bytes layout) (list :text (length bytes) (text-layout-line-ending layout)))
+                :on-text (lambda (bytes layout) (list :text (length bytes) (aitools.text.domain::text-layout-line-ending layout)))
                 :on-binary (lambda (prefix size) (list :binary (guess-mime prefix) size))
                 :on-missing (lambda (path) (declare (ignore path)) :missing))))
         (expect (outcome "t.txt") :to-equal '(:text 3 :crlf))

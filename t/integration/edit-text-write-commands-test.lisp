@@ -59,8 +59,7 @@
       :min-length 0
       :max-length (- 80 (length prefix))
       :alphabet alphabet))))
-(defun assert-transcode-round-trip (content encoding)
-  (let* ((name (aitools.text.domain:encoding-name encoding))
+(defun transcode-result-p (operation original) (equalp (funcall operation) original)) (defun assert-transcode-round-trip (content encoding) (let* ((name (aitools.text.domain:encoding-name encoding))
          (original
           (aitools.text.domain:encode-string/k
            content
@@ -77,14 +76,10 @@
          (expect kind :to-be :ok)
          (expect (field fields "to") :to-equal "utf-8"))
        (expect (text "j.txt") :to-equal content)
-       (multiple-value-bind (kind fields)
-           (run "transcode" '("j.txt") :from "utf-8" :to name)
-         (expect kind :to-be :ok)
-         (expect (field fields "to") :to-equal name))
+       (expect (transcode-result-p (lambda () (multiple-value-bind (kind fields) (run "transcode" (quote ("j.txt")) :from "utf-8" :to name) (expect kind :to-be :ok) (expect (field fields "to") :to-equal name)) (octets-of "j.txt")) original) :to-be-truthy)
        (expect (octets-of "j.txt") :to-equalp original)))))
 
-(describe "aitools write, split and transcode"
-  (it "refuses to replace a file without --overwrite and concatenates with --separator"
+(describe "aitools write, split and transcode" (it "refuses to replace a file without --overwrite and concatenates with --separator"
     (call-with-edit-workspace (lambda () (put "a.txt" "old")
       (with-error (code) (run "write" '("a.txt") :content '("new")) (expect code :to-equal "refusal.exists"))
       (put "p1" "one")
@@ -181,10 +176,11 @@
     (call-with-edit-workspace (lambda () (with-error (code)
           (run "transcode" '("missing.txt") :to "utf-8")
         (expect code :to-equal "input.not-found"))
-      (expect (kind "missing.txt") :to-be :absent)))))
+      (expect (kind "missing.txt") :to-be :absent))))
+ (it-each (("UTF-8" :utf-8) ("Shift_JIS" :shift_jis) ("EUC-JP" :euc-jp)
+           ("ISO-8859-1" :iso-8859-1) ("UTF-16LE" :utf-16le) ("UTF-16BE" :utf-16be)) "round-trips generated ~A text broken intermediate byte" (label encoding) (declare (ignore label)) (let* ((name (aitools.text.domain:encoding-name encoding)) (original (aitools.text.domain:encode-string/k "A" encoding :on-encoded (lambda (octets replaced) (declare (ignore replaced)) octets)))) (flet ((exercise (damage) (call-with-edit-workspace (lambda () (put "j.txt" original) (assert (eq (run "transcode" (quote ("j.txt")) :from name) :ok)) (when damage (let ((bytes (octets-of "j.txt"))) (setf (aref bytes 0) (logxor (aref bytes 0) 1)) (put "j.txt" bytes))) (assert (eq (run "transcode" (quote ("j.txt")) :from "utf-8" :to name) :ok)) (octets-of "j.txt"))))) (assert (transcode-result-p (lambda () (exercise nil)) original)) (let ((broken (lambda () (exercise t)))) (expect (transcode-result-p broken original) :to-be-falsy))))))
 
-(describe "aitools text writes and undo"
-  (it "restores the original bytes for each text command's op"
+(describe "aitools text writes and undo" (flet ((apply-contract-p (operation expected) (and (eq (funcall operation) :ok) (equal (text "f.txt") expected)))) (it "restores the original bytes for each text command's op"
     (call-with-edit-workspace (lambda () (put "a.txt" (format nil "b~%a~%b~%"))
       (put "c.json" (format nil "{~%  \"k\": 1~%}~%"))
       (let ((before (snapshot)))
@@ -200,4 +196,17 @@
           (multiple-value-bind (kind fields) (apply #'run call)
             (expect kind :to-be :ok)
             (expect (undo (field fields "op_id")) :to-be :committed)
-            (expect (snapshot) :to-equal before))))))))
+            (expect (snapshot) :to-equal before)))))))
+(it-property "edit apply unified diff forward and reverse restores content" ((number (cl-weave:gen-integer :min 0 :max 99)))
+  (call-with-edit-workspace (lambda ()
+   (let* ((before (format nil "first~%old-~D~%last~%" number))
+          (after (format nil "first~%new-~D~%last~%" number))
+          (diff (format nil "--- f.txt~%+++ f.txt~%@@ -1,3 +1,3 @@~% first~%-old-~D~%+new-~D~% last~%" number number))
+          (hits (make-array 2 :initial-element 0)))
+    (put "f.txt" before)
+    (assert (apply-contract-p (lambda () (run "apply" (quote ()) :stdin-data diff)) after))
+    (assert (equal (text "f.txt") after)) (incf (aref hits 0))
+    (assert (eq (run "apply" '() :stdin-data diff :reverse t) :ok))
+    (assert (equal (text "f.txt") before)) (incf (aref hits 1))
+    (expect (every #'plusp hits) :to-be t)))))
+(it "edit apply unified diff forward and reverse restores content broken skipped hunk" (call-with-edit-workspace (lambda () (let* ((before (format nil "first~%old~%last~%")) (expected (format nil "first~%new~%last~%")) (diff (format nil "--- f.txt~%+++ f.txt~%@@ -1,3 +1,3 @@~% first~%-old~%+new~% last~%"))) (put "f.txt" before) (assert (apply-contract-p (lambda () (run "apply" (quote ()) :stdin-data diff)) expected)) (put "f.txt" before) (let ((broken (lambda () (multiple-value-prog1 (run "apply" (quote ()) :stdin-data diff) (put "f.txt" before))))) (expect (apply-contract-p broken expected) :to-be-falsy))))))))

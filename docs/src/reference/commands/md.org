@@ -62,6 +62,8 @@ Requires --stdin and --expect-hash. Writes a complete replacement section throug
 | =--stdin=, required | flag |  | Read the replacement section from standard input. |
 | =--dry-run= | flag |  | Validate the replacement and show a diff without writing. |
 | =--tx= | string |  | Stage the write in this transaction. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
+| =--max-diff-lines= | integer | =200= | Maximum diff lines per change. |
 
 | Output field | Description |
 |---+---|

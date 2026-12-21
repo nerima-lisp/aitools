@@ -48,14 +48,20 @@ production CLI opens for it, with XDG_STATE_HOME redirected meanwhile."
             (sb-posix:unsetenv "XDG_STATE_HOME"))))) :io nil))
 
 (describe "aitools journal commands through dispatch"
-  (cl-weave:it-property "restores generated content through undo"
-    ((content (gen-journal-content)))
-    (call-with-cli-workspace
-     (lambda (root store)
-       (put-file store "a.txt" content)
-       (let ((op (write-op store "a.txt" (concatenate 'string "after" content))))
-         (expect (run-aitools "--root" root "undo" op) :to-be 0)
-         (expect (disk-text store "a.txt") :to-equal content)))))
+  (flet ((undo-restores-p (content operation)
+           (call-with-cli-workspace
+            (lambda (root store)
+              (put-file store "a.txt" content)
+              (let ((op (write-op store "a.txt" (concatenate 'string "after" content))))
+                (and (= 0 (funcall operation root op))
+                     (equal (disk-text store "a.txt") content)))))))
+    (cl-weave:it-property "restores generated content through undo" ((content (gen-journal-content)))
+      (expect (undo-restores-p content
+                (lambda (root op) (run-aitools "--root" root "undo" op))) :to-be-truthy))
+    (it "restores generated content through undo broken skips undo"
+      (expect (undo-restores-p "before"
+                (lambda (root op) (declare (ignore op)) (run-aitools "--root" root "history")))
+              :to-be-falsy)))
 
   (it "answers a bare undo with argument.invalid and aitools history as the repair"
     (call-with-cli-workspace (lambda (root store) (declare (ignore store))
@@ -77,13 +83,18 @@ production CLI opens for it, with XDG_STATE_HOME redirected meanwhile."
            (expect (envelope-value envelope "total") :to-be count)
            (expect (envelope-value envelope "truncated") :to-be (if (> count 50) t json-kit:+json-false+)))))))
 
-  (cl-weave:it-property "runs a tx from begin to commit"
-    ((content (gen-journal-content)))
-    (call-with-cli-workspace (lambda (root store) (put-file store "a.txt" content)
-      (let ((tx (envelope-value (nth-value 1 (run-aitools "--root" root "tx" "begin" "--name" "t")) "tx")))
-        (stage-append store tx "a.txt" (concatenate 'string "+" content))
-        (expect (run-aitools "--root" root "tx" "commit" tx) :to-be 0)
-        (expect (disk-text store "a.txt") :to-equal (concatenate 'string content "+" content))))))
+  (flet ((tx-commits-p (content operation)
+           (call-with-cli-workspace
+            (lambda (root store)
+              (put-file store "a.txt" content)
+              (let ((tx (envelope-value (nth-value 1 (run-aitools "--root" root "tx" "begin" "--name" "t")) "tx")))
+                (stage-append store tx "a.txt" (concatenate 'string "+" content))
+                (and (= 0 (funcall operation root tx))
+                     (equal (disk-text store "a.txt") (concatenate 'string content "+" content))))))))
+    (cl-weave:it-property "runs a tx from begin to commit" ((content (gen-journal-content)))
+      (expect (tx-commits-p content (lambda (root tx) (run-aitools "--root" root "tx" "commit" tx))) :to-be-truthy))
+    (it "runs a tx from begin to commit broken skips commit"
+      (expect (tx-commits-p "base" (lambda (root tx) (run-aitools "--root" root "tx" "diff" tx))) :to-be-falsy)))
   (it "reports undo and refuses undoing an operation twice"
     (call-with-cli-workspace
      (lambda (root store)
@@ -123,40 +134,58 @@ production CLI opens for it, with XDG_STATE_HOME redirected meanwhile."
          (expect (run-aitools "--root" root "tx" "abort" tx) :to-be 1))))))
 
 (describe "aitools journal store failures through dispatch"
-  (cl-weave:it-property "drops and rebases a tx through dispatch"
-    ((content (gen-journal-content)))
-    (call-with-append-replayer
-     (lambda ()
-       (call-with-cli-workspace (lambda (root store) (put-file store "a.txt" content)
-         (let ((tx (envelope-value (nth-value 1 (run-aitools "--root" root "tx" "begin")) "tx")))
-           (stage-append store tx "a.txt" (concatenate 'string "+" content))
-           (stage-append store tx "a.txt" "+2")
-           (multiple-value-bind (code envelope) (run-aitools "--root" root "tx" "drop" tx "2")
-             (expect code :to-be 0)
-             (expect envelope :to-match-envelope (list "dropped" #(2))))
-           (put-file store "a.txt" (concatenate 'string "external" content))
-           (multiple-value-bind (code envelope) (run-aitools "--root" root "tx" "rebase" tx)
-             (expect code :to-be 0)
-             (expect envelope :to-match-envelope (list "rebased" #("a.txt"))))
-           (expect (tx-text store tx "a.txt") :to-equal (concatenate 'string "external" content "+" content))))))))
-  (cl-weave:it-property "recovers generated content after a post-commit failure"
-    ((content (gen-journal-content)))
-    (call-with-cli-workspace
-     (lambda (root store)
-       (put-file store "a.txt" content)
-       (let ((tx (envelope-value (nth-value 1 (run-aitools "--root" root "tx" "begin")) "tx")))
-         (stage-append store tx "a.txt" (concatenate 'string "+" content))
-         (multiple-value-bind (code failure)
-             (call-with-io-fault-at :after-apply
-               (lambda () (run-aitools "--root" root "tx" "commit" tx)))
-           (declare (ignore code))
-           (let ((op-id (envelope-value (aref (envelope-value failure "error" "diagnostics") 0) "op_id")))
-             (expect (aitools.store.domain:valid-op-id-p op-id) :to-be-truthy)
-             (multiple-value-bind (history-code history) (run-aitools "--root" root "history")
-               (expect history-code :to-be 0)
-               (expect (envelope-value (aref (envelope-value history "items") 0) "op_id") :to-equal op-id)))
-           (expect (disk-text store "a.txt")
-                   :to-equal (concatenate 'string content "+" content)))))))
+  (flet ((tx-rebases-p (content operation)
+           (call-with-append-replayer
+            (lambda ()
+              (call-with-cli-workspace
+               (lambda (root store)
+                 (put-file store "a.txt" content)
+                 (let ((tx (envelope-value (nth-value 1 (run-aitools "--root" root "tx" "begin")) "tx")))
+                   (stage-append store tx "a.txt" (concatenate 'string "+" content))
+                   (stage-append store tx "a.txt" "+2")
+                   (multiple-value-bind (drop-code drop) (run-aitools "--root" root "tx" "drop" tx "2")
+                     (and (= drop-code 0)
+                          (equalp (envelope-value drop "dropped") #(2))
+                          (progn
+                            (put-file store "a.txt" (concatenate 'string "external" content))
+                            (multiple-value-bind (code result) (funcall operation root tx)
+                              (and (= code 0)
+                                   (equalp (envelope-value result "rebased") #("a.txt"))
+                                   (equal (tx-text store tx "a.txt")
+                                          (concatenate 'string "external" content "+" content))))))))))))))
+    (cl-weave:it-property "drops and rebases a tx through dispatch" ((content (gen-journal-content)))
+      (expect (tx-rebases-p content (lambda (root tx) (run-aitools "--root" root "tx" "rebase" tx))) :to-be-truthy))
+    (it "drops and rebases a tx through dispatch broken skips rebase"
+      (expect (tx-rebases-p "base" (lambda (root tx) (run-aitools "--root" root "tx" "diff" tx))) :to-be-falsy)))
+  (flet ((post-commit-recovers-p (content operation)
+           (call-with-cli-workspace
+            (lambda (root store)
+              (put-file store "a.txt" content)
+              (let ((tx (envelope-value (nth-value 1 (run-aitools "--root" root "tx" "begin")) "tx")))
+                (stage-append store tx "a.txt" (concatenate 'string "+" content))
+                (multiple-value-bind (code failure) (funcall operation root tx store content)
+                  (declare (ignore code))
+                  (let* ((diagnostics (envelope-value failure "error" "diagnostics"))
+                         (op-id (and (vectorp diagnostics) (plusp (length diagnostics))
+                                     (envelope-value (aref diagnostics 0) "op_id"))))
+                    (and (aitools.store.domain:valid-op-id-p op-id)
+                         (multiple-value-bind (history-code history) (run-aitools "--root" root "history")
+                           (and (= history-code 0)
+                                (equal (envelope-value (aref (envelope-value history "items") 0) "op_id") op-id)))
+                         (equal (disk-text store "a.txt") (concatenate 'string content "+" content))))))))))
+    (cl-weave:it-property "recovers generated content after a post-commit failure" ((content (gen-journal-content)))
+      (expect (post-commit-recovers-p content
+                (lambda (root tx store original)
+                  (declare (ignore store original))
+                  (call-with-io-fault-at :after-apply (lambda () (run-aitools "--root" root "tx" "commit" tx)))))
+              :to-be-truthy))
+    (it "recovers generated content after a post-commit failure broken loses applied data"
+      (expect (post-commit-recovers-p "base"
+                (lambda (root tx store original)
+                  (multiple-value-prog1
+                      (call-with-io-fault-at :after-apply (lambda () (run-aitools "--root" root "tx" "commit" tx)))
+                    (put-file store "a.txt" original))))
+              :to-be-falsy)))
   (it "serialises a post-commit failure with recovery diagnostics"
     (call-with-cli-workspace
      (lambda (root store)
@@ -175,26 +204,40 @@ production CLI opens for it, with XDG_STATE_HOME redirected meanwhile."
                    :to-equal (format nil "aitools --root ~A history" root))))))))
 
 (describe "aitools journal flags through dispatch"
-  (cl-weave:it-property "preserves generated content on undo dry-run"
-    ((content (gen-journal-content)))
-    (call-with-cli-workspace
-     (lambda (root store)
-       (put-file store "a.txt" content)
-       (let* ((after (concatenate 'string "after" content))
-              (op (write-op store "a.txt" after)))
-         (expect (run-aitools "--root" root "undo" op "--dry-run") :to-be 0)
-         (expect (disk-text store "a.txt") :to-equal after)))))
-  (cl-weave:it-property "commits generated content with ignore-stale-reads"
-    ((content (gen-journal-content)))
-    (call-with-cli-workspace
-     (lambda (root store)
-       (put-file store "r.txt" "r")
-       (let ((tx (envelope-value (nth-value 1 (run-aitools "--root" root "tx" "begin")) "tx")))
-         (record-read store tx "r.txt")
-         (stage-append store tx "w.txt" (concatenate 'string "w" content))
-         (put-file store "r.txt" "r2")
-         (expect (run-aitools "--root" root "tx" "commit" tx "--ignore-stale-reads") :to-be 0)
-         (expect (disk-text store "w.txt") :to-equal (concatenate 'string "w" content))))))
+  (flet ((undo-dry-preserves-p (content operation)
+           (call-with-cli-workspace
+            (lambda (root store)
+              (put-file store "a.txt" content)
+              (let* ((after (concatenate 'string "after" content))
+                     (op (write-op store "a.txt" after)))
+                (and (= 0 (funcall operation root op))
+                     (equal (disk-text store "a.txt") after)))))))
+    (cl-weave:it-property "preserves generated content on undo dry-run" ((content (gen-journal-content)))
+      (expect (undo-dry-preserves-p content
+                (lambda (root op) (run-aitools "--root" root "undo" op "--dry-run")))
+              :to-be-truthy))
+    (it "preserves generated content on undo dry-run broken performs undo"
+      (expect (undo-dry-preserves-p "before"
+                (lambda (root op) (run-aitools "--root" root "undo" op)))
+              :to-be-falsy)))
+  (flet ((ignores-stale-reads-p (content operation)
+           (call-with-cli-workspace
+            (lambda (root store)
+              (put-file store "r.txt" "r")
+              (let ((tx (envelope-value (nth-value 1 (run-aitools "--root" root "tx" "begin")) "tx")))
+                (record-read store tx "r.txt")
+                (stage-append store tx "w.txt" (concatenate 'string "w" content))
+                (put-file store "r.txt" "r2")
+                (and (= 0 (funcall operation root tx))
+                     (equal (disk-text store "w.txt") (concatenate 'string "w" content))))))))
+    (cl-weave:it-property "commits generated content with ignore-stale-reads" ((content (gen-journal-content)))
+      (expect (ignores-stale-reads-p content
+                (lambda (root tx) (run-aitools "--root" root "tx" "commit" tx "--ignore-stale-reads")))
+              :to-be-truthy))
+    (it "commits generated content with ignore-stale-reads broken omits flag"
+      (expect (ignores-stale-reads-p "value"
+                (lambda (root tx) (run-aitools "--root" root "tx" "commit" tx)))
+              :to-be-falsy)))
   (it "refuses stale reads without the flag"
     (call-with-cli-workspace
      (lambda (root store)

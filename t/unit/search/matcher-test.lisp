@@ -151,3 +151,30 @@ b" (1 2)))
           (plain (%bytes "a")))
       (expect (equalp (strip-bom bom) (%bytes "a")) :to-be t)
       (expect (eq (strip-bom plain) plain) :to-be t))))
+
+(defun search-prefilter-reference (patterns input ignore-case)
+  (cl-weave:with-mocked-functions
+      (((symbol-function 'aitools.search.domain::matcher-could-match-p) (lambda (&rest ignored) (declare (ignore ignored)) t)))
+    (selected-lines patterns input :ignore-case ignore-case)))
+
+(defun search-prefilter-cases (suffix)
+  (list (list "foo[0-9]+bar" (format nil "foo~Dbar" suffix) nil t)
+        (list "foo[0-9]+bar" "nothing" nil nil)
+        (list "needle" (format nil "NEEDLE~D" suffix) t t)
+        (list "kit" (format nil "~Cit~D" (code-char #x212a) suffix) t t)))
+
+(describe "search prefilter soundness"
+  (flet ((prefilter-case-p (case prefilter)
+           (destructuring-bind (pattern input ignore-case expected) case
+             (let* ((patterns (list pattern))
+                    (reference (search-prefilter-reference patterns input ignore-case))
+                    (candidate (funcall prefilter (matcher patterns :ignore-case ignore-case) (%bytes input))))
+               (and (eq (not (null reference)) expected) (or (null reference) candidate))))))
+    (it-property "search prefilter never rejects a matching file"
+        ((suffix (gen-integer :min 0 :max 99)))
+      (expect (every (lambda (case) (prefilter-case-p case #'aitools.search.domain::matcher-could-match-p))
+                     (search-prefilter-cases suffix)) :to-be-truthy))
+    (it "search prefilter never rejects a matching file broken rejection"
+      (let ((broken (prefilter-case-p (list "needle" "needle" nil t)
+                      (lambda (matcher input) (not (aitools.search.domain::matcher-could-match-p matcher input))))))
+        (expect broken :to-be-falsy)))))

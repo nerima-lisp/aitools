@@ -189,20 +189,25 @@
                      (+ (aitools.net.infrastructure::%monotonic-time) 3d0))))))
         (expect error-code :to-equal "environment.io")
         (expect sender-completed-p :to-be nil)))))
-  (cl-weave:it-property "accepts only supported single response codings"
-      ((arbitrary (cl-weave:gen-string :min-length 0 :max-length 20
-                                        :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&'*+-.^_`|~"))
-       (kind (cl-weave:gen-integer :min 0 :max 2))
-       (case-mask (cl-weave:gen-integer :min 0 :max 127)))
-    (let* ((base (case kind (0 "gzip") (1 "deflate") (otherwise nil)))
-           (coding (if base
-                       (coerce (loop for ch across base for i from 0
-                                     collect (if (logbitp i case-mask) (char-upcase ch) ch))
-                               'string)
-                       arbitrary))
-           (accepted
-            (aitools.net.infrastructure::%supported-content-encoding-p
-             (list (http-kit:make-http-header "Content-Encoding" coding))))
-          (supported (member (string-downcase coding) (list "gzip" "deflate")
-                             :test (function string=))))
-      (expect (not (null accepted)) :to-be (not (null supported))))))
+  (progn
+    (flet ((supported-coding-p (arbitrary kind case-mask alter)
+             (let* ((base (case kind (0 "gzip") (1 "deflate") (otherwise nil)))
+                    (coding (if base
+                                (coerce (loop for ch across base for i from 0
+                                              collect (if (logbitp i case-mask) (char-upcase ch) ch)) 'string)
+                                arbitrary))
+                    (accepted (aitools.net.infrastructure::%supported-content-encoding-p
+                               (list (http-kit:make-http-header "Content-Encoding" coding))))
+                    (supported (member (string-downcase coding) '("gzip" "deflate") :test #'string=)))
+               (eq (not (null (funcall alter accepted coding))) (not (null supported))))))
+      (cl-weave:it-property "accepts only supported single response codings"
+          ((arbitrary (cl-weave:gen-string :min-length 0 :max-length 20
+                       :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&'*+-.^_`|~"))
+           (kind (cl-weave:gen-integer :min 0 :max 2))
+           (case-mask (cl-weave:gen-integer :min 0 :max 127)))
+        (expect (supported-coding-p arbitrary kind case-mask
+                                    (lambda (accepted coding) (declare (ignore coding)) accepted)) :to-be-truthy))
+      (it "accepts only supported single response codings broken accepts unsupported coding"
+        (let ((broken (supported-coding-p "br" 2 0
+                        (lambda (accepted coding) (or accepted (member coding '("br" "compress" "identity") :test #'string=))))))
+          (expect broken :to-be-falsy))))))

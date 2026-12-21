@@ -36,14 +36,31 @@
    :name "info" :description (command-summary "info" aitools.data:*inspect-command-schemas*)
    :positionals (list (%path-positional))
    :options (list (value-option "digest" "sha256, sha1, or md5." :choices '("sha256" "sha1" "md5"))
+                  (make-option :name "fields" :kind :value :multiple-p t :description "Only these comma-separated fields; repeatable.")
                   (flag-option "allow-missing" "Report exists:false instead of failing.")
                   (tx-option))
-   :handler (lambda (invocation)
-              (apply #'run-flow #'aitools.inspect.application:info-flow boundaries
+   :handler
+   (lambda (invocation)
+     (let* ((specified (option-value invocation :fields))
+            (requested (loop for value in specified append (loop with start = 0 for end = (position #\, value :start start) collect (subseq value start end) while end do (setf start (1+ end)))))
+            (schema (find "info" aitools.data:*inspect-command-schemas* :test #'string= :key (lambda (entry) (getf entry :name))))
+            (allowed (mapcar (lambda (field) (getf field :name)) (getf schema :output-fields))))
+       (aitools.protocol.application:call-with-command-result/k
+        (lambda (&key on-ok on-partial on-error)
+          (if (and specified (or (null requested) (some (lambda (field) (not (member field allowed :test #'string=))) requested)))
+              (funcall on-error "argument.invalid" "--fields contains an unknown or empty field")
+              (apply #'aitools.inspect.application:info-flow boundaries
                      (positional-value invocation :path)
                      :digest (option-value invocation :digest)
                      :allow-missing (option-value invocation :allow-missing)
-                     (context-arguments invocation)))))
+                     :on-ok (lambda (fields)
+                              (funcall on-ok
+                                       (if specified
+                                           (remove-if-not (lambda (field) (or (string= (car field) "path")
+                                                                              (member (car field) requested :test #'string=))) fields)
+                                           fields)))
+                     :on-partial on-partial :on-error on-error
+                     (context-arguments invocation)))))))))
 
 (defun %check-command (boundaries)
   (make-command

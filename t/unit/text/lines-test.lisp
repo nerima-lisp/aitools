@@ -46,8 +46,8 @@
         (decode-text-lines (%line-test-octets input bom-p) :keep-cr keep-cr)
       (expect (typep lines 'simple-vector) :to-be t)
       (expect lines :to-equalp (%line-test-lines expected))
-      (expect (text-layout-bom-p layout) :to-be bom-p)
-      (expect (text-layout-line-ending layout) :to-be ending)
+      (expect (aitools.text.domain::text-layout-bom-p layout) :to-be bom-p)
+      (expect (aitools.text.domain::text-layout-line-ending layout) :to-be ending)
       (expect (text-layout-final-newline-p layout) :to-be final-newline)
       (expect encoding-errors :to-be 0)))
 
@@ -61,7 +61,7 @@
                 :to-equalp
                 (vector (concatenate 'string "before " (string (code-char #xFFFD)))
                         "after"))
-        (expect (text-layout-line-ending layout) :to-be :lf)
+        (expect (aitools.text.domain::text-layout-line-ending layout) :to-be :lf)
         (expect encoding-errors :to-be 1)))))
 (describe "aitools.text.domain line range edges"
   (it "walks, counts, and indexes only the requested byte range"

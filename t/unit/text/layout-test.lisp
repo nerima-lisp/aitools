@@ -24,12 +24,12 @@
 (describe "aitools.text.domain layout"
   (it "detects the BOM, line ending, and final newline"
     (let ((layout (detect-text-layout (join-octets (octets #xEF #xBB #xBF) (string-bytes (format nil "a~C~%b~C~%" #\Return #\Return))))))
-      (expect (text-layout-bom-p layout) :to-be-truthy)
-      (expect (text-layout-line-ending layout) :to-be :crlf)
+      (expect (aitools.text.domain::text-layout-bom-p layout) :to-be-truthy)
+      (expect (aitools.text.domain::text-layout-line-ending layout) :to-be :crlf)
       (expect (text-layout-final-newline-p layout) :to-be-truthy))
     (let ((layout (detect-text-layout (string-bytes (format nil "a~%b")))))
-      (expect (text-layout-bom-p layout) :to-be-falsy)
-      (expect (text-layout-line-ending layout) :to-be :lf)
+      (expect (aitools.text.domain::text-layout-bom-p layout) :to-be-falsy)
+      (expect (aitools.text.domain::text-layout-line-ending layout) :to-be :lf)
       (expect (text-layout-final-newline-p layout) :to-be-falsy)))
 
   (it "reports mixed and absent line endings, ignoring a lone CR"

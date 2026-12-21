@@ -56,14 +56,11 @@
                    (push document documents))))))
      nil)))
 
-(aitools.kernel.domain:define-flow
-    (org-dynamic-block-update/k boundaries &key path block agenda-glob at tz dst-policy root lock-timeout dry-run display-argv expect-count expect-hash tx on-ok on-error on-partial)
-  (declare (ignore expect-count expect-hash) (type function on-ok on-error on-partial))
-  (%org-write-flow-call
-   (%org-write-flow boundaries path "org.dynamic-block.update" :dynamic-block-update
+(aitools.kernel.domain:define-flow (org-dynamic-block-update/k boundaries &key path block agenda-glob at tz dst-policy root lock-timeout dry-run display-argv expect-count expect-hash tx on-ok on-error on-partial no-diff max-diff-lines) (declare (ignore expect-count expect-hash) (type function on-ok on-error on-partial))
+  (%org-write-flow-call (%org-write-flow boundaries path "org.dynamic-block.update" :dynamic-block-update
                     (list :block block :agenda-glob agenda-glob :at at :tz tz :dst-policy dst-policy)
                     :prepare-options (%org-agenda-loader-preparer boundaries agenda-glob)
-                    :root root :lock-timeout lock-timeout :dry-run dry-run :tx tx :display-argv display-argv)))
+                    :root root :lock-timeout lock-timeout :dry-run dry-run :tx tx :display-argv display-argv :no-diff no-diff :max-diff-lines max-diff-lines)))
 
 (defun %org-glob-directory-p (directory globs)
   (let ((includes (remove-if (lambda (glob) (and (plusp (length glob)) (char= (char glob 0) #\!))) globs))

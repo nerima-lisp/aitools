@@ -10,7 +10,8 @@
      :summary "List journaled operations (op_id, command, paths, time), newest first."
      :description "Every committed write, tx commit and undo is one op. With a path, only ops that touched it or anything under it (a move's source counts). More ops than --limit make the result partial (exit 3) with the command that lists them all in next_commands. Reads take no lock."
      :args ((:name "path" :kind "positional" :type "string" :description "Only ops touching this path (absolute or relative to the working directory).")
-            (:name "--limit" :type "integer" :default 50 :description "Ops returned."))
+            (:name "--limit" :type "integer" :default 50 :description "Ops returned.")
+            (:name "--offset" :type "integer" :default 0 :description "Ops skipped."))
      :output-fields ((:name "items" :description "[{op_id, command, paths, time, undoes?}], newest first; undoes names the op an undo reverted.")
                      (:name "total" :description "Ops matching, before --limit.")
                      (:name "truncated" :description "True when --limit cut the list."))

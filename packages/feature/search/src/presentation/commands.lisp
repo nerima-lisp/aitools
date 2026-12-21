@@ -50,7 +50,8 @@
 (defparameter *choice-keywords*
   '(("blocks" . :blocks) ("matches" . :matches) ("count" . :count) ("files" . :files)
     ("files-without-match" . :files-without-match) ("path" . :path) ("mtime" . :mtime) ("size" . :size)
-    ("flat" . :flat) ("tree" . :tree) ("file" . :file) ("dir" . :directory) ("symlink" . :symlink))
+    ("flat" . :flat)
+    ("paths" . :paths) ("tree" . :tree) ("file" . :file) ("dir" . :directory) ("symlink" . :symlink))
   "The keyword each `--output`, `--sort`, and `--type` choice stands for.")
 
 (defun %keyword (text)
@@ -83,7 +84,8 @@
                    (%value "after" "Context lines after; overrides --context." :type :integer :min 0)
                    (%value "output" "Result shape." :default "blocks"
                            :choices '("blocks" "matches" "count" "files" "files-without-match"))
-                   (%limit-option 15))
+                   (%limit-option 15)
+                   (%value "offset" "Results skipped." :type :integer :min 0 :default 0))
              (%scan-options))
    :handler
    (lambda (invocation)
@@ -107,7 +109,8 @@
               :before (option-value invocation :before)
               :after (option-value invocation :after)
               :output (%keyword (option-value invocation :output))
-              :limit (option-value invocation :limit)
+              :limit
+              (option-value invocation :limit) :offset (option-value invocation :offset)
               (%scan-arguments invocation))))))
 
 ;;; Find
@@ -118,34 +121,42 @@
    :positionals (list (make-positional :key :pattern :name "pattern" :required-p nil)
                       (make-positional :key :path :name "path" :required-p nil))
    :options (append
-             (list (%value "type" "Only entries of this kind." :choices '("file" "dir" "symlink"))
+             (list (%value "type" "Only entries of this kind." :choices '("file" "dir" "symlink")) (%value "path" "Where to start; cannot be combined with the positional path.")
                    (%value "depth" "Maximum depth below the start." :type :integer :min 0)
                    (%value "sort" "Ordering." :choices '("path" "mtime" "size") :default "path")
                    (%value "min-size" "Minimum size." :value-name "SIZE")
                    (%value "max-size" "Maximum size." :value-name "SIZE")
                    (%flag "empty" "Only empty files and directories.")
                    (%flag "executable" "Only executable files.")
-                   (%value "output" "flat or tree." :choices '("flat" "tree") :default "flat")
+                   (%value "output" "flat, tree, or paths." :choices (quote ("flat" "tree" "paths")) :default "flat")
                    (%flag "sizes" "Sum file sizes into directories.")
-                   (%limit-option 50))
+                   (%limit-option 50)
+                   (%value "offset" "Skip this many results." :type :integer :min 0 :default 0))
              (%scan-options))
    :handler
    (lambda (invocation)
-     (let ((type (option-value invocation :type)))
-       (apply #'aitools.protocol.application:run-command-flow #'aitools.search.application:find/k boundaries
-              :pattern (positional-value invocation :pattern)
-              :path (positional-value invocation :path)
-              :type (%keyword type)
-              :depth (option-value invocation :depth)
-              :sort (%keyword (option-value invocation :sort))
-              :min-size (option-value invocation :min-size)
-              :max-size (option-value invocation :max-size)
-              :empty (and (option-value invocation :empty) t)
-              :executable (and (option-value invocation :executable) t)
-              :output (%keyword (option-value invocation :output))
-              :sizes (and (option-value invocation :sizes) t)
-              :limit (option-value invocation :limit)
-              (%scan-arguments invocation))))))
+     (let ((type (option-value invocation :type))
+      (positional-path (positional-value invocation :path))
+      (option-path (option-value invocation :path)))
+  (if (and positional-path option-path)
+      (aitools.protocol.application:call-with-command-result/k
+       (lambda (&key on-error &allow-other-keys)
+         (funcall on-error "argument.invalid" "--path cannot be combined with a positional path")))
+      (apply #'aitools.protocol.application:run-command-flow #'aitools.search.application:find/k boundaries
+             :pattern (positional-value invocation :pattern)
+             :path (or option-path positional-path)
+             :type (%keyword type)
+             :depth (option-value invocation :depth)
+             :sort (%keyword (option-value invocation :sort))
+             :min-size (option-value invocation :min-size)
+             :max-size (option-value invocation :max-size)
+             :empty (and (option-value invocation :empty) t)
+             :executable (and (option-value invocation :executable) t)
+             :output (%keyword (option-value invocation :output))
+             :sizes (and (option-value invocation :sizes) t)
+             :limit (option-value invocation :limit)
+             :offset (option-value invocation :offset)
+             (%scan-arguments invocation)))))))
 
 ;;; Code and overview
 
@@ -153,11 +164,12 @@
   (make-command
    :name "outline" :description (%summary "code.outline")
    :positionals (list (make-positional :key :path :name "path" :required-p t))
-   :options (list (%limit-option 200) (%tx-option))
+   :options (list (%limit-option 200) (%value "offset" "Skip this many results." :type :integer :min 0 :default 0) (%tx-option))
    :handler (lambda (invocation)
               (aitools.protocol.application:run-command-flow #'aitools.search.application:code-outline/k boundaries
                          :path (positional-value invocation :path)
                          :limit (option-value invocation :limit)
+                         :offset (option-value invocation :offset)
                          :tx (option-value invocation :tx)
                          :root (option-value invocation :root)))))
 
@@ -168,7 +180,7 @@
                       (make-positional :key :path :name "path" :required-p nil))
    :options (list (%flag "prefix" "Match names starting with NAME.")
                   (%value "kind" "Only definitions of this kind." :value-name "KIND")
-                  (%limit-option 50) (%tx-option))
+                  (%limit-option 50) (%value "offset" "Skip this many results." :type :integer :min 0 :default 0) (%tx-option))
    :handler (lambda (invocation)
               (aitools.protocol.application:run-command-flow #'aitools.search.application:code-defs/k boundaries
                          :name (positional-value invocation :name)
@@ -176,6 +188,7 @@
                          :prefix (and (option-value invocation :prefix) t)
                          :kind (option-value invocation :kind)
                          :limit (option-value invocation :limit)
+                         :offset (option-value invocation :offset)
                          :tx (option-value invocation :tx)
                          :root (option-value invocation :root)))))
 
@@ -184,12 +197,13 @@
    :name "refs" :description (%summary "code.refs")
    :positionals (list (make-positional :key :name :name "name" :required-p t)
                       (make-positional :key :path :name "path" :required-p nil))
-   :options (list (%limit-option 50) (%tx-option))
+   :options (list (%limit-option 50) (%value "offset" "Skip this many results." :type :integer :min 0 :default 0) (%tx-option))
    :handler (lambda (invocation)
               (aitools.protocol.application:run-command-flow #'aitools.search.application:code-refs/k boundaries
                          :name (positional-value invocation :name)
                          :path (positional-value invocation :path)
                          :limit (option-value invocation :limit)
+                         :offset (option-value invocation :offset)
                          :tx (option-value invocation :tx)
                          :root (option-value invocation :root)))))
 

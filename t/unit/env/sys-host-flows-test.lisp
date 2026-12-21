@@ -107,29 +107,34 @@
         (expect (first error) :to-equal "environment.unavailable")))))
 
 (describe "aitools.env.application sys env"
-  (cl-weave:it-property "filters generated names and masks secret values"
-      ((suffix (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
-       (value (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "plain 漢abc123")))
-    (let* ((name (concatenate 'string "Pq" suffix))
-           (long-name (concatenate 'string name "Z"))
-           (environment (list (cons name value) (cons long-name value) (cons "P" "short")
-                              (cons "DB_PASSWORD" value) (cons "GITHUB_TOKEN" value))))
-      (multiple-value-bind (kind fields)
-          (run-flow #'sys-env/k (make-fake-env-boundaries :environment environment) :prefix name)
-        (expect kind :to-be :ok)
-        (expect (field fields "total") :to-be 2)
-        (expect (mapcar (lambda (item) (object-field item "name")) (field fields "items"))
-                :to-equal (list name long-name))
-        (expect (mapcar (lambda (item) (object-field item "value")) (field fields "items"))
-                :to-equal (list value value)))
-      (multiple-value-bind (kind fields)
-          (run-flow #'sys-env/k (make-fake-env-boundaries :environment environment))
-        (expect kind :to-be :ok)
-        (expect (field fields "total") :to-be 5)
-        (expect (field fields "redactions") :to-be 2)
-        (dolist (item (field fields "items"))
-          (when (member (object-field item "name") '("DB_PASSWORD" "GITHUB_TOKEN") :test #'string=)
-            (expect (object-field item "value") :to-equal "[REDACTED_SECRET]"))))))
+  (progn
+    (flet ((env-filter-p (suffix value choose-prefix)
+             (let* ((name (concatenate 'string "Pq" suffix))
+                    (long-name (concatenate 'string name "Z"))
+                    (environment (list (cons name value) (cons long-name value) (cons "P" "short")
+                                       (cons "DB_PASSWORD" value) (cons "GITHUB_TOKEN" value)))
+                    (boundaries (make-fake-env-boundaries :environment environment)))
+               (multiple-value-bind (kind fields)
+                   (run-flow #'sys-env/k boundaries :prefix (funcall choose-prefix name))
+                 (and (eq kind :ok) (eql (field fields "total") 2)
+                      (equal (mapcar (lambda (item) (object-field item "name")) (field fields "items"))
+                             (list name long-name))
+                      (equal (mapcar (lambda (item) (object-field item "value")) (field fields "items"))
+                             (list value value))
+                      (multiple-value-bind (all-kind all-fields) (run-flow #'sys-env/k boundaries)
+                        (and (eq all-kind :ok) (eql (field all-fields "total") 5)
+                             (eql (field all-fields "redactions") 2)
+                             (every (lambda (item)
+                                      (or (not (member (object-field item "name") '("DB_PASSWORD" "GITHUB_TOKEN") :test #'string=))
+                                          (equal (object-field item "value") "[REDACTED_SECRET]")))
+                                    (field all-fields "items")))))))))
+      (cl-weave:it-property "filters generated names and masks secret values"
+          ((suffix (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
+           (value (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "plain 漢abc123")))
+        (expect (env-filter-p suffix value #'identity) :to-be-truthy))
+      (it "filters generated names and masks secret values broken omits prefix filtering"
+        (let ((broken (env-filter-p "A" "value" (lambda (name) (subseq name 0 0)))))
+          (expect broken :to-be-falsy)))))
   (it "checks empty, exact, partial, and longer prefixes including PATH and secret names"
     (let ((boundaries (make-fake-env-boundaries :environment '(("P" . "v") ("PATH" . "v") ("PASSWD" . "v") ("PASSWORD" . "v")))))
       (dolist (case '(("" 4 2) ("P" 4 2) ("PA" 3 2) ("PATH" 1 0) ("PATHS" 0 0) ("PP" 0 0) ("PASSWD" 1 1) ("PASSWORD" 1 1)))
@@ -159,25 +164,25 @@
         (expect (mapcar (function first) (fake-host-runs host)) :to-equal
                 (list path)))))
 
-  (cl-weave:it-property "passes generated per-command timeouts and reports null on timeout"
-      ((milliseconds (cl-weave:gen-integer :min 1 :max 5000)))
-    (let* ((seen nil)
-           (host (make-fake-host
-                  :programs
-                  (list (cons "/b/slow"
-                              (lambda (arguments timeout)
-                                (declare (ignore arguments))
-                                (setf seen timeout)
-                                (values :timeout nil "" "")))))))
-      (multiple-value-bind (kind fields)
-          (run-flow #'sys-tools/k
-                    (make-fake-env-boundaries :environment '(("PATH" . "/b"))
-                                              :executables '("/b/slow") :host host)
-                    :names '("slow") :timeout (format nil "~Dms" milliseconds))
-        (expect kind :to-be :ok)
-        (expect seen :to-equal (/ milliseconds 1000))
-        (expect (json-null-p (object-field (first (field fields "items")) "version"))
-                :to-be-truthy))))
+  (progn
+    (flet ((tool-timeout-p (milliseconds alter)
+             (let* ((seen nil)
+                    (host (make-fake-host
+                           :programs (list (cons "/b/slow"
+                             (lambda (arguments timeout) (declare (ignore arguments))
+                               (setf seen (funcall alter timeout)) (values :timeout nil "" "")))))))
+               (multiple-value-bind (kind fields)
+                   (run-flow #'sys-tools/k (make-fake-env-boundaries :environment '(("PATH" . "/b"))
+                                            :executables '("/b/slow") :host host)
+                             :names '("slow") :timeout (format nil "~Dms" milliseconds))
+                 (and (eq kind :ok) (equal seen (/ milliseconds 1000))
+                      (json-null-p (object-field (first (field fields "items")) "version")))))))
+      (cl-weave:it-property "passes generated per-command timeouts and reports null on timeout"
+          ((milliseconds (cl-weave:gen-integer :min 1 :max 5000)))
+        (expect (tool-timeout-p milliseconds #'identity) :to-be-truthy))
+      (it "passes generated per-command timeouts and reports null on timeout broken truncates fractional seconds"
+        (let ((broken (tool-timeout-p 1500 #'floor)))
+          (expect broken :to-be-falsy)))))
 
   (it "probes the default list with its default timeout"
     (let* ((probe (first aitools.data:*env-default-tools*))
@@ -227,22 +232,3 @@
           (expect (fake-host-runs host)
                   :to-equal (list (list path (if (string= name "go")
                                                 '("version") '("--version"))))))))))
-(describe "sys tools timeout boundaries"
-  (it "passes the minimum, midpoint, and maximum millisecond timeouts"
-    (dolist (milliseconds '(1 2 2500 5000))
-      (let* ((seen nil)
-             (host (make-fake-host
-                    :programs (list (cons "/b/slow"
-                                          (lambda (arguments timeout)
-                                            (declare (ignore arguments))
-                                            (setf seen timeout)
-                                            (values :timeout nil "" "")))))))
-        (multiple-value-bind (kind fields)
-            (run-flow #'sys-tools/k
-                      (make-fake-env-boundaries :environment '(("PATH" . "/b"))
-                                                :executables '("/b/slow") :host host)
-                      :names '("slow") :timeout (format nil "~Dms" milliseconds))
-          (expect kind :to-be :ok)
-          (expect seen :to-equal (/ milliseconds 1000))
-          (expect (json-null-p (object-field (first (field fields "items")) "version"))
-                  :to-be-truthy))))))

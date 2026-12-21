@@ -61,7 +61,7 @@ directory on either side, or binary content on either side."
     (dotimes (i count (subseq text 0 end))
       (setf end (1+ (position #\Newline text :start end))))))
 
-(defun changes->json (results &key (max-diff-lines +default-max-diff-lines+))
+(defun changes->json (results &key (max-diff-lines +default-max-diff-lines+) no-diff max-changes-with-diff)
   "The write output's `changes[]` for CHANGE-RESULTs RESULTS, in their order. Each
 element is {path, action, from (moves only), hash_before, hash_after,
 diff?, diff_truncated?}; a hash is null when that side is not a regular
@@ -72,10 +72,10 @@ Returns (values changes longest-truncated): LONGEST-TRUNCATED is the line
 count of the longest cut diff, or NIL when nothing was cut, for the
 caller's `next_commands`."
   (check-type max-diff-lines (integer 0))
-  (let ((longest nil))
+  (let ((longest nil) (index -1))
     (values
      (mapcar (lambda (result)
-               (let* ((diff (change-diff result))
+               (let* ((diff (progn (incf index) (and (not no-diff) (or (null max-changes-with-diff) (< index max-changes-with-diff)) (change-diff result))))
                       (lines (and diff (%line-count diff)))
                       (cut (and lines (> lines max-diff-lines))))
                  (when cut
@@ -98,7 +98,7 @@ caller's `next_commands`."
   "The command a write result puts in `next_commands` to show OP-ID's full diff."
   (format nil "aitools diff --op ~A" op-id))
 
-(defun write-result-fields (results &key op-id tx tx-op dry-run (max-diff-lines +default-max-diff-lines+))
+(defun write-result-fields (results &key op-id tx tx-op dry-run (max-diff-lines +default-max-diff-lines+) no-diff max-changes-with-diff)
   "The complete write-output field alist ((STRING . VALUE) ...), ready for the
 command-result ON-OK continuation, for a write that produced RESULTS:
 `changes`, then `op_id` (a committed write, OP-ID), `tx` and `tx_op` (a
@@ -109,7 +109,7 @@ nothing has OP-ID NIL and reports `op_id: null`.
 The next command for a cut diff is `aitools diff --op <op_id>`; for a tx
 write, `aitools tx diff <tx>` with a limit that fits the longest diff; a dry
 run has nothing to point at and gets none."
-  (multiple-value-bind (changes longest) (changes->json results :max-diff-lines max-diff-lines)
+  (multiple-value-bind (changes longest) (changes->json results :max-diff-lines max-diff-lines :no-diff no-diff :max-changes-with-diff max-changes-with-diff)
     (append (list (cons "changes" changes))
             (cond (dry-run (list (cons "dry_run" t)))
                   (tx (list (cons "tx" tx) (cons "tx_op" (%json-null-or tx-op))))

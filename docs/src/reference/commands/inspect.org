@@ -17,7 +17,7 @@ Use one text selector, --tail, --as hex, or --as strings; these choices are mutu
 | =--bytes= | string | =0:256= | With --as hex: byte span S:E or S: (0-based, E exclusive). |
 | =--min-length= | integer | =4= | With --as strings: shortest run reported. |
 | =--escape-invisible= | flag |  | Show control, zero-width, NBSP, ideographic-space, and line-end CR characters as =\u{XXXX}=. |
-| =--encoding= | enum: =utf-8=, =shift_jis=, =euc-jp=, =iso-8859-1=, =utf-16le=, =utf-16be= |  | Decode from this encoding instead of UTF-8. |
+| =--encoding= | string |  | Decode with utf-8 (utf8), shift_jis (shift-jis, sjis, cp932, windows-31j, ms932), euc-jp (eucjp, euc_jp), iso-8859-1 (iso8859-1, latin1, latin-1), utf-16le (utf16le), or utf-16be (utf16be); names are case-insensitive. |
 | =--max-lines= | integer | =80= | Maximum lines (text), rows of 16 bytes (hex), or strings returned. |
 | =--range= | string |  | Selector: lines S:E, S: (to the end), or N (1-based, inclusive). |
 | =--symbol= | string |  | Selector: a definition's lines, found with the =code outline= language table. |
@@ -60,12 +60,13 @@ Errors: =argument.invalid=, =input.not-found=, =input.unsupported-format=, =inpu
 :END:
 Describe a path: location, kind, size, lines, words, encoding, mode, hash, and digests.
 
-Path fields always; content fields for an existing file. --allow-missing turns a missing path into exists:false with the path fields only. digest uses a standard algorithm (compare with sha256sum and friends); hash is aitools' change-detection hash.
+By default returns path fields and, for a file, content fields. --fields selects fields while retaining path. --allow-missing reports a missing path. --digest adds a standard digest; hash is the change-detection hash.
 
 | Argument | Type | Default | Description |
 |---+---+---+---|
 | =path= (positional, required) | string |  | Path to describe. |
 | =--digest= | enum: =sha256=, =sha1=, =md5= |  | Add {algorithm,value} for this digest of the file bytes. |
+| =--fields= | string, repeatable, repeatable |  | Return only these comma-separated fields; path is always returned. |
 | =--allow-missing= | flag |  | Succeed with exists:false when the path does not exist. |
 | =--tx= | string |  | Read the tx's state. Single-file reads also record the file's disk state in the tx read set. |
 
@@ -266,7 +267,7 @@ Columns get a type (integer, number, boolean, string, null; mixed for JSON sourc
 | =--no-header= | flag |  | Treat the first row as data; columns are named 1, 2, ... |
 | =--ws-columns= | integer |  | With --format ws: split into at most N columns, the last keeping the rest of the line (awk's =$N=). Without it every whitespace run splits. |
 | =--where= | string, repeatable |  | <column><op><value>, op one of ~=~ ~!=~ < ~<=~ > ~>=~ =~= (regex); repeat for AND. Columns by name or 1-based number. |
-| =--encoding= | enum: =utf-8=, =shift_jis=, =euc-jp=, =iso-8859-1=, =utf-16le=, =utf-16be= |  | Decode from this encoding instead of UTF-8. |
+| =--encoding= | string |  | Decode with utf-8 (utf8), shift_jis (shift-jis, sjis, cp932, windows-31j, ms932), euc-jp (eucjp, euc_jp), iso-8859-1 (iso8859-1, latin1, latin-1), utf-16le (utf16le), or utf-16be (utf16be); names are case-insensitive. |
 | =--tx= | string |  | Read the tx's state. Single-file reads also record the file's disk state in the tx read set. |
 
 | Output field | Description |
@@ -309,7 +310,7 @@ Without --group-by all rows form one group. --sum, --avg, --min, --max need a nu
 | =--no-header= | flag |  | Treat the first row as data; columns are named 1, 2, ... |
 | =--ws-columns= | integer |  | With --format ws: split into at most N columns, the last keeping the rest of the line (awk's =$N=). Without it every whitespace run splits. |
 | =--where= | string, repeatable |  | <column><op><value>, op one of ~=~ ~!=~ < ~<=~ > ~>=~ =~= (regex); repeat for AND. Columns by name or 1-based number. |
-| =--encoding= | enum: =utf-8=, =shift_jis=, =euc-jp=, =iso-8859-1=, =utf-16le=, =utf-16be= |  | Decode from this encoding instead of UTF-8. |
+| =--encoding= | string |  | Decode with utf-8 (utf8), shift_jis (shift-jis, sjis, cp932, windows-31j, ms932), euc-jp (eucjp, euc_jp), iso-8859-1 (iso8859-1, latin1, latin-1), utf-16le (utf16le), or utf-16be (utf16be); names are case-insensitive. |
 | =--tx= | string |  | Read the tx's state. Single-file reads also record the file's disk state in the tx read set. |
 
 | Output field | Description |

@@ -54,7 +54,7 @@ the lock for HOLD-SECONDS. Returns the pid once the lock is held."
         (expect (field fields "total") :to-be 3)
         (expect (field fields "truncated") :to-be t)
         (expect (field fields "next_commands")
-                :to-equal (list (format nil "aitools --root ~A history --limit 3" (aitools.store.application:store-root store)))))) :io nil))
+                :to-equal (list (format nil "aitools --root ~A history --offset 2 --limit 2" (aitools.store.application:store-root store)))))) :io nil))
   (it "uses the default history limit and suggests listing every operation"
     (call-with-temp-store (lambda (store) (dotimes (i 51)
         (write-op store (format nil "entry-~D.txt" i) (princ-to-string i)))
@@ -65,7 +65,7 @@ the lock for HOLD-SECONDS. Returns the pid once the lock is held."
         (expect (field fields "truncated") :to-be t)
         (expect (field fields "next_commands")
                 :to-equal
-                (list (format nil "aitools --root ~A history --limit 51"
+                (list (format nil "aitools --root ~A history --offset 50 --limit 50"
                               (aitools.store.application:store-root store)))))) :io nil))
 
   (it "refuses a path outside the workspace"

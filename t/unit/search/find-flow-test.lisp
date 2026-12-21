@@ -84,7 +84,16 @@
     (multiple-value-bind (kind fields) (find-in :limit 2)
       (expect kind :to-be :partial)
       (expect (length (field fields "items")) :to-be 2)
-      (expect (first (field fields "next_commands")) :to-contain "--limit 12"))))
+      (expect (first (field fields "next_commands")) :to-contain "--offset 2 --limit 2")))
+  (it "joins offset pages in the same order as the full result"
+    (let* ((all (item-paths (nth-value 1 (find-in :type :file))))
+           (paged (loop for offset from 0 below (length all) by 2
+                        append (item-paths (nth-value 1 (find-in :type :file :offset offset :limit 2))))))
+      (expect paged :to-equal all)
+      (expect (item-paths (nth-value 1 (find-in :type :file :offset (length all) :limit 2)))
+              :to-equal nil)
+      (expect (item-paths (nth-value 1 (find-in :type :file :offset (+ 3 (length all)) :limit 2)))
+              :to-equal nil))))
 
 (describe "aitools.search.application find/k next commands and errors"
   (it "reproduces the filters and scan options of a cut-short listing"
@@ -94,24 +103,24 @@
       (expect kind :to-be :partial)
       (expect (field fields "next_commands")
               :to-equal (list (format nil "aitools find '*.lisp' src --type file --depth 3 --sort size --min-size 0 ~
-                                           --max-size 1MiB --limit 3 --glob '*.lisp' --lang common-lisp --no-ignore ~
+                                           --max-size 1MiB --offset 1 --limit 1 --glob '*.lisp' --lang common-lisp --no-ignore ~
                                            --skip-larger-than 1MiB --newer 1000h")))))
 
   (it "reproduces --empty, --sizes, --output tree, and --type dir"
     (multiple-value-bind (kind fields) (find-in :type :directory :empty t :sizes t :output :tree :limit 0)
       (expect kind :to-be :partial)
       (expect (field fields "next_commands")
-              :to-equal '("aitools find --type dir --empty --output tree --sizes --limit 1"))))
+              :to-equal '("aitools find --type dir --empty --output tree --sizes --offset 0 --limit 1"))))
 
   (it "reproduces --executable and --type symlink"
     (multiple-value-bind (kind fields)
         (run-flow #'find/k (make-fake-search-boundaries :files '(("/w/a" "x" :mode #o755) ("/w/b" "y" :mode #o755)))
                   :executable t :limit 1)
       (expect kind :to-be :partial)
-      (expect (field fields "next_commands") :to-equal '("aitools find --executable --limit 2")))
+      (expect (field fields "next_commands") :to-equal '("aitools find --executable --offset 1 --limit 1")))
     (multiple-value-bind (kind fields) (find-in :type :symlink :limit 0)
       (expect kind :to-be :partial)
-      (expect (field fields "next_commands") :to-equal '("aitools find --type symlink --limit 1"))))
+      (expect (field fields "next_commands") :to-equal '("aitools find --type symlink --offset 0 --limit 1"))))
 
   (it-each ((:min-size "big" "--min-size: not a size: big") (:max-size "-1" "--max-size: not a size: -1"))
       "rejects ~S ~S as argument.invalid"

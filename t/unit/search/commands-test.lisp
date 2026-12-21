@@ -94,7 +94,33 @@
         (dispatch-search (make-fake-search-boundaries :files *command-files*) "--root" "/nope" "overview")
       (declare (ignore stdout))
       (expect code :to-be 1)
-      (expect (json-get stderr "error" "code") :to-equal "input.not-found"))))
+      (expect (json-get stderr "error" "code") :to-equal "input.not-found")))
+  (flet ((consistent (path content name &optional broken)
+           (let* ((outline (find name (outline-of path content) :key #'fourth :test #'equal))
+                  (ranges (aitools.inspect.application:resolve-selector/k
+                           (aitools.text.domain:split-text-lines content)
+                           (aitools.kernel.domain:make-symbol-selector name)
+                           :path path :on-selected #'identity
+                           :on-no-match (lambda (candidates) (declare (ignore candidates)) nil)
+                           :on-ambiguous (lambda (candidates) (declare (ignore candidates)) nil)
+                           :on-invalid (lambda (code message) (declare (ignore code message)) nil))))
+             (and outline
+                  (equal ranges (list (cons (first outline)
+                                            (+ (second outline) (if broken 1 0)))))))))
+    (it-property "inspect symbol and code outline agree"
+        ((seed (gen-integer :min 0 :max 100)))
+      (let* ((name (format nil "probe~D" seed))
+             (cases (list (list "/w/probe.lisp" (format nil "(defun ~A ()~%  \")\")~%" name))
+                          (list "/w/probe.rs" (format nil "fn ~A() {~%  let s = \"}\";~%}~%" name))
+                          (list "/w/probe.md" (format nil "# ~A~%body~%" name))))
+             (hits (make-array 3 :initial-element 0)))
+        (loop for (path content) in cases for index from 0
+              do (assert (consistent path content name))
+                 (incf (aref hits index)))
+        (expect (every #'plusp hits) :to-be t)))
+    (it "inspect symbol and code outline agree broken end range is detected"
+      (let ((broken (consistent "/w/probe.lisp" (lines "(defun probe ()" "  1)") "probe" t)))
+        (expect broken :to-be-falsy)))))
 
 (describe "aitools.search.presentation commands pass their flags to the flows"
   (it "maps search's boolean flags, as the partial result's next command shows"
@@ -105,7 +131,7 @@
       (expect code :to-be 3)
       (expect (json-get stdout "next_commands" 0)
               :to-equal (format nil "aitools search --pattern x --fixed --ignore-case --word --line-regexp --invert ~
-                                     --multiline --before 0 --after 0 --limit 3 --no-ignore"))))
+                                     --multiline --before 0 --after 0 --limit 1 --offset 1 --no-ignore"))))
 
   (it "reads the search pattern from standard input with --stdin"
     (multiple-value-bind (code stdout)

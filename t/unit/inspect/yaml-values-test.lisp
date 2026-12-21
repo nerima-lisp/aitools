@@ -48,13 +48,15 @@
   (it "maps malformed YAML to a syntax condition"
     (signals yaml-syntax-error (parse-yaml-document "x: [1,")))
 
-  (cl-weave:it-property
-   "round-trips generated strings through the YAML Core parser"
-   ((value (cl-weave:gen-string
-            :min-length 0
-            :max-length 80
-            :alphabet (format nil "aB09\"\\~%~C" #\Tab))))
-   (expect (parse-yaml-document (render-json value)) :to-equal value)))
+  (flet ((yaml-string-roundtrip-p (value parser) (equal (funcall parser (render-json value)) value)))
+    (cl-weave:it-property "round-trips generated strings through the YAML Core parser"
+        ((value (cl-weave:gen-string :min-length 0 :max-length 80
+                                     :alphabet (format nil "aB09\"\\~%~C" #\Tab))))
+      (expect (yaml-string-roundtrip-p value #'parse-yaml-document) :to-be-truthy))
+    (it "round-trips generated strings through the YAML Core parser broken drops embedded tab"
+      (let ((broken (yaml-string-roundtrip-p (format nil "a~Cb" #\Tab)
+                      (lambda (text) (remove #\Tab (parse-yaml-document text))))))
+        (expect broken :to-be-falsy)))))
 
 (describe "YAML write validation"
   (it "validates JSON values and reports source comment spans"

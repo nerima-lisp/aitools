@@ -39,7 +39,36 @@ omega,"))
       (expect (second (second rows)) :to-be 2)
       (expect (first (third rows)) :to-equal "omega")
       (expect (json-null-value-p (second (third rows))) :to-be t)
-      (expect (field fields "total_rows") :to-be 3))))
+      (expect (field fields "total_rows") :to-be 3)))
+  (flet ((roundtrip (value delimiter seed &optional broken)
+           (let* ((tail (format nil "z~D" seed))
+                  (text (with-output-to-string (out)
+                          (unless (zerop (length value))
+                            (write-char #\" out)
+                            (loop for char across value
+                                  do (when (and (char= char #\") (not broken))
+                                       (write-char char out))
+                                     (write-char char out))
+                            (write-char #\" out))
+                          (write-char delimiter out)
+                          (write-string tail out)
+                          (write-char #\Return out)
+                          (terpri out)))
+                  (actual (aitools.inspect.domain::%csv-records/k
+                           text delimiter :on-records #'identity
+                           :on-error (lambda (message line)
+                                       (declare (ignore message line)) nil))))
+             (equal actual (list (list value tail))))))
+    (cl-weave:it-property "inspect csv tsv quoted cell roundtrip"
+        ((seed (cl-weave:gen-integer :min 0 :max 100)))
+      (let ((classes (list "" "x" "a,b" (format nil "a~Cb" #\Tab) "a\"b" "あ" (format nil "a~%b"))))
+        (expect (every (lambda (delimiter)
+                         (every (lambda (value) (roundtrip value delimiter seed)) classes))
+                       (list #\, #\Tab))
+                :to-be-truthy)))
+    (it "inspect csv tsv quoted cell roundtrip broken quote escaping is detected"
+      (let ((broken (roundtrip "a\"b" #\, 0 t)))
+        (expect broken :to-be-falsy)))))
 
 (describe "table where column comparisons"
   (it "accepts a 1-based column number and reports an invalid match pattern"

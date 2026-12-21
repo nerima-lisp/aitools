@@ -4,6 +4,18 @@
 (in-package #:aitools.journal.test)
 
 (defun %file (text) (aitools.store.domain:file-state (aitools.kernel.domain:content-hash (bytes text)) #o644))
+(defun %argv-render-p (renderer path value)
+  (equal (funcall renderer (list "edit" path "--old" value))
+         (aitools.protocol.domain:command-line "aitools" "edit" path "--old" value)))
+(defun %undo-render-p (renderer op)
+  (equal (funcall renderer (list "aitools" "undo" op))
+         (aitools.protocol.domain:command-line "aitools" "undo" op)))
+(defun %repair-order-p (producer id write read globals path)
+  (equal (mapcar (lambda (repair) (getf repair :command))
+                 (funcall producer id (list write read) :globals globals))
+         (list (aitools.protocol.domain:command-line "aitools" globals "tx" "rebase" id)
+               (aitools.protocol.domain:command-line "aitools" globals "read" path "--tx" id)
+               (aitools.protocol.domain:command-line "aitools" globals "tx" "commit" id "--ignore-stale-reads"))))
 (defun %context-option-rejects-non-string-p (keyword value)
   (handler-case
       (progn (apply #'make-journal-context (list keyword value)) nil)
@@ -25,19 +37,38 @@
       "rejects non-string invocation option for ~S" (keyword value)
     (expect (%context-option-rejects-non-string-p keyword value) :to-be t)))
 
-(describe "aitools.journal argv command lines"
-  (cl-weave:it-property "renders generated edit argument lists"
+(describe "aitools.journal argv command lines" (cl-weave:it-property "renders generated edit argument lists"
       ((path (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "a.txt漢é"))
        (value (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "x yabc漢é")))
-    (expect (argv-command-line (list "edit" path "--old" value))
-            :to-equal (aitools.protocol.domain:command-line "aitools" "edit" path "--old" value)))
+    (expect (%argv-render-p #'argv-command-line path value) :to-be t))
   (cl-weave:it-property "does not duplicate the prefix on generated undo argument lists"
       ((op (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "op-123")))
-    (expect (argv-command-line (list "aitools" "undo" op))
-            :to-equal (aitools.protocol.domain:command-line "aitools" "undo" op)))
+    (expect (%undo-render-p #'argv-command-line op) :to-be t))
   (it "quotes a recorded argument containing spaces"
     (expect (argv-command-line '("edit" "a.txt" "--old" "x y"))
-            :to-equal "aitools edit a.txt --old 'x y'")))
+            :to-equal "aitools edit a.txt --old 'x y'"))
+  (it "truncates sensitive option displays only above 120 characters"
+    (dolist (option '("--content" "--stdin-data" "--old" "--new"))
+      (let* ((boundary (make-string 120 :initial-element #\x))
+             (long-value (make-string 121 :initial-element #\y))
+             (shortened (format nil "~A...(121 chars)" (subseq long-value 0 96))))
+        (expect (argv-command-line (list "write" option boundary))
+                :to-equal (aitools.protocol.domain:command-line "aitools" "write" option boundary))
+        (expect (argv-command-line (list "write" option long-value))
+                :to-equal (aitools.protocol.domain:command-line "aitools" "write" option shortened))
+        (expect (argv-command-line (list "write" (concatenate 'string option "=" long-value)))
+                :to-equal (aitools.protocol.domain:command-line
+                           "aitools" "write" (concatenate 'string option "=" shortened))))))
+ (it "renders generated edit argument lists broken quoting"
+    (let* ((path "a file.txt")
+           (value "x y")
+           (broken (lambda (argv) (remove #\' (argv-command-line argv)))))
+      (expect (%argv-render-p #'argv-command-line path value) :to-be t)
+      (expect (%argv-render-p broken path value) :to-be-falsy)))
+ (it "does not duplicate the prefix on generated undo argument lists broken prefix"
+    (let ((broken (lambda (argv) (concatenate 'string "aitools " (argv-command-line argv)))))
+      (expect (%undo-render-p #'argv-command-line "op-123") :to-be t)
+      (expect (%undo-render-p broken "op-123") :to-be-falsy))))
 
 (describe "aitools.journal history items"
   (cl-weave:it-property "preserves generated history fields"
@@ -112,18 +143,14 @@
                  (aitools.store.domain:make-tx-path :path "p" :base (first case) :staged (second case)))
                 :to-equal (third case))))))
 
-(describe "aitools.journal commit conflict repairs"
-  (cl-weave:it-property "offers generated write and read conflict repairs in order"
+(describe "aitools.journal commit conflict repairs" (cl-weave:it-property "offers generated write and read conflict repairs in order"
       ((id (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "tx-123"))
        (path (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "r.txt abc漢é"))
        (root (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "/w abc")))
     (let* ((write (aitools.store.domain:make-conflict :path "w" :kind :write :base (%file "a") :current (%file "b")))
            (read (aitools.store.domain:make-conflict :path path :kind :read :base (%file "a") :current (%file "b")))
            (globals (list "--root" root)))
-      (expect (mapcar (lambda (r) (getf r :command)) (commit-conflict-repairs id (list write read) :globals globals))
-              :to-equal (list (aitools.protocol.domain:command-line "aitools" globals "tx" "rebase" id)
-                              (aitools.protocol.domain:command-line "aitools" globals "read" path "--tx" id)
-                              (aitools.protocol.domain:command-line "aitools" globals "tx" "commit" id "--ignore-stale-reads")))))
+      (expect (%repair-order-p #'commit-conflict-repairs id write read globals path) :to-be t)))
   (it "covers empty, write, read, multiple-read, and mixed conflicts"
     (let* ((write (aitools.store.domain:make-conflict :path "w" :kind :write :base (%file "a") :current (%file "b")))
            (read1 (aitools.store.domain:make-conflict :path "r1" :kind :read :base (%file "a") :current (%file "b")))
@@ -139,7 +166,14 @@
                           (list (list write read1 read2) (list rebase reread1 reread2 commit))))
         (expect (mapcar (lambda (r) (getf r :command))
                         (commit-conflict-repairs "tx-1" (first case)))
-                :to-equal (second case))))))
+                :to-equal (second case)))))
+ (it "offers generated write and read conflict repairs in order broken reversal"
+    (let* ((write (aitools.store.domain:make-conflict :path "w" :kind :write :base (%file "a") :current (%file "b")))
+           (read (aitools.store.domain:make-conflict :path "r" :kind :read :base (%file "a") :current (%file "b")))
+           (globals (list "--root" "/w"))
+           (broken (lambda (&rest args) (reverse (apply #'commit-conflict-repairs args)))))
+      (expect (%repair-order-p #'commit-conflict-repairs "tx-1" write read globals "r") :to-be t)
+      (expect (%repair-order-p broken "tx-1" write read globals "r") :to-be-falsy))))
 
 (describe "aitools.journal tx replayer registry"
   (cl-weave:it-property "prefers a generated group command and falls back to its group"

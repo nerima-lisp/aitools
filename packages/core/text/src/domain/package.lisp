@@ -23,8 +23,6 @@
    #:final-newline-p
    #:text-layout
    #:text-layout-p
-   #:text-layout-bom-p
-   #:text-layout-line-ending
    #:text-layout-final-newline-p
    #:detect-text-layout
    ;; line-index.lisp
@@ -39,7 +37,6 @@
    ;; utf8.lisp
    #:decode-utf8
    #:decode-utf8-strict/k
-   #:utf8-valid-p
    #:encode-utf8
    ;; charset.lisp
    #:*supported-encodings*

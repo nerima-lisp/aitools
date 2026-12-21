@@ -141,19 +141,29 @@
   (it "rejects an unknown --to value as argument.invalid"
     (expect (dispatch-env (make-fake-env-boundaries) "time" "convert" "now" "--to" "rfc2822") :to-be 1))
 
-  (cl-weave:it-property "masks generated secret values in sys env JSON"
-      ((suffix (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abc123")))
-    (let ((secret (concatenate 'string "secretvalue" suffix))
-          (visible (concatenate 'string "editor" suffix)))
-      (multiple-value-bind (code stdout)
-          (dispatch-env (make-fake-env-boundaries
-                         :environment (list (cons "API_TOKEN" secret) (cons "EDITOR" visible)))
-                        "sys" "env")
-        (expect code :to-be 0)
-        (expect (search secret stdout) :to-be nil)
-        (let ((items (json-field stdout "items")))
-          (expect (gethash "value" (aref items 0)) :to-equal "[REDACTED_SECRET]")
-          (expect (gethash "value" (aref items 1)) :to-equal visible)))))
+  (progn
+    (flet ((env-json-mask-p (suffix alter)
+             (let ((secret (concatenate 'string "secretvalue" suffix))
+                   (visible (concatenate 'string "editor" suffix)))
+               (multiple-value-bind (code stdout)
+                   (dispatch-env (make-fake-env-boundaries
+                                  :environment (list (cons "API_TOKEN" secret) (cons "EDITOR" visible)))
+                                 "sys" "env")
+                 (let* ((actual (funcall alter stdout secret))
+                        (items (json-field actual "items")))
+                   (and (= code 0) (null (search secret actual))
+                        (equal (gethash "value" (aref items 0)) "[REDACTED_SECRET]")
+                        (equal (gethash "value" (aref items 1)) visible)))))))
+      (cl-weave:it-property "masks generated secret values in sys env JSON"
+          ((suffix (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abc123")))
+        (expect (env-json-mask-p suffix (lambda (stdout secret) (declare (ignore secret)) stdout)) :to-be-truthy))
+      (it "masks generated secret values in sys env JSON broken emits original value"
+        (let ((broken (env-json-mask-p "1"
+                        (lambda (stdout secret)
+                          (let ((mutant (json-kit:parse stdout)))
+                            (setf (gethash "value" (aref (gethash "items" mutant) 0)) secret)
+                            (json-kit:stringify mutant))))))
+          (expect broken :to-be-falsy)))))
 
   (it "reports partial and complete process envelopes at each fixture limit"
     (loop for limit from 1 to 4

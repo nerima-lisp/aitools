@@ -4,7 +4,7 @@
 (describe "YAML and TOML schemas"
   (it "lists the document commands with format errors and output fields"
     (multiple-value-bind (code envelope)
-        (run-aitools "schema" "doc")
+        (run-aitools "schema" "doc" "--all")
       (expect code :to-be 0)
       (let* ((commands (coerce (value-at envelope "commands") (quote list)))
              (names (sort (mapcar (lambda (command) (value-at command "name"))

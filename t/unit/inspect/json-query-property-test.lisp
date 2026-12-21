@@ -53,42 +53,33 @@
             :to-be total)))
 
 (describe "JSON parser properties"
-  (cl-weave:it-property
-   "round-trips generated JSON string documents"
-   ((value (cl-weave:gen-string
-            :min-length 0
-            :max-length 80
-            :alphabet (format nil "aB09\"\\~%~C" #\Tab))))
-   (let ((parsed
-          (aitools.kernel.domain:flow-call
-           (parse-json-document/k (render-json value))
-           (:on-value (document)
-             document)
-           (:on-error (message line column)
-             (fail (format nil "generated JSON failed at ~D:~D: ~A"
-                           line
-                           column
-                           message))))))
-     (expect parsed :to-equal value)))
+  (flet ((json-roundtrip-p (value parser)
+           (equal (funcall parser (render-json value)) value))
+         (parse-value (text)
+           (aitools.kernel.domain:flow-call
+            (parse-json-document/k text)
+            (:on-value (document) document)
+            (:on-error (message line column)
+              (error "generated JSON failed at ~D:~D: ~A" line column message)))))
+    (cl-weave:it-property "round-trips generated JSON string documents"
+        ((value (cl-weave:gen-string :min-length 0 :max-length 80
+                                     :alphabet (format nil "aB09\"\\~%~C" #\Tab))))
+      (expect (json-roundtrip-p value #'parse-value) :to-be-truthy))
+    (it "round-trips generated JSON string documents broken drops final character"
+      (dolist (value (list "ab" "a\\b" (format nil "a~%b")))
+        (let ((broken (json-roundtrip-p value (lambda (text) (let ((parsed (parse-value text))) (subseq parsed 0 (1- (length parsed)))))))) (expect broken :to-be-falsy)))))
 
-  (cl-weave:it-property
-   "splits generated --where text at its earliest longest operator"
-   ((left (cl-weave:gen-string
-           :min-length 1
-           :max-length 20
-           :alphabet "abcxyz012 _"))
-    (middle (cl-weave:gen-string
-             :min-length 0
-             :max-length 20
-             :alphabet "abcxyz012 _"))
-    (right (cl-weave:gen-string
-            :min-length 0
-            :max-length 30
-            :alphabet "abcxyz012 _")))
-   (multiple-value-bind (actual-left operator actual-right)
-       (split-comparison (format nil "~A>=~A=~A" left middle right))
-     (expect (list actual-left operator actual-right)
-             :to-equal (list left ">=" (format nil "~A=~A" middle right)))))
+  (flet ((split-property-p (left middle right splitter)
+           (equal (multiple-value-list (funcall splitter (format nil "~A>=~A=~A" left middle right)))
+                  (list left ">=" (format nil "~A=~A" middle right)))))
+    (cl-weave:it-property "splits generated --where text at its earliest longest operator"
+        ((left (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abcxyz012 _"))
+         (middle (cl-weave:gen-string :min-length 0 :max-length 20 :alphabet "abcxyz012 _"))
+         (right (cl-weave:gen-string :min-length 0 :max-length 30 :alphabet "abcxyz012 _")))
+      (expect (split-property-p left middle right #'split-comparison) :to-be-truthy))
+    (it "splits generated --where text at its earliest longest operator broken chooses shorter equals"
+      (dolist (left (list "a" "abc" "123"))
+        (let ((broken (split-property-p left "foo" "bar" (lambda (text) (multiple-value-bind (actual-left operator actual-right) (split-comparison text) (declare (ignore operator)) (values (concatenate 'string actual-left ">") "=" actual-right)))))) (expect broken :to-be-falsy)))))
 
   (it "kills the comparison-operator mutation in --where parsing"
     (let* ((form

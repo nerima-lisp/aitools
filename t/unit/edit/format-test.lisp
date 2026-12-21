@@ -102,10 +102,14 @@
     (expect (aitools.edit.domain::json-equal (j "[1,2]") (j "[2,1]")) :to-be nil)))
 
 (describe "aitools.edit JSON codec properties"
-  (it-property "round-trips generated JSON string values"
-      ((value (gen-string :min-length 0 :max-length 80
-                          :alphabet (format nil "aB09\"\\~%~C漢字" #\Tab))))
-    (expect (j (js value)) :to-equal value)))
+  (flet ((json-string-roundtrip-p (value parser) (equal (funcall parser (js value)) value)))
+    (it-property "round-trips generated JSON string values"
+        ((value (gen-string :min-length 0 :max-length 80 :alphabet (format nil "aB09\"\\~%~C漢字" #\Tab))))
+      (expect (json-string-roundtrip-p value #'j) :to-be-truthy))
+    (it "round-trips generated JSON string values broken strips embedded newlines"
+      (let ((broken (json-string-roundtrip-p (format nil "a~%漢")
+                      (lambda (text) (remove #\Newline (j text))))))
+        (expect broken :to-be-falsy)))))
 
 (describe "aitools.edit.domain JSON edge cases"
   (it "prints refusal details for values outside the edit JSON model"

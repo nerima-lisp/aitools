@@ -100,7 +100,6 @@ to ON-ERROR with their candidates."
 
 (defun lines-candidates (pairs)
   "(line . text) pairs as {line,text} JSON objects."
-  (mapcar
-   (lambda (pair)
-     (json-object "line" (car pair) "text" (cdr pair)))
-   pairs))
+  (loop for (line . text) in pairs
+        repeat 8
+        collect (json-object "line" line "text" (subseq text 0 (min 400 (length text))))))

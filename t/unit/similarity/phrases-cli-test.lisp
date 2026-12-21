@@ -14,10 +14,9 @@
           (expect code :to-equal 3)
           (expect stream :to-equal :stdout)
           (let ((next (aitools.test.support:envelope-value envelope "next_commands" 0)))
-            (dolist (part (list "--words 4" "--limit 3" "--glob" "--lang common-lisp"
+            (dolist (part (cons "--offset 1" (list "--words 4" "--limit 1" "--glob" "--lang common-lisp"
                                 "--no-ignore" "--skip-larger-than 1MiB" "--newer 1d" "--tx" tx
-                                "a.lisp" "b.lisp" "c.lisp"))
-              (expect (search part next) :to-be-truthy))))
+                                "a.lisp" "b.lisp" "c.lisp"))) (expect (search part next) :to-be-truthy))))
         (%run-ok root (list "tx" "abort" tx))))))
 
 (describe "similar phrases through the CLI"
@@ -47,5 +46,4 @@
         (expect stream :to-equal :stdout)
         (expect (aitools.test.support:envelope-value envelope "truncated") :to-be t)
         (let ((command (aitools.test.support:envelope-value envelope "next_commands" 0)))
-          (dolist (part '("similar phrases" "--words 4" "--limit 3" "--glob" "*.txt" "--no-ignore"))
-            (expect (search part command) :to-be-truthy)))))))
+          (dolist (part (cons "--offset 1" '("similar phrases" "--words 4" "--limit 1" "--glob" "*.txt" "--no-ignore"))) (expect (search part command) :to-be-truthy)))))))

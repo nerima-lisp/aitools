@@ -58,3 +58,25 @@
                        do (expect (second (cl-text-similarity-kit:unit-location unit))
                                   :to-equal (1+ (* 2 index)))))))
         (untrace aitools.similarity.domain::%line-starts)))))
+
+(describe "similarity Markdown front matter" (flet ((front-matter-p (operation body marked) (equal (funcall operation body) (funcall operation marked)))) (cl-weave:it-property "keeps metadata out of generated body units"
+      ((word (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcde")))
+    (let* ((body (format nil "alpha ~A omega~%" word))
+           (marked (format nil "---~%title: secretword~%~%author: hiddenword~%---~%~%~A" body))
+           (hits (make-array 2 :initial-element 0)))
+      (flet ((tokens (text)
+               (mapcar #'cl-text-similarity-kit:unit-tokens
+                       (aitools.similarity.domain:extract-markdown-units "a.md" text :paragraph 1)))
+             (broken-no-front-matter (text)
+               (loop for (level start end pieces) in
+                     (aitools.similarity.domain::%markdown-blocks
+                      (cl-markdown-kit:parse-string text :gfm t :front-matter nil))
+                     for unit = (and (null level)
+                                     (aitools.similarity.domain::%pieces-unit "a.md" pieces start end 1))
+                     when unit collect (cl-text-similarity-kit:unit-tokens unit))))
+        (loop for text in (list body marked)
+              for class from 0
+              do (incf (aref hits class))
+                 (expect (tokens text) :to-equal (tokens body)))
+        (progn (expect (equal (broken-no-front-matter marked) (broken-no-front-matter body)) :to-be-falsy) (expect (front-matter-p (function tokens) body marked) :to-be-truthy) (let ((broken (lambda (text) (append (tokens text) (when (search "title:" text) (tokens (subseq text (search "title:" text)))))))) (expect (front-matter-p broken body marked) :to-be-falsy)))
+        (expect (every #'plusp hits) :to-be-truthy))))))

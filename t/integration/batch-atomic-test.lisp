@@ -32,6 +32,7 @@
         (expect (text "a.txt") :to-equal (format nil "one~%"))
         (expect (text "b.txt") :to-equal (format nil "bee~%"))
         (expect (text "c.txt") :to-be :absent))))
+  (it "keeps dry-run diffs and removes closed transaction continuations" (aitools.test.support:with-workspace (*root* state-home :chdir t) (declare (ignore state-home)) (put "a.txt" (format nil "one~%")) (multiple-value-bind (code envelope) (run-batch (list (list "edit" "a.txt" "--old" "one" "--new" "dry" "--dry-run") (list "edit" "a.txt" "--old" "one" "--new" "two")) "--atomic" "--max-diff-lines" "1") (expect code :to-be 0) (let ((results (value envelope "results"))) (expect (value results 0 "dry_run") :to-be-truthy) (expect (value results 0 "changes" 0 "diff") :to-be-truthy) (expect (value results 1 "changes" 0 "diff") :to-be nil) (expect (value results 1 "next_commands") :to-be nil)) (expect (text "a.txt") :to-equal (format nil "two~%")) (expect (open-tx-count) :to-be 0))))
 
   (it "writes nothing and leaves no tx when an element fails"
     (aitools.test.support:with-workspace
@@ -116,3 +117,78 @@
               (expect (text name) :to-be :absent)
               (expect (text renamed) :to-equal name)))
           (expect (text "logs/keep.txt") :to-equal "keep"))))))
+
+(cl-weave/spec:defspec cli-batch-model ()
+  (:variables phase content)
+  (:init (phase :idle) (content "one"))
+  (:action normal
+    (:guard (eq phase :idle))
+    (:next (phase :normal) (content "two")))
+  (:action continue-on-error
+    (:guard (eq phase :idle))
+    (:next (phase :continued) (content "three")))
+  (:action atomic-abort
+    (:guard (eq phase :idle))
+    (:next (phase :aborted)))
+  (:action atomic-commit
+    (:guard (eq phase :idle))
+    (:next (phase :committed) (content "three")))
+  (:action retry-after-abort (:guard (eq phase :aborted)) (:next (phase :committed) (content "three")))
+  (:invariant content-follows-outcome (equal content (case phase ((:idle :aborted) "one") (:normal "two") ((:continued :committed) "three"))))
+  (:deadlock-check nil))
+
+(defun check-cli-batch-model (broken hits)
+  (let ((serial 0) (phase :idle) (path nil))
+    (labels ((run-case (mode)
+               (incf (gethash mode hits 0))
+               (let* ((successful (eq mode 'atomic-commit))
+                      (commands (list (list "edit" path "--old" "one" "--new" "two")
+                                      (list "edit" path "--old" (if successful "two" "absent") "--new" "three")))
+                      (commands (if successful commands
+                                    (append commands (list (list "edit" path "--old" "two" "--new" "three")))))
+                      (flags (case mode
+                               (continue-on-error '("--continue-on-error"))
+                               (atomic-commit '("--atomic"))
+                               (atomic-abort (unless broken '("--atomic"))))))
+                 (multiple-value-bind (code envelope) (apply #'run-batch commands flags)
+                   (assert (= code (if successful 0 2)))
+                   (assert (equal (statuses (if successful (value envelope "results")
+                                                (value envelope "error" "diagnostics")))
+                                  (cond (successful '("ok" "ok"))
+                                        ((eq mode 'continue-on-error) '("ok" "error" "ok"))
+                                        (t '("ok" "error" "skipped")))))
+                   (assert (zerop (open-tx-count)))
+                   (setf phase (case mode (normal :normal) (continue-on-error :continued)
+                                     (atomic-abort :aborted) (atomic-commit :committed)))))))
+      (cl-weave/spec:check-sequential-conformance
+       (cli-batch-model)
+       :mode :tree :depth 2
+       :reset (lambda ()
+                (setf phase :idle path (format nil "batch-model-~D.txt" (incf serial)))
+                (put path "one")
+                path)
+       :abstraction (lambda (sut) (list 'phase phase 'content (text sut)))
+       :operations (mapcar (lambda (mode)
+                     (cons mode
+                           (lambda (sut)
+                             (declare (ignore sut))
+                             (if (eq mode 'retry-after-abort)
+                                 (progn (incf (gethash mode hits 0)) (run-case 'atomic-commit))
+                                 (run-case mode)))))
+                   '(normal continue-on-error atomic-abort atomic-commit retry-after-abort))))))
+
+(describe "cli batch model"
+  (cl-weave/spec:it-spec "batch atomic lifecycle conforms"
+  (let ((conformance (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (let ((hits (make-hash-table)))
+        (prog1 (check-cli-batch-model nil hits)
+          (dolist (action '(normal continue-on-error atomic-abort atomic-commit retry-after-abort))
+            (assert (plusp (gethash action hits 0)) () "unreached transition ~S" action)))))))
+    (assert (cl-weave/spec:spec-result-passed-p conformance))
+    (cl-weave/spec:explore-spec (cli-batch-model) :max-depth 2)))
+  (it "batch atomic lifecycle conforms broken rollback is detected"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (let ((broken (check-cli-batch-model t (make-hash-table))))
+        (expect (cl-weave/spec:spec-result-passed-p broken) :to-be-falsy)))))

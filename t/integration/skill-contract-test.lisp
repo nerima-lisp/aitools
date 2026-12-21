@@ -116,10 +116,12 @@ to aitools."
                       (return-from example-problems (list (format nil "unknown global option ~A" word))))
                      ((not equals) (pop rest)))))
     (let* ((head (pop rest))
-           (typed (cond ((null head) nil)
-                        ((gethash head leaves) head)
-                        ((and rest (gethash (format nil "~A ~A" head (first rest)) leaves))
-                         (format nil "~A ~A" head (pop rest)))))
+           (typed (and head
+                       (loop for count from (length rest) downto 0
+                             for candidate = (format nil "~{~A~^ ~}" (cons head (subseq rest 0 count)))
+                             when (gethash candidate leaves)
+                               do (setf rest (nthcdr count rest))
+                                  (return candidate))))
            (command (and typed (gethash typed leaves))))
       (unless command
         (return-from example-problems

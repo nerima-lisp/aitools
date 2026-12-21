@@ -11,7 +11,7 @@
            (expanded (aitools.edit.application::%expand-spec spec))
            (options (getf expanded :options)))
       (expect (mapcar (lambda (option) (getf option :key)) options)
-              :to-equal (list :tx :dry-run))
+              :to-equal (list :tx :dry-run :no-diff :max-diff-lines))
       (expect (getf (first options) :name) :to-equal "custom-tx")
       (expect (getf (second options) :key) :to-be :dry-run)
       (expect (getf expanded :custom-metadata) :to-be :refuse)

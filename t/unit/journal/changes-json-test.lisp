@@ -18,22 +18,34 @@
 
 (defun %lines (count)
   (format nil "~{line ~D~%~}" (loop for i from 1 to count collect i)))
+(defun %change-hashes-p (change before after)
+  (and (equal (member-value change "hash_before") (aitools.kernel.domain:content-hash (bytes before)))
+       (equal (member-value change "hash_after") (aitools.kernel.domain:content-hash (bytes after)))))
+(defun %diff-matches-p (actual expected) (equal actual expected))
+(defun %diff-crlf-p (diff text)
+  (not (null (search (format nil "+~A~C" text #\Return) diff))))
 
 (describe "aitools.store changes->json"
-  (cl-weave:it-property "renders generated text changes with hashes and hunks"
-      ((path (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "ab.txt漢é"))
+  (progn (cl-weave:it-property "renders generated text changes with hashes and hunks" ((path (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "ab.txt漢é"))
        (old (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet (format nil "two2漢é~C~C" #\Return #\Tab)))
-       (new (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet (format nil "two2漢é~C~C" #\Return #\Tab))))
-    (let* ((before (format nil "one~%~A~%" old))
+       (new (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet (format nil "two2漢é~C~C" #\Return #\Tab)))) (let* ((before (format nil "one~%~A~%" old))
            (after (format nil "one~%~A~%" new))
            (change (first (aitools.store.domain:changes->json
                            (list (%result path :modified before after))))))
       (expect (member-value change "path") :to-equal path)
-      (expect (member-value change "hash_before") :to-equal (aitools.kernel.domain:content-hash (bytes before)))
+      (expect (%change-hashes-p change before after) :to-be t)
       (expect (member-value change "hash_after") :to-equal (aitools.kernel.domain:content-hash (bytes after)))
       (expect (member-value change "diff")
               :to-equal (if (equal old new) ""
-                            (format nil "@@ -1,2 +1,2 @@~% one~%-~A~%+~A~%" old new)))))
+                            (format nil "@@ -1,2 +1,2 @@~% one~%-~A~%+~A~%" old new))))) (it "renders generated text changes with hashes and hunks broken reverses before and after hashes"
+    (let ((render (lambda (before after)
+                    (first (aitools.store.domain:changes->json (list (%result "a" :modified before after))))))
+          (broken (lambda (before after)
+                    (first (aitools.store.domain:changes->json (list (%result "a" :modified after before)))))))
+      (dolist (pair '(("old" "new") ("one" "two")))
+        (let ((before (first pair)) (after (second pair)))
+          (expect (%change-hashes-p (funcall render before after) before after) :to-be t)
+          (expect (%change-hashes-p (funcall broken before after) before after) :to-be-falsy))))))
   (it "orders the fields, names the modified action and renders no diff for equal input"
     (let* ((change (first (aitools.store.domain:changes->json
                            (list (%result "a.txt" :modified "a" "b")))))
@@ -47,10 +59,8 @@
     (let ((change (first (aitools.store.domain:changes->json
                           (list (%result "n" :created nil "x"))))))
       (expect (member-value change "hash_before") :to-be json-kit:+json-null+)))
-  (cl-weave:it-property "renders created text including empty and multiline input"
-      ((text (cl-weave:gen-string :min-length 0 :max-length 20
-                                  :alphabet (format nil "abcx漢é~%~C~C" #\Return #\Tab))))
-    (let* ((change (first (aitools.store.domain:changes->json (list (%result "n" :created nil text)))))
+  (progn (cl-weave:it-property "renders created text including empty and multiline input" ((text (cl-weave:gen-string :min-length 0 :max-length 20
+                                  :alphabet (format nil "abcx漢é~%~C~C" #\Return #\Tab)))) (let* ((change (first (aitools.store.domain:changes->json (list (%result "n" :created nil text)))))
            (length (length text))
            (final-newline (and (plusp length) (char= (char text (1- length)) #\Newline)))
            (lines (+ (count #\Newline text) (if (and (plusp length) (not final-newline)) 1 0)))
@@ -65,13 +75,29 @@
                          unless end do (format out "\\ No newline at end of file~%")
                          while end)))))
       (expect (member-value change "hash_after") :to-equal (aitools.kernel.domain:content-hash (bytes text)))
-      (expect (member-value change "diff") :to-equal expected)))
-  (cl-weave:it-property "shows generated LF to CRLF changes"
-      ((text (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abc漢é")))
-    (let ((change (first (aitools.store.domain:changes->json
+      (expect (%diff-matches-p (member-value change "diff") expected) :to-be t))) (it "renders created text including empty and multiline input broken omits added lines"
+    (let* ((render (lambda (text)
+                     (member-value (first (aitools.store.domain:changes->json
+                                           (list (%result "n" :created nil text)))) "diff")))
+           (broken (lambda (text) (remove #\+ (funcall render text)))))
+      (dolist (case (list (list "a" (format nil "@@ -0,0 +1,1 @@~%+a~%~C No newline at end of file~%" #\\))
+                          (list (format nil "a~%b~%") (format nil "@@ -0,0 +1,2 @@~%+a~%+b~%"))))
+        (expect (%diff-matches-p (funcall render (first case)) (second case)) :to-be t)
+        (expect (%diff-matches-p (funcall broken (first case)) (second case)) :to-be-falsy)))))
+  (progn (cl-weave:it-property "shows generated LF to CRLF changes" ((text (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abc漢é"))) (let ((change (first (aitools.store.domain:changes->json
                           (list (%result "e" :modified (format nil "~A~%" text)
                                          (format nil "~A~C~%" text #\Return)))))))
-      (expect (search (format nil "+~A~C" text #\Return) (member-value change "diff")) :to-be-truthy)))
+      (expect (%diff-crlf-p (member-value change "diff") text) :to-be t))) (it "shows generated LF to CRLF changes broken normalizes carriage returns"
+    (let* ((render (lambda (text)
+                     (member-value
+                      (first (aitools.store.domain:changes->json
+                              (list (%result "e" :modified (format nil "~A~%" text)
+                                             (format nil "~A~C~%" text #\Return)))))
+                      "diff")))
+           (broken (lambda (text) (remove #\Return (funcall render text)))))
+      (dolist (text (list "a" "漢" "ab"))
+        (expect (%diff-crlf-p (funcall render text) text) :to-be t)
+        (expect (%diff-crlf-p (funcall broken text) text) :to-be-falsy)))))
   (it "omits diffs for binary content, moves, and mode changes"
     (dolist (case (list (list (%result "b.bin" :modified "a" "b" :binary t) "modified")
                         (list (%result "to.txt" :moved nil "same" :from "from.txt") "moved")

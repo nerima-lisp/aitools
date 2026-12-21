@@ -71,9 +71,7 @@
                                                                                                            number
                                                                                                            path)
                                                                                                    :repairs
-                                                                                                   (%md-schema-repair
-                                                                                                    "md read"
-                                                                                                    "Choose an ordinal from md headings."))
+                                                                                                   (list (repair "list-headings" "Choose an ordinal from md headings." (aitools.protocol.domain:command-line (list "aitools" "md" "headings" path)))))
                                                               (aitools.kernel.domain:flow-continue :on-ok
                                                                                                    (list
                                                                                                     (cons "path" path)

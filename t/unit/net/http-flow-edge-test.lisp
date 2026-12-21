@@ -1,7 +1,6 @@
 (in-package #:aitools.net.test)
 
-(describe "aitools.net.application HTTP flow edge cases"
-          (it "caps a four-byte UTF-8 character without splitting it and resumes clipped middle rows"
+(describe "aitools.net.application HTTP flow edge cases" (flet ((query-redacted-p (operation private-value) (null (search private-value (first (http-fields-value (nth-value 1 (funcall operation)) "next_commands")))))) (flet ((validates-before-send-p (operation url valid) (let ((calls 0)) (multiple-value-bind (kind fields) (funcall operation (lambda (&rest ignored) (declare (ignore ignored)) (incf calls) (http-response 200 (aitools.text.domain:encode-utf8 "ok"))) url) (and (eq kind (if valid :ok :error)) (= calls (if valid 1 0)) (or valid (equal (first fields) "argument.invalid")))))) (offset-start-p (operation) (eql 0 (search "🙂" (first (http-fields-value (nth-value 1 (funcall operation)) "lines"))))) (continuations-p (operation) (= 5 (length (http-fields-value (nth-value 1 (funcall operation)) "next_commands"))))) (it "caps a four-byte UTF-8 character without splitting it and resumes clipped middle rows"
               (loop for prefix-length from 16380 to 16384
                     for line = (concatenate (quote string) (make-string prefix-length :initial-element #\a) "🙂")
                     do (multiple-value-bind (kind fields)
@@ -40,10 +39,8 @@
                     (expect kind :to-be :error)
                     (expect (first fields) :to-equal "argument.invalid")))
                 (expect calls :to-be 0)))
-          (cl-weave:it-property "validates generated GET URLs before sending"
-                                ((url (cl-weave:gen-string :min-length 0 :max-length 30
-                                                           :alphabet (concatenate 'string "abc漢é012" (string (code-char 0))))))
-                                (let* ((valid (and (plusp (length url)) (not (find (code-char 0) url))))
+          (progn (cl-weave:it-property "validates generated GET URLs before sending" ((url (cl-weave:gen-string :min-length 0 :max-length 30
+                                                           :alphabet (concatenate 'string "abc漢é012" (string (code-char 0)))))) (let* ((valid (and (plusp (length url)) (not (find (code-char 0) url))))
                                        (calls 0)
                                        (sender (lambda (seen-method seen-url timeout)
                                                  (declare (ignore timeout))
@@ -54,11 +51,10 @@
                                   (multiple-value-bind (kind fields) (run-http-get sender url)
                                     (expect kind :to-be (if valid :ok :error))
                                     (unless valid (expect (first fields) :to-equal "argument.invalid"))
-                                    (expect calls :to-be (if valid 1 0)))))
-          (cl-weave:it-property "validates generated HEAD URLs before sending"
-                                ((url (cl-weave:gen-string :min-length 0 :max-length 30
-                                                           :alphabet (concatenate 'string "abc漢é012" (string (code-char 0))))))
-                                (let* ((valid (and (plusp (length url)) (not (find (code-char 0) url))))
+                                    (progn (expect calls :to-be (if valid 1 0)) (expect (validates-before-send-p (function run-http-get) url valid) :to-be-truthy))))) (progn (it "validates generated GET URLs before sending broken sends before validation" (dolist (url (list "" (string (code-char 0)))) (assert (validates-before-send-p (function run-http-get) url nil)) (let ((broken (lambda (sender value) (funcall sender "GET" value 30) (run-http-get sender value)))) (expect (validates-before-send-p broken url nil) :to-be-falsy))))
+ (it "redacts generated encoded secret query keys in continuation commands broken emits raw query" (let* ((dummy-value (concatenate (quote string) "fixture" "value")) (url (format nil "https://fixture.invalid/?~A=~A" (concatenate (quote string) "api%5F" "key") dummy-value)) (response (http-response 200 (aitools.text.domain:encode-utf8 (make-string 16385 :initial-element #\x)) :url url))) (flet ((actual () (multiple-value-bind (kind fields) (run-http-get (lambda (&rest ignored) (declare (ignore ignored)) response) "https://fixture.invalid/start" :range "1:1") (assert (eq kind :partial)) (values kind fields)))) (assert (query-redacted-p (function actual) dummy-value)) (let ((broken (lambda () (multiple-value-bind (kind fields) (actual) (values kind (acons "next_commands" (list (format nil "aitools net get ~A --range 1:1" url)) fields)))))) (expect (query-redacted-p broken dummy-value) :to-be-falsy)))))))
+          (progn (cl-weave:it-property "validates generated HEAD URLs before sending" ((url (cl-weave:gen-string :min-length 0 :max-length 30
+                                                           :alphabet (concatenate 'string "abc漢é012" (string (code-char 0)))))) (let* ((valid (and (plusp (length url)) (not (find (code-char 0) url))))
                                        (calls 0)
                                        (sender (lambda (seen-method seen-url timeout)
                                                  (declare (ignore timeout))
@@ -69,7 +65,7 @@
                                   (multiple-value-bind (kind fields) (run-http-head sender url)
                                     (expect kind :to-be (if valid :ok :error))
                                     (unless valid (expect (first fields) :to-equal "argument.invalid"))
-                                    (expect calls :to-be (if valid 1 0)))))
+                                    (progn (expect calls :to-be (if valid 1 0)) (expect (validates-before-send-p (function run-http-head) url valid) :to-be-truthy))))) (it "validates generated HEAD URLs before sending broken sends before validation" (dolist (url (list "" (string (code-char 0)))) (assert (validates-before-send-p (function run-http-head) url nil)) (let ((broken (lambda (sender value) (funcall sender "HEAD" value 30) (run-http-head sender value)))) (expect (validates-before-send-p broken url nil) :to-be-falsy)))))
           (it "rejects invalid HEAD argument types and validates the timeout boundary"
               (let* ((calls 0)
                      (sender (lambda (&rest ignored)
@@ -113,10 +109,7 @@
                   (expect (search "invalid HTTP response" (second fields))
                           :to-be
                           nil))))
-          (cl-weave:it-property
-           "continues a clipped UTF-8 line by Unicode character offset"
-           ((tail-length (cl-weave:gen-integer :min 16385 :max 20000)))
-           (let* ((line (concatenate (quote string) (make-string 16381 :initial-element #\a)
+          (progn (cl-weave:it-property "continues a clipped UTF-8 line by Unicode character offset" ((tail-length (cl-weave:gen-integer :min 16385 :max 20000))) (let* ((line (concatenate (quote string) (make-string 16381 :initial-element #\a)
                                      "🙂" (make-string tail-length :initial-element #\z)))
                   (response (http-response 200 (aitools.text.domain:encode-utf8 line))))
              (multiple-value-bind (kind fields)
@@ -132,7 +125,7 @@
                (let ((line-part (first (http-fields-value fields "lines"))))
                  (expect kind :to-be :partial)
                  (expect (http-fields-value fields "line_offset") :to-be 16381)
-                 (expect (search "🙂" line-part) :to-be 0)
+                 (progn (expect (search "🙂" line-part) :to-be 0) (expect (offset-start-p (lambda () (run-http-get (lambda (&rest ignored) (declare (ignore ignored)) response) "https://example.test/" :range "1:1" :max-lines 1 :line-offset 16381))) :to-be-truthy))
                  (expect (length (aitools.text.domain:encode-utf8 line-part)) :to-be 16384)
                  (expect (search "--range 1:1 --line-offset 32762" (first (http-fields-value fields "next_commands")))
                          :to-be-truthy)))
@@ -143,13 +136,10 @@
                (expect (http-fields-value fields "line_offset") :to-be 32762)
                (expect (first (http-fields-value fields "lines")) :to-equal (subseq line 32762))
                (expect (length (aitools.text.domain:encode-utf8 (first (http-fields-value fields "lines"))))
-                       :to-be (- tail-length 16380)))))
-          (cl-weave:it-property
-           "keeps every clipped row and the explicit range end in continuations"
-           ((before (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abc012"))
+                       :to-be (- tail-length 16380))))) (it "continues a clipped UTF-8 line by Unicode character offset broken treats offset as byte count" (let* ((line (concatenate (quote string) (make-string 16381 :initial-element #\a) "🙂" (make-string 16400 :initial-element #\z))) (response (http-response 200 (aitools.text.domain:encode-utf8 line))) (sender (lambda (&rest ignored) (declare (ignore ignored)) response)) (actual (lambda () (run-http-get sender "https://example.test/" :range "1:1" :max-lines 1 :line-offset 16381))) (broken (lambda () (run-http-get sender "https://example.test/" :range "1:1" :max-lines 1 :line-offset 16384)))) (assert (offset-start-p actual)) (expect (offset-start-p broken) :to-be-falsy))))
+          (progn (cl-weave:it-property "keeps every clipped row and the explicit range end in continuations" ((before (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abc012"))
             (middle (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "def345"))
-            (tail (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "ghi678")))
-           (let* ((body (format nil "~A~%~A~%~A~%~A~%~A~%outside" before
+            (tail (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "ghi678"))) (let* ((body (format nil "~A~%~A~%~A~%~A~%~A~%outside" before
                                 (make-string 16385 :initial-element #\a) middle
                                 (make-string 16385 :initial-element #\b) tail))
                   (response (http-response 200 (aitools.text.domain:encode-utf8 body))))
@@ -163,7 +153,7 @@
                  (expect (length (aitools.text.domain:encode-utf8 (second lines))) :to-be 16384)
                  (expect (third lines) :to-equal middle)
                  (expect (length (aitools.text.domain:encode-utf8 (fourth lines))) :to-be 16384)
-                 (expect (length commands) :to-be 5)
+                 (progn (expect (length commands) :to-be 5) (expect (continuations-p (lambda () (run-http-get (lambda (&rest ignored) (declare (ignore ignored)) response) "https://example.test/" :range "1:5" :max-lines 4))) :to-be-truthy))
                  (expect (search "--range 1:1" (first commands)) :to-be-truthy)
                  (expect (search "--range 2:2 --line-offset 16384" (second commands)) :to-be-truthy)
                  (expect (search "--range 3:3" (third commands)) :to-be-truthy)
@@ -171,7 +161,7 @@
                  (expect (search "--range 4:4 --line-offset 16384" (fourth commands)) :to-be-truthy)
                  (expect (search "--range 5:5" (fifth commands)) :to-be-truthy)
                  (expect (search "--range 5:6" (fifth commands)) :to-be nil)
-                 (expect (search "outside" (format nil "~{~A~%~}" commands)) :to-be nil)))))
+                 (expect (search "outside" (format nil "~{~A~%~}" commands)) :to-be nil))))) (it "keeps every clipped row and the explicit range end in continuations broken drops last continuation" (let* ((body (format nil "a~%~A~%b~%~A~%c~%outside" (make-string 16385 :initial-element #\a) (make-string 16385 :initial-element #\b))) (response (http-response 200 (aitools.text.domain:encode-utf8 body)))) (flet ((actual () (multiple-value-bind (kind fields) (run-http-get (lambda (&rest ignored) (declare (ignore ignored)) response) "https://example.test/" :range "1:5" :max-lines 4) (assert (eq kind :partial)) (values kind fields)))) (assert (continuations-p (function actual))) (let ((broken (lambda () (multiple-value-bind (kind fields) (actual) (values kind (acons "next_commands" (butlast (http-fields-value fields "next_commands")) fields)))))) (expect (continuations-p broken) :to-be-falsy))))))
           (cl-weave:it-property
  "redacts generated encoded secret query keys in continuation commands"
  ((secret (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "xyz789"))
@@ -192,7 +182,7 @@
    (let ((command (first (http-fields-value fields "next_commands"))))
     (expect kind :to-be :partial)
     (expect (search "[REDACTED_SECRET]" command) :to-be-truthy)
-    (expect (search private-value command) :to-be nil)))))
+    (progn (expect (search private-value command) :to-be nil) (expect (query-redacted-p (lambda () (run-http-get (lambda (&rest ignored) (declare (ignore ignored)) response) "https://fixture.invalid/start" :range "1:1")) private-value) :to-be-truthy))))))
           (it "redacts encoded and double-encoded secret key shapes"
  (dolist (encoded '("api_key" "api%5Fkey" "api%255Fkey" "api%00_key" "api%2500_key"
                     "github+token" "github%20token" "github%2520token"))
@@ -207,5 +197,4 @@
     (let ((command (first (http-fields-value fields "next_commands"))))
      (expect kind :to-be :partial)
      (expect (search "[REDACTED_SECRET]" command) :to-be-truthy)
-     (expect (search private-value command) :to-be nil))))))
-          )
+     (expect (search private-value command) :to-be nil)))))))))

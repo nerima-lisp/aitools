@@ -68,28 +68,24 @@
                                 :search-read-stdin-octets))
            (workspace-host (cl-boundary-kit:make-boundary-context))
            (text-context
-             (cl-boundary-kit:boundary-context-with
-              (cl-boundary-kit:make-boundary-context)
-              :text-call-with-chunks (function identity)))
+             (cl-boundary-kit:boundary-context-with (cl-boundary-kit:boundary-context-with (cl-boundary-kit:make-boundary-context) :text-call-with-chunks (function identity)) :text-read-sniffed (function identity)))
            (open-store (function identity))
            (boundaries
              (aitools.search.composition::make-search-dependencies :stdin-reader (function aitools.text.infrastructure:read-stdin-octets) :workspace-host workspace-host
               :text-source text-context
               :open-store open-store)))
       (expect required-keys :to-be-truthy)
-      (expect (length required-keys) :to-be (1+ (length expected-keys)))
-      (expect (member :text-call-with-chunks required-keys) :to-be-truthy)
+      (expect (length required-keys) :to-be (+ 2 (length expected-keys)))
+      (dolist (key '(:text-call-with-chunks :text-read-sniffed)) (expect (member key required-keys) :to-be-truthy))
       (expect (every (lambda (key) (member key required-keys)) expected-keys)
               :to-be t)
       (expect (every (lambda (key) (member key expected-keys))
-                     (remove :text-call-with-chunks required-keys))
+                     (set-difference required-keys '(:text-call-with-chunks :text-read-sniffed)))
               :to-be t)
       (dolist (key expected-keys)
         (expect (cl-boundary-kit:boundary-context-require boundaries key)
                 :to-be-truthy))
-      (expect (cl-boundary-kit:boundary-context-require
-               text-context :text-call-with-chunks)
-              :to-be-truthy)
+      (dolist (key '(:text-call-with-chunks :text-read-sniffed)) (expect (cl-boundary-kit:boundary-context-require text-context key) :to-be-truthy))
       (expect (cl-boundary-kit:boundary-context-require
                boundaries :workspace-host)
               :to-equal workspace-host)

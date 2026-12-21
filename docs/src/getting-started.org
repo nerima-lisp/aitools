@@ -60,7 +60,7 @@ Errors come on standard error with a code, an exit code, and repairs:
 
 #+begin_src console
 $ aitools edit hello.lisp --range 1 --new '(defun greet (who)'
-{"schema_version":2,"status":"error","command":"edit","error":{"code":"argument.invalid","message":"this write needs --expect-hash <hash>","exit_code":1,"repairs":[{"action":"get-hash","detail":"Read the current hash, then pass it as --expect-hash.","command":"aitools info hello.lisp"}]}}
+{"schema_version":2,"status":"error","command":"edit","error":{"code":"argument.invalid","message":"this write needs --expect-hash <hash>","exit_code":1,"repairs":[{"action":"get-hash","detail":"Read the current hash, then pass it as --expect-hash.","command":"aitools info hello.lisp --fields hash"}]}}
 #+end_src
 
 A shell command name gets a pointer to its replacement:

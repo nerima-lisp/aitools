@@ -154,7 +154,7 @@ file is prepared and before the commit point, which recovery discards."
             (expect (every (lambda (name) (eql 0 (search "doc " name))) names) :to-be t))))))
 
   (it "lists schema's candidates in typed form"
-    (multiple-value-bind (code envelope) (run-plain "schema" "nope")
+    (multiple-value-bind (code envelope) (run-plain "schema" "doc" "gat")
       (expect code :to-be 1)
       (let ((candidates (coerce (value envelope "error" "candidates") 'list)))
         (expect (member "doc get" candidates :test #'string=) :to-be-truthy)

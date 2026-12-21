@@ -49,8 +49,7 @@
           do (setf (gethash key object) value))
     object))
 
-(cl-weave:describe "aitools.net.presentation commands"
-                   (cl-weave:it "registers the three schema-backed net commands"
+(cl-weave:describe "aitools.net.presentation commands" (flet ((dispatch-code-p (operation expected) (= (funcall operation) expected)) (head-only-p (operation) (multiple-value-bind (code stdout) (funcall operation) (and (= code 0) (null (net-commands-json-get stdout "lines"))))) (observed-option-p (operation observed expected) (and (= (funcall operation) 0) (equal (funcall observed) expected)))) (cl-weave:it "registers the three schema-backed net commands"
                                 (let ((registry (aitools.protocol.application:make-command-registry)))
                                   (aitools.net.presentation:register-net-commands registry (net-commands-test-boundaries))
                                   (let ((schemas (aitools.protocol.application:all-command-schemas registry)))
@@ -69,11 +68,8 @@
                                        :missing-schema-was-accepted)
                                    (error () :missing-schema-rejected))
                                  :to-be :missing-schema-rejected))
-                   (cl-weave:it-property
-                    "passes get defaults and reports partial output"
-                    ((label (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abc012"))
-                     (next-line (cl-weave:gen-integer :min 2 :max 99)))
-                    (let* ((seen nil)
+                   (progn (cl-weave:it-property "passes get defaults and reports partial output" ((label (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abc012"))
+                     (next-line (cl-weave:gen-integer :min 2 :max 99))) (let* ((seen nil)
                            (url (format nil "https://fixture.invalid/~A" label))
                            (next-command (format nil "aitools net get ~A --range ~D:" url next-line)))
                       (cl-weave:with-mocked-functions
@@ -91,12 +87,12 @@
                                           (cons "next_commands" (vector next-command)))))))
                        (multiple-value-bind (code stdout stderr)
                            (net-commands-dispatch "net" "get" url)
-                         (cl-weave:expect code :to-be 3)
+                         (progn (cl-weave:expect code :to-be 3) (cl-weave:expect (dispatch-code-p (lambda () (net-commands-dispatch "net" "get" url)) 3) :to-be-truthy))
                          (cl-weave:expect stderr :to-equal "")
                          (cl-weave:expect (net-commands-json-get stdout "status") :to-equal "partial")
                          (cl-weave:expect (net-commands-json-get stdout "lines" 0) :to-equal label)
                          (cl-weave:expect (net-commands-json-get stdout "next_commands" 0) :to-equal next-command)
-                         (cl-weave:expect (second seen) :to-equal url)))))
+                         (cl-weave:expect (second seen) :to-equal url))))) (cl-weave:it "passes get defaults and reports partial output broken routes partial result as complete" (let ((broken-mode nil)) (cl-weave:with-mocked-functions (((symbol-function (quote aitools.net.application:get/k)) (lambda (boundaries url &key on-ok on-partial &allow-other-keys) (declare (ignore boundaries url)) (funcall (if broken-mode on-ok on-partial) (list (cons "lines" (vector "a"))))))) (let ((actual (lambda () (setf broken-mode nil) (net-commands-dispatch "net" "get" "https://example.test/"))) (broken (lambda () (setf broken-mode t) (net-commands-dispatch "net" "get" "https://example.test/")))) (assert (dispatch-code-p actual 3)) (cl-weave:expect (dispatch-code-p broken 3) :to-be-falsy))))))
                    (cl-weave:it "passes default options to net flows"
                                 (let ((seen nil))
                                   (cl-weave:with-mocked-functions
@@ -118,14 +114,11 @@
                                    (dolist (command '("head" "resolve"))
                                      (cl-weave:expect (net-commands-dispatch "net" command "fixture.invalid") :to-be 0)
                                      (cl-weave:expect seen :to-equal "30s")))))
-                   (cl-weave:it-property
-                    "passes generated get options to the flow"
-                    ((seconds (cl-weave:gen-integer :min 1 :max 99))
+                   (progn (cl-weave:it-property "passes generated get options to the flow" ((seconds (cl-weave:gen-integer :min 1 :max 99))
                      (limit (cl-weave:gen-integer :min 1 :max 99))
                      (start (cl-weave:gen-integer :min 1 :max 99))
                      (offset (cl-weave:gen-integer :min 0 :max 99))
-                     (label (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abc012")))
-                    (let* ((seen nil)
+                     (label (cl-weave:gen-string :min-length 1 :max-length 16 :alphabet "abc012"))) (let* ((seen nil)
                            (url (format nil "https://fixture.invalid/~A" label))
                            (timeout (format nil "~Ds" seconds))
                            (range (format nil "~D:~D" start (+ start 1))))
@@ -142,12 +135,9 @@
                          (cl-weave:expect code :to-be 0)
                          (cl-weave:expect stderr :to-equal "")
                          (cl-weave:expect (net-commands-json-get stdout "lines" 0) :to-equal label)
-                         (cl-weave:expect seen :to-equal (list t url timeout limit range offset))))))
-                   (cl-weave:it-property
-                    "routes get failures through on-error"
-                    ((detail (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "abc漢é 012"))
-                     (url (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abc012")))
-                    (cl-weave:with-mocked-functions
+                         (progn (cl-weave:expect seen :to-equal (list t url timeout limit range offset)) (cl-weave:expect (observed-option-p (lambda () (net-commands-dispatch "net" "get" url "--timeout" timeout "--max-lines" (write-to-string limit) "--range" range "--line-offset" (write-to-string offset))) (lambda () (fourth seen)) limit) :to-be-truthy)))))) (cl-weave:it "passes generated get options to the flow broken changes line limit" (let ((seen nil)) (cl-weave:with-mocked-functions (((symbol-function (quote aitools.net.application:get/k)) (lambda (boundaries url &key max-lines on-ok &allow-other-keys) (declare (ignore boundaries url)) (setf seen max-lines) (funcall on-ok nil)))) (let ((actual (lambda () (net-commands-dispatch "net" "get" "https://example.test/" "--max-lines" "3"))) (broken (lambda () (multiple-value-prog1 (net-commands-dispatch "net" "get" "https://example.test/" "--max-lines" "3") (decf seen)))) (observed (lambda () seen))) (assert (observed-option-p actual observed 3)) (cl-weave:expect (observed-option-p broken observed 3) :to-be-falsy))))))
+                   (progn (cl-weave:it-property "routes get failures through on-error" ((detail (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "abc漢é 012"))
+                     (url (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abc012"))) (cl-weave:with-mocked-functions
                      (((symbol-function (quote aitools.net.application:get/k))
                        (lambda (boundaries seen-url &key on-error &allow-other-keys)
                          (declare (ignore boundaries))
@@ -155,15 +145,12 @@
                          (funcall on-error "argument.invalid" detail))))
                      (multiple-value-bind (code stdout stderr)
                          (net-commands-dispatch "net" "get" url)
-                       (cl-weave:expect code :to-be 1)
+                       (progn (cl-weave:expect code :to-be 1) (cl-weave:expect (dispatch-code-p (lambda () (net-commands-dispatch "net" "get" url)) 1) :to-be-truthy))
                        (cl-weave:expect stdout :to-equal "")
                        (cl-weave:expect (net-commands-json-get stderr "error" "code") :to-equal "argument.invalid")
-                       (cl-weave:expect (net-commands-json-get stderr "error" "message") :to-equal detail))))
-                   (cl-weave:it-property
-                    "keeps head header-only and forwards generated URLs and timeouts"
-                    ((label (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abc012"))
-                     (seconds (cl-weave:gen-integer :min 1 :max 99)))
-                    (let* ((url (format nil "https://fixture.invalid/~A" label))
+                       (cl-weave:expect (net-commands-json-get stderr "error" "message") :to-equal detail)))) (cl-weave:it "routes get failures through on-error broken routes failure to success" (let ((broken-mode nil)) (cl-weave:with-mocked-functions (((symbol-function (quote aitools.net.application:get/k)) (lambda (boundaries url &key on-ok on-error &allow-other-keys) (declare (ignore boundaries url)) (if broken-mode (funcall on-ok nil) (funcall on-error "argument.invalid" "bad"))))) (let ((actual (lambda () (setf broken-mode nil) (net-commands-dispatch "net" "get" "bad"))) (broken (lambda () (setf broken-mode t) (net-commands-dispatch "net" "get" "bad")))) (assert (dispatch-code-p actual 1)) (cl-weave:expect (dispatch-code-p broken 1) :to-be-falsy))))))
+                   (progn (cl-weave:it-property "keeps head header-only and forwards generated URLs and timeouts" ((label (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abc012"))
+                     (seconds (cl-weave:gen-integer :min 1 :max 99))) (let* ((url (format nil "https://fixture.invalid/~A" label))
                            (timeout (format nil "~Ds" seconds))
                            (seen nil))
                       (cl-weave:with-mocked-functions
@@ -176,14 +163,11 @@
                            (net-commands-dispatch "net" "head" url "--timeout" timeout)
                          (cl-weave:expect code :to-be 0)
                          (cl-weave:expect stderr :to-equal "")
-                         (cl-weave:expect (net-commands-json-get stdout "lines") :to-be nil)
+                         (progn (cl-weave:expect (net-commands-json-get stdout "lines") :to-be nil) (cl-weave:expect (head-only-p (lambda () (net-commands-dispatch "net" "head" url "--timeout" timeout))) :to-be-truthy))
                          (cl-weave:expect (net-commands-json-get stdout "headers" "Content-Type") :to-equal label)
-                         (cl-weave:expect seen :to-equal (list t url timeout))))))
-                   (cl-weave:it-property
-                    "passes generated resolve hosts and timeouts and returns address records"
-                    ((host (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abc0123456789."))
-                     (milliseconds (cl-weave:gen-integer :min 1 :max 9999)))
-                    (let ((timeout (format nil "~Dms" milliseconds)) (seen nil))
+                         (cl-weave:expect seen :to-equal (list t url timeout)))))) (cl-weave:it "keeps head header-only and forwards generated URLs and timeouts broken includes a line" (let ((broken-mode nil)) (cl-weave:with-mocked-functions (((symbol-function (quote aitools.net.application:head/k)) (lambda (boundaries url &key on-ok &allow-other-keys) (declare (ignore boundaries url)) (funcall on-ok (if broken-mode (list (cons "lines" (vector "body"))) nil))))) (let ((actual (lambda () (setf broken-mode nil) (net-commands-dispatch "net" "head" "https://example.test/"))) (broken (lambda () (setf broken-mode t) (multiple-value-bind (code stdout) (net-commands-dispatch "net" "head" "https://example.test/") (assert (= code 0)) (values code stdout))))) (assert (head-only-p actual)) (cl-weave:expect (head-only-p broken) :to-be-falsy))))))
+                   (progn (cl-weave:it-property "passes generated resolve hosts and timeouts and returns address records" ((host (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abc0123456789."))
+                     (milliseconds (cl-weave:gen-integer :min 1 :max 9999))) (let ((timeout (format nil "~Dms" milliseconds)) (seen nil))
                       (cl-weave:with-mocked-functions
                        (((symbol-function 'aitools.net.application:resolve/k)
                          (lambda (boundaries actual-host &key (timeout "30s") on-ok on-error)
@@ -196,12 +180,9 @@
                          (cl-weave:expect stderr :to-equal "")
                          (cl-weave:expect (net-commands-json-get stdout "records" 0 "name") :to-equal host)
                          (cl-weave:expect (net-commands-json-get stdout "records" 0 "type") :to-equal "A")
-                         (cl-weave:expect seen :to-equal (list t host timeout))))))
-                   (cl-weave:it-property
-                    "routes resolver failures through on-error"
-                    ((detail (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "abc漢é 012"))
-                     (label (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abc012")))
-                    (let ((host (format nil "~A.invalid" label)))
+                         (progn (cl-weave:expect seen :to-equal (list t host timeout)) (cl-weave:expect (observed-option-p (lambda () (net-commands-dispatch "net" "resolve" host "--timeout" timeout)) (lambda () (third seen)) timeout) :to-be-truthy)))))) (cl-weave:it "passes generated resolve hosts and timeouts and returns address records broken replaces timeout" (let ((seen nil) (broken-mode nil)) (cl-weave:with-mocked-functions (((symbol-function (quote aitools.net.application:resolve/k)) (lambda (boundaries host &key timeout on-ok &allow-other-keys) (declare (ignore boundaries host)) (setf seen (if broken-mode "30s" timeout)) (funcall on-ok nil)))) (let ((actual (lambda () (setf broken-mode nil) (net-commands-dispatch "net" "resolve" "example.test" "--timeout" "1500ms"))) (broken (lambda () (setf broken-mode t) (let ((code (net-commands-dispatch "net" "resolve" "example.test" "--timeout" "1500ms"))) (assert (= code 0)) code))) (observed (lambda () seen))) (assert (observed-option-p actual observed "1500ms")) (cl-weave:expect (observed-option-p broken observed "1500ms") :to-be-falsy))))))
+                   (progn (cl-weave:it-property "routes resolver failures through on-error" ((detail (cl-weave:gen-string :min-length 1 :max-length 30 :alphabet "abc漢é 012"))
+                     (label (cl-weave:gen-string :min-length 1 :max-length 20 :alphabet "abc012"))) (let ((host (format nil "~A.invalid" label)))
                       (cl-weave:with-mocked-functions
                        (((symbol-function (quote aitools.net.application:resolve/k))
                          (lambda (boundaries seen-host &key on-error &allow-other-keys)
@@ -210,10 +191,10 @@
                            (funcall on-error "environment.timeout" detail))))
                        (multiple-value-bind (code stdout stderr)
                            (net-commands-dispatch "net" "resolve" host)
-                         (cl-weave:expect code :to-be 1)
+                         (progn (cl-weave:expect code :to-be 1) (cl-weave:expect (dispatch-code-p (lambda () (net-commands-dispatch "net" "resolve" host)) 1) :to-be-truthy))
                          (cl-weave:expect stdout :to-equal "")
                          (cl-weave:expect (net-commands-json-get stderr "error" "code") :to-equal "environment.timeout")
-                         (cl-weave:expect (net-commands-json-get stderr "error" "message") :to-equal detail)))))
+                         (cl-weave:expect (net-commands-json-get stderr "error" "message") :to-equal detail))))) (cl-weave:it "routes resolver failures through on-error broken routes failure to success" (let ((broken-mode nil)) (cl-weave:with-mocked-functions (((symbol-function (quote aitools.net.application:resolve/k)) (lambda (boundaries host &key on-ok on-error &allow-other-keys) (declare (ignore boundaries host)) (if broken-mode (funcall on-ok nil) (funcall on-error "environment.timeout" "bad"))))) (let ((actual (lambda () (setf broken-mode nil) (net-commands-dispatch "net" "resolve" "example.test"))) (broken (lambda () (setf broken-mode t) (net-commands-dispatch "net" "resolve" "example.test")))) (assert (dispatch-code-p actual 1)) (cl-weave:expect (dispatch-code-p broken 1) :to-be-falsy))))))
                    (cl-weave:it "rejects invalid limits and authentication header options"
                                 (dolist (option (list "--max-lines" "--line-offset"))
                                   (let ((minimum (if (string= option "--max-lines") 1 0)))
@@ -238,4 +219,4 @@
                                    (cl-weave:expect
                                     (net-commands-dispatch "net" "get" "https://fixture.invalid/" "--auth-header" "unsupported")
                                     :to-be 1)
-                                   (cl-weave:expect called :to-be nil)))))
+                                   (cl-weave:expect called :to-be nil))))))

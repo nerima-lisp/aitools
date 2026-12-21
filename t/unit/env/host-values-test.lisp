@@ -32,13 +32,20 @@
     (dolist (name (list "HOME" "TOKENIZER_PATH" "PATH"))
       (expect (secret-environment-name-p name) :to-be nil)))
 
-  (cl-weave:it-property "splits generated PATH entries in order and removes duplicates and empties"
-    ((left (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc09"))
-     (right (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "xyz09")))
-  (let ((a (concatenate (quote string) "/a" left))
-        (b (concatenate (quote string) "/b" right "/")))
-    (expect (split-search-path (format nil "~A::~A:~A" a b a))
-            :to-equal (list a b))))
+  (flet ((search-path-p (a b splitter)
+           (equal (funcall splitter (format nil "~A::~A:~A" a b a)) (list a b))))
+    (cl-weave:it-property "splits generated PATH entries in order and removes duplicates and empties"
+        ((left (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "abc09"))
+         (right (cl-weave:gen-string :min-length 0 :max-length 12 :alphabet "xyz09")))
+      (expect (search-path-p (concatenate 'string "/a" left) (concatenate 'string "/b" right "/")
+                             #'split-search-path) :to-be-truthy))
+    (it "splits generated PATH entries in order and removes duplicates and empties broken retains duplicate and empty entries"
+      (dolist (pair (list (list "/a" "/b") (list "/ab" "/xyz")))
+        (let ((broken (search-path-p (first pair) (second pair)
+                        (lambda (input)
+                          (let ((actual (split-search-path input)))
+                            (append actual (list "" (first actual))))))))
+          (expect broken :to-be-falsy)))))
 
   (cl-weave:it-property "joins generated directory and command names with one separator"
     ((directory (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))

@@ -57,14 +57,15 @@ The helper calls exactly one continuation:
 | =ON-INVALID=   | code, message | A regex is invalid or exceeds the evaluation limit (=input.syntax-error=), or symbol resolution has no supported language (=input.unsupported-language=).                                  |
 
 * YAML and TOML write preflight
-Edit calls these APIs to map source documents into Edit's JSON value model through the Inspect application boundary. Inspect's YAML/TOML parser conditions stay inside the Inspect feature; Edit receives only JSON text or a public error code and message.
+Edit calls these APIs to map source documents into Edit's JSON value model through the Inspect application boundary. Inspect's YAML/TOML parser conditions stay inside the Inspect feature; Edit receives an ordered JSON value and comment count, or a public error code and message.
 
 #+begin_src lisp
-(parse-yaml-write-document/k text :on-value on-value :on-error on-error)
-(parse-toml-write-document/k text :on-value on-value :on-error on-error)
+(parse-yaml-write-document/k text :max-input-length max-input-length :max-depth max-depth
+                             :on-value on-value :on-error on-error)
+(parse-toml-write-document/k text :max-depth max-depth :on-value on-value :on-error on-error)
 #+end_src
 
-=TEXT= is decoded document text. On success, =ON-VALUE= receives compact JSON text and the count of lexical comment spans returned by the corresponding kit (=yaml-kit:comment-spans= or =cl-toml-kit:toml-comment-spans=). The parser maps the supported source values to the JSON value model while preserving object member and array order. Edit parses the JSON text into its own value model before applying the requested operation. A comment span is one range returned by the kit's comment scanner; the count lets Edit report comments that will be dropped by serialization.
+=TEXT= is decoded document text. On success, =ON-VALUE= receives an ordered JSON value and the count of lexical comment spans returned by the corresponding kit (=yaml-kit:comment-spans= or =cl-toml-kit:toml-comment-spans=). The parser maps the supported source values to the JSON value model while preserving object member and array order. Edit applies the requested operation directly to that value. A comment span is one range returned by the kit's comment scanner; the count lets Edit report comments that will be dropped by serialization.
 
 On failure, =ON-ERROR= receives a public error code and message. Unsupported source values use =input.unsupported-value= and the message =<FORMAT> value at JSON Pointer <pointer> uses unsupported <reason>.= YAML reasons are =document-count=, =explicit-tag=, =anchor-or-alias=, =non-string-key=, =duplicate-key=, and =non-finite-float=. TOML reasons are =offset-date-time=, =local-date-time=, =local-date=, =local-time=, and =non-finite-float=. The pointer follows JSON Pointer escaping; the document root is the empty string, mapping-key violations point to their containing mapping, and value violations point to the offending value.
 

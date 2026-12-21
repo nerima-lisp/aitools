@@ -4,25 +4,18 @@
       (append
        *org-command-schemas*
        (list
-        (list :name "org.agenda"
-              :summary "List Org agenda entries in an inclusive date range."
-              :description (concatenate 'string
+        (list :name "org.agenda" :summary "List Org agenda entries in an inclusive date range." :description (concatenate 'string
                                         "Both range endpoints are required. Future repeats default to all. The explicit time context controls relative timestamps. "
-                                        *org-paths-description*)
-              :args (append (list *org-paths-arg*)
-                            '((:name "--from" :type "string" :required t
+                                        *org-paths-description*) :args (append (list *org-paths-arg* (list :name "--limit" :type "integer" :description "Maximum entries.") (list :name "--offset" :type "integer" :default 0 :description "Entries skipped.")) '((:name "--from" :type "string" :required t
                                :description "Inclusive start date in YYYY-MM-DD form.")
                               (:name "--through" :type "string" :required t
                                :description "Inclusive end date in YYYY-MM-DD form.")
                               (:name "--future-repeats" :type "enum"
                                :choices ("all" "next" "none") :default "all"
-                               :description "Include all future occurrences, the next one, or none."))
-                            *org-time-context-args*)
-              :output-fields '((:name "from" :description "Inclusive start date.")
+                               :description "Include all future occurrences, the next one, or none.")) *org-time-context-args*) :output-fields (append '((:name "from" :description "Inclusive start date.")
                                (:name "through" :description "Inclusive end date.")
                                (:name "entries" :description "Entries are [{date,kind,line,title,todo,tags,path}] in date order within each file. Entries are grouped by path in lexicographic order.")
-                               (:name "count" :description "Number of agenda entries."))
-              :error-codes (append *org-common-read-error-codes* '("argument.invalid" "refusal.outside-workspace" "refusal.not-a-file")))
+                               (:name "count" :description "Number of agenda entries.")) (list (list :name "truncated" :description "Whether more results remain."))) :error-codes (append *org-common-read-error-codes* '("argument.invalid" "refusal.outside-workspace" "refusal.not-a-file")))
         (list :name "org.clock.in"
               :summary "Start a clock on one matching heading."
               :description "Requires an explicit local time context. A heading with an existing running clock is rejected."

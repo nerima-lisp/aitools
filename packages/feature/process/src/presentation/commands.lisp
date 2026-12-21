@@ -36,6 +36,7 @@
                   (make-option :name "tail" :kind :value :type :integer :min 0 :default 150
                                :description "Trailing lines kept per stream.")
                   (%grep-option)
+                  (make-option :name "matches-only" :kind :flag :description "With --grep, omit head and tail.")
                   (make-option :name "grep-limit" :kind :value :type :integer :min 0 :default 50
                                :description "Matches reported per stream.")
                   (%strip-ansi-option)
@@ -60,6 +61,7 @@
                           :tail (option-value invocation :tail)
                           :grep (option-value invocation :grep)
                           :grep-limit (option-value invocation :grep-limit)
+                          :matches-only (and (option-value invocation :matches-only) t)
                           :strip-ansi (and (option-value invocation :strip-ansi) t)
                           :stdout-to (option-value invocation :stdout-to)
                           :stdin (and (option-value invocation :stdin) t)

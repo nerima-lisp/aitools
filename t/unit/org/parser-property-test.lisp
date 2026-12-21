@@ -3,35 +3,21 @@
   (apply constructor initargs))
 
 (describe "aitools.org infrastructure parser and source codec"
-          (it-property "preserves generated UTF-8 paragraph bytes"
-                       ((text
-                         (gen-string :min-length
-                                     0
-                                     :max-length
-                                     80
-                                     :alphabet
-                                     "abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789,.-_あ")))
-                       (let ((octets (aitools.test.support:string-bytes text)))
-                         (multiple-value-bind (document failure)
-                             (parse-org-octets octets
-                                               :source-name
-                                               "generated.org")
-                           (expect failure :to-be nil)
-                           (expect (aitools.org.domain::org-document-p document)
-                                   :to-be
-                                   t)
-                           (expect
-                            (aitools.org.domain::org-document-source-name
-                             document)
-                            :to-equal
-                            "generated.org")
-                           (expect
-                            (aitools.org.domain::org-document-octets document)
-                            :to-equalp
-                            octets)))))
+  (flet ((org-paragraph-p (text parser)
+           (let ((octets (aitools.test.support:string-bytes text)))
+             (multiple-value-bind (document failure) (funcall parser octets)
+               (and (null failure)
+                    (aitools.org.domain::org-document-p document)
+                    (equal (aitools.org.domain::org-document-source-name document) "generated.org")
+                    (equalp (aitools.org.domain::org-document-octets document) octets))))))
+    (it-property "preserves generated UTF-8 paragraph bytes"
+        ((text (gen-string :min-length 0 :max-length 80
+                           :alphabet "abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789,.-_あ")))
+      (expect (org-paragraph-p text (lambda (octets) (parse-org-octets octets :source-name "generated.org"))) :to-be-truthy))
+    (cl-weave:it "preserves generated UTF-8 paragraph bytes broken truncation"
+      (let ((broken (org-paragraph-p "abc" (lambda (octets) (parse-org-octets (subseq octets 0 (1- (length octets))) :source-name "generated.org"))))) (expect broken :to-be-falsy)))))
 
-(cl-weave:describe "aitools.org infrastructure query diagnostics"
-                   (cl-weave:it
+(cl-weave:describe "aitools.org infrastructure query diagnostics" (cl-weave:it
                     "maps query offset boundaries to clamped one-based positions"
                     (let ((match (format nil "one~%bad")))
                       (dolist
@@ -54,7 +40,40 @@
                             (expect
                              (aitools.org.domain:org-failure-offset failure)
                              :to-be
-                             offset)))))))
+                             offset))))))
+ (flet ((planning-timestamps-p (day validator)
+           (every (lambda (kind)
+                    (let ((timestamp (format nil (if (string= kind "closed") "[2026-10-~2,'0D]" "<2026-10-~2,'0D>") day)))
+                      (multiple-value-bind (view failure) (funcall validator kind timestamp)
+                        (and view (null failure)))))
+                  '("scheduled" "deadline" "closed"))))
+    (cl-weave:it-property "org planning validates active and inactive dates"
+        ((day (cl-weave:gen-integer :min 1 :max 28)))
+      (expect (planning-timestamps-p day #'aitools.org.infrastructure::validate-planning-timestamp) :to-be-truthy))
+    (cl-weave:it "org planning validates active and inactive dates broken closed timestamp is detected"
+      (let ((broken (planning-timestamps-p 20 (lambda (kind timestamp) (aitools.org.infrastructure::validate-planning-timestamp (if (string= kind "closed") "scheduled" kind) timestamp))))) (expect broken :to-be-falsy))))
+ (flet ((org-query-levels-p (number query-function)
+           (let* ((source (format nil "* Parent~D~%** Child~D~%" number number))
+                  (document (nth-value 0 (parse-org-octets (aitools.test.support:string-bytes source) :source-name "query.org")))
+                  (octets (nth-value 0 (aitools.org.infrastructure::write-org-octets (aitools.org.domain:org-document-engine-value document))))
+                  (roundtrip (nth-value 0 (parse-org-octets octets :source-name "query.org"))))
+             (every
+              (lambda (current)
+                (every (lambda (entry)
+                         (multiple-value-bind (matches failure) (funcall query-function current (first entry))
+                           (and (null failure) (= (length matches) 1)
+                                (equal (aitools.org.domain:org-query-match-title (first matches)) (second entry)))))
+                       (list (list "LEVEL=1" (format nil "Parent~D" number))
+                             (list "LEVEL=2" (format nil "Child~D" number)))))
+              (list document roundtrip)))))
+    (cl-weave:it-property "org query selects the requested heading level"
+        ((number (cl-weave:gen-integer :min 0 :max 99)))
+      (expect (org-query-levels-p number
+                (lambda (document query)
+                  (aitools.org.infrastructure::query-org-document document query "2026-10-19T09:00:00" "UTC" "compatible")))
+              :to-be-truthy))
+    (cl-weave:it "org query selects the requested heading level broken level is detected"
+      (let ((broken (org-query-levels-p 1 (lambda (document query) (aitools.org.infrastructure::query-org-document document (if (equal query "LEVEL=1") "LEVEL=2" query) "2026-10-19T09:00:00" "UTC" "compatible"))))) (expect broken :to-be-falsy)))))
 
 (cl-weave:describe "Org domain records"
   (cl-weave:it "constructs a document with its source, octets, and parsed value"

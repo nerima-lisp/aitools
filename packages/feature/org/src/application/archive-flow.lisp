@@ -59,11 +59,32 @@
                                    (aitools.store.domain:write-file-request target target-output)))
                          (list (cons "changed" (aitools.protocol.domain:json-boolean t))))))))))))))
 
-(defun %guarded-archive-plan (boundaries context options on-committed on-rejected) (let* ((source (aitools.edit.application:context-path context 0)) (destination (aitools.edit.application:context-path context 1)) (state (aitools.store.application:view-path-state (aitools.edit.application:write-context-view context) destination))) (flet ((run () (let ((result (%archive-plan boundaries context options))) (ecase (first result) (:committed (funcall on-committed (second result) (third result))) (:rejected (destructuring-bind (tag code message diagnostics repairs rejected-path) result (declare (ignore tag)) (funcall on-rejected code message :diagnostics diagnostics :repairs repairs :path rejected-path))))))) (if (and (not (string= source destination)) (eq (aitools.store.domain:entry-state-kind state) :file)) (aitools.kernel.domain:flow-call (aitools.edit.application:require-expect-hash/k context destination) (:on-ok () (run)) (:on-rejected (code message &key candidates diagnostics conflicts repairs path) (funcall on-rejected code message :candidates candidates :diagnostics diagnostics :conflicts conflicts :repairs repairs :path path))) (run)))))
-
 (aitools.kernel.domain:define-flow
- (org-archive/k boundaries &key path to target-heading match heading-path at tz dst-policy root lock-timeout dry-run tx display-argv expect-count expect-hash on-ok on-error on-partial)
- (declare (ignore expect-count on-partial))
+  (%guarded-archive-plan/k boundaries context options &key on-committed on-rejected)
+  (let* ((source (aitools.edit.application:context-path context 0))
+         (destination (aitools.edit.application:context-path context 1))
+         (state (aitools.store.application:view-path-state
+                 (aitools.edit.application:write-context-view context) destination)))
+    (flet ((run ()
+             (let ((result (%archive-plan boundaries context options)))
+               (ecase (first result)
+                 (:committed (aitools.kernel.domain:flow-continue :on-committed (second result) (third result)))
+                 (:rejected
+                  (destructuring-bind (tag code message diagnostics repairs rejected-path) result
+                    (declare (ignore tag))
+                    (aitools.kernel.domain:flow-continue :on-rejected code message
+                      :diagnostics diagnostics :repairs repairs :path rejected-path)))))))
+      (if (and (not (string= source destination))
+               (eq (aitools.store.domain:entry-state-kind state) :file))
+          (aitools.kernel.domain:flow-call
+            (aitools.edit.application:require-expect-hash/k context destination)
+            (:on-ok () (run))
+            (:on-rejected (code message &key candidates diagnostics conflicts repairs path)
+              (aitools.kernel.domain:flow-continue :on-rejected code message
+                :candidates candidates :diagnostics diagnostics :conflicts conflicts :repairs repairs :path path)))
+          (run)))))
+
+(aitools.kernel.domain:define-flow (org-archive/k boundaries &key path to target-heading match heading-path at tz dst-policy root lock-timeout dry-run tx display-argv expect-count expect-hash on-ok on-error on-partial no-diff max-diff-lines) (declare (ignore expect-count on-partial))
  (if (or (zerop (length target-heading))
          (find-if (lambda (character) (find character '(#\Newline #\Return))) target-heading))
      (aitools.kernel.domain:flow-continue
@@ -74,13 +95,15 @@
                    :inputs (%org-write-inputs options) :replayable nil
                    :record-options (lambda (paths) (let ((copy (copy-list options))) (setf (getf copy :to) (second paths)) copy))
                    :record-positionals (lambda (paths) (list (first paths)))
-                   :plan (lambda (context &key on-committed on-rejected) (%guarded-archive-plan boundaries context options on-committed on-rejected))))
+                   :plan (lambda (context &key on-committed on-rejected) (aitools.kernel.domain:flow-call
+                           (%guarded-archive-plan/k boundaries context options)
+                         (:on-committed (requests more) (funcall on-committed requests more))
+                         (:on-rejected (code message &key candidates diagnostics conflicts repairs path)
+                           (funcall on-rejected code message :candidates candidates :diagnostics diagnostics
+                                    :conflicts conflicts :repairs repairs :path path))))))
             (outcome nil))
-       (aitools.edit.application:run-write-command/k
-        boundaries
-        plan :root root :lock-timeout lock-timeout :dry-run dry-run :tx tx :display-argv display-argv
-        :on-ok (lambda (fields) (setf outcome (list :ok fields)))
-        :on-error (lambda (code message &key candidates diagnostics conflicts repairs) (setf outcome (list :error code message candidates diagnostics conflicts repairs))))
+       (aitools.edit.application:run-write-command/k boundaries
+        plan :root root :lock-timeout lock-timeout :dry-run dry-run :tx tx :display-argv display-argv :no-diff no-diff :max-diff-lines max-diff-lines :on-ok (lambda (fields) (setf outcome (list :ok fields))) :on-error (lambda (code message &key candidates diagnostics conflicts repairs) (setf outcome (list :error code message candidates diagnostics conflicts repairs))))
        (ecase (first outcome)
          (:ok (aitools.kernel.domain:flow-continue :on-ok (second outcome)))
          (:error (aitools.kernel.domain:flow-continue :on-error (second outcome) (third outcome) :candidates (fourth outcome) :diagnostics (fifth outcome) :conflicts (sixth outcome) :repairs (seventh outcome)))))))

@@ -36,9 +36,9 @@
     (let ((bom-only (coerce '(#xEF #xBB #xBF) '(vector (unsigned-byte 8))))
           (text (coerce '(#xEF #xBB #xBF #xE3 #x80 #x80 #x61 #x0D #x0A)
                         '(vector (unsigned-byte 8)))))
-      (expect (multiple-value-list (text-content-counts bom-only))
+      (expect (multiple-value-list (aitools.inspect.domain::text-content-counts bom-only))
               :to-equal '(0 0 0 0))
-      (expect (multiple-value-list (text-content-counts text))
+      (expect (multiple-value-list (aitools.inspect.domain::text-content-counts text))
               :to-equal '(1 1 2 2)))))
 
 (describe "format write nesting limits"

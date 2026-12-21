@@ -17,14 +17,13 @@
                 #:path-inside-p #:path-relative-to)
   (:import-from #:aitools.text.domain
                 #:+binary-sniff-length+ #:binary-octets-p #:utf8-bom-length #:build-line-index
-                #:line-index-count #:detect-text-layout #:text-layout-bom-p #:text-layout-line-ending
-                #:text-layout-final-newline-p #:utf8-valid-p #:guess-encoding #:guess-mime
+                #:line-index-count #:detect-text-layout #:text-layout-final-newline-p #:guess-encoding #:guess-mime
                 #:find-encoding #:encoding-name #:*supported-encodings* #:language-for-path
                 #:decode-utf8-strict/k)
-  (:import-from #:aitools.workspace.application #:call-with-current-root/k #:workspace-root-path #:workspace-root-real #:workspace-entry-kind #:workspace-entry-size
+  (:import-from #:aitools.workspace.application #:workspace-root-path #:workspace-root-real #:workspace-entry-kind #:workspace-entry-size
                 #:workspace-entry-mtime #:workspace-entry-mode #:workspace-entry-name
                 #:host-stat #:host-list-directory #:resolve-real-path
-                #:call-with-resolved-root/k #:user-path-absolute #:call-with-workspace-scan/k #:workspace-path-ignored-p
+                #:user-path-absolute #:call-with-workspace-scan/k #:workspace-path-ignored-p
                 #:scan-entry-path #:scan-entry-kind #:scan-entry-size #:scan-entry-mtime #:scan-entry-absolute)
   (:import-from #:aitools.workspace.domain
                 #:join-path #:path-basename #:aitools-temporary-name-p)

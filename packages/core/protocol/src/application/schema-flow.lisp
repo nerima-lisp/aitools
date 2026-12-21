@@ -15,7 +15,9 @@
 each keyword to a lowercase, underscore-separated key name."
   (aitools.protocol.domain:json-object-from-alist
    (loop for (key value) on plist by #'cddr
-         collect (cons (%json-key-name key) value))))
+         unless (or (and (eq key :required) (null value))
+                    (and (eq key :description) (stringp value) (zerop (length value))))
+           collect (cons (%json-key-name key) value))))
 
 (defun %invocation-name (schema)
   "The command name as an agent types it: dispatch names use `.` between a

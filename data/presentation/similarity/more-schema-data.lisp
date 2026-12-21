@@ -3,17 +3,16 @@
 (let* ((existing (first *similarity-command-schemas*))
        (args (getf existing :args))
        (path (first args))
-       (scan (subseq args 7))
+       (scan (remove-if-not (lambda (arg) (member (getf arg :name) (list "--glob" "--lang" "--no-ignore" "--skip-larger-than" "--newer" "--tx") :test (function string=))) args))
        (unit (second args))
-       (min-words (sixth args))
+       (min-words (find "--min-words" args :key (lambda (arg) (getf arg :name)) :test (function string=)))
        (errors '("argument.invalid" "input.not-found" "refusal.too-large")))
   (setf *similarity-command-schemas*
         (append *similarity-command-schemas*
                 (list
                  (list :name "similar.phrases" :summary "Find shared word sequences."
                        :description "Work grows roughly with the square of the input unit count and has no work limit. Restrict paths or scan filters for large trees; a local run with 10,000 units took about 17 seconds."
-                       :args (append (list path '(:name "--words" :type "integer" :default 8 :description "Minimum run length.")
-                                           '(:name "--limit" :type "integer" :default 40 :description "Maximum file pairs.")) scan)
+                       :args (append (list path '(:name "--words" :type "integer" :default 8 :description "Minimum run length.") '(:name "--limit" :type "integer" :default 40 :description "Maximum file pairs.") '(:name "--offset" :type "integer" :default 0 :description "Results skipped.") (quote (:name "--max-runs" :type "integer" :description "Maximum runs per file pair."))) scan)
                        :output-fields '((:name "pairs" :description "File pairs and shared runs.")
                                         (:name "files_scanned" :description "Files scanned.")
                                         (:name "skipped" :description "Skipped files.")

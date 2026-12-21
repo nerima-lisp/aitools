@@ -120,10 +120,7 @@
   (check-type max-bytes (or null (integer 0)))
   (let ((fd (handler-case (sb-posix:open path (logior sb-posix:o-rdonly sb-posix:o-nonblock))
               (error () nil))))
-    (when fd
-      (unwind-protect
-           (handler-case
-               (let* ((stat (sb-posix:fstat fd))
+    (flet ((read-content () (let* ((stat (sb-posix:fstat fd))
                       (size (max 0 (sb-posix:stat-size stat))))
                  (when (sb-posix:s-isreg (sb-posix:stat-mode stat))
                    (when (and max-bytes (> size max-bytes))
@@ -152,9 +149,11 @@
                                   (next (make-array capacity :element-type '(unsigned-byte 8))))
                              (replace next buffer)
                              (setf (aref next used) (aref probe 0) buffer next)
-                             (incf used))))))))
-             (error () nil))
-        (sb-posix:close fd)))))
+                             (incf used))))))))))
+      (when fd
+        (unwind-protect
+             (handler-case (read-content) (error () nil))
+          (sb-posix:close fd))))))
 
 (defun %home-directory ()
   (string-right-trim "/" (sb-ext:native-namestring (host-kit:user-home-directory))))
