@@ -124,7 +124,7 @@ source is not a directory; anything else is refusal.exists."
     (:on-inside (real relative verdict)
       (declare (ignore real relative verdict))
       (flow-continue :on-result nil))
-    (:on-outside (verdict lexical real) (declare (ignore real)) (flow-continue :on-result (list "refusal.outside-workspace" (%outside-message verdict lexical))))))
+    (:on-outside (verdict lexical real) (declare (ignore real)) (flow-continue :on-result (list "refusal.outside-workspace" (format nil "protected target: ~A" (%outside-message verdict lexical)))))))
 
 (aitools.kernel.domain:define-flow
   (%rm-absence-failure/k context path &key on-result)
