@@ -89,3 +89,18 @@
                        clock sleeper)
               :to-be nil)
       (expect attempts :to-be 2))))
+
+(describe "coverage gap b store retry boundary clock callback"
+  (it "passes the boundary clock as a thunk for retry scheduling"
+    (let* ((boundaries (make-posix-store-io))
+           (call-with-retry (store-operation boundaries :call-with-retry))
+           (clock (cl-boundary-kit:make-fake-clock :start 7))
+           (sleeper (cl-boundary-kit:boundary-context-require boundaries :sleeper))
+           (observed nil))
+      (cl-weave:with-mocked-functions
+          (((symbol-function 'resilience-kit:call-with-retry)
+            (lambda (policy thunk &rest arguments)
+              (declare (ignore policy thunk))
+              (setf observed (funcall (getf arguments :clock))))))
+        (funcall call-with-retry nil (lambda () :unused) clock sleeper))
+      (expect observed :to-be 7))))

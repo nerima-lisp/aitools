@@ -169,3 +169,10 @@
         :on-complete (lambda (source stopped) (declare (ignore source stopped)))
         :on-error (constantly nil))
       (expect seen :to-be nil))))
+
+(describe "coverage gap b workspace git index unsupported version"
+  (it "rejects an unsupported git index version"
+    (let ((octets (index-octets '())))
+      (setf (aref octets 7) 5)
+      (expect (index-failure octets)
+              :to-equal "malformed git index: unsupported version 5"))))
