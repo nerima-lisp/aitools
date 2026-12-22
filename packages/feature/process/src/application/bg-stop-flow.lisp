@@ -41,7 +41,7 @@ supervisor dies with its group and can never report the signal itself."
           (cons "signal" (aitools.process.domain:json-or-null signal)))))
 
 (aitools.kernel.domain:define-flow
-    (bg-stop/k boundaries id &key (grace "5s") on-ok on-partial on-error)
+    (bg-stop/k boundaries id &key (grace (values "5s")) on-ok on-partial on-error)
   "SIGTERM to ID's process group, then SIGKILL if it is still there
 after GRACE. `stopped` is false when the process had already ended."
   (declare (ignore on-partial))

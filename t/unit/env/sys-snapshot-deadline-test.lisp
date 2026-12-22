@@ -214,3 +214,13 @@
                   (expect (object-field section "status") :to-equal "ok")
                   (expect-snapshot-deadline-reason section)))))))))
 
+
+(describe "aitools.env.application snapshot default limits gap coverage"
+  (it "uses the default timeout and limits when those arguments are omitted"
+    (multiple-value-bind (kind fields) (run-flow #'sys-snapshot/k (metrics-boundaries))
+      (expect kind :to-be :ok)
+      (let ((limits (field fields "limits")))
+        (expect (object-field limits "processes") :to-be 20)
+        (expect (object-field limits "interfaces") :to-be 100)
+        (expect (object-field limits "ports") :to-be 100))
+      (expect (field fields "overall_timeout_ms") :to-be 600000))))

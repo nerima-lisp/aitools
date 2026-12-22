@@ -1,8 +1,8 @@
 (in-package #:aitools.env.application)
 
 (aitools.kernel.domain:define-flow
-    (sys-snapshot/k boundaries &key path (timeout "600s") (process-limit 20)
-                    (network-limit 100) (port-limit 100) on-ok on-partial on-error)
+    (sys-snapshot/k boundaries &key path (timeout (values "600s")) (process-limit (values 20))
+                    (network-limit (values 100)) (port-limit (values 100)) on-ok on-partial on-error)
   (let ((timeout-seconds (%snapshot-timeout-seconds timeout)))
     (cond
       ((not (every (lambda (limit) (and (integerp limit) (<= 1 limit 1000)))

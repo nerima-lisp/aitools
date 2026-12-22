@@ -17,3 +17,9 @@
       (expect condition :to-be-truthy)
       (expect (edit-refusal-code condition) :to-equal "argument.invalid")
       (expect (edit-refusal-detail condition) :to-equal "empty replacement group"))))
+
+(describe "aitools.edit.domain similarity window default gap coverage"
+  (it "keeps at most three windows when the limit is omitted"
+    (let ((windows (similar-windows #("xb" "xc" "xd" "xe") '("x"))))
+      (expect (length windows) :to-be 3)
+      (expect (mapcar #'car windows) :to-equal '(1 2 3)))))

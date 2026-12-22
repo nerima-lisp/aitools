@@ -33,3 +33,38 @@
                           (declare (ignore lexical real))
                           (setf result verdict))))
          (expect result :to-be :git-directory))))))
+
+(describe "aitools.edit.application resolve-extra-path default gap coverage"
+  (it "uses the root base and follows symlinks by default"
+    (call-with-edit-workspace
+     (lambda ()
+       (let* ((host
+                (aitools.workspace.infrastructure:make-host-workspace-boundaries))
+              (root
+                (aitools.workspace.domain:make-workspace-root
+                 :path *root* :real *root* :source :cwd))
+              (context
+                (aitools.edit.application::make-write-context
+                 :host host :root root :temporary-root nil
+                 :view (aitools.store.application:disk-view (open-store *root*))))
+              (inside nil)
+              (outside nil)
+              (target
+                (concatenate 'string
+                             (aitools.workspace.domain:path-parent *root*)
+                             "/gap-outside-target.txt")))
+         (with-open-file (out target :direction :output
+                                   :if-exists :supersede)
+           (write-string "outside" out))
+         (sb-posix:symlink target (disk "gap-outside-link.txt"))
+         (aitools.kernel.domain:flow-call
+          (aitools.edit.application::resolve-extra-path/k context "inside.md")
+          (:on-inside (relative) (setf inside relative))
+          (:on-outside (message) (setf inside (list :outside message))))
+         (expect inside :to-equal "inside.md")
+         (aitools.kernel.domain:flow-call
+          (aitools.edit.application::resolve-extra-path/k context "gap-outside-link.txt")
+          (:on-inside (relative) (setf outside relative))
+          (:on-outside (message) (setf outside (list :outside message))))
+         (expect (first outside) :to-be :outside)
+         (expect (search "symlink" (second outside)) :to-be-truthy))))))
