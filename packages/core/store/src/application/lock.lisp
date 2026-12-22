@@ -12,6 +12,9 @@
 ;;;; commit` holds the workspace lock and then runs the same write-protocol code that
 ;;;; `edit` enters without it. A second flock through a new file description
 ;;;; in the same process would otherwise wait on itself.
+;;;;
+;;;; Writers take the workspace lock through CALL-WITH-WORKSPACE-LOCK/K in
+;;;; recovery.lisp, which first settles what a dead writer left behind.
 (in-package #:aitools.store.application)
 
 (defconstant +default-lock-timeout-ms+ 10000
@@ -113,8 +116,10 @@ another umask left it readable by others."
 
 
 (aitools.kernel.domain:define-flow
-  (call-with-workspace-lock/k store timeout-ms &key on-acquired on-timeout)
-  "Hold the workspace lock around ON-ACQUIRED and return its value.
+  (%call-with-unsettled-workspace-lock/k store timeout-ms &key on-acquired on-timeout)
+  "Hold the workspace lock around ON-ACQUIRED and return its value. Records a
+dead writer left in `commit/` may still be pending; only recovery may run in
+that state, and every writer uses CALL-WITH-WORKSPACE-LOCK/K instead.
 Call ON-TIMEOUT when retry exhaustion or the deadline prevents acquisition
 (environment.busy)."
   (declare (type function on-acquired on-timeout))
@@ -134,15 +139,6 @@ Call ON-TIMEOUT when retry exhaustion or the deadline prevents acquisition
         (aitools.kernel.domain:flow-continue :on-acquired)))
     (:on-timeout ()
       (aitools.kernel.domain:flow-continue :on-timeout))))
-
-(defmacro with-workspace-lock
-    ((store timeout-ms &key on-timeout) &body body)
-  `(aitools.kernel.domain:flow-call
-       (call-with-workspace-lock/k ,store ,timeout-ms)
-     (:on-acquired ()
-       ,@body)
-     (:on-timeout ()
-       ,on-timeout)))
 
 (aitools.kernel.domain:define-flow
   (call-with-tx-lock/k store tx-id timeout-ms &key on-acquired on-timeout on-not-found)

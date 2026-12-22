@@ -83,7 +83,7 @@ Later operations build on earlier ones, so aitools does not remove an operation 
 * Commit
 =tx commit= runs through the same write protocol as any other write:
 
-1. Take the workspace lock and the tx lock.
+1. Take the workspace lock, finish or discard any operation a crashed writer left behind, and take the tx lock.
 2. Check the write set and the read set. Any conflict ends the commit without writing.
 3. Write the staged contents to temporary files, record the intent, and apply it.
 4. Record the whole tx as one journal operation and delete the tx directory.

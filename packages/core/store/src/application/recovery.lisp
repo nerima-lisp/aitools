@@ -1,8 +1,13 @@
 ;;;;
-;;;; Write-protocol recovery, run by the composition root before every command.
-;;;; The common case costs one readdir of `commit/`. Otherwise it takes the
+;;;; Write-protocol recovery. RECOVER/K runs before every command, except that
+;;;; `batch` runs it once for its elements. CALL-WITH-WORKSPACE-LOCK/K runs it
+;;;; again for every writer: another process may die after a command's startup
+;;;; recovery, and a write planned from the disk before that process's record
+;;;; is settled would be overwritten when the record is rolled forward later.
+;;;;
+;;;; The common case costs one readdir of `commit/`. Otherwise, under the
 ;;;; workspace lock (a live writer holds it for its whole op, so any record
-;;;; still present once the lock is ours belongs to a dead process), then:
+;;;; still present once the lock is ours belongs to a dead process):
 ;;;;
 ;;;;   complete record   -> %COMPLETE-INTENT, the same idempotent code the
 ;;;;                        writer runs after its commit point: rolled-forward
@@ -65,6 +70,16 @@ reach) is discarded without touching the workspace."
       (%discard-incomplete-step store op-id step)))
   (%io store unlink path)
   (cons op-id "discarded"))
+(defun %recover-pending-intents (store)
+  "Recover each record in `commit/`, stopping at the first that fails. The
+caller holds the workspace lock. Returns (values entries failure): the
+(op-id . action) list, and the STORE-COMMITTED-ERROR of the failed record or NIL."
+  (let ((entries '()))
+    (dolist (name (%intent-names store) (values (nreverse entries) nil))
+      (handler-case (push (%recover-intent store name) entries)
+        (store-io-error (condition)
+          (return (values (nreverse entries) (%as-committed-error condition name))))))))
+
 (aitools.kernel.domain:define-flow
     (%notify-recovery-entry/k entry &key on-rolled-forward on-discarded)
   (declare (type function on-rolled-forward on-discarded))
@@ -94,20 +109,15 @@ failure after lock release; the default signals that condition."
             (failure nil))
         (let ((lock-result
                 (aitools.kernel.domain:flow-call
-                    (call-with-workspace-lock/k store lock-timeout-ms)
+                    (%call-with-unsettled-workspace-lock/k store lock-timeout-ms)
                   (:on-acquired ()
-                    (dolist (name (%intent-names store))
-                      (handler-case (push (%recover-intent store name) entries)
-                        (store-io-error (condition)
-                          (setf failure (%as-committed-error condition name))
-                          (return))))
+                    (multiple-value-setq (entries failure) (%recover-pending-intents store))
                     :acquired)
                   (:on-timeout ()
                     :timeout))))
           (if (eq lock-result :timeout)
               (aitools.kernel.domain:flow-continue :on-busy)
               (progn
-                (setf entries (nreverse entries))
                 (dolist (entry entries)
                   (aitools.kernel.domain:flow-call
                       (%notify-recovery-entry/k entry)
@@ -133,3 +143,58 @@ discard a record is reported the same way as a failure to roll one forward."
                       :path (store-io-error-path condition)
                       :errno (store-io-error-errno condition)
                       :detail (store-io-error-detail condition))))
+
+(defvar *recovery-observer* (constantly nil)
+  "Called with the non-empty (op-id . action) list that taking the workspace
+lock recovered, while the lock is held.")
+
+(defun %as-blocked-lock-error (failure)
+  "FAILURE, the STORE-COMMITTED-ERROR of another writer's record, as a plain
+STORE-IO-ERROR: the op it names is not the op of the caller that wanted the lock."
+  (make-condition 'store-io-error
+                  :operation "recover"
+                  :path (store-io-error-path failure)
+                  :errno (store-io-error-errno failure)
+                  :detail (format nil "unfinished operation ~A blocks this write: ~A failed~@[: ~A~]"
+                                  (store-committed-error-op-id failure)
+                                  (store-io-error-operation failure)
+                                  (store-io-error-detail failure))))
+
+(defun %settle-pending-intents (store)
+  (multiple-value-bind (entries failure) (%recover-pending-intents store)
+    (when entries
+      (funcall *recovery-observer* entries))
+    (when failure
+      (error (%as-blocked-lock-error failure)))))
+
+(aitools.kernel.domain:define-flow
+    (call-with-workspace-lock/k store timeout-ms &key on-acquired on-timeout)
+  "Hold the workspace lock around ON-ACQUIRED and return its value. No record
+of a dead writer is pending when ON-ACQUIRED runs: each is recovered first and
+reported to *RECOVERY-OBSERVER*. When one cannot be recovered, signal
+STORE-IO-ERROR without calling ON-ACQUIRED.
+A nested call leaves `commit/` alone, since a record there may be the holder's
+own. So does a STORE-TEMPORARY store, whose root is not the one records name.
+Call ON-TIMEOUT when retry exhaustion or the deadline prevents acquisition
+(environment.busy)."
+  (declare (type function on-acquired on-timeout))
+  (let ((settle (not (or (store-temporary store)
+                         (member (lock-file-path (store-state-directory store)) *held-locks*
+                                 :test #'string=)))))
+    (aitools.kernel.domain:flow-call
+        (%call-with-unsettled-workspace-lock/k store timeout-ms)
+      (:on-acquired ()
+        (when settle
+          (%settle-pending-intents store))
+        (aitools.kernel.domain:flow-continue :on-acquired))
+      (:on-timeout ()
+        (aitools.kernel.domain:flow-continue :on-timeout)))))
+
+(defmacro with-workspace-lock
+    ((store timeout-ms &key on-timeout) &body body)
+  `(aitools.kernel.domain:flow-call
+       (call-with-workspace-lock/k ,store ,timeout-ms)
+     (:on-acquired ()
+       ,@body)
+     (:on-timeout ()
+       ,on-timeout)))

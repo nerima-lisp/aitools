@@ -31,8 +31,7 @@
    #:store-temporary
    ;; lock.lisp
    #:+default-lock-timeout-ms+
-   #:call-with-workspace-lock/k #:ensure-store-directory
-   #:with-workspace-lock
+   #:ensure-store-directory
    #:call-with-tx-lock/k
    #:with-tx-lock
    ;; files.lisp
@@ -50,6 +49,9 @@
    #:commit-changes/k
    ;; recovery.lisp
    #:recover/k
+   #:*recovery-observer*
+   #:call-with-workspace-lock/k
+   #:with-workspace-lock
    ;; undo.lisp
    #:undo-op/k
    ;; view.lisp

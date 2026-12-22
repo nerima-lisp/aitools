@@ -1,6 +1,8 @@
 ;;;;
 ;;;; The write protocol: lock -> validate -> prepare -> intent -> apply -> complete.
 ;;;;
+;;;;   lock      the workspace lock, with every record a dead writer left in
+;;;;             `commit/` settled before validate reads the disk (recovery.lisp)
 ;;;;   prepare   before-content blobs (fsync), intent line 1 (fsync), temp
 ;;;;             files `.aitools-<op>-<n>.tmp` (fsync; symlinks are created
 ;;;;             directly, a symlink has no data to sync)
@@ -10,7 +12,7 @@
 ;;;;
 ;;;; An ERROR before the commit point discards what prepare created and the
 ;;;; workspace is untouched. After the commit point nothing is undone: the
-;;;; next start's recovery rolls the record forward (recovery.lisp), with the
+;;;; next start or the next writer rolls the record forward (recovery.lisp), with the
 ;;;; same %COMPLETE-INTENT used here, so every step is idempotent, and an
 ;;;; I/O failure there is signalled as STORE-COMMITTED-ERROR, not rejected.
 ;;;;

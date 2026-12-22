@@ -7,8 +7,9 @@
 ;;;; aitools writes to STDOUT/STDERR or calls SB-EXT:EXIT.
 ;;;;
 ;;;; Recovery of interrupted operations runs before every dispatched command, through
-;;;; CALL-WITH-INVOCATION-WORKSPACE (src/workspace-context.lisp); its result
-;;;; appears in the response envelope's top-level `recovered` member.
+;;;; CALL-WITH-INVOCATION-WORKSPACE (src/workspace-context.lisp). Its result,
+;;;; followed by what the command's own writes recovered on taking the workspace
+;;;; lock, is the response envelope's top-level `recovered` member.
 (in-package #:aitools/cli)
 
 (progn (defvar *structured-envelope-capture* nil)
@@ -112,8 +113,10 @@ past its commit point, so its message says recovery will complete it."
             (aitools.kernel.domain:flow-call
                 (call-with-invocation-workspace invocation)
               (:on-ready (recovered)
-                (%write-command-result name (funcall handler invocation) stdout stderr
-                                       :recovered recovered))
+                (multiple-value-bind (result settled)
+                    (%call-observing-recoveries (lambda () (funcall handler invocation)))
+                  (%write-command-result name result stdout stderr
+                                         :recovered (append recovered settled))))
               (:on-busy ()
                 (%write-error name "environment.busy"
                               "the workspace lock could not be acquired within --lock-timeout"

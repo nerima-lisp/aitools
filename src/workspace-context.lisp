@@ -115,6 +115,19 @@ the :RECOVERY-ERROR keyword marker cannot collide with it."
             (setf *batch-recovery-dirty* nil))
           outcome)))))
 
+(defun %recovered-members (entries)
+  "The (op-id . action) ENTRIES as the envelope's `recovered` plists."
+  (mapcar (lambda (entry) (list :op-id (car entry) :action (cdr entry))) entries))
+
+(defun %call-observing-recoveries (thunk)
+  "(values result recovered): THUNK's value, and what its writes recovered on
+taking the workspace lock, in order, as (:op-id ID :action ACTION) plists."
+  (let* ((entries '())
+         (aitools.store.application:*recovery-observer*
+           (lambda (settled) (setf entries (append entries settled))))
+         (result (funcall thunk)))
+    (values result (%recovered-members entries))))
+
 (aitools.kernel.domain:define-flow
  (call-with-invocation-workspace invocation &key on-ready on-busy on-invalid-timeout
                                  on-recovery-error)
@@ -157,7 +170,4 @@ mistaken for a recovery failure."
                    :on-recovery-error (cdr outcome) root))
                  (t
                   (aitools.kernel.domain:flow-continue
-                   :on-ready
-                   (mapcar (lambda (entry)
-                             (list :op-id (car entry) :action (cdr entry)))
-                           outcome))))))))))
+                   :on-ready (%recovered-members outcome))))))))))
