@@ -96,12 +96,16 @@ reverse path order (contents before their directory)."
                                    :mode
                                    (entry-state-mode staged)
                                    :mtime
-                                   (entry-state-mtime staged)))
+                                   (entry-state-mtime staged)
+                                   :provisional-mtime
+                                   (entry-state-provisional staged)))
               ((entry-state-mtime staged)
                (mtime-request path
                               (entry-state-mtime staged)
                               :mode
-                              (entry-state-mode staged)))
+                              (entry-state-mode staged)
+                              :provisional-mtime
+                              (entry-state-provisional staged)))
               (t (chmod-request path (entry-state-mode staged))))
             writes))
           (:directory

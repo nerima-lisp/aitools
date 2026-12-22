@@ -66,6 +66,7 @@
                    (:file "process-timeout-group-test")
                    (:file "process-bg-test")
                    (:file "process-bg-ended-test")
+                   (:file "process-bg-signal-test")
                    (:file "process-signal-test")
                    #+(and linux (or x86-64 arm64)) (:file "process-pidfd-test")
                    (:file "process-boundaries-test")

@@ -28,6 +28,7 @@
    #:entry-state-mode
    #:entry-state-target
    #:entry-state-mtime
+   #:entry-state-provisional
    #:absent-state
    #:file-state
    #:directory-state
@@ -73,6 +74,7 @@
    #:change-request-mode
    #:change-request-target
    #:change-request-mtime
+   #:change-request-provisional-mtime
    #:change-request-max-bytes
    #:write-file-request
    #:delete-request

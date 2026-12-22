@@ -13,7 +13,7 @@ created (removing that directory would delete someone else's file)."
         (touched (journal-entry-paths entry))
         (targets (mapcar #'change-result-path (journal-entry-changes entry))))
     (flet ((check (path expected)
-             (let ((current (if (entry-state-mtime expected)
+             (let ((current (if (and (entry-state-mtime expected) (not (entry-state-provisional expected)))
                                 (%state-with-mtime store path)
                                 (workspace-state store path))))
                (unless (entry-state-equal expected current)
