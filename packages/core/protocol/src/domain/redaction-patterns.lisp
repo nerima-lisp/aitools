@@ -168,8 +168,7 @@ return the extended SPANS list."
                        (loop while (and (< index n) (or (char= (schar text index) #\\) (member (schar text index) '(#\Space #\Tab))))
                              do (incf index))
                        (multiple-value-bind (value-start value-end) (%assignment-value-bounds text index)
-                         (when (and (> value-end value-start)
-                                    (not (%marker-at-p text value-start value-end)))
+                         (when (> value-end value-start)
                            (push (cons value-start value-end) spans)))))))))
       (loop with i fixnum = 0
             while (< i n)
@@ -222,7 +221,10 @@ happens to satisfy two matchers (e.g. a `sk-...` token assigned to
 (defun %redact-patterns (text)
   ;; Coerce once so the token scan can use SCHAR.
   (let* ((simple (coerce text 'simple-string))
-         (spans (%merge-spans (%extra-token-spans simple (%collect-token-spans simple nil)))))
+         (spans (%merge-spans
+                 ;; A mask from an earlier pass is not a second secret.
+                 (remove-if (lambda (span) (%marker-at-p simple (car span) (cdr span)))
+                            (%extra-token-spans simple (%collect-token-spans simple nil))))))
     (if (null spans)
         (values text 0)
         (values (%replace-spans simple spans) (length spans)))))

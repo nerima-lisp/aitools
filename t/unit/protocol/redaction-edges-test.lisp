@@ -123,4 +123,18 @@ MIIBIjAN
   (it "matches a key name in any case with tabs around the separator"
     (multiple-value-bind (text count) (redact-secrets (format nil "Client_Secret~C=~Cabc def" #\Tab #\Tab))
       (expect count :to-be 1)
-      (expect text :to-equal (format nil "Client_Secret~C=~C[REDACTED_SECRET] def" #\Tab #\Tab)))))
+      (expect text :to-equal (format nil "Client_Secret~C=~C[REDACTED_SECRET] def" #\Tab #\Tab))))
+
+  (it "does not count an already masked URL password or assigned value again"
+    (dolist (masked '("https://user:[REDACTED_SECRET]@example.com/x"
+                      "password=[REDACTED_SECRET] next"
+                      "Authorization: Basic [REDACTED_SECRET]"))
+      (multiple-value-bind (text count) (redact-secrets masked)
+        (expect count :to-be 0)
+        (expect text :to-equal masked))))
+
+  (it "still masks a URL password that only starts with the mask"
+    (multiple-value-bind (text count)
+        (redact-secrets "https://user:[REDACTED_SECRET]tail@example.com")
+      (expect count :to-be 1)
+      (expect text :to-equal "https://user:[REDACTED_SECRET]@example.com"))))
