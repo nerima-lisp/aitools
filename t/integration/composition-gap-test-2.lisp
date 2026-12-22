@@ -137,21 +137,21 @@
   (it "skips equals-form, flag, and empty tokens before inserting output flags"
     (multiple-value-bind (app registry) (aitools/cli:build-app)
       (declare (ignore registry))
-      (flet ((inserted (argv)
-               (aitools/cli::%batch-insert-output-args app argv '(:no-diff t))))
-        (expect (member "--no-diff" (inserted '("write" "a.txt" "--content=x"))
-                        :test #'string=)
-                :to-be-truthy)
-        (expect (member "--no-diff" (inserted '("--trace" "write" "a.txt" "--content" "x"))
-                        :test #'string=)
-                :to-be-truthy)
-        (expect (member "--no-diff" (inserted '("write" "a.txt" "--content" ""))
-                        :test #'string=)
-                :to-be-truthy)
-        (expect (member "--no-diff"
-                        (inserted '("md" "replace" "a.md" "1" "--expect-hash" "x" "--stdin"))
-                        :test #'string=)
-                :to-be-truthy)))))
+      (let* ((group (cl-cli:make-command :name "grp"))
+             (leaf (cl-cli:make-command :name "leaf"))
+             (invocation (cl-cli::%make-invocation
+                          :command-path (list group leaf) :command leaf)))
+        (cl-weave:with-mocked-functions
+            (((symbol-function 'aitools/cli::%element-invocation)
+              (lambda (&rest ignored) (declare (ignore ignored)) invocation))
+             ((symbol-function 'aitools/cli::%batch-output-args)
+              (lambda (&rest ignored) (declare (ignore ignored)) (list "--no-diff"))))
+          (dolist (argv '(("grp" "--unknown-flag" "" "leaf")
+                          ("grp" "--x=1" "leaf")
+                          ("grp" "" "leaf")))
+            (expect (aitools/cli::%batch-insert-output-args app argv '(:no-diff t))
+                    :to-equal (append argv '("--no-diff")))))))))
+
 
 (describe "aitools CLI batch output insertion branch gap coverage"
   (it "returns argv unchanged when there is no eligible node to insert before"
