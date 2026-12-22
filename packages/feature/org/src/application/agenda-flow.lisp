@@ -28,7 +28,7 @@
                                                 (getf result :entries)))))
               (multiple-value-bind (fields truncated)
     (%org-page-fields "entries" entries (list (cons "from" from) (cons "through" through)) offset limit
-                      (append (list "aitools") (when root (list "--root" root))
+                      (append (list "aitools")
                               (list "org" "agenda" "--from" from "--through" through "--at" at "--tz" tz)
                               (when dst-policy (list "--dst-policy" dst-policy))
                               (when future-repeats (list "--future-repeats" future-repeats)))

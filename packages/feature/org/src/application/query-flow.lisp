@@ -37,7 +37,7 @@
                                                     result))))
                   (multiple-value-bind (fields truncated)
     (%org-page-fields "matches" matches nil offset limit
-                      (append (list "aitools") (when root (list "--root" root))
+                      (append (list "aitools")
                               (list "org" "query" "--match" match "--at" at "--tz" tz)
                               (when dst-policy (list "--dst-policy" dst-policy)))
                       (or paths (and path (list path))))
