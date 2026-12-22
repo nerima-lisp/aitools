@@ -5,7 +5,7 @@
 (in-package #:aitools.process.application)
 
 (defstruct (run-request (:constructor make-run-request
-                            (&key argv (timeout "120s") (head 50) (tail 150) grep (grep-limit 50) matches-only (strip-ansi t) stdout-to root stdin stdin-data stdin-file cwd env))
+                            (&key argv (timeout (values "120s")) (head (values 50)) (tail (values 150)) grep (grep-limit (values 50)) matches-only (strip-ansi (values t)) stdout-to root stdin stdin-data stdin-file cwd env))
                         (:copier nil) (:predicate nil))
   (argv nil :type list :read-only t)
   (timeout "120s" :type string :read-only t)

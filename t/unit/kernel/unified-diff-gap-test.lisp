@@ -43,3 +43,29 @@
                                     (setf result (list index nearby))))
       (expect (first result) :to-be 1)
       (expect (second result) :to-equal '("c")))))
+
+(describe "aitools.kernel.domain unified diff default gap coverage"
+  (it "strips one leading path component and uses fuzz zero by default"
+    (let* ((patch (first (parse-unified-diff
+                          (format nil "--- a/src/x~%+++ b/src/x~%@@ -1,1 +1,1 @@~%-old~%+new~%"))))
+           (hunks (file-patch-hunks patch))
+           (outcome nil))
+      (expect (file-patch-old-path patch) :to-equal "src/x")
+      (expect (file-patch-new-path patch) :to-equal "src/x")
+      (apply-hunks/k '("x" "old") hunks
+                     :on-applied (lambda (&rest values)
+                                   (declare (ignore values))
+                                   (setf outcome :applied))
+                     :on-conflict (lambda (&rest values)
+                                    (declare (ignore values))
+                                    (setf outcome :conflict)))
+      (expect outcome :to-be :conflict)
+      (setf outcome nil)
+      (apply-hunks/k '("x" "old") hunks :fuzz 1
+                     :on-applied (lambda (&rest values)
+                                   (declare (ignore values))
+                                   (setf outcome :applied))
+                     :on-conflict (lambda (&rest values)
+                                    (declare (ignore values))
+                                    (setf outcome :conflict)))
+      (expect outcome :to-be :applied))))

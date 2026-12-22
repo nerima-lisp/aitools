@@ -55,7 +55,7 @@ trailing empty line when TEXT itself ends in a newline."
     (when (< start length) (push (subseq text start) lines))
     (nreverse lines)))
 
-(defun parse-unified-diff (text &key (strip 1))
+(defun parse-unified-diff (text &key (strip (values 1)))
   "Parse unified-diff TEXT (a `diff -u` or `git diff` document, possibly
 covering several files) into a list of FILE-PATCHes. STRIP is the number of
 leading path components dropped from each file's `---`/`+++` header path
@@ -142,7 +142,7 @@ position first and then +/-1..FUZZ lines away (nearest offsets first),
 returning the 0-based index or NIL." (let* ((expected (%hunk-old-lines hunk)) (anchor (+ delta (if (zerop (diff-hunk-old-count hunk)) (diff-hunk-old-start hunk) (1- (diff-hunk-old-start hunk)))))) (if (null expected) (and (<= minimum anchor (length lines-vector)) anchor) (loop for offset from 0 to fuzz do (dolist (candidate (if (zerop offset) (list anchor) (list (- anchor offset) (+ anchor offset)))) (when (and (>= candidate minimum) (<= candidate (length lines-vector)) (%lines-match-at lines-vector candidate expected)) (return-from %find-hunk-position candidate))) finally (return nil)))))
 
 (define-flow
- (apply-hunks/k lines hunks &key (fuzz 0) reverse on-applied on-conflict)
+ (apply-hunks/k lines hunks &key (fuzz (values 0)) reverse on-applied on-conflict)
  "Apply HUNKS (from one FILE-PATCH) to LINES (a list of line strings without
 trailing newlines), searching within FUZZ lines of each hunk's recorded
 position. REVERSE applies the inverse patch (see REVERSE-HUNK).

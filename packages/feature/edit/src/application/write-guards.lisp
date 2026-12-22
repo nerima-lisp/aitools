@@ -132,7 +132,7 @@ the write target."
 (defun %write-context-state-root (context) (aitools.store.application:workspace-state-root (aitools.store.application:store-state-directory (aitools.store.application:store-view-store (write-context-view context)))))
 
 (aitools.kernel.domain:define-flow
-  (resolve-extra-path/k context path &key (follow t) (base :root) on-inside on-outside)
+  (resolve-extra-path/k context path &key (follow (values t)) (base (values :root)) on-inside on-outside)
   "The workspace boundary check for a path a plan discovers itself (a symlink target, a copy's
 children): ON-INSIDE (relative) or ON-OUTSIDE (message). BASE is as for
 MAKE-WRITE-TARGET, :ROOT by default; :CWD for a path the user typed (an

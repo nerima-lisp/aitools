@@ -47,7 +47,7 @@ in the file size.")
       (subseq string 0 +similarity-text-limit+)
       string))
 
-(defun similar-windows (lines needle-lines &key (limit 3))
+(defun similar-windows (lines needle-lines &key (limit (values 3)))
   "Up to LIMIT (line-number . text) windows of LINES (a vector of strings)
 most similar to NEEDLE-LINES (strings), whitespace-trimmed, best first;
 ties go to the earlier line."

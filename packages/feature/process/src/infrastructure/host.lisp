@@ -24,7 +24,7 @@
 
 (defun %read-input-sequence (sequence stream) (read-sequence sequence stream))
 
-(defun %open-input-file (path &key (if-does-not-exist :error)) (let ((fd (handler-case (sb-posix:open (if (pathnamep path) (uiop:native-namestring path) path) (logior sb-posix:o-rdonly sb-posix:o-nonblock)) (sb-posix:syscall-error (condition) (if (and (null if-does-not-exist) (member (sb-posix:syscall-errno condition) (list sb-posix:enoent sb-posix:enotdir))) (return-from %open-input-file nil) (error condition)))))) (handler-case (if (sb-posix:s-isreg (sb-posix:stat-mode (sb-posix:fstat fd))) (sb-sys:make-fd-stream fd :input t :element-type (quote (unsigned-byte 8)) :auto-close t) (error "Input is not a regular file.")) (error (condition) (sb-posix:close fd) (error condition)))))
+(defun %open-input-file (path &key (if-does-not-exist (values :error))) (let ((fd (handler-case (sb-posix:open (if (pathnamep path) (uiop:native-namestring path) path) (logior sb-posix:o-rdonly sb-posix:o-nonblock)) (sb-posix:syscall-error (condition) (if (and (null if-does-not-exist) (member (sb-posix:syscall-errno condition) (list sb-posix:enoent sb-posix:enotdir))) (return-from %open-input-file nil) (error condition)))))) (handler-case (if (sb-posix:s-isreg (sb-posix:stat-mode (sb-posix:fstat fd))) (sb-sys:make-fd-stream fd :input t :element-type (quote (unsigned-byte 8)) :auto-close t) (error "Input is not a regular file.")) (error (condition) (sb-posix:close fd) (error condition)))))
 
 (defun %read-octets (path start end)
   (%process-boundary-io ("reading ~A" path)
