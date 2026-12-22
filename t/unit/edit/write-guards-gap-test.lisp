@@ -68,3 +68,27 @@
           (:on-outside (message) (setf outside (list :outside message))))
          (expect (first outside) :to-be :outside)
          (expect (search "symlink" (second outside)) :to-be-truthy))))))
+
+(describe "aitools.edit.application boundary temporary root gap coverage"
+  (it "forwards an outside verdict from the recursive root check"
+    (call-with-edit-workspace
+     (lambda ()
+       (sb-posix:mkdir (disk "tmp") #o700)
+       (let* ((host
+                (aitools.workspace.infrastructure:make-host-workspace-boundaries))
+              (root
+                (aitools.workspace.domain:make-workspace-root
+                 :path *root* :real *root* :source :cwd))
+              (temporary-root
+                (aitools.workspace.application:resolve-real-path host (disk "tmp")))
+              (target (concatenate 'string temporary-root "/child.txt"))
+              (result nil))
+         (aitools.edit.application::%boundary/k
+          host root target temporary-root *root* nil
+          :on-inside (lambda (&rest arguments)
+                       (declare (ignore arguments))
+                       (setf result :inside))
+          :on-outside (lambda (verdict lexical real)
+                        (declare (ignore lexical real))
+                        (setf result verdict)))
+         (expect result :to-be :state-directory))))))

@@ -135,3 +135,41 @@
                             (sb-posix:syscall-error (condition) condition))))
            (expect condition :to-be-truthy)
            (expect (sb-posix:syscall-errno condition) :to-be sb-posix:enoent)))))))
+
+(describe "aitools.process.infrastructure private directory missing-race gap coverage"
+  (it "re-signals a mkdir failure when the path exists but is not a directory"
+    (aitools.test.support:call-with-temporary-directory
+     (lambda (directory)
+       (let ((target (concatenate 'string (namestring directory) "blocker")))
+         (with-open-file (out target :direction :output :if-exists :supersede)
+           (write-string "x" out))
+         (let ((condition (handler-case
+                              (progn
+                                (aitools.process.infrastructure::%ensure-private-directory target)
+                                nil)
+                            (sb-posix:syscall-error (condition) condition))))
+           (expect condition :to-be-truthy)
+           (expect (sb-posix:syscall-errno condition) :to-be sb-posix:eexist)))))))
+
+(describe "aitools.process.infrastructure private directory creation race gap coverage"
+  (it "accepts a directory that appears after the initial existence check"
+    (aitools.test.support:call-with-temporary-directory
+     (lambda (directory)
+       (let* ((target (concatenate 'string (namestring directory) "raced"))
+              (exists (symbol-function 'uiop:directory-exists-p))
+              (calls 0))
+         (cl-weave:with-mocked-functions
+             (((symbol-function 'uiop:directory-exists-p)
+               (lambda (path)
+                 (if (and (zerop calls)
+                          (string= (namestring path) target))
+                     (progn
+                       (incf calls)
+                       (sb-posix:mkdir target #o700)
+                       nil)
+                     (funcall exists path)))))
+           (expect (progn
+                     (aitools.process.infrastructure::%ensure-private-directory target)
+                     :ok)
+                   :to-be :ok)
+           (expect (uiop:directory-exists-p target) :to-be-truthy)))))))
