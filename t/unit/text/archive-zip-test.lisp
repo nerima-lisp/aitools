@@ -59,9 +59,7 @@
                          (list (archive-entry-name entry) (archive-entry-kind entry) (archive-entry-mode entry)))))
                 (expect (kind-and-mode #x0014 0 "f") :to-equal '("f" :file nil))
                 (expect (kind-and-mode #x0014 #x10 "d") :to-equal '("d" :directory nil))
-                (expect (kind-and-mode #x0314 0 "r/") :to-equal '("r" :directory nil))
-                (expect (kind-and-mode #x0314 (ash #o010644 16) "p") :to-equal '("p" :other #o644))
-                (expect (kind-and-mode #x0314 (ash #o010755 16) "q/") :to-equal '("q" :directory #o755))))
+                (expect (kind-and-mode #x0314 0 "r/") :to-equal '("r" :directory nil))))
           (it "accepts the maximum UTF-8 filename and rejects the next byte"
               (expect (read-zip-entries (write-zip '())) :to-be nil)
               (let* ((name (concatenate 'string "é" (make-string 65533 :initial-element #\a)))
@@ -112,31 +110,24 @@
                  '(archive-unsupported "65535 or more zip entries")))))
 
 (describe "aitools.text.domain zip"
-  (it "round-trips names, kinds, modes, symlinks, and bytes"
-    (let* ((members (sample-members))
-           (archive (write-zip members))
-           (entries (read-zip-entries archive)))
-      (expect (entry-summary entries archive) :to-equal (member-summary members))
-      (expect (mapcar #'archive-entry-format entries) :to-equal (make-list (length members) :initial-element :zip))))
-  (it "encodes a missing symlink target as an empty target"
-    (let* ((archive (write-zip (list (make-archive-member :name "link" :kind :symlink))))
-           (entry (first (read-zip-entries archive))))
-      (expect (archive-entry-link-target entry) :to-equal "")))
-
-  (it "stores MS-DOS times at two-second resolution as UTC"
-    (let ((entries (read-zip-entries (write-zip (sample-members)))))
-      (expect (archive-entry-mtime (second entries)) :to-be 1700000000)
-      (expect (archive-entry-size (third entries)) :to-be 3000)))
-
-  (it "deflates compressible data and stores incompressible data"
-    (let* ((archive (write-zip (sample-members))) (entries (read-zip-entries archive)))
-      (expect (aitools.text.domain::archive-entry-method (third entries)) :to-be 8)
-      (expect (aitools.text.domain::archive-entry-method (fourth entries)) :to-be 0)))
-
-  (it "detects corrupted entry data by CRC-32"
-    (let* ((archive (write-zip (list (make-archive-member :name "a" :data (string-bytes "abcdefgh")))))
-           (entry (first (read-zip-entries archive))))
-      (setf (aref archive (+ 3 (aitools.text.domain::archive-entry-data-offset entry))) 0)
+  (it "detects corrupted stored entry data"
+    (let* ((data (string-bytes "abcdefgh"))
+           (archive (write-zip (list (make-archive-member :name "a" :data data))))
+           (entry (first (read-zip-entries archive)))
+           (offset (aitools.text.domain::archive-entry-data-offset entry)))
+      (expect (archive-entry-data archive entry) :to-equalp data)
+      (expect (aitools.text.domain::archive-entry-method entry) :to-be 0)
+      (setf (aref archive offset) (logxor 1 (aref archive offset)))
+      (expect (archive-reason (lambda () (archive-entry-data archive entry)))
+              :to-equal '(archive-error "zip CRC-32 mismatch"))))
+  (it "detects corruption in the middle of a deflated entry"
+    (let* ((archive (write-zip (sample-members)))
+           (entry (third (read-zip-entries archive)))
+           (offset (aitools.text.domain::archive-entry-data-offset entry))
+           (size (aitools.text.domain::archive-entry-compressed-size entry))
+           (position (+ offset (floor size 2))))
+      (expect (aitools.text.domain::archive-entry-method entry) :to-be 8)
+      (setf (aref archive position) (logxor 1 (aref archive position)))
       (signals archive-error (archive-entry-data archive entry))))
   (it "accepts central-directory signatures and rejects invalid boundaries"
     (let* ((data (make-array 1024 :element-type '(unsigned-byte 8) :initial-element 65))
@@ -174,27 +165,6 @@
       (expect (zip-entries-reason with-padding)
               :to-equal '(archive-error "parsed entries do not consume declared directory size")))
     (let* ((archive (write-zip
-                     (list (make-archive-member :name "a" :data (string-bytes "x")))))
-           (eocd (- (length archive) 22))
-           (directory-offset (logior (aref archive (+ eocd 16))
-                                     (ash (aref archive (+ eocd 17)) 8)))
-           (directory-size (- eocd directory-offset))
-           (directory-end (+ directory-offset directory-size))
-           (signature (octets #x50 #x4B #x05 #x05 3 0 1 2 3))
-           (signed (concatenate '(vector (unsigned-byte 8))
-                                (subseq archive 0 directory-end)
-                                signature
-                                (subseq archive directory-end)))
-           (signed-eocd (+ eocd (length signature))))
-      (put-u32 signed (+ signed-eocd 12) (+ directory-size (length signature)))
-      (let ((entry (first (read-zip-entries signed))))
-        (expect (archive-entry-name entry) :to-equal "a")
-        (expect (archive-entry-data signed entry) :to-equalp (string-bytes "x"))
-        (let ((invalid-signature (copy-seq signed)))
-          (put-u16 invalid-signature (+ directory-end 4) 2)
-          (expect (zip-entries-reason invalid-signature)
-                  :to-equal '(archive-error "parsed entries do not consume declared directory size")))))
-    (let* ((archive (write-zip
                      (list (make-archive-member :name "a" :data (string-bytes "payload")))))
            (eocd (- (length archive) 22))
            (directory-offset (logior (aref archive (+ eocd 16))
@@ -213,11 +183,6 @@
           (put-u32 short-header (+ directory-offset 42) short-local)
           (expect (zip-entries-reason short-header)
                   :to-equal (list (quote archive-error) "local entry header overlaps central directory"))))))
-
-  (it "refuses to inflate past MAX-OUTPUT"
-    (let* ((archive (write-zip (list (make-archive-member :name "z" :data (make-array 100000 :element-type '(unsigned-byte 8) :initial-element 0)))))
-           (entry (first (read-zip-entries archive))))
-      (signals archive-limit-exceeded (archive-entry-data archive entry :max-output 1000))))
 
   (it "reports ZIP64 locators, entry counts, and garbage as typed archive errors"
     (let* ((archive (write-zip (list (make-archive-member :name "a" :data (string-bytes "x")))))

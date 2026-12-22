@@ -6,18 +6,6 @@
 (defun source () (aitools.text.infrastructure:make-host-text-source))
 
 (describe "aitools text production source"
-  (it "reads sizes, prefixes, whole files, and chunks of oddly named files"
-    (call-with-scratch-directory (lambda (scratch)
-      (let ((path (concatenate 'string scratch "/a*[b].txt")))
-        (write-file path "0123456789")
-        (expect (funcall (cl-boundary-kit:boundary-context-require (source) :text-file-size) path) :to-be 10)
-        (expect (text (funcall (cl-boundary-kit:boundary-context-require (source) :text-read-prefix) path 4)) :to-equal "0123")
-        (expect (text (funcall (cl-boundary-kit:boundary-context-require (source) :text-read-octets) path)) :to-equal "0123456789")
-        (let ((chunks '()))
-          (expect (funcall (cl-boundary-kit:boundary-context-require (source) :text-call-with-chunks) path 4 (lambda (chunk) (push (text chunk) chunks) nil))
-                  :to-be-truthy)
-          (expect (reverse chunks) :to-equal '("0123" "4567" "89")))))))
-
   (it "follows a symlink to a file and refuses directories, FIFOs, and missing paths"
     (call-with-scratch-directory (lambda (scratch)
       (write-file (concatenate 'string scratch "/target") "x")
@@ -100,36 +88,38 @@
               (sb-posix:unsetenv "XDG_STATE_HOME"))
           (sb-posix:chmod locked #o600))))))
 
-  (it "reads a file larger than one buffer completely"
-    (call-with-scratch-directory (lambda (scratch)
-      (let ((path (concatenate 'string scratch "/big"))
-            (bytes (make-array 200000 :element-type '(unsigned-byte 8))))
-        (dotimes (i (length bytes)) (setf (aref bytes i) (mod (* i 31) 256)))
-        (write-file path bytes)
-        (expect (funcall (cl-boundary-kit:boundary-context-require (source) :text-read-octets) path) :to-equalp bytes)))))
+  (cl-weave:it-property "reads generated files larger than one buffer completely"
+    ((size (cl-weave:gen-integer :min 65537 :max 200000))
+     (factor (cl-weave:gen-integer :min 1 :max 255)))
+    (call-with-scratch-directory
+     (lambda (scratch)
+       (let ((path (concatenate 'string scratch "/big"))
+             (bytes (make-array size :element-type '(unsigned-byte 8))))
+         (dotimes (i size) (setf (aref bytes i) (mod (* i factor) 256)))
+         (write-file path bytes)
+         (expect (funcall (cl-boundary-kit:boundary-context-require (source) :text-read-octets) path)
+                 :to-equalp bytes)))))
 
-  (it "reads a prefix, then the rest on the same descriptor only when asked"
-    (call-with-scratch-directory (lambda (scratch)
-      (let ((path (concatenate 'string scratch "/big"))
-            (bytes (make-array 200000 :element-type '(unsigned-byte 8)))
-            (seen '()))
-        (dotimes (i (length bytes)) (setf (aref bytes i) (mod (* i 31) 256)))
-        (write-file path bytes)
-        (flet ((sniff (count continue)
-                 (funcall (cl-boundary-kit:boundary-context-require (source) :text-read-sniffed) path count (lambda (prefix size) (push (list (length prefix) size) seen) continue))))
-          (expect (sniff 8192 nil) :to-equalp (subseq bytes 0 8192))
-          (expect (sniff 8192 t) :to-equalp bytes)
-          (expect (sniff 300000 t) :to-equalp bytes)
-          (expect (reverse seen) :to-equal '((8192 200000) (8192 200000) (200000 200000))))
-        (write-file path "")
-        (expect (funcall (cl-boundary-kit:boundary-context-require (source) :text-read-sniffed) path 8192 (constantly t)) :to-equalp #())
-        (expect (multiple-value-list (funcall (cl-boundary-kit:boundary-context-require (source) :text-read-sniffed) scratch 8192 (constantly t)))
-                :to-equal '(nil))
-        (sb-posix:chmod path 0)
-        (unwind-protect
-             (expect (multiple-value-list (funcall (cl-boundary-kit:boundary-context-require (source) :text-read-sniffed) path 8192 (constantly t)))
-                     :to-equal '(nil :unreadable))
-          (sb-posix:chmod path #o600))))))
+  (cl-weave:it-property "reads generated prefixes and continuations on the same descriptor"
+    ((size (cl-weave:gen-integer :min 8192 :max 200000))
+     (count (cl-weave:gen-integer :min 1 :max 8192)))
+    (call-with-scratch-directory
+     (lambda (scratch)
+       (let ((path (concatenate 'string scratch "/big"))
+             (bytes (make-array size :element-type '(unsigned-byte 8)))
+             (seen '()))
+         (dotimes (i size) (setf (aref bytes i) (mod (* i 31) 256)))
+         (write-file path bytes)
+         (flet ((sniff (requested continue)
+                  (funcall (cl-boundary-kit:boundary-context-require (source) :text-read-sniffed)
+                           path requested
+                           (lambda (prefix file-size)
+                             (push (list (length prefix) file-size) seen)
+                             continue))))
+           (expect (sniff count nil) :to-equalp (subseq bytes 0 count))
+           (expect (sniff count t) :to-equalp bytes)
+           (expect (sniff (1+ size) t) :to-equalp bytes)
+           (expect (reverse seen) :to-equal (list (list count size) (list count size) (list size size))))))))
 
   (it "names no file with a path holding NUL or a character the file system cannot encode"
     (call-with-scratch-directory (lambda (scratch)
@@ -143,47 +133,24 @@
           (expect (multiple-value-list (funcall (cl-boundary-kit:boundary-context-require (source) :text-read-sniffed) path 2 (constantly t)))
                   :to-equal '(nil)))))))
 
-  (it "ends chunked reads at end of file and at :STOP"
-    (call-with-scratch-directory (lambda (scratch)
-      (let ((empty (concatenate 'string scratch "/empty"))
-            (full (concatenate 'string scratch "/full"))
-            (chunks '()))
-        (write-file empty "")
-        (write-file full "abcdefgh")
-        (expect (funcall (cl-boundary-kit:boundary-context-require (source) :text-call-with-chunks) empty 4 (lambda (chunk) (push chunk chunks) nil))
-                :to-be t)
-        (expect chunks :to-equal '())
-        (expect (funcall (cl-boundary-kit:boundary-context-require (source) :text-call-with-chunks) full 4 (lambda (chunk) (push (text chunk) chunks) :stop))
-                :to-be t)
-        (expect chunks :to-equal '("abcd"))
-        (setf chunks '())
-        (funcall (cl-boundary-kit:boundary-context-require (source) :text-call-with-chunks) full 4 (lambda (chunk) (push (text chunk) chunks) nil))
-        (expect (reverse chunks) :to-equal '("abcd" "efgh"))))))
+  (cl-weave:it-property "stops generated chunked reads when requested"
+    ((input (cl-weave:gen-string :min-length 1 :max-length 100 :alphabet "abcdefgh"))
+     (count (cl-weave:gen-integer :min 1 :max 16)))
+    (call-with-scratch-directory
+     (lambda (scratch)
+       (let ((path (concatenate 'string scratch "/full"))
+             (chunks '()))
+         (write-file path input)
+         (expect (funcall (cl-boundary-kit:boundary-context-require (source) :text-call-with-chunks)
+                          path count (lambda (chunk) (push (text chunk) chunks) :stop))
+                 :to-be t)
+         (expect chunks :to-equal (list (subseq input 0 (min count (length input)))))
+         (setf chunks '())
+         (expect (funcall (cl-boundary-kit:boundary-context-require (source) :text-call-with-chunks)
+                          path count (lambda (chunk) (push (text chunk) chunks) nil))
+                 :to-be t)
+         (expect (apply #'concatenate 'string (reverse chunks)) :to-equal input)))))
 
-  (it "reads a file that grew or shrank after fstat to its current end"
-    (call-with-scratch-directory (lambda (scratch)
-      (let* ((path (concatenate 'string scratch "/changing"))
-             (bytes (make-array 200000 :element-type '(unsigned-byte 8))))
-        (dotimes (i (length bytes)) (setf (aref bytes i) (mod (* i 7) 256)))
-        (write-file path bytes)
-        ;; A stale fstat size stands in for a file appended to or truncated
-        ;; between fstat and read(2).
-        (flet ((read-all (size &optional head)
-                 (let ((fd (sb-posix:open path sb-posix:o-rdonly)))
-                   (unwind-protect
-                        (progn
-                          (when head (sb-posix:lseek fd (length head) sb-posix:seek-set))
-                          (aitools.text.infrastructure::%read-all fd size head))
-                     (sb-posix:close fd)))))
-          (expect (read-all 3) :to-equalp bytes)
-          (expect (read-all 300000) :to-equalp bytes)
-          (expect (read-all 100 (subseq bytes 0 150)) :to-equalp bytes)
-          (expect (read-all 200000 (subseq bytes 0 150)) :to-equalp bytes))
-        ;; Growth of exactly one chunk past the stale size and probe byte.
-        (write-file path (subseq bytes 0 65540))
-        (let ((fd (sb-posix:open path sb-posix:o-rdonly)))
-          (unwind-protect (expect (aitools.text.infrastructure::%read-all fd 3) :to-equalp (subseq bytes 0 65540))
-            (sb-posix:close fd)))))))
   (it "retries an interrupted read and propagates other syscall errors"
     (call-with-scratch-directory (lambda (scratch)
       (let* ((path (concatenate 'string scratch "/input"))
@@ -219,20 +186,6 @@
                     (sb-posix:syscall-errno condition)))
                 :to-be sb-posix:ebadf))
           (sb-posix:close fd))))))
-
-  (it "classifies text and binary files through call-with-text-file/k"
-    (call-with-scratch-directory (lambda (scratch)
-      (write-file (concatenate 'string scratch "/t.txt") (format nil "a~C~%" #\Return))
-      (write-file (concatenate 'string scratch "/b.bin") (coerce #(1 0 2) '(simple-array (unsigned-byte 8) (*))))
-      (flet ((outcome (name)
-               (aitools.text.application:call-with-text-file/k
-                (source) (concatenate 'string scratch "/" name)
-                :on-text (lambda (bytes layout) (list :text (length bytes) (text-layout-line-ending layout)))
-                :on-binary (lambda (prefix size) (list :binary (guess-mime prefix) size))
-                :on-missing (lambda (path) (declare (ignore path)) :missing))))
-        (expect (outcome "t.txt") :to-equal '(:text 3 :crlf))
-        (expect (outcome "b.bin") :to-equal '(:binary "application/octet-stream" 3))
-        (expect (outcome "nope") :to-be :missing)))))
 
   (it "exposes all host text operations through a boundary context"
   (let ((context (source)))

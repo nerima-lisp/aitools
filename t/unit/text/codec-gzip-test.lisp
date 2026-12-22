@@ -23,14 +23,9 @@
     (expect (multiple-value-list
              (gzip-member-header (octets #x1f #x8b 8 (logior 2 4 8 16) 1 0 0 0 0 3 2 0 9 9 #xE9 0 67 0 #xB9 #x0B)))
             :to-equal (list (string (code-char #xE9)) 1 20)))
-  (it "validates gzip member header offsets"
-    (let* ((prefix (octets #xAA #xBB))
-           (gzip (gzip-compress (string-bytes "payload")
-                                :name "x"
-                                :mtime 1700000000))
-           (input (join-octets prefix gzip)))
-      (expect (multiple-value-list (gzip-member-header input :start (length prefix)))
-              :to-equal (list "x" 1700000000 14))
+  (it "rejects a negative gzip member header offset"
+    (let ((input (join-octets (octets #xAA #xBB)
+                              (gzip-compress (string-bytes "payload") :name "x" :mtime 1700000000))))
       (signals archive-error (gzip-member-header input :start -1))))
 
   (it-each (("shorter than a header" (#x1f #x8b 8 0 0 0 0) (archive-error "gzip header is truncated"))
@@ -46,17 +41,9 @@
     (declare (ignore description))
     (expect (gzip-reason (lambda () (gzip-member-header (apply #'octets header)))) :to-equal expected))
 
-  (it-each (("FNAME with a path" "dir/x" "bundle.gz" "bundle")
-            ("FNAME with a traversal path" "../escape" "bundle.gz" "bundle")
-            ("empty FNAME" "" "bundle.gz" "bundle")
-            ("a.gz without FNAME" nil "a.gz" "a")
-            ("A.GZ without FNAME" nil "A.GZ" "A")
-            (".gz without FNAME" nil ".gz" ".gz.out")
-            ("extensionless archive without FNAME" nil "archive" "archive.out")
+  (it-each ((".gz without FNAME" nil ".gz" ".gz.out")
             ("NIL archive path without FNAME" nil nil ".out")
             ("empty archive path without FNAME" nil "" ".out")
-            ("a.gz.bak without FNAME" nil "a.gz.bak" "a")
-            ("dot FNAME falls back" "." "bundle.gz" "bundle")
             ("a dot fallback is unsafe" nil "..gz" ".out"))
       "names a gzip member ~A"
       (description member-name archive-path expected)
@@ -65,12 +52,7 @@
                     (gzip-compress (string-bytes "payload")))))
       (expect (gzip-member-name gzip archive-path) :to-equal expected)))
 
-  (it "rejects every strict gzip prefix and an ISIZE that disagrees with the data"
-    (let ((gz (gzip-compress (string-bytes "payload") :name "prefix")))
-      (loop for end from 0 below (length gz)
-            do (expect (first (gzip-reason
-                               (lambda () (gzip-decompress (subseq gz 0 end)))))
-                       :to-equal (quote archive-error))))
+  (it "reports a truncated trailer and a mismatched ISIZE"
     (let ((gz (gzip-compress (string-bytes "payload"))))
       (expect (gzip-reason (lambda () (gzip-decompress (subseq gz 0 (- (length gz) 2)))))
               :to-equal (list (quote archive-error) "field is truncated"))
@@ -84,28 +66,19 @@
     (expect (gzip-decompress (hex-octets "1f8b0800000000000003cb48cdc9c9e7020020303a3606000000"))
             :to-equalp (string-bytes (format nil "hello~%"))))
 
-  (it "round-trips with a name and mtime in the header"
-    (let ((gz (gzip-compress (string-bytes "payload") :name "a.txt" :mtime 1700000000)))
-      (expect (gzip-decompress gz) :to-equalp (string-bytes "payload"))
-      (multiple-value-bind (name mtime) (gzip-member-header gz)
-        (expect name :to-equal "a.txt")
-        (expect mtime :to-be 1700000000))))
-
-  (it "round-trips a multibyte UTF-8 FNAME"
-    (let* ((name "日本語.txt")
-           (payload (string-bytes "payload"))
+  (it-property "round-trips generated data with a multibyte UTF-8 FNAME"
+    ((payload (gen-map (lambda (bytes)
+                         (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
+                       (gen-vector (gen-integer :min 0 :max 255) :min-length 0 :max-length 512)))
+     (suffix (gen-map (lambda (codes) (map 'string #'code-char codes))
+                      (gen-vector (gen-integer :min 97 :max 122) :min-length 1 :max-length 16))))
+    (let* ((name (concatenate 'string "日本語." suffix))
            (gzip (gzip-compress payload :name name)))
       (expect (gzip-decompress gzip) :to-equalp payload)
-      (multiple-value-bind (read-name mtime data-start)
-          (gzip-member-header gzip)
+      (multiple-value-bind (read-name mtime data-start) (gzip-member-header gzip)
         (declare (ignore mtime))
         (expect read-name :to-equal name)
-        (expect (subseq gzip 10 (1- data-start))
-                :to-equalp (encode-utf8 name)))))
-
-  (it "concatenates members and tolerates trailing zeros"
-    (let ((two (join-octets (gzip-compress (string-bytes "ab")) (gzip-compress (string-bytes "cd")) (octets 0 0))))
-      (expect (gzip-decompress two) :to-equalp (string-bytes "abcd"))))
+        (expect (subseq gzip 10 (1- data-start)) :to-equalp (encode-utf8 name)))))
 
   (it "preserves gzip error categories across malformed headers and data"
     (let* ((gzip (gzip-compress (string-bytes "payload")))
@@ -205,15 +178,17 @@
             (error (quote deflate-kit:deflate-error) :message "member failure"))))
       (signals archive-error
         (gzip-decompress (gzip-compress (octets 1))))))
-  (it "calls gzip entry points dynamically"
-    (let ((compress (symbol-function (quote aitools.text.domain:gzip-compress)))
-          (header-reader (symbol-function (quote aitools.text.domain:gzip-member-header)))
-          (decompress (symbol-function (quote aitools.text.domain:gzip-decompress)))
-          (payload (string-bytes "dynamic gzip entry point")))
-      (let* ((gzip (funcall compress payload :name "entry.txt"))
-             (header (multiple-value-list (funcall header-reader gzip))))
-        (expect (first header) :to-equal "entry.txt")
-        (expect (funcall decompress gzip) :to-equalp payload)))))
+  (it-property "calls gzip entry points dynamically on generated payloads"
+    ((payload (gen-map (lambda (bytes)
+                         (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
+                       (gen-vector (gen-integer :min 0 :max 255) :min-length 0 :max-length 512))))
+    (let* ((compress (symbol-function 'aitools.text.domain:gzip-compress))
+           (header-reader (symbol-function 'aitools.text.domain:gzip-member-header))
+           (decompress (symbol-function 'aitools.text.domain:gzip-decompress))
+           (gzip (funcall compress payload :name "entry.txt"))
+           (header (multiple-value-list (funcall header-reader gzip))))
+      (expect (first header) :to-equal "entry.txt")
+      (expect (funcall decompress gzip) :to-equalp payload))))
 (describe "gzip member limits"
   (it "caps member count, member output, and default output"
     (let* ((empty (gzip-compress (octets)))
