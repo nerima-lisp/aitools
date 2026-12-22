@@ -60,6 +60,7 @@
      #+(and linux (or x86-64 arm64)) (:file "unit/process/pidfd-test")
      (:file "unit/process/infrastructure-coverage-test")
      (:file "unit/process/runner-coverage-test")
+     (:file "unit/process/gap-coverage-test")
      (:module "integration" :pathname "integration/" :serial t :components ((:file "process-test")
                    (:file "process-run-test")
                    (:file "process-timeout-group-test")

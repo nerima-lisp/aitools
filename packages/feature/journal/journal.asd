@@ -36,6 +36,7 @@
     ((:file "unit/journal/package")
      (:file "unit/journal/domain-test")
      (:file "unit/journal/changes-json-test")
+     (:file "unit/journal/command-line-gap-test")
      (:module "integration" :pathname "integration/" :serial t
       :components ((:file "journal-flows-test")
                    (:file "journal-tx-test")

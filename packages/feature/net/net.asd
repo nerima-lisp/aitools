@@ -57,6 +57,7 @@
                  (:file "unit/net/http-transport-opener-coverage-test")
                  (:file "unit/net/http-address-policy-test")
                  (:file "unit/net/http-address-policy-edge-test")
+                 (:file "unit/net/http-address-policy-gap-test")
                  (:file "unit/net/http-ssrf-edge-test")
                  (:file "unit/net/http-redirect-test")
                  (:file "unit/net/flows-test")

@@ -1,0 +1,143 @@
+(in-package #:aitools/test)
+
+(defun %gap-value (object &rest keys)
+  (reduce (lambda (value key)
+            (cond ((null value) nil)
+                  ((integerp key) (and (< key (length value)) (aref value key)))
+                  (t (gethash key value))))
+          keys :initial-value object))
+
+(defun %gap-dispatch (root arguments &key stdin)
+  (multiple-value-bind (app registry) (aitools/cli:build-app)
+    (let* ((out (make-string-output-stream))
+           (err (make-string-output-stream))
+           (code (with-input-from-string (*standard-input* (or stdin ""))
+                   (aitools/cli:dispatch app registry (list* "aitools" "--root" root arguments)
+                                         :stdout out :stderr err)))
+           (stdout (get-output-stream-string out))
+           (stderr (get-output-stream-string err)))
+      (values code (json-kit:parse (if (plusp (length stdout)) stdout stderr))))))
+
+(defun %gap-run-batch (root argvs &rest flags)
+  (%gap-dispatch root (list* "batch" "--stdin" flags)
+                 :stdin (json-kit:stringify
+                         (coerce (mapcar (lambda (argv) (coerce argv 'vector)) argvs)
+                                 'vector))))
+
+(defun %gap-put (root relative text)
+  (with-open-file (out (concatenate 'string root "/" relative) :direction :output
+                                                            :if-exists :supersede
+                                                            :external-format :utf-8)
+    (write-string text out))
+  relative)
+
+(defun %json-length (value &optional (limit 1000))
+  (aitools/cli::%json-output-length value limit))
+
+
+(describe "aitools CLI additional gap coverage"
+  (it "rejects a complex number that the JSON number encoder cannot size"
+    (expect (%json-length #c(1 2)) :to-be nil))
+
+  (it "rejects malformed members of an otherwise JSON-looking object"
+    (let ((object (aitools.protocol.domain:json-object-from-alist (list (cons "a" 1)))))
+      (dolist (members (list (cons 1 2)
+                             (let ((x (list (cons "a" 1)))) (setf (cdr x) x) x)
+                             (list 5)
+                             (list (cons 5 1))))
+        (cl-weave:with-mocked-functions
+            (((symbol-function 'json-kit:json-object-members)
+              (lambda (object) (declare (ignore object)) members)))
+          (expect (%json-length object) :to-be nil)))))
+
+  (it "rejects a hash table with more than a million entries"
+    (let ((table (make-hash-table :test #'eq :size 1000001)))
+      (dotimes (i 1000001) (setf (gethash i table) 0))
+      (expect (%json-length table) :to-be nil)))
+
+  (it "errors when a child dispatch produced no envelope"
+    (cl-weave:with-mocked-functions
+        (((symbol-function 'aitools/cli::dispatch)
+          (lambda (&rest arguments) (declare (ignore arguments)) 0)))
+      (let ((condition (handler-case
+                          (progn (aitools/cli::%dispatch-captured nil nil '("x")) nil)
+                        (error (condition) condition))))
+        (expect condition :to-be-truthy)
+        (expect (search "did not produce an envelope" (format nil "~A" condition))
+                :to-be-truthy))))
+
+  (it "inserts batch output flags past a global option value"
+    (multiple-value-bind (app registry) (aitools/cli:build-app)
+      (declare (ignore registry))
+      (let ((result (aitools/cli::%batch-insert-output-args
+                     app '("--root" "/tmp" "write" "a.txt" "--content" "x")
+                     '(:no-diff t :limit-explicit t :limit 7))))
+        (expect (member "--no-diff" result :test #'string=) :to-be-truthy)
+        (expect (member "--max-diff-lines" result :test #'string=) :to-be-truthy))))
+
+  (it "strips atomic result diffs when batch is run with --no-diff"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (%gap-put *root* "a.txt" (format nil "one~%"))
+      (multiple-value-bind (code envelope)
+          (%gap-run-batch *root* (list (list "edit" "a.txt" "--old" "one" "--new" "two"))
+                         "--atomic" "--no-diff")
+        (expect code :to-be 0)
+        (expect (length (%gap-value envelope "results")) :to-be 1))))
+
+  (it "rejects oversized inline batch input with the plain message"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (let ((data (make-string (1+ aitools/cli::+batch-max-input-chars+) :initial-element #\a)))
+        (multiple-value-bind (code envelope)
+            (%gap-dispatch *root* (list "batch" "--stdin-data" data))
+          (expect code :to-be 1)
+          (expect (%gap-value envelope "error" "code") :to-equal "argument.invalid")
+          (expect (%gap-value envelope "error" "message")
+                  :to-contain "Batch input is larger than")))))
+
+  (it "reads invalid batch input from both --stdin-data and --stdin"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (multiple-value-bind (code envelope)
+          (%gap-dispatch *root* (list "batch" "--stdin-data" "{}"))
+        (expect code :to-be 1)
+        (expect (%gap-value envelope "error" "code") :to-equal "argument.invalid"))
+      (multiple-value-bind (code envelope)
+          (%gap-dispatch *root* (list "batch" "--stdin") :stdin "{}")
+        (expect code :to-be 1)
+        (expect (%gap-value envelope "error" "code") :to-equal "argument.invalid")))))
+
+(describe "aitools CLI document-format value count gap coverage"
+  (it "returns early from the format scan for an option with a variadic value count"
+    (let* ((leaf (cl-cli:make-command
+                  :name "set"
+                  :options (list (cl-cli:make-option
+                                  :key :format :name "format" :kind :value
+                                  :value-count :+))))
+           (doc (cl-cli:make-command :name "doc" :subcommands (list leaf)))
+           (app (cl-cli:make-app :name "gap" :commands (list doc))))
+      (let ((invocation
+              (aitools/cli::%parse-argv-preserving-document-format
+               app '("aitools" "doc" "set" "--format" "json"))))
+        (expect invocation :to-be-truthy)))))
+
+(describe "aitools CLI batch output argument insertion gap coverage"
+  (it "skips equals-form, flag, and empty tokens before inserting output flags"
+    (multiple-value-bind (app registry) (aitools/cli:build-app)
+      (declare (ignore registry))
+      (flet ((inserted (argv)
+               (aitools/cli::%batch-insert-output-args app argv '(:no-diff t))))
+        (expect (member "--no-diff" (inserted '("write" "a.txt" "--content=x"))
+                        :test #'string=)
+                :to-be-truthy)
+        (expect (member "--no-diff" (inserted '("--trace" "write" "a.txt" "--content" "x"))
+                        :test #'string=)
+                :to-be-truthy)
+        (expect (member "--no-diff" (inserted '("write" "a.txt" "--content" ""))
+                        :test #'string=)
+                :to-be-truthy)
+        (expect (member "--no-diff"
+                        (inserted '("md" "replace" "a.md" "1" "--expect-hash" "x" "--stdin"))
+                        :test #'string=)
+                :to-be-truthy)))))

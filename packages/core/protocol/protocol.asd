@@ -33,4 +33,5 @@
                         (:file "unit/protocol/command-registry-test")
                         (:file "unit/protocol/json-writer-test")
                         (:file "unit/protocol/redaction-edges-test")
-                        (:file "unit/protocol/redaction-helpers-test")))
+                        (:file "unit/protocol/redaction-helpers-test")
+                        (:file "unit/protocol/gap-coverage-test")))
