@@ -11,10 +11,6 @@
    :reason "The CONTEXT and FINAL-NEWLINE-A/B defaults are exercised by default-option specs; SB-COVER does not attribute lambda-list initialization forms." :expected-uncovered-count 3)
   (:kind :expression :package "AITOOLS.KERNEL.DOMAIN" :symbol "GENERATE-UNIFIED-DIFF"
    :reason "The CONTEXT and FINAL-NEWLINE-A/B defaults are exercised by default-option specs; SB-COVER does not attribute lambda-list initialization forms." :expected-uncovered-count 3)
-  (:kind :expression :package "AITOOLS.KERNEL.DOMAIN" :symbol "PARSE-UNIFIED-DIFF"
-   :reason "The STRIP default is exercised by parser specs; SB-COVER does not attribute lambda-list initialization forms.")
-  (:kind :expression :package "AITOOLS.KERNEL.DOMAIN" :symbol "APPLY-HUNKS/K"
-   :reason "The FUZZ default is exercised by patch specs; SB-COVER does not attribute lambda-list initialization forms.")
   (:kind :branch :package "AITOOLS.KERNEL.DOMAIN" :symbol "EXPECT-HASH-ENTRY"
    :reason "The DEFSTRUCT-generated PATH slot type-check branch has no source-mapped SB-COVER counter; constructor specs cover valid and invalid PATH values." :expected-uncovered-count 2)
   (:kind :branch :package "AITOOLS.KERNEL.DOMAIN" :symbol "SELECTOR"

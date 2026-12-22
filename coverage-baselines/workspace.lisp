@@ -21,7 +21,7 @@
   (:kind :expression
    :package "AITOOLS.WORKSPACE.DOMAIN"
    :symbol "PARSE-GIT-INDEX-PATHS"
-   :reason "The HASH-SIZE default is exercised by omitting the keyword, but SB-COVER does not mark default expressions in the function lambda list.")
+   :reason "The HASH-SIZE default is exercised by omitting the keyword, but SB-COVER does not mark default expressions in the function lambda list." :expected-uncovered-count 1)
   (:kind :branch
    :package "AITOOLS.WORKSPACE.APPLICATION"
    :symbol "IGNORE-CONTEXT"
