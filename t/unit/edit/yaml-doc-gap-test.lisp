@@ -19,5 +19,10 @@
     (expect (refusal-code (lambda () (edit-json-number (make-json-num "1/0"))))
             :to-equal "argument.invalid"))
 
+  (it "rejects an exponent whose rewritten safe text reads as a symbol"
+    (expect (refusal-code
+             (lambda () (edit-json-number (make-json-num "0.0.0e9999"))))
+            :to-equal "argument.invalid"))
+
   (it "accepts zero with a long exponent"
     (expect (edit-json-number (make-json-num "0e-9999")) :to-equal 0.0d0)))
