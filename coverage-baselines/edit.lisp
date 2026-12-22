@@ -28,13 +28,6 @@
                   "WRITE-CONTEXT"
                   :reason
                   "SB-COVER does not record generated DEFSTRUCT slot defaults; pipeline tests assert the empty :PATHS and :HASH-PATHS values used by existing edit commands.")
-           (:kind :expression
-                  :package
-                  "AITOOLS.EDIT.APPLICATION"
-                  :symbol
-                  "%MOVE-LINES-PLAN"
-                  :reason
-                  "SB-COVER reports the :PATH keyword bindings in source and destination FLOW-CALL error continuations as uncovered expressions; plan specs assert missing-source and invalid-UTF-8 refusals.")
            (:kind :expression :package "AITOOLS.EDIT.APPLICATION" :symbol "*PREPARERS*" :reason "SB-COVER does not record the one-time top-level DEFVAR initializer; command-input specs exercise the initialized preparer registry.")
            (:kind :branch :package "AITOOLS.EDIT.APPLICATION" :symbol "WRITE-PLAN" :reason "SB-COVER does not attribute generated DEFSTRUCT slot type guards; command specs exercise valid and invalid precommit-check values.")
            (:kind :expression :package "AITOOLS.EDIT.DOMAIN" :symbol "JSON-ADD" :reason "SB-COVER does not attribute the array-mode keyword initializer; JSON specs omit :ARRAY-MODE and assert middle insertion and append behavior.")

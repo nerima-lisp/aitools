@@ -162,6 +162,15 @@
           (expect code :to-equal "refusal.not-a-file")
           (expect message :to-equal "b.bin is binary; text edits refuse it"))
         (expect-unchanged before)))))
+  (it "moves disjoint selections past retained lines within one file"
+    (call-with-edit-workspace
+     (lambda ()
+       (put "a.txt" (format nil "move one~%keep one~%move two~%keep two~%keep three~%"))
+       (expect (run "move-lines" '("a.txt") :match "^move " :expect-count "2"
+                    :to-position "after:4" :expect-hash (list (hash "a.txt")))
+               :to-be :ok)
+       (expect (text "a.txt") :to-equal
+               (format nil "keep one~%keep two~%move one~%move two~%keep three~%")))))
   (it "copies through a symlink and reports FIFO failures without changing the workspace"
     (call-with-edit-workspace (lambda () (put "target.txt" "content")
       (sb-posix:symlink "target.txt" (disk "link"))

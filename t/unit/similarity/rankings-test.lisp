@@ -1,5 +1,43 @@
 (in-package #:aitools.similarity.test)
 
+(describe "similarity ranking candidate limit"
+  (it "returns no rankings when each measure reaches the candidate limit"
+    (let ((units (loop for path in '("a" "b" "c")
+                       for word in '("delta" "epsilon" "zeta")
+                       collect (cl-text-similarity-kit:make-unit
+                                :group path :location (list path 1 1)
+                                :text (format nil "alpha beta gamma ~A" word)
+                                :tokens (list "alpha" "beta" "gamma" word))))
+          (aitools.similarity.application::*similarity-candidate-cap* 1))
+      (dolist (measure '(:content :trigram :char5 :bm25))
+        (let ((aitools.similarity.application::*similarity-measures* (list measure)))
+          (multiple-value-bind (rankings capped)
+              (aitools.similarity.application::%rankings units 40)
+            (expect rankings :to-be nil)
+            (expect capped :to-be-truthy)))))))
+
+(describe "similarity ranking lower scores"
+  (it "keeps the higher-scored duplicate and sorts distinct scores"
+    (let* ((units (loop for path in '("a" "a" "b" "c")
+                        for line from 1
+                        collect (cl-text-similarity-kit:make-unit
+                                 :group path :location (list path line line) :text path)))
+           (best (cl-text-similarity-kit::make-pair :first 0 :second 2 :score 0.8d0))
+           (duplicate (cl-text-similarity-kit::make-pair :first 1 :second 2 :score 0.2d0))
+           (other (cl-text-similarity-kit::make-pair :first 0 :second 3 :score 0.4d0))
+           (search (function cl-text-similarity-kit:search-pairs))
+           (aitools.similarity.application::*similarity-measures* '(:content)))
+      (unwind-protect
+           (dolist (pairs (list (list best duplicate other) (list other best duplicate)))
+             (setf (symbol-function 'cl-text-similarity-kit:search-pairs)
+                   (lambda (&rest arguments)
+                     (declare (ignore arguments))
+                     (values pairs nil)))
+             (let ((items (cdr (first (aitools.similarity.application::%rankings units 10)))))
+               (expect (mapcar #'fifth items) :to-equal '(0.8d0 0.4d0))
+               (expect (mapcar #'fourth items) :to-equal '(1 2))))
+        (setf (symbol-function 'cl-text-similarity-kit:search-pairs) search)))))
+
 (describe "similarity pool rankings"
   (it "uses stable pair IDs, merges rankings, and removes judged pairs"
     (let* ((a (cl-text-similarity-kit:make-unit :group "a" :location '("a" 1 1)

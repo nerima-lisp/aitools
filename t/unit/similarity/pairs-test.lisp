@@ -1,4 +1,25 @@
 (in-package #:aitools.similarity.test)
+
+(describe "similar pairs pagination"
+  (it "returns the rest of the same ranking at a nonzero offset"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (loop for name in '("a.txt" "b.txt" "c.txt")
+            for word in '("red" "blue" "green")
+            do (aitools.test.support:write-text
+                (concatenate 'string root "/" name)
+                (format nil "alpha bravo charlie delta echo foxtrot ~A" word)))
+      (let* ((args '("similar" "pairs" "--min" "0"))
+             (full (%run-ok root args))
+             (rest (%run-ok root (append args '("--offset" "1")))))
+        (expect (length (aitools.test.support:envelope-value full "pairs")) :to-equal 3)
+        (expect (length (aitools.test.support:envelope-value rest "pairs")) :to-equal 2)
+        (dolist (side '("a" "b"))
+          (loop for index below 2
+                do (expect (aitools.test.support:envelope-value rest "pairs" index side "path")
+                           :to-equal
+                           (aitools.test.support:envelope-value full "pairs" (1+ index) side "path"))))))))
+
 (describe "similar pairs continuation language"
   (it "retains the language filter in the next command"
     (aitools.test.support:with-workspace (root state :chdir t)
