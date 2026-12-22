@@ -80,6 +80,7 @@
                         (:file "integration/store-tx-scan-equivalence-test")
                         (:file "integration/store-mtime-test")
                         (:file "integration/store-security-test")
+                        (:file "integration/store-lock-recovery-test")
                         (:file "integration/store-security-symlink-limit-test")
                         (:file "integration/store-security-write-test")
                         (:file "integration/store-security-gc-test")

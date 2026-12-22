@@ -78,6 +78,7 @@
                                                           (:file "batch-trace-test")
                                                           (:file "batch-atomic-test")
                                                           (:file "batch-failure-test")
+                                                          (:file "batch-recovery-test" :depends-on ("batch-test"))
                                                           (:file "cli-schema-drift-test")
                                                           (:file "skill-contract-test")
                                                           (:file "runner-failure-report-test")

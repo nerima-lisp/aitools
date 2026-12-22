@@ -1,0 +1,106 @@
+;;;;
+;;;; Another aitools process dying after its commit point while this one is
+;;;; past startup recovery: its edit survives the edits that follow, and the
+;;;; envelope of the command that finished it says so. Helpers come from
+;;;; batch-test.lisp.
+(in-package #:aitools.integration.batch-test)
+
+(defun kill-writer-after-commit-point (old new)
+  "Replace OLD in f.txt from another process that dies right after the commit
+point, before f.txt changes."
+  (let ((pid (aitools.store.test-support:call-in-child-process
+              (lambda ()
+                (aitools.store.test-support:call-with-fault-at
+                 :after-intent
+                 (lambda () (run-aitools (list "edit" "f.txt" "--old" old "--new" new)))
+                 :mode :exit)))))
+    (expect (multiple-value-list (aitools.store.test-support:wait-for-child pid))
+            :to-equal '(:exited 99))))
+
+(defun call-interrupted-after (name interruption thunk)
+  "Call THUNK, running INTERRUPTION once, when the function NAME first returns."
+  (let ((original (fdefinition name))
+        (pending t))
+    (cl-weave:with-mocked-functions
+        (((symbol-function name)
+          (lambda (&rest arguments)
+            (multiple-value-prog1 (apply original arguments)
+              (when pending
+                (setf pending nil)
+                (funcall interruption))))))
+      (funcall thunk))))
+
+(defun recovered-actions (envelope)
+  (map 'list (lambda (entry) (value entry "action")) (value envelope "recovered")))
+
+(defun expect-text-after-next-command (expected)
+  (expect (text "f.txt") :to-equal expected)
+  (expect (run-aitools (list "read" (disk "f.txt"))) :to-be 0)
+  (expect (text "f.txt") :to-equal expected))
+
+(describe "aitools batch beside a writer that dies after its commit point"
+  (it "keeps the element's edit and the other writer's edit"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (put "f.txt" "one two three")
+      (multiple-value-bind (code envelope)
+          (call-interrupted-after
+           'aitools/cli::%dispatch-captured
+           (lambda () (kill-writer-after-commit-point "one" "ONE"))
+           (lambda ()
+             (run-batch (list (list "read" (disk "f.txt"))
+                              (list "edit" "f.txt" "--old" "three" "--new" "THREE")))))
+        (expect code :to-be 0)
+        (expect (statuses (value envelope "results")) :to-equal '("ok" "ok"))
+        (expect (recovered-actions (value envelope "results" 0)) :to-equal '())
+        (expect (recovered-actions (value envelope "results" 1)) :to-equal '("rolled-forward")))
+      (expect-text-after-next-command "ONE two THREE")))
+
+  (it "keeps both edits under --atomic"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (put "f.txt" "one two three")
+      (expect (call-interrupted-after
+               'aitools/cli::%dispatch-captured
+               (lambda () (kill-writer-after-commit-point "one" "ONE"))
+               (lambda ()
+                 (run-batch (list (list "edit" "f.txt" "--old" "three" "--new" "THREE")) "--atomic")))
+              :to-be 0)
+      (expect-text-after-next-command "ONE two THREE")))
+
+  (it "fails the element with environment.io and writes nothing when the record cannot be settled"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (put "f.txt" "one two")
+      (expect (run-aitools '("edit" "f.txt" "--old" "two" "--new" "three")) :to-be 0)
+      (let ((blocker (concatenate 'string
+                                  (aitools.store.application:store-state-directory
+                                   (aitools.store.infrastructure:make-posix-store *root*))
+                                  "/commit/blocker.json")))
+        (multiple-value-bind (code envelope)
+            (call-interrupted-after
+             'aitools/cli::%dispatch-captured
+             (lambda () (sb-posix:mkdir blocker #o700))
+             (lambda ()
+               (run-batch (list (list "read" (disk "f.txt"))
+                                (list "edit" "f.txt" "--old" "one" "--new" "ONE")))))
+          (expect code :to-be 1)
+          (expect (value envelope "error" "code") :to-equal "environment.io")
+          (expect (statuses (value envelope "error" "diagnostics")) :to-equal '("ok" "error")))
+        (expect (text "f.txt") :to-equal "one three")
+        (sb-posix:rmdir blocker)))))
+
+(describe "aitools edit beside a writer that dies between startup recovery and the lock"
+  (it "keeps every edit and reports both recoveries in order"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (put "f.txt" "one two three")
+      (kill-writer-after-commit-point "one" "ONE")
+      (multiple-value-bind (code envelope)
+          (call-interrupted-after
+           'aitools/cli::%recover-invocation-if-needed
+           (lambda () (kill-writer-after-commit-point "two" "TWO"))
+           (lambda () (run-aitools '("edit" "f.txt" "--old" "three" "--new" "THREE"))))
+        (expect code :to-be 0)
+        (expect (recovered-actions envelope) :to-equal '("rolled-forward" "rolled-forward")))
+      (expect-text-after-next-command "ONE TWO THREE"))))
