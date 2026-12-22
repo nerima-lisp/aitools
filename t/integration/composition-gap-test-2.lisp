@@ -51,8 +51,8 @@
           (expect (%json-length object) :to-be nil)))))
 
   (it "rejects a hash table with more than a million entries"
-    (let ((table (make-hash-table :test #'eq :size 1000001)))
-      (dotimes (i 1000001) (setf (gethash i table) 0))
+    (let ((table (make-hash-table :test #'equal :size 1000001)))
+      (dotimes (i 1000001) (setf (gethash (write-to-string i) table) 0))
       (expect (%json-length table) :to-be nil)))
 
   (it "errors when a child dispatch produced no envelope"
