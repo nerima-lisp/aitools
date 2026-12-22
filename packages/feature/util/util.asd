@@ -52,6 +52,7 @@
      (:file "unit/util/flows-test")
      (:file "unit/util/flows-properties-test")
      (:file "unit/util/flow-errors-test")
+     (:file "unit/util/gap-coverage-test")
      (:module "integration" :pathname "integration/" :serial t
       :components
       ((:file "util-cli-test")

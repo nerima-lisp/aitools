@@ -131,6 +131,10 @@
      (:file "unit/edit/command-spec-test")
      (:file "unit/edit/domain-edge-test")
      (:file "unit/edit/pipeline-edge-test")
+     (:file "unit/edit/domain-gap-test")
+     (:file "unit/edit/write-guards-gap-test")
+     (:file "unit/edit/pipeline-gap-test")
+     (:file "unit/edit/apply-gap-test")
      (:file "unit/edit/format-test")
      (:file "unit/edit/format-edge-test")
      (:file "unit/edit/table-test")
@@ -139,6 +143,7 @@
      (:file "unit/edit/archive-symlink-test")
      (:module "yaml-toml-write-tests" :pathname "unit/edit/" :serial t
       :components ((:file "yaml-doc-test")
+                   (:file "yaml-doc-gap-test")
                    (:file "toml-doc-test")
                    (:file "yaml-flows-test")
                    (:file "toml-flows-test")))
