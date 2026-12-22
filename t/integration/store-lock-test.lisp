@@ -10,14 +10,14 @@
   (expect (entry-state-kind (workspace-state store relative)) :not :to-be :absent))
 
 (defun hold-lock-in-child (store hold-seconds)
-  "Fork a child that takes the workspace lock, creates `locked` in the
-workspace, and holds the lock for HOLD-SECONDS. Returns the pid once the
-lock is held."
+  "Fork a child that holds the workspace lock for HOLD-SECONDS and, like a live
+writer, leaves `commit/` alone. Returns the pid once `locked` shows it is held."
   (let ((pid (call-in-child-process
               (lambda ()
-                (with-workspace-lock (store 1000)
-                  (put-file store "locked" "1")
-                  (sleep hold-seconds))))))
+                (aitools.store.application::%call-with-unsettled-workspace-lock/k
+                 store 1000
+                 :on-acquired (lambda () (put-file store "locked" "1") (sleep hold-seconds))
+                 :on-timeout (lambda () (error "child could not take the lock")))))))
     (wait-until-exists store "locked")
     pid))
 

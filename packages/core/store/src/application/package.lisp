@@ -49,6 +49,7 @@
    #:commit-changes/k
    ;; recovery.lisp
    #:recover/k
+   #:pending-intents-p
    #:*recovery-observer*
    #:call-with-workspace-lock/k
    #:with-workspace-lock

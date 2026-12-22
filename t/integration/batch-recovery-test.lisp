@@ -129,6 +129,58 @@ point, before f.txt changes."
         (expect (text "f.txt") :to-equal "one three")
         (sb-posix:rmdir blocker)))))
 
+(describe "aitools batch elements that only read"
+  (it "return the dead writer's committed edit and report its recovery"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (put "f.txt" "one two three")
+      (multiple-value-bind (code envelope)
+          (call-interrupted-after
+           'aitools/cli::%dispatch-captured
+           (lambda () (kill-writer-after-commit-point "one" "ONE"))
+           (lambda ()
+             (run-batch (list (list "read" (disk "f.txt")) (list "read" (disk "f.txt"))))))
+        (expect code :to-be 0)
+        (expect (coerce (value envelope "results" 0 "lines") 'list) :to-equal '("one two three"))
+        (expect (coerce (value envelope "results" 1 "lines") 'list) :to-equal '("ONE two three"))
+        (expect (recovered-actions (value envelope "results" 1)) :to-equal '("rolled-forward")))))
+
+  (it "do not repeat startup recovery while no record is waiting"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (put "f.txt" "one")
+      (let ((recoveries 0)
+            (original #'aitools/cli::%recover-invocation-workspace))
+        (cl-weave:with-mocked-functions
+            (((symbol-function 'aitools/cli::%recover-invocation-workspace)
+              (lambda (root timeout)
+                (incf recoveries)
+                (funcall original root timeout))))
+          (expect (run-batch (list (list "read" (disk "f.txt"))
+                                   (list "edit" "f.txt" "--old" "one" "--new" "two")
+                                   (list "read" (disk "f.txt"))))
+                  :to-be 0))
+        (expect recoveries :to-be 1))))
+
+  (it "fail with environment.io when commit/ cannot be listed"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (put "f.txt" "one")
+      (expect (run-aitools '("edit" "f.txt" "--old" "one" "--new" "two")) :to-be 0)
+      (let ((commit (string-right-trim "/" (directory-namestring (commit-blocker-path)))))
+        (multiple-value-bind (code envelope)
+            (call-interrupted-after
+             'aitools/cli::%dispatch-captured
+             (lambda ()
+               (sb-posix:rmdir commit)
+               (with-open-file (out (sb-ext:parse-native-namestring commit) :direction :output)
+                 (write-string "x" out)))
+             (lambda ()
+               (run-batch (list (list "read" (disk "f.txt")) (list "read" (disk "f.txt"))))))
+          (expect code :to-be 1)
+          (expect (value envelope "error" "code") :to-equal "environment.io")
+          (expect (statuses (value envelope "error" "diagnostics")) :to-equal '("ok" "error")))))))
+
 (describe "aitools edit beside a writer that dies between startup recovery and the lock"
   (it "keeps every edit and reports both recoveries in order"
     (aitools.test.support:with-workspace (*root* state-home :chdir t)
@@ -142,4 +194,23 @@ point, before f.txt changes."
            (lambda () (run-aitools '("edit" "f.txt" "--old" "three" "--new" "THREE"))))
         (expect code :to-be 0)
         (expect (recovered-actions envelope) :to-equal '("rolled-forward" "rolled-forward")))
-      (expect-text-after-next-command "ONE TWO THREE"))))
+      (expect-text-after-next-command "ONE TWO THREE")))
+
+  (it "writes nothing when the record found under the lock cannot be settled"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (put "f.txt" "one")
+      (expect (run-aitools '("edit" "f.txt" "--old" "one" "--new" "two")) :to-be 0)
+      (let ((blocker (commit-blocker-path)))
+        (multiple-value-bind (code envelope)
+            (call-interrupted-after
+             'aitools/cli::%recover-invocation-if-needed
+             (lambda () (sb-posix:mkdir blocker #o700))
+             (lambda () (run-aitools '("edit" "f.txt" "--old" "two" "--new" "three"))))
+          (expect code :to-be 1)
+          (expect (value envelope "error" "code") :to-equal "environment.io")
+          (expect (search "unfinished operation blocker blocks this write"
+                          (value envelope "error" "message"))
+                  :to-be-truthy))
+        (expect (text "f.txt") :to-equal "two")
+        (sb-posix:rmdir blocker)))))

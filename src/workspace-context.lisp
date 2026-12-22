@@ -102,12 +102,21 @@ the :RECOVERY-ERROR keyword marker cannot collide with it."
 (defvar *batch-recovered-identity* nil)
 (defvar *batch-recovery-dirty* nil)
 
+(defun %recovery-pending-p (root)
+  "Whether the workspace at ROOT has a record to recover. A store that cannot be
+listed counts as one, so that recovery reports the failure."
+  (handler-case
+      (aitools.store.application:pending-intents-p (%open-invocation-store root))
+    (aitools.store.application:store-io-error () t)))
+
 (defun %recover-invocation-if-needed (root timeout)
+  "Startup recovery for ROOT. A `batch` element of the same workspace skips it
+unless an earlier element failed or a record is waiting."
   (let ((same (and root *batch-recovered-root*
                    (equal root *batch-recovered-root*)
                    *invocation-root-identity*
                    (equal *invocation-root-identity* *batch-recovered-identity*))))
-    (if (and same (not *batch-recovery-dirty*))
+    (if (and same (not *batch-recovery-dirty*) (not (%recovery-pending-p root)))
         nil
         (let ((outcome (%recover-invocation-workspace root timeout)))
           (when (and same (not (eq outcome :busy))

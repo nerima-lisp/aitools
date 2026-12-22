@@ -155,7 +155,7 @@ record, and return the path the recovery repair must name."
              (marker (disk "locked"))
              (pid (call-in-child-process
                    (lambda ()
-                     (aitools.store.application:call-with-workspace-lock/k
+                     (aitools.store.application::%call-with-unsettled-workspace-lock/k
                       store 1000
                       :on-acquired (lambda () (put "locked" "1") (sleep 30))
                       :on-timeout (lambda () (error "child could not take the lock")))))))
