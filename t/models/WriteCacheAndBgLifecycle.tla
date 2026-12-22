@@ -6,7 +6,10 @@ EXTENDS Naturals, TLC
 \*    - External writers may mutate disk whenever the workspace lock is free.
 \*    - While a writer holds the workspace lock, its disk-view cache memoizes (content, hash) from 1 read,
 \*      invalidating on commit/release so no stale read or guard bypass can occur.
-\*    - Crash before vs after commit intent preserves atomicity under recover/k.
+\*    - A crash before or after the commit point leaves the dead writer's record in commit/ (pendingState).
+\*      Startup recovery (RecoveryRun) may finish before that crash, so the next writer can take the lock
+\*      with the record still pending. It settles the record (WriterSettlePending) before it reads the disk.
+\*    - An edit made by a program other than aitools while a record is pending is outside this model.
 \* 2. POSIX process-group background job (`bg`) lifecycle under leader exit, surviving descendants,
 \*    and OS PID wraparound:
 \*    - Preserves stopping surviving process-group descendants (-pid) after the leader writes bg/<id>.exit
@@ -21,8 +24,10 @@ VARIABLES
   lockHolder,        \* "none" | "writer"
   cacheVer,          \* 0 (empty) or cached diskVer held by writer's locked disk-view
   expectedVer,       \* Guard (--expect-hash) version held by writer (1..MaxVer)
-  intentState,       \* "none" | "incomplete" | "complete"
+  intentState,       \* "none" | "incomplete" | "complete": the record of the writer holding the lock
   intentTargetVer,   \* Version recorded in commit intent (0..MaxVer)
+  pendingState,      \* "none" | "incomplete" | "complete": the record a dead writer left behind
+  pendingTargetVer,  \* Version recorded in that record (0..MaxVer)
   \* bg lifecycle variables:
   bgExitWritten,     \* TRUE once supervisor wrote bg/<id>.exit for leader exit
   bgRecordedStart,   \* Kernel start generation of leader recorded at bg start (1)
@@ -31,7 +36,7 @@ VARIABLES
   osPidStart,        \* Start generation of current process at numeric pid (0, 1, or 2)
   wrongSignalSent    \* TRUE if bg stop ever signaled "reused_other_session"
 
-vars == <<diskVer, lockHolder, cacheVer, expectedVer, intentState, intentTargetVer,
+vars == <<diskVer, lockHolder, cacheVer, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer,
           bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
 
 Init ==
@@ -41,6 +46,8 @@ Init ==
   /\ expectedVer \in 1..MaxVer
   /\ intentState = "none"
   /\ intentTargetVer = 0
+  /\ pendingState = "none"
+  /\ pendingTargetVer = 0
   /\ bgExitWritten = FALSE
   /\ bgRecordedStart = 1
   /\ bgDescendantAlive \in {FALSE, TRUE}
@@ -50,25 +57,42 @@ Init ==
 
 ExternalWrite ==
   /\ lockHolder = "none"
-  /\ intentState = "none"
+  /\ pendingState = "none"
   /\ diskVer < MaxVer
   /\ diskVer' = diskVer + 1
-  /\ UNCHANGED <<lockHolder, cacheVer, expectedVer, intentState, intentTargetVer,
+  /\ UNCHANGED <<lockHolder, cacheVer, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer,
                  bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
 
 WriterAcquireLock ==
   /\ lockHolder = "none"
-  /\ intentState = "none"
   /\ lockHolder' = "writer"
   /\ cacheVer' = 0
-  /\ UNCHANGED <<diskVer, expectedVer, intentState, intentTargetVer,
+  /\ UNCHANGED <<diskVer, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer,
+                 bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
+
+WriterSettlePending ==
+  /\ lockHolder = "writer"
+  /\ pendingState # "none"
+  /\ diskVer' = IF pendingState = "complete" THEN pendingTargetVer ELSE diskVer
+  /\ pendingState' = "none"
+  /\ pendingTargetVer' = 0
+  /\ UNCHANGED <<lockHolder, cacheVer, expectedVer, intentState, intentTargetVer,
+                 bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
+
+\* The record could not be settled: the writer releases the lock having read and written nothing.
+WriterSettleFails ==
+  /\ lockHolder = "writer"
+  /\ pendingState # "none"
+  /\ lockHolder' = "none"
+  /\ UNCHANGED <<diskVer, cacheVer, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer,
                  bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
 
 WriterPopulateCache ==
   /\ lockHolder = "writer"
+  /\ pendingState = "none"
   /\ cacheVer = 0
   /\ cacheVer' = diskVer
-  /\ UNCHANGED <<diskVer, lockHolder, expectedVer, intentState, intentTargetVer,
+  /\ UNCHANGED <<diskVer, lockHolder, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer,
                  bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
 
 WriterGuardReject ==
@@ -78,7 +102,7 @@ WriterGuardReject ==
   /\ cacheVer' = 0
   /\ lockHolder' = "none"
   /\ expectedVer' = diskVer
-  /\ UNCHANGED <<diskVer, intentState, intentTargetVer,
+  /\ UNCHANGED <<diskVer, intentState, intentTargetVer, pendingState, pendingTargetVer,
                  bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
 
 WriterStageIncompleteIntent ==
@@ -89,14 +113,14 @@ WriterStageIncompleteIntent ==
   /\ diskVer < MaxVer
   /\ intentState' = "incomplete"
   /\ intentTargetVer' = cacheVer + 1
-  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer,
+  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, pendingState, pendingTargetVer,
                  bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
 
 WriterSealCompleteIntent ==
   /\ lockHolder = "writer"
   /\ intentState = "incomplete"
   /\ intentState' = "complete"
-  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, intentTargetVer,
+  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, intentTargetVer, pendingState, pendingTargetVer,
                  bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
 
 WriterCompleteAndRelease ==
@@ -107,25 +131,29 @@ WriterCompleteAndRelease ==
   /\ intentTargetVer' = 0
   /\ cacheVer' = 0
   /\ lockHolder' = "none"
-  /\ UNCHANGED <<expectedVer, bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
+  /\ UNCHANGED <<expectedVer, pendingState, pendingTargetVer, bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
 
 WriterCrash ==
   /\ lockHolder = "writer"
   /\ lockHolder' = "none"
   /\ cacheVer' = 0
-  /\ UNCHANGED <<diskVer, expectedVer, intentState, intentTargetVer,
+  /\ pendingState' = IF intentState # "none" THEN intentState ELSE pendingState
+  /\ pendingTargetVer' = IF intentState # "none" THEN intentTargetVer ELSE pendingTargetVer
+  /\ intentState' = "none"
+  /\ intentTargetVer' = 0
+  /\ UNCHANGED <<diskVer, expectedVer,
                  bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
 
 RecoveryRun ==
   /\ lockHolder = "none"
-  /\ intentState # "none"
-  /\ IF intentState = "complete"
-       THEN /\ diskVer' = intentTargetVer
+  /\ pendingState # "none"
+  /\ IF pendingState = "complete"
+       THEN /\ diskVer' = pendingTargetVer
        ELSE /\ diskVer' = diskVer
-  /\ intentState' = "none"
-  /\ intentTargetVer' = 0
+  /\ pendingState' = "none"
+  /\ pendingTargetVer' = 0
   /\ cacheVer' = 0
-  /\ UNCHANGED <<lockHolder, expectedVer,
+  /\ UNCHANGED <<lockHolder, expectedVer, intentState, intentTargetVer,
                  bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
 
 \* --- POSIX bg process-group transitions ---
@@ -133,20 +161,20 @@ BgLeaderExits ==
   /\ osPidState = "bg_leader"
   /\ osPidState' = "dead"
   /\ osPidStart' = 0
-  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, intentState, intentTargetVer,
+  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer,
                  bgExitWritten, bgRecordedStart, bgDescendantAlive, wrongSignalSent>>
 
 BgDescendantExits ==
   /\ bgDescendantAlive
   /\ bgDescendantAlive' = FALSE
-  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, intentState, intentTargetVer,
+  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer,
                  bgExitWritten, bgRecordedStart, osPidState, osPidStart, wrongSignalSent>>
 
 BgSupervisorWritesExit ==
   /\ osPidState \in {"dead", "reused_other_session"}
   /\ ~bgExitWritten
   /\ bgExitWritten' = TRUE
-  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, intentState, intentTargetVer,
+  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer,
                  bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
 
 \* POSIX kernel rule: numeric PID cannot be allocated to a new process while pgid == pid still has any live member
@@ -155,7 +183,7 @@ OsPidReused ==
   /\ ~bgDescendantAlive
   /\ osPidState' = "reused_other_session"
   /\ osPidStart' = 2
-  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, intentState, intentTargetVer,
+  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer,
                  bgExitWritten, bgRecordedStart, bgDescendantAlive, wrongSignalSent>>
 
 \* Hardened POSIX group-alive predicate:
@@ -178,18 +206,20 @@ BgStop ==
             /\ bgDescendantAlive' = FALSE
        ELSE /\ wrongSignalSent' = wrongSignalSent
             /\ UNCHANGED <<osPidState, osPidStart, bgDescendantAlive>>
-  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, intentState, intentTargetVer,
+  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer,
                  bgExitWritten, bgRecordedStart>>
 
 StutterAtCap ==
   /\ diskVer = MaxVer
   /\ lockHolder = "none"
-  /\ intentState = "none"
+  /\ pendingState = "none"
   /\ UNCHANGED vars
 
 Next ==
   \/ ExternalWrite
   \/ WriterAcquireLock
+  \/ WriterSettlePending
+  \/ WriterSettleFails
   \/ WriterPopulateCache
   \/ WriterGuardReject
   \/ WriterStageIncompleteIntent
@@ -204,8 +234,11 @@ Next ==
   \/ BgStop
   \/ StutterAtCap
 
+\* Writers may take the lock and crash repeatedly, which disables RecoveryRun again and again, so weak
+\* fairness is not enough: recovery that keeps getting the free lock must eventually run to completion.
 Fairness ==
-  /\ WF_vars(RecoveryRun)
+  /\ SF_vars(RecoveryRun)
+  /\ WF_vars(WriterSettlePending)
   /\ WF_vars(WriterCompleteAndRelease)
   /\ WF_vars(WriterGuardReject)
 
@@ -217,8 +250,14 @@ InvCacheScopedToLock ==
 InvCacheCoherentWithDisk ==
   (lockHolder = "writer" /\ cacheVer # 0) => (cacheVer = diskVer)
 
+\* Rolling either record forward advances the disk by exactly the edit it holds. A writer that skipped
+\* WriterSettlePending would advance diskVer under the pending record and break the second conjunct.
 InvIntentGuarded ==
-  (intentState # "none") => (intentTargetVer = diskVer + 1)
+  /\ (intentState # "none") => (intentTargetVer = diskVer + 1)
+  /\ (pendingState # "none") => (pendingTargetVer = diskVer + 1)
+
+InvPendingSettledBeforeRead ==
+  (lockHolder = "writer" /\ (cacheVer # 0 \/ intentState # "none")) => (pendingState = "none")
 
 \* Safety Invariant 4: bg stop never signals a reused PID, while surviving descendants remain stoppable after .exit
 InvNoPidReuseKill ==
@@ -227,6 +266,6 @@ InvNoPidReuseKill ==
   /\ ((osPidState = "dead" /\ bgDescendantAlive) => BgConsideredRunning)
 
 EventualRecovery ==
-  []((intentState # "none" /\ lockHolder = "none") => <>(intentState = "none"))
+  []((pendingState # "none" /\ lockHolder = "none") => <>(pendingState = "none"))
 
 =============================================================================
