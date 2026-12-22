@@ -27,10 +27,10 @@
            (candidate (aitools.workspace.application::%make-scan-entry "mode" "/r/mode" entry)))
       (expect (scan-entry-mode candidate) :to-be #o640)))
   (it "never classifies a path outside the root as ignored"
-    (let* ((host (repo-host '(("a.log" . ""))))
+    (let* ((host (repo-host (list (cons "a.log" ""))))
            (root (resolved-root host)))
       (expect (multiple-value-list (workspace-path-ignored-p host root "/elsewhere"))
-              :to-equal '(nil :gitignore)))))
+              :to-equal (list nil :gitignore)))))
 
 (describe "workspace scan exit and default limit"
   (it "stops a work batch after the first emitted result"
@@ -63,32 +63,29 @@
        :on-error (constantly nil))
       (expect seen :to-equal '("a/child"))
       (expect completed :to-equal '(:gitignore t))))
-  (it "uses the default large-file limit"
-    (let* ((base (repo-host '(("large" . ""))))
-           (host
-             (make-workspace-boundaries
-              :list-directory
-              (lambda (path)
-                (multiple-value-bind (entries readable)
-                    (host-list-directory base path)
-                  (values
-                   (mapcar (lambda (entry)
-                             (if (string= (workspace-entry-name entry) "large")
-                                 (make-workspace-entry
-                                  :name "large" :kind :file
-                                  :size (1+ +default-skip-larger-than+))
-                                 entry))
-                           entries)
-                   readable)))
-              :stat (lambda (path) (host-stat base path))
-              :read-link (lambda (path) (host-read-link base path))
-              :read-octets (lambda (path) (host-read-octets base path))
-              :environment (cl-boundary-kit:boundary-context-require base :environment)
-              :working-directory (cl-boundary-kit:boundary-context-require base :working-directory)
-              :home-directory (lambda () (host-home-directory base))))
-           (skipped nil))
-      (expect (scan-paths host (resolved-root host)
-                          :on-skip (lambda (entry reason)
-                                     (push (list (scan-entry-path entry) reason) skipped)))
-              :to-equal nil)
-      (expect skipped :to-equal '(("large" :too-large))))))
+  (it "accepts the default size limit and rejects the next byte"
+      (loop for size from (1- +default-skip-larger-than+) to (1+ +default-skip-larger-than+)
+            do (let* ((base (repo-host (list (cons "large" ""))))
+                      (host (make-workspace-boundaries
+                             :list-directory
+                             (lambda (path)
+                               (multiple-value-bind (entries readable) (host-list-directory base path)
+                                 (values (mapcar (lambda (entry)
+                                                   (if (string= (workspace-entry-name entry) "large")
+                                                       (make-workspace-entry :name "large" :kind :file :size size)
+                                                     entry))
+                                                 entries)
+                                         readable)))
+                             :stat (lambda (path) (host-stat base path))
+                             :read-link (lambda (path) (host-read-link base path))
+                             :read-octets (lambda (path) (host-read-octets base path))
+                             :environment (cl-boundary-kit:boundary-context-require base :environment)
+                             :working-directory (cl-boundary-kit:boundary-context-require base :working-directory)
+                             :home-directory (lambda () (host-home-directory base))))
+                      (skipped nil))
+                 (expect (scan-paths host (resolved-root host)
+                                     :on-skip (lambda (entry reason)
+                                                (push (list (scan-entry-path entry) reason) skipped)))
+                         :to-equal (if (> size +default-skip-larger-than+) nil (list "large")))
+                 (expect skipped :to-equal
+                         (if (> size +default-skip-larger-than+) (list (list "large" :too-large)) nil))))))

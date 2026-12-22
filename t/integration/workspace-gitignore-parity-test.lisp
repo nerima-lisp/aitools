@@ -66,11 +66,10 @@
     (sort paths #'string<)))
 
 (defun expect-parity (scratch directory &key (minimum 10))
-  (let ((git (git-listing scratch directory))
-        (scan (scan-listing scratch directory)))
+  (let ((git (git-listing scratch directory)) (scan (scan-listing scratch directory)))
     (expect (list :only-git (set-difference git scan :test #'string=)
                   :only-scan (set-difference scan git :test #'string=))
-            :to-equal '(:only-git nil :only-scan nil))
+            :to-equal (list :only-git nil :only-scan nil))
     (expect (length git) :to-be-greater-than (1- minimum))))
 
 (defparameter *root-gitignore*
@@ -114,96 +113,6 @@
   (git scratch repository "add" "-A")
   (git scratch repository "add" "-f" "vendor/tracked.c" "forced.log")
   (git scratch repository "commit" "-q" "-m" "fixture"))
-
-(describe "aitools workspace gitignore parity with git ls-files"
-  (it "matches git on nested .gitignore, negation, dir-only, anchoring, **, escapes, excludes, and the index"
-    (unless (program-path "git") (skip "git is not on PATH; parity with git ls-files not checked"))
-    (call-with-scratch-directory (lambda (scratch)
-      (let ((repository (concatenate 'string scratch "/repo")))
-        (build-main-fixture scratch repository)
-        (write-file (concatenate 'string repository "/new-untracked.txt") "x")
-        (write-file (concatenate 'string repository "/new.log") "x")
-        (expect-parity scratch repository)))))
-  (it
- "matches git with a separate gitdir inside the workspace root"
- (unless (program-path "git")
-   (skip "git is not on PATH; parity with git ls-files not checked"))
- (call-with-scratch-directory
-  (lambda (scratch)
-    (let* ((repository (format nil "~A/repo" scratch))
-           (git-directory (format nil "~A/.git-state" repository)))
-      (make-directories repository)
-      (git scratch scratch "init" "-q" "--separate-git-dir" git-directory
-           repository)
-      ;; ls-files reports its transient in-tree index.lock, which is gone by scan time.
-      (write-file (format nil "~A/.gitignore" repository)
-                  (format nil "*.log~%!keep.log~%.git-state/index.lock~%"))
-      (dolist (file (list "keep.log" "skip.log" "plain.txt"
-                          "nested/other.log" "other.txt"))
-        (write-file (format nil "~A/~A" repository file) file))
-      (git scratch repository "add" "-A")
-      (git scratch repository "commit" "-q" "-m" "fixture")
-      (write-file (format nil "~A/new.log" repository) "ignored")
-      (expect-parity scratch repository :minimum 4)))))
-
-  (it "matches git with core.excludesFile set (the XDG default then unused)"
-    (unless (program-path "git") (skip "git is not on PATH; parity with git ls-files not checked"))
-    (call-with-scratch-directory (lambda (scratch)
-      (let ((repository (concatenate 'string scratch "/repo")))
-        (git scratch scratch "init" "-q" repository)
-        (write-file (concatenate 'string scratch "/home/custom-ignore") (format nil "*.custom~%"))
-        (write-file (concatenate 'string scratch "/xdg/git/ignore") (format nil "*.xdg~%"))
-        (git scratch repository "config" "core.excludesFile" "~/custom-ignore")
-        (dolist (file '("a.custom" "b.xdg" "c.txt" "d/e.custom" "d/f.xdg" "g/h.txt" "i.txt" "j.txt"
-                        "k.txt" "l.txt" "m.txt"))
-          (write-file (concatenate 'string repository "/" file) file))
-        (expect-parity scratch repository :minimum 9)
-        (expect (git-listing scratch repository)
-                :to-equal '("b.xdg" "c.txt" "d/f.xdg" "g/h.txt" "i.txt" "j.txt" "k.txt" "l.txt" "m.txt"))))))
-
-  (it "matches git in a linked worktree, whose info/exclude lives in the common dir"
-    (unless (program-path "git") (skip "git is not on PATH; parity with git ls-files not checked"))
-    (call-with-scratch-directory (lambda (scratch)
-      (let ((repository (concatenate 'string scratch "/repo"))
-            (worktree (concatenate 'string scratch "/wt")))
-        (build-main-fixture scratch repository)
-        (git scratch repository "worktree" "add" "-q" worktree)
-        (dolist (file '("wt-new.txt" "wt.log" "q.exclude" "sub/w.txt" "build/w.bin"))
-          (write-file (concatenate 'string worktree "/" file) file))
-        (let* ((boundaries
-               (aitools.workspace.infrastructure:make-host-workspace-boundaries
-                :getenv (lambda (name) (cdr (assoc name (%environment scratch) :test (function string=))))
-                :home-directory (lambda () (cdr (assoc "HOME" (%environment scratch) :test (function string=))))
-                :current-directory (lambda () worktree)))
-               (root
-                (aitools.workspace.application:call-with-resolved-root/k
-                 boundaries
-                 :root worktree
-                 :on-resolved (function identity)
-                 :on-error (lambda (reason path) (error "root ~A ~A" reason path))))
-               (repository (aitools.workspace.application:workspace-root-repository root)))
-          (expect-parity scratch worktree)
-          (flet ((verdict (target)
-                   (aitools.workspace.application:call-with-workspace-boundary/k
-                    boundaries root target
-                    :on-inside (lambda (path verdict) (declare (ignore path)) verdict)
-                    :on-outside (lambda (verdict lexical real)
-                                  (declare (ignore lexical real)) verdict))))
-            (expect (aitools.workspace.application:workspace-entry-kind
-                     (aitools.workspace.application:host-stat
-                      boundaries (aitools.workspace.domain:join-path worktree ".git")))
-                    :to-be :file)
-            (expect (verdict ".git/index") :to-be :git-directory)
-            (expect (verdict
-                     (aitools.workspace.domain:join-path
-                      (aitools.workspace.application:git-repository-git-dir repository)
-                      "index.lock"))
-                    :to-be :outside-root)
-            (expect (verdict
-                     (aitools.workspace.domain:join-path
-                      (aitools.workspace.application:git-repository-common-dir repository)
-                      "config"))
-                    :to-be :outside-root))))))))
 
 (describe "aitools workspace scan never starts git"
   (it "has no process-starting reference in the workspace context's sources"

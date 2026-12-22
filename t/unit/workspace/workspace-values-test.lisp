@@ -151,7 +151,7 @@
                   (type-error () t))
                 :to-be-truthy)))))
 
-(describe "workspace value defaults through dynamic calls"
+(describe "workspace value defaults and invalid values"
   (it "evaluates default slots and rejects invalid values through APPLY"
     (let* ((context (apply #'aitools.workspace.application::make-ignore-context nil))
            (invalid (make-hash-table :test (function eq))))

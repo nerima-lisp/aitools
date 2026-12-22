@@ -1,0 +1,31 @@
+(in-package #:aitools.workspace.test)
+
+(describe "aitools.workspace.application generated worker batches"
+  (it "uses a pool only for multi-item batches and reuses it"
+    (dolist (count '(1 2))
+      (let* ((thread (cl-concurrent-kit:current-thread))
+             (original-count #'aitools.workspace.infrastructure:processor-count)
+             (original-create #'cl-concurrent-kit:make-executor)
+             (original-map #'cl-concurrent-kit:executor-map)
+             (original-shutdown #'cl-concurrent-kit:shutdown-executor)
+             (created 0) (shutdown 0)
+             (items (loop for i below count collect i)))
+        (cl-weave:with-mocked-functions
+            (((symbol-function 'aitools.workspace.infrastructure:processor-count)
+              (lambda () (if (eq thread (cl-concurrent-kit:current-thread)) 2 (funcall original-count))))
+             ((symbol-function 'cl-concurrent-kit:make-executor)
+              (lambda (&rest args) (if (eq thread (cl-concurrent-kit:current-thread))
+                                      (progn (incf created) :fake-executor)
+                                      (apply original-create args))))
+             ((symbol-function 'cl-concurrent-kit:executor-map)
+              (lambda (executor fn args) (if (eq thread (cl-concurrent-kit:current-thread))
+                                            (mapcar fn args) (funcall original-map executor fn args))))
+             ((symbol-function 'cl-concurrent-kit:shutdown-executor)
+              (lambda (executor &rest args) (if (eq thread (cl-concurrent-kit:current-thread))
+                                                (incf shutdown) (apply original-shutdown executor args)))))
+          (expect (aitools.workspace.infrastructure:call-with-ordered-mapper
+                   (lambda (mapper) (list (funcall mapper #'1+ items)
+                                          (funcall mapper #'1- items))))
+                  :to-equal (list (mapcar #'1+ items) (mapcar #'1- items))))
+        (expect created :to-be (if (= count 1) 0 1))
+        (expect shutdown :to-be (if (= count 1) 0 1))))))
