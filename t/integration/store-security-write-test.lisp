@@ -295,3 +295,19 @@
            (expect (anchor home home)
                    :to-equal (list real-base (concatenate 'string real-base "/aitools"))))))
      :io nil)))
+
+(describe "aitools.store state directory under the root"
+  (it "refuses every spelling of it that a case-insensitive volume opens"
+    (call-with-temp-store
+     (lambda (store)
+       (let* ((root (store-root store))
+              (base (subseq root 0 (position #\/ root :from-end t)))
+              (outer (make-store (store-boundaries store) base
+                                 (concatenate 'string base "/state"))))
+         (dolist (name (list "aitools" "AITOOLS" (concatenate 'string "aitool" (string (code-char #x17F)))))
+           (expect (aitools.store.application::%path-violation
+                    outer (format nil "state/~A/ws/commit/forged.json" name))
+                   :to-equal "is inside the aitools state directory"))
+         (expect (aitools.store.application::%path-violation outer "state/aitools-other/x")
+                 :to-be nil)))
+     :io nil)))

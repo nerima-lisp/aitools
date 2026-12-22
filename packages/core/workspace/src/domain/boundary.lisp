@@ -132,7 +132,10 @@ precedence over the temporary-area exception."
           (path-inside-p temporary-root real-target)
           (string/= temporary-root real-target))
      :temporary)
-    ((and real-state-root (path-inside-p real-state-root real-target))
+    ((and real-state-root
+          (git-metadata-path-inside-p
+           real-state-root real-target
+           :name-fold-function name-fold-function))
      :state-directory)
     ((not (path-inside-p real-root real-target))
      (if (path-inside-p root target) :symlink-escape :outside-root))

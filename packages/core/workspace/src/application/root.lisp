@@ -105,6 +105,10 @@ or NIL. START is absolute and normalized."
 (defun %git-metadata-path-inside-p (directory candidate)
   (aitools.workspace.domain:git-metadata-path-inside-p
    directory candidate :name-fold-function (function %git-name-fold)))
+(defun protected-directory-contains-p (directory candidate)
+  "True when CANDIDATE is DIRECTORY or lies below it, comparing names as a
+case-insensitive volume would, so another spelling of DIRECTORY is inside too."
+  (%git-metadata-path-inside-p directory candidate))
 (defun %git-common-root-entry-target-inside-root-p (common-directory root entry-path entry-target)
   (and (%git-metadata-path-inside-p root entry-target)
        (or (not (%git-metadata-path-inside-p common-directory entry-target))
