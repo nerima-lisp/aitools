@@ -50,6 +50,7 @@
      (:file "unit/process/domain-coverage-test")
      (:file "unit/process/flows-test")
      (:file "unit/process/flows-bg-control-test")
+     (:file "unit/process/flows-bg-legacy-record-test")
      (:file "unit/process/flows-bg-wait-control-test")
      (:file "unit/process/flows-bg-error-test")
      (:file "unit/process/signal-flow-test")

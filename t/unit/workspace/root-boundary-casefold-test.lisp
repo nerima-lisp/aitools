@@ -190,3 +190,17 @@
                      :to-be :identity-match)
              (expect (boundary-verdict host root "pre-commit")
                      :to-be :git-directory))))))))
+
+(describe "aitools.workspace state directory spellings"
+  (it "refuses another spelling of the state directory that a case-insensitive volume opens"
+    (let* ((host (make-fake-workspace-boundaries :directories '("/home/u/.local/state/aitools/ws-id/tmp")))
+           (root (resolved-root host :root "/home/u"))
+           (state "/home/u/.local/state/aitools")
+           (long-s (string (code-char #x17F))))
+      (flet ((verdict (target)
+               (boundary-verdict host root target :state-root state)))
+        (expect (verdict ".local/state/AITOOLS/ws-id/commit/forged.json") :to-be :state-directory)
+        (expect (verdict (concatenate 'string ".local/state/aitool" long-s "/ws-id/lock"))
+                :to-be :state-directory)
+        (expect (verdict ".local/STATE/aitools") :to-be :state-directory)
+        (expect (verdict ".local/state/AITOOLS-other/x") :to-be :inside)))))
