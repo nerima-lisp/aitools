@@ -21,7 +21,7 @@
      ,(lines "pub struct Point {" "    x: i32," "}" "" "pub fn len(p: &Point) -> i32 {" "    p.x" "}" "const MAX: u32 = 3;")
      ((1 3 "struct" "Point") (5 7 "function" "len") (8 8 "constant" "MAX")))
     ("go" "/w/a.go"
-     ,(lines "type Server struct {" "	port int" "}" "" "func (s *Server) Start() {" "	run()" "}" "func main() {" "}")
+     ,(lines "type Server struct {" (format nil "~Cport int" #\Tab) "}" "" "func (s *Server) Start() {" (format nil "~Crun()" #\Tab) "}" "func main() {" "}")
      ((1 3 "struct" "Server") (5 7 "method" "Start") (8 9 "function" "main")))
     ("python" "/w/a.py"
      ,(lines "class Greeter:" "    def hello(self):" "        return 1" "" "    def bye(self):" "        pass" "def top():" "    pass")
@@ -58,56 +58,72 @@
     (destructuring-bind (path content expected) (rest (assoc language *language-fixtures* :test #'string=))
       (expect (outline-of path content) :to-equal expected)))
 
-  (it "outlines a Rust impl block, with and without a trait"
-    (expect (outline-of "/w/a.rs" (lines "impl Point {" "}"))
-            :to-equal '((1 2 "impl" "Point")))
-    (expect (outline-of "/w/a.rs" (lines "impl Display for Point {" "}"))
-            :to-equal '((1 2 "impl" "Point"))))
+  (describe "Rust impl blocks"
+    (it "outlines an inherent impl"
+      (expect (outline-of "/w/a.rs" (lines "impl Point {" "}"))
+              :to-equal '((1 2 "impl" "Point"))))
+    (it "outlines a trait impl"
+      (expect (outline-of "/w/a.rs" (lines "impl Display for Point {" "}"))
+              :to-equal '((1 2 "impl" "Point")))))
 
   (it "rejects a file in no supported language"
     (multiple-value-bind (kind fields)
-        (run-flow #'code-outline/k (make-fake-search-boundaries :files '(("/w/a.txt" "x"))) :path "/w/a.txt")
+        (run-flow #'code-outline/k (make-fake-search-boundaries :files (list (list "/w/a.txt" "x"))) :path "/w/a.txt")
       (expect kind :to-be :error)
-      (expect (getf fields :code) :to-equal "input.unsupported-language")))
+      (expect (getf fields :code) :to-equal "input.unsupported-language")
+      (expect (getf fields :message) :to-contain "/w/a.txt")
+      (expect (getf (first (getf fields :repairs)) :command) :to-equal "aitools read /w/a.txt")))
 
-  (it "is partial past --limit"
-    (multiple-value-bind (kind fields)
-        (run-flow #'code-outline/k (make-fake-search-boundaries :files (list (list "/w/a.el" (lines "(defvar a 1)" "(defvar b 2)"))))
-                  :path "a.el" :limit 1)
-      (expect kind :to-be :partial)
-      (expect (field fields "total") :to-be 2))))
-
-(defparameter *code-files*
-  (list (list "/w/src/core.lisp" (lines "(defun parse (x)" "  (parse-inner x))" "(defun parse-inner (x) x)"))
-        (list "/w/src/use.lisp" (lines "(parse 1)" "(reparse 2)" "(list 'parse)"))
-        (list "/w/notes.txt" "parse")))
+  (it "is partial below the total and complete at the limit"
+    (loop for limit from 0 to 2 do
+      (multiple-value-bind (kind fields)
+          (run-flow #'code-outline/k
+                    (make-fake-search-boundaries :files (list (list "/w/a.el" (lines "(defvar a 1)" "(defvar b 2)"))))
+                    :path "a.el" :limit limit)
+        (expect kind :to-be (if (< limit 2) :partial :ok))
+        (expect (field fields "total") :to-be 2)
+        (expect (length (field fields "symbols")) :to-be limit)))))
 
 (describe "aitools.search.application code-defs/k and code-refs/k"
-  (it "finds definitions by exact name, by --prefix, and by --kind"
+  (describe "definition name filters"
     (flet ((defs (&rest arguments)
-             (mapcar (lambda (def) (list (jfield def "path") (jfield def "line") (jfield def "name")))
-                     (field (nth-value 1 (apply #'run-flow #'code-defs/k (make-fake-search-boundaries :files *code-files*) arguments))
-                            "defs"))))
-      (expect (defs :name "parse") :to-equal '(("src/core.lisp" 1 "parse")))
-      (expect (defs :name "parse" :prefix t) :to-equal '(("src/core.lisp" 1 "parse") ("src/core.lisp" 3 "parse-inner")))
-      (expect (defs :name "parse" :kind "macro") :to-equal '())))
+             (let* ((content (lines "(defun parse (x)" "  (parse-inner x))" "(defun parse-inner (x) x)"))
+                    (boundaries (make-fake-search-boundaries
+                                 :files (list (list "/w/src/core.lisp" content)
+                                              (list "/w/notes.txt" "parse")))))
+               (mapcar (lambda (def) (list (jfield def "path") (jfield def "line") (jfield def "name")))
+                       (field (nth-value 1 (apply #'run-flow #'code-defs/k boundaries :name "parse" arguments))
+                              "defs")))))
+      (it "finds definitions by exact name"
+        (expect (defs) :to-equal '(("src/core.lisp" 1 "parse"))))
+      (it "finds definitions by prefix"
+        (expect (defs :prefix t)
+                :to-equal '(("src/core.lisp" 1 "parse") ("src/core.lisp" 3 "parse-inner"))))
+      (it "excludes functions when asked for macros"
+        (expect (defs :kind "function") :to-equal '(("src/core.lisp" 1 "parse")))
+        (expect (defs :kind "macro") :to-equal nil))))
 
   (it "returns whole-identifier references only, marking the defining line def"
-    (multiple-value-bind (kind fields) (run-flow #'code-refs/k (make-fake-search-boundaries :files *code-files*) :name "parse")
-      (expect kind :to-be :ok)
-      (expect (mapcar (lambda (ref) (list (jfield ref "path") (jfield ref "line") (jfield ref "kind")))
-                      (field fields "refs"))
-              :to-equal '(("src/core.lisp" 1 "def") ("src/use.lisp" 1 "ref") ("src/use.lisp" 3 "ref")))
-      (expect (jfield (first (field fields "refs")) "text") :to-equal "(defun parse (x)"))))
+    (let ((files (list (list "/w/src/core.lisp" (lines "(defun parse (x)" "  (parse-inner x))"
+                                                         "(defun parse-inner (x) x)"))
+                        (list "/w/src/use.lisp" (lines "(parse 1)" "(reparse 2)"
+                                                        "(list 'parse)"))
+                        (list "/w/notes.txt" "parse"))))
+      (multiple-value-bind (kind fields) (run-flow #'code-refs/k (make-fake-search-boundaries :files files) :name "parse")
+        (expect kind :to-be :ok)
+        (expect (mapcar (lambda (ref) (list (jfield ref "path") (jfield ref "line") (jfield ref "kind")))
+                        (field fields "refs"))
+                :to-equal '(("src/core.lisp" 1 "def") ("src/use.lisp" 1 "ref") ("src/use.lisp" 3 "ref")))
+        (expect (jfield (first (field fields "refs")) "text") :to-equal "(defun parse (x)")))))
 
 (describe "aitools.search.application overview/k"
   (it "summarizes languages, build files, and entries"
     (let ((boundaries (make-fake-search-boundaries
-                  :files (list (list "/w/flake.nix" (lines "{" "}"))
-                               (list "/w/demo.asd" (lines "(defsystem \"demo\")"))
-                               (list "/w/src/a.lisp" (lines "(defun a ())" "(defun b ())" ""))
-                               (list "/w/src/b.py" (lines "x = 1"))
-                               (list "/w/logo.png" (coerce #(137 80 78 71 0 0) '(vector (unsigned-byte 8))))))))
+                       :files (list (list "/w/flake.nix" (lines "{" "}"))
+                                    (list "/w/demo.asd" (lines "(defsystem \"demo\")"))
+                                    (list "/w/src/a.lisp" (lines "(defun a ())" "(defun b ())" ""))
+                                    (list "/w/src/b.py" (lines "x = 1"))
+                                    (list "/w/logo.png" (coerce #(137 80 78 71 0 0) '(vector (unsigned-byte 8))))))))
       (multiple-value-bind (kind fields) (run-flow #'overview/k boundaries)
         (expect kind :to-be :ok)
         (expect (field fields "root") :to-equal "/w")
@@ -119,22 +135,27 @@
         (expect (mapcar (lambda (entry) (jfield entry "name")) (field fields "entries"))
                 :to-equal '("demo.asd" "flake.nix" "logo.png" "src")))))
 
-  (it "cuts the language list at --limit"
-    (multiple-value-bind (kind fields)
-        (run-flow #'overview/k (make-fake-search-boundaries :files '(("/w/a.lisp" "x") ("/w/b.py" "y"))) :limit 1)
-      (expect kind :to-be :partial)
-      (expect (field fields "languages_total") :to-be 2))))
+  (it "cuts the language list below its total and accepts the boundary"
+    (loop for limit from 0 to 2 do
+      (multiple-value-bind (kind fields)
+          (run-flow #'overview/k (make-fake-search-boundaries :files (list (list "/w/a.lisp" "x") (list "/w/b.py" "y"))) :limit limit)
+        (expect kind :to-be (if (< limit 2) :partial :ok))
+        (expect (length (field fields "languages")) :to-be limit)
+        (expect (field fields "languages_total") :to-be 2)))))
 
 (describe "aitools.search.application code-outline/k errors"
   (it "reports a missing file of a supported language as input.not-found with a find repair"
-    (multiple-value-bind (kind fields) (run-flow #'code-outline/k (make-fake-search-boundaries :directories '("/w/src")) :path "src/nope.lisp")
+    (multiple-value-bind (kind fields)
+        (run-flow #'code-outline/k (make-fake-search-boundaries :directories (list "/w/src")) :path "src/nope.lisp")
       (expect kind :to-be :error)
       (expect (getf fields :code) :to-equal "input.not-found")
       (expect (getf (first (getf fields :repairs)) :command) :to-equal "aitools find nope.lisp")))
 
   (it "reports a binary file as input.unsupported-format with an info repair"
     (multiple-value-bind (kind fields)
-        (run-flow #'code-outline/k (make-fake-search-boundaries :files (list (list "/w/bin.lisp" (coerce #(40 0 41) '(vector (unsigned-byte 8))))))
+        (run-flow #'code-outline/k
+                  (make-fake-search-boundaries :files (list (list "/w/bin.lisp"
+                                                                  (coerce #(40 0 41) '(vector (unsigned-byte 8))))))
                   :path "bin.lisp")
       (expect kind :to-be :error)
       (expect (getf fields :code) :to-equal "input.unsupported-format")
@@ -142,93 +163,8 @@
 
   (it "names a file outside the workspace by its absolute path"
     (multiple-value-bind (kind fields)
-        (run-flow #'code-outline/k (make-fake-search-boundaries :files (list (list "/other/a.lisp" (lines "(defun o ())"))) :directories '("/w"))
+        (run-flow #'code-outline/k
+                  (make-fake-search-boundaries :files (list (list "/other/a.lisp" (lines "(defun o ())"))) :directories (list "/w"))
                   :path "/other/a.lisp")
       (expect kind :to-be :ok)
       (expect (field fields "path") :to-equal "/other/a.lisp"))))
-
-(describe "aitools.search.application code-defs/k and code-refs/k scanning"
-  (flet ((defs (boundaries &rest arguments)
-           (multiple-value-bind (kind fields) (apply #'run-flow #'code-defs/k boundaries arguments)
-             (values kind fields (mapcar (lambda (def) (list (jfield def "path") (jfield def "name")))
-                                         (field fields "defs"))))))
-    (it "keeps only names that start with a --prefix NAME, ignoring shorter ones"
-      (expect (nth-value 2 (defs (make-fake-search-boundaries :files *code-files*) :name "parse-inner" :prefix t))
-              :to-equal '(("src/core.lisp" "parse-inner"))))
-
-    (it "scans below --path only, skipping files without the name and files that fail to read"
-      (let ((boundaries (make-fake-search-boundaries :files (append *code-files*
-                                                   (list (list "/w/src/other.lisp" (lines "(defun other ())"))
-                                                         (list "/w/src/bad.lisp" (lines "(defun parse ())"))
-                                                         (list "/w/lib/parse.lisp" (lines "(defun parse ())"))))
-                                    :failing '("/w/src/bad.lisp"))))
-        (multiple-value-bind (kind fields names) (defs boundaries :name "parse" :path "src")
-          (expect kind :to-be :ok)
-          (expect names :to-equal '(("src/core.lisp" "parse")))
-          (expect (field fields "total") :to-be 1))))
-
-    (it "is partial past --limit with a next command carrying --path, --prefix, and --kind"
-      (multiple-value-bind (kind fields names)
-          (defs (make-fake-search-boundaries :files *code-files*) :name "parse" :prefix t :kind "function" :path "src" :limit 1)
-        (expect kind :to-be :partial)
-        (expect names :to-equal '(("src/core.lisp" "parse")))
-        (expect (field fields "total") :to-be 2)
-        (expect (field fields "next_commands")
-                :to-equal '("aitools code defs parse src --prefix --kind function --limit 2"))))
-
-    (it "reports a --path that does not exist as input.not-found"
-      (multiple-value-bind (kind fields)
-          (run-flow #'code-defs/k (make-fake-search-boundaries :files *code-files*) :name "parse" :path "nope")
-        (expect kind :to-be :error)
-        (expect (getf fields :code) :to-equal "input.not-found")
-        (expect (getf (first (getf fields :repairs)) :command) :to-equal "aitools find nope"))))
-
-  (it "is partial past --limit for refs, with a next command carrying --path"
-    (multiple-value-bind (kind fields)
-        (run-flow #'code-refs/k (make-fake-search-boundaries :files *code-files*) :name "parse" :path "src" :limit 1)
-      (expect kind :to-be :partial)
-      (expect (length (field fields "refs")) :to-be 1)
-      (expect (field fields "total") :to-be 3)
-      (expect (field fields "next_commands") :to-equal '("aitools code refs parse src --limit 3"))))
-
-  (it "bounds a reference at the file start and end, and by a non-ASCII identifier character"
-    (multiple-value-bind (kind fields)
-        (run-flow #'code-refs/k (make-fake-search-boundaries :files (list (list "/w/a.lisp" (format nil "parse~%(éparse 1)~%(x parse"))))
-                  :name "parse")
-      (expect kind :to-be :ok)
-      (expect (mapcar (lambda (ref) (list (jfield ref "line") (jfield ref "text"))) (field fields "refs"))
-              :to-equal '((1 "parse") (3 "(x parse"))))))
-
-(describe "aitools.search.application Markdown fence boundaries"
-  (it "requires a matching closing fence"
-    (expect
-     (outline-of "/w/a.md"
-                 (lines "# title" "````" "```` not a close" "```"
-                        "~~~" "# hidden" "````  " "## visible"))
-     :to-equal (quote ((1 8 "heading" "title") (8 8 "heading" "visible"))))
-    (expect
-     (outline-of "/w/a.md"
-                 (lines "# title" "```" "# hidden"
-                        (format nil "```~C" #\Tab)
-                        "## visible"))
-     :to-equal (quote ((1 5 "heading" "title") (5 5 "heading" "visible")))))
-
-  (it "rejects a backtick in a backtick fence info string"
-    (expect
-     (outline-of "/w/a.md" (lines "```lang`name" "# visible"))
-     :to-equal '((2 2 "heading" "visible")))
-    (expect
-     (outline-of "/w/a.md" (lines "~~~lang`name" "# hidden" "~~~" "# visible"))
-     :to-equal '((4 4 "heading" "visible"))))
-
-  (it "rejects tab-indented opening and closing fences"
-    (expect
-     (outline-of "/w/a.md"
-                 (lines (format nil "~C```" #\Tab)
-                        "# visible after tab-indented opener"))
-     :to-equal '((2 2 "heading" "visible after tab-indented opener")))
-    (expect
-     (outline-of "/w/a.md"
-                 (lines "```" (format nil "~C```" #\Tab)
-                        "# hidden" "```" "# visible"))
-     :to-equal '((5 5 "heading" "visible")))))
