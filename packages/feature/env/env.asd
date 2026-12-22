@@ -69,6 +69,7 @@
      (:file "unit/env/sys-tools-timeout-test")
      (:file "unit/env/sys-host-ports-test")
      (:file "unit/env/sys-snapshot-deadline-test")
+     (:file "unit/env/sys-snapshot-active-start-gap-test")
      (:file "unit/env/sys-snapshot-deadline-guards-test")
      (:file "unit/env/sys-process-flows-test")
      (:file "unit/env/env-commands-test")

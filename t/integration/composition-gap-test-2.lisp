@@ -81,7 +81,7 @@
       (%gap-put *root* "a.txt" (format nil "one~%"))
       (multiple-value-bind (code envelope)
           (%gap-run-batch *root* (list (list "edit" "a.txt" "--old" "one" "--new" "two"))
-                         "--atomic" "--no-diff")
+                         "--atomic" "--no-diff" "--max-diff-lines" "1")
         (expect code :to-be 0)
         (expect (%gap-value envelope "status") :to-equal "ok")
         (let ((results (%gap-value envelope "results")))
@@ -152,3 +152,29 @@
                         (inserted '("md" "replace" "a.md" "1" "--expect-hash" "x" "--stdin"))
                         :test #'string=)
                 :to-be-truthy)))))
+
+(describe "aitools CLI batch output insertion branch gap coverage"
+  (it "returns argv unchanged when there is no eligible node to insert before"
+    (multiple-value-bind (app registry) (aitools/cli:build-app)
+      (declare (ignore registry))
+      (let ((argv '("write" "a.txt" "--content" "x")))
+        (expect (aitools/cli::%batch-insert-output-args app argv nil) :to-equal argv)
+        (expect (aitools/cli::%batch-insert-output-args app '("no-such-command") '(:no-diff t))
+                :to-equal '("no-such-command")))))
+
+  (it "takes the remaining-token drop paths before the command word"
+    (let* ((group (cl-cli:make-command :name "grp"))
+           (leaf (cl-cli:make-command :name "leaf"))
+           (invocation (cl-cli::%make-invocation
+                        :command-path (list group leaf) :command leaf)))
+      (cl-weave:with-mocked-functions
+          (((symbol-function 'aitools/cli::%element-invocation)
+            (lambda (&rest ignored) (declare (ignore ignored)) invocation))
+           ((symbol-function 'aitools/cli::%batch-output-args)
+            (lambda (&rest ignored) (declare (ignore ignored)) (list "--no-diff"))))
+        (expect (aitools/cli::%batch-insert-output-args
+                 nil '("grp" "" "leaf") '(:no-diff t))
+                :to-equal '("grp" "" "leaf" "--no-diff"))
+        (expect (aitools/cli::%batch-insert-output-args
+                 nil '("grp" "--x=1" "leaf") '(:no-diff t))
+                :to-equal '("grp" "--x=1" "leaf" "--no-diff"))))))
