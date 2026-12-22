@@ -96,9 +96,17 @@
       (expect (%json-length table) :to-be nil)))
 
   (it "rejects cycles and over-deep nesting"
-    (let ((v (vector 1)))
-      (setf (aref v 0) v)
-      (expect (%json-length v) :to-be nil))
+    (let ((v (vector nil nil))
+          (completed nil)
+          (timed-out nil))
+      (setf (aref v 0) v (aref v 1) v)
+      (handler-case
+          (sb-ext:with-timeout 1
+            (expect (%json-length v) :to-be nil)
+            (setf completed t))
+        (sb-ext:timeout () (setf timed-out t)))
+      (expect timed-out :to-be nil)
+      (expect completed :to-be t))
     (let ((v nil))
       (dotimes (i 514 v) (setf v (vector v)))
       (expect (%json-length v) :to-be nil))))
