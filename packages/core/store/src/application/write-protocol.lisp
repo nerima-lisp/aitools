@@ -85,7 +85,9 @@ Exactly one continuation is then called, after the lock is released:
                                 LOCK-TIMEOUT-MS (`environment.busy`).
 
 An I/O failure after the commit point is neither: STORE-COMMITTED-ERROR is
-signalled (the lock released), naming the op and the failing path.
+signalled (the lock released), naming the op and the failing path. A dead
+writer's record that cannot be settled is a plain STORE-IO-ERROR, signalled
+before VALIDATE is called.
 
 DRY-RUN validates and plans without the lock and writes nothing. UNDOES is
 recorded in the journal entry as `undoes`; ARGV is the command's argv, recorded

@@ -24,6 +24,24 @@ or NIL; after it every element is skipped unless CONTINUE-ON-ERROR."
 (defun %batch-insert-output-args (app argv options) (let* ((invocation (%element-invocation app argv)) (args (and invocation (%batch-output-args invocation options))) (commands (and invocation (invocation-command-path invocation)))) (if (or (null commands) (null args)) argv (loop with remaining = commands for tail on argv for position from 0 for token = (car tail) do (cond ((and (plusp (length token)) (char= (char token 0) #\-)) (when (and (not (find #\= token)) (find-if (lambda (option) (and (eq (cl-cli:option-kind option) :value) (member (string-left-trim "-" token) (cl-cli:option-names option) :test (function string=)))) (cl-cli:app-global-options app))) (setf tail (cdr tail)) (incf position))) ((member token (cons (command-name (first remaining)) (cl-cli:command-aliases (first remaining))) :test (function string=)) (pop remaining) (when (null remaining) (return (append (subseq argv 0 (1+ position)) args (cdr tail))))))))))
 (defun %batch-strip-child-diff (result) (let ((changes (%member result "changes"))) (if (or (null changes) (%member result "dry_run")) result (aitools.protocol.domain:json-object-from-alist (loop for member in (json-kit:json-object-members result) for key = (car member) unless (string= key "next_commands") collect (if (string= key "changes") (cons key (map (quote vector) (function %batch-without-diff) changes)) member))))))
 
+(defun %dispatch-tx-step (app registry globals &rest argv)
+  "%DISPATCH-CAPTURED for a tx command that batch runs itself. Its envelope is
+not in `results`, so what it recovered is reported as recovered by the batch."
+  (multiple-value-bind (code envelope)
+      (%dispatch-captured app registry (append globals argv))
+    (let ((recovered (%member envelope "recovered")))
+      (when recovered
+        (funcall aitools.store.application:*recovery-observer*
+                 (map 'list (lambda (entry) (cons (%member entry "op_id") (%member entry "action")))
+                      recovered))))
+    (values code envelope)))
+
+(defun %commit-pending-p (committed)
+  "Whether the failed `tx commit` envelope COMMITTED reports its own op as past
+the commit point, rather than a failure that left the tx uncommitted."
+  (some (lambda (diagnostic) (equal (%member diagnostic "recovery") "pending"))
+        (%member committed "error" "diagnostics")))
+
 (aitools.kernel.domain:define-flow
     (%atomic-commit-failed abort-tx tx committed results globals &key on-error)
   "ABORT-TX determines whether a failed commit was aborted cleanly or recovery must complete it."
@@ -56,8 +74,11 @@ or NIL; after it every element is skipped unless CONTINUE-ON-ERROR."
                      (list "tx " tx
                            " could not commit and could not be aborted ("
                            (%member aborted "error" "message")
-                           "); some files may already be written and recovery will complete "
-                           "the committed op on the next command: "
+                           (if (%commit-pending-p committed)
+                               (concatenate 'string
+                                            "); some files may already be written and recovery will "
+                                            "complete the committed op on the next command: ")
+                               "); staged changes may remain in the transaction: ")
                            (%member committed "error" "message")))
              results
              :repairs
@@ -78,8 +99,7 @@ or NIL; after it every element is skipped unless CONTINUE-ON-ERROR."
     (%batch-atomic app registry argvs globals &key on-ok on-error)
   (declare (type function on-ok on-error))
   (multiple-value-bind (code begun)
-      (%dispatch-captured app registry
-                          (append globals (list "tx" "begin" "--name" "batch")))
+      (%dispatch-tx-step app registry globals "tx" "begin" "--name" "batch")
     (if (/= code 0)
         (aitools.kernel.domain:flow-call
             (%fail-with-envelope
@@ -96,8 +116,7 @@ or NIL; after it every element is skipped unless CONTINUE-ON-ERROR."
              :repairs repairs)))
         (let ((tx (%member begun "tx")))
           (flet ((abort-tx ()
-                   (%dispatch-captured app registry
-                                       (append globals (list "tx" "abort" tx))))
+                   (%dispatch-tx-step app registry globals "tx" "abort" tx))
               (success-fields (results committed) (append
                           (list (cons "results" (if results (mapcar (function %batch-strip-child-diff) results) #())) (cons "tx" tx))
                           (loop for key in (list "changes" "op_id" "next_commands") for value = (%member committed key) when (and value (not (and (getf *batch-output-options* :no-diff) (string= key "next_commands")))) collect (cons key (if (and (getf *batch-output-options* :no-diff) (string= key "changes")) (map (quote vector) (function %batch-without-diff) value) value))))))
@@ -147,8 +166,8 @@ or NIL; after it every element is skipped unless CONTINUE-ON-ERROR."
                              :conflicts conflicts
                              :repairs repairs)))))
                   (multiple-value-bind (code committed)
-                      (%dispatch-captured app registry
-                                          (append globals (list "tx" "commit" tx "--max-diff-lines" (princ-to-string (or (getf *batch-output-options* :limit) 200)))))
+                      (%dispatch-tx-step app registry globals "tx" "commit" tx "--max-diff-lines"
+                                         (princ-to-string (or (getf *batch-output-options* :limit) 200)))
                     (if (/= code 0)
                         (aitools.kernel.domain:flow-call
                             (%atomic-commit-failed

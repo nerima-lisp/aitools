@@ -17,18 +17,24 @@ point, before f.txt changes."
     (expect (multiple-value-list (aitools.store.test-support:wait-for-child pid))
             :to-equal '(:exited 99))))
 
-(defun call-interrupted-after (name interruption thunk)
-  "Call THUNK, running INTERRUPTION once, when the function NAME first returns."
+(defun call-interrupted-after (name interruption thunk &key (nth 1))
+  "Call THUNK, running INTERRUPTION once, when the function NAME returns for the NTH time."
   (let ((original (fdefinition name))
-        (pending t))
+        (remaining nth))
     (cl-weave:with-mocked-functions
         (((symbol-function name)
           (lambda (&rest arguments)
             (multiple-value-prog1 (apply original arguments)
-              (when pending
-                (setf pending nil)
+              (when (zerop (decf remaining))
                 (funcall interruption))))))
       (funcall thunk))))
+
+(defun commit-blocker-path ()
+  "Where a directory stands for a record that recovery cannot read."
+  (concatenate 'string
+               (aitools.store.application:store-state-directory
+                (aitools.store.infrastructure:make-posix-store *root*))
+               "/commit/blocker.json"))
 
 (defun recovered-actions (envelope)
   (map 'list (lambda (entry) (value entry "action")) (value envelope "recovered")))
@@ -68,15 +74,48 @@ point, before f.txt changes."
               :to-be 0)
       (expect-text-after-next-command "ONE two THREE")))
 
+  (it "reports what the --atomic commit recovered in the batch envelope"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (put "f.txt" "one two three")
+      (put "g.txt" "old")
+      (multiple-value-bind (code envelope)
+          (call-interrupted-after
+           'aitools/cli::%dispatch-captured
+           (lambda () (kill-writer-after-commit-point "one" "ONE"))
+           (lambda () (run-batch (list (list "edit" "g.txt" "--old" "old" "--new" "new")) "--atomic"))
+           :nth 2)
+        (expect code :to-be 0)
+        (expect (recovered-actions envelope) :to-equal '("rolled-forward")))
+      (expect (text "g.txt") :to-equal "new")
+      (expect-text-after-next-command "ONE two three")))
+
+  (it "does not call another writer's op the batch's own when the --atomic commit is blocked"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (put "f.txt" "one")
+      (let ((blocker (commit-blocker-path)))
+        (multiple-value-bind (code envelope)
+            (call-interrupted-after
+             'aitools/cli::%dispatch-captured
+             (lambda () (sb-posix:mkdir blocker #o700))
+             (lambda () (run-batch (list (list "edit" "f.txt" "--old" "one" "--new" "ONE")) "--atomic"))
+             :nth 2)
+          (expect code :to-be 1)
+          (expect (value envelope "error" "code") :to-equal "environment.io")
+          (let ((message (value envelope "error" "message")))
+            (expect (search "could not commit and could not be aborted" message) :to-be-truthy)
+            (expect (search "staged changes may remain in the transaction" message) :to-be-truthy)
+            (expect (search "the committed op" message) :to-be nil)))
+        (expect (text "f.txt") :to-equal "one")
+        (sb-posix:rmdir blocker))))
+
   (it "fails the element with environment.io and writes nothing when the record cannot be settled"
     (aitools.test.support:with-workspace (*root* state-home :chdir t)
       (declare (ignore state-home))
       (put "f.txt" "one two")
       (expect (run-aitools '("edit" "f.txt" "--old" "two" "--new" "three")) :to-be 0)
-      (let ((blocker (concatenate 'string
-                                  (aitools.store.application:store-state-directory
-                                   (aitools.store.infrastructure:make-posix-store *root*))
-                                  "/commit/blocker.json")))
+      (let ((blocker (commit-blocker-path)))
         (multiple-value-bind (code envelope)
             (call-interrupted-after
              'aitools/cli::%dispatch-captured
