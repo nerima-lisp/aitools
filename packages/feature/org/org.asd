@@ -104,7 +104,8 @@
        (:file "org-boundary-contract-test")
        (:file "org-heading-edit-checkbox-coverage-test")
        (:file "org-heading-edit-priority-tags-coverage-test")
-       (:file "org-heading-edit-rename-flow-coverage-test")))
+       (:file "org-heading-edit-rename-flow-coverage-test")
+       (:file "org-gap-b-test")))
      (:module "e2e" :pathname "e2e/" :serial t
       :components
       ((:file "org-cases")

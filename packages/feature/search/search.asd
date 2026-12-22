@@ -51,6 +51,7 @@
      (:file "unit/search/overview-flow-test")
      (:file "unit/search/domain-contract-test")
      (:file "unit/search/commands-test")
+     (:file "unit/search/gap-b-search-test")
      (:file "unit/search/allocation-child-protocol")
      (:file "unit/search/allocation-child-protocol-test")
      (:module "perf" :pathname "perf/" :serial t

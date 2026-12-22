@@ -151,7 +151,8 @@
                    (:file "domain-table-format-uncovered-coverage-test")
                    (:file "application-flow-remaining-coverage-test")
                    (:file "domain-read-remaining-coverage-test")
-                   (:file "domain-format-remaining-coverage-test")))
+                   (:file "domain-format-remaining-coverage-test")
+                   (:file "gap-b-inspect-test")))
      (:module "e2e" :pathname "e2e/" :serial t
       :components ((:file "read-search-cases")
                    (:file "format-cases")

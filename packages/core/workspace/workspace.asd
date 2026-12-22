@@ -51,4 +51,6 @@
                (:file "unit/workspace/scan-git-config-test")
                (:file "integration/workspace-gitignore-parity-test")
                (:file "integration/workspace-bare-checkout-boundary-test")
-               (:file "integration/workspace-host-test")))
+               (:file "integration/workspace-host-test")
+               (:file "unit/workspace/gap-b-workspace-test")
+               (:file "unit/workspace/gap-b-workspace-read-test")))

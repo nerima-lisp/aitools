@@ -86,6 +86,8 @@
                         (:file "integration/store-security-concurrency-test")
                         (:file "integration/store-posix-io-coverage-test")
                         (:file "integration/store-posix-final-coverage-test")
+                        (:file "integration/store-gap-b-test")
+                        (:file "unit/store/gap-b-store-test")
                         (:module "e2e"
                          :pathname "e2e/"
                          :serial t
