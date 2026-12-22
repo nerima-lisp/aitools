@@ -52,7 +52,16 @@
                            :at "2026-10-19T09:00:00" :tz "UTC"
                            :dst-policy "compatible" :limit 2)
            (expect kind :to-be :ok)
-           (expect (field fields "count") :to-be 2)))))))
+           (expect (field fields "count") :to-be 2))
+         (multiple-value-bind (kind fields)
+             (run-org-flow (function aitools.org.application:org-query/k) boundaries
+                           :path "query.org" :root *root* :match "LEVEL=1"
+                           :at "2026-10-19T09:00:00" :tz "UTC"
+                           :dst-policy "compatible" :limit 1 :offset 1)
+           (expect kind :to-be :ok)
+           (expect (field fields "count") :to-be 1)
+           (expect (json-field (elt (field fields "matches") 0) "title")
+                   :to-equal "Two")))))))
 
 (describe "coverage gap b org archive expect-hash rejection"
   (it "forwards the missing expect-hash refusal of an existing destination"
@@ -107,3 +116,14 @@
       (expect (aitools.org.infrastructure::%planning-marker-count
                engine heading "SCHEDULED:")
               :to-be 0))))
+
+(describe "coverage gap b org planning candidate length bounds"
+  (it "checks a short CLOSED marker line against longer candidates"
+    (let* ((document (%org-coverage-document (format nil "* Entry~%CLOSED:x~%")))
+           (engine (aitools.org.domain:org-document-engine-value document))
+           (heading (find :headline
+                          (org-kit:node-children (org-kit:document-root engine))
+                          :key (function org-kit:node-type))))
+      (expect (aitools.org.infrastructure::%planning-marker-count
+               engine heading "CLOSED:")
+              :to-be 1))))

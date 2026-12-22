@@ -100,6 +100,10 @@
     (expect (lisp-balance-diagnostics
              (gap-b-lines (format nil "(list ?~C~C)" #\\ #\C))
              :emacs-lisp)
+            :to-be nil)
+    (expect (lisp-balance-diagnostics
+             (gap-b-lines (format nil "(list ?~C~C-()" #\\ #\C))
+             :emacs-lisp)
             :to-be nil))
   (it "walks lines with the default start line and emits both delimiters"
     (let ((emitted nil))
@@ -118,39 +122,69 @@
                      :common-lisp)))
       (expect (length problems) :to-be 20))))
 
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (sb-ext:unlock-package "SB-SYS"))
+(defun gap-b-descriptor-closed-p (fd)
+  (handler-case (progn (sb-posix:fcntl fd sb-posix:f-getfd) nil)
+    (sb-posix:syscall-error () t)))
+
+(defmacro with-unlocked-packages ((&rest packages) &body body)
+  `(unwind-protect
+       (progn
+         (dolist (package (list ,@packages))
+           (sb-ext:unlock-package package))
+         ,@body)
+     (dolist (package (list ,@packages))
+       (sb-ext:lock-package package))))
 
 (describe "coverage gap b stdin cleanup"
   (it "closes the duplicated descriptor when stream construction fails"
-    (unwind-protect
-         (cl-weave:with-mocked-functions
-             (((symbol-function 'sb-sys:make-fd-stream)
-               (lambda (&rest arguments)
-                 (declare (ignore arguments))
-                 (error "mock stream failure"))))
-           (multiple-value-bind (kind message)
-               (aitools.text.infrastructure:read-stdin-octets 4)
-             (expect kind :to-be :failure)
-             (expect message :to-contain "mock stream failure")))
-      (sb-ext:lock-package "SB-SYS")))
+    (with-unlocked-packages ("SB-SYS")
+      (let (captured)
+        (cl-weave:with-mocked-functions
+            (((symbol-function 'sb-sys:make-fd-stream)
+              (lambda (fd &rest arguments)
+                (declare (ignore arguments))
+                (setf captured fd)
+                (error "mock stream failure"))))
+          (multiple-value-bind (kind message)
+              (aitools.text.infrastructure:read-stdin-octets 4)
+            (expect kind :to-be :failure)
+            (expect message :to-contain "mock stream failure")))
+        (expect captured :to-be-truthy)
+        (expect (gap-b-descriptor-closed-p captured) :to-be t))))
   (it "closes the duplicated stream after reading octets"
-    (let ((saved (sb-posix:dup 0)))
-      (unwind-protect
-           (multiple-value-bind (read write) (sb-posix:pipe)
-             (unwind-protect
-                  (progn
-                    (sb-posix:dup2 read 0)
-                    (sb-posix:close read)
-                    (let ((payload (string-bytes "abc")))
-                      (sb-sys:with-pinned-objects (payload)
-                        (sb-posix:write write (sb-sys:vector-sap payload) 3)))
-                    (sb-posix:close write)
-                    (setf write nil)
-                    (multiple-value-bind (kind octets)
-                        (aitools.text.infrastructure:read-stdin-octets 10)
-                      (expect kind :to-be :octets)
-                      (expect (sb-ext:octets-to-string octets) :to-equal "abc")))
-               (when write (sb-posix:close write))))
-        (sb-posix:dup2 saved 0)
-        (sb-posix:close saved)))))
+    (with-unlocked-packages ("SB-SYS")
+      (let ((saved (sb-posix:dup 0))
+            (captured nil)
+            (original (symbol-function 'sb-sys:make-fd-stream)))
+        (unwind-protect
+             (multiple-value-bind (read write) (sb-posix:pipe)
+               (unwind-protect
+                    (progn
+                      (sb-posix:dup2 read 0)
+                      (sb-posix:close read)
+                      (let ((payload (string-bytes "abc")))
+                        (sb-sys:with-pinned-objects (payload)
+                          (sb-posix:write write (sb-sys:vector-sap payload) 3)))
+                      (sb-posix:close write)
+                      (setf write nil)
+                      (cl-weave:with-mocked-functions
+                          (((symbol-function 'sb-sys:make-fd-stream)
+                            (lambda (fd &rest arguments)
+                              (setf captured fd)
+                              (apply original fd arguments))))
+                        (multiple-value-bind (kind octets)
+                            (aitools.text.infrastructure:read-stdin-octets 10)
+                          (expect kind :to-be :octets)
+                          (expect (sb-ext:octets-to-string octets) :to-equal "abc"))))
+                 (when write (sb-posix:close write))))
+          (sb-posix:dup2 saved 0)
+          (sb-posix:close saved))
+        (expect captured :to-be-truthy)
+        (expect (gap-b-descriptor-closed-p captured) :to-be t)))))
+
+(describe "coverage gap b indent string table shorter than the text"
+  (it "handles a string-line table that ends before the document"
+    (let* ((source (format nil "def f():~%  child~%  more~%"))
+           (aitools.text.domain:*indent-string-lines* (vector nil)))
+      (expect (aitools.text.domain:%indent-end-line (string-bytes source) 1 0)
+              :to-be 3))))

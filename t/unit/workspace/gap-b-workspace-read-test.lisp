@@ -94,4 +94,3 @@
                (aitools.workspace.infrastructure::%read-stream-octets stream 6 nil)
              (expect (gap-b-read-text octets) :to-equal "abcdef")
              (expect status :to-be nil))))))))
-

@@ -10,7 +10,7 @@
                "path" path))
 
 (aitools.kernel.domain:define-flow
-    (org-agenda/k boundaries &key path paths from through future-repeats at tz dst-policy root limit (offset 0) on-ok on-partial on-error)
+    (org-agenda/k boundaries &key path paths from through future-repeats at tz dst-policy root limit (offset (values 0)) on-ok on-partial on-error)
   (declare (type function on-ok on-error))
   (if (and (integerp offset) (not (minusp offset))
          (or (null limit) (and (integerp limit) (not (minusp limit)))))

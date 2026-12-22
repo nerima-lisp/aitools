@@ -133,9 +133,17 @@
       (expect (field fields "total_rows") :to-be 1)
       (expect (first (first (field fields "rows"))) :to-equal 1)))
   (it "keeps long numeric text numeric and out-of-range exponents as strings"
-    (let ((long (concatenate 'string "1." (make-string 1030 :initial-element #\0))))
+    (let ((long (concatenate 'string "1." (make-string 1030 :initial-element #\0)))
+          (long-exponent
+            (concatenate 'string (make-string 1020 :initial-element #\0) "1.0e2"))
+          (long-non-real
+            (concatenate 'string "1." (make-string 1022 :initial-element #\0) "e2")))
       (expect (aitools.inspect.domain::%cell-class long) :to-be :number)
-      (expect (aitools.inspect.domain::%cell-class "1e999") :to-be :string)))
+      (expect (aitools.inspect.domain::%cell-class "1e999") :to-be :string)
+      (expect (aitools.inspect.domain::%number-text-p long-exponent) :to-be t)
+      (expect (aitools.inspect.domain::%cell-class long-exponent) :to-be :number)
+      (expect (aitools.inspect.domain::%number-text-p long-non-real) :to-be t)
+      (expect (aitools.inspect.domain::%cell-class long-non-real) :to-be :string)))
   (it "rejects an unterminated quote in a TSV record"
     (multiple-value-bind (kind fields)
         (table-read (list (cons "/work/bad.tsv" (format nil "a~Cb~%\"oops~Cx~%" #\Tab #\Tab)))
@@ -158,10 +166,14 @@
 (describe "coverage gap b inspect invalid text content facts"
   (it "counts invalid UTF-8 with counts enabled and disabled"
     (let ((octets (make-array 1 :element-type '(unsigned-byte 8) :initial-element 255)))
-      (expect (nth-value 4 (aitools.inspect.domain:text-content-facts octets))
-              :to-be nil)
-      (expect (nth-value 4 (aitools.inspect.domain:text-content-facts octets :counts nil))
-              :to-be nil))))
+      (multiple-value-bind (lines words max-chars characters valid)
+          (aitools.inspect.domain:text-content-facts octets)
+        (expect (list lines words max-chars characters valid)
+                :to-equal '(1 1 1 1 nil)))
+      (multiple-value-bind (lines words max-chars characters valid)
+          (aitools.inspect.domain:text-content-facts octets :counts nil)
+        (expect (list lines words max-chars characters valid)
+                :to-equal '(0 0 0 0 nil))))))
 
 (describe "coverage gap b inspect tsv success and null cells"
   (it "reads a valid TSV table"
@@ -174,4 +186,32 @@
     (multiple-value-bind (kind fields)
         (table-read (list (cons "/work/empty.csv" (format nil "a,b~%,x~%"))) "empty.csv")
       (expect kind :to-be :ok)
-      (expect (field fields "total_rows") :to-be 1))))
+      (expect (field fields "total_rows") :to-be 1)
+      (expect (json-null-value-p (first (first (field fields "rows")))) :to-be t))))
+
+(describe "coverage gap b inspect header row with an empty cell"
+  (it "does not treat a header-like row with an empty cell as a header"
+    (multiple-value-bind (kind fields)
+        (table-read (list (cons "/work/empty-header.csv" (format nil "a,~%1,2~%")))
+                    "empty-header.csv")
+      (expect kind :to-be :ok)
+      (expect (column-summary fields) :to-equal '(("1" "string") ("2" "integer")))
+      (expect (json-null-value-p (second (first (field fields "rows")))) :to-be t))))
+
+(describe "coverage gap b inspect differing staged state without mtime"
+  (it "uses the staged fields when the view differs from the workspace"
+    (let* ((context (gap-b-inspect-context :view :mock :store :mock-store))
+           (target (gap-b-file-target "a.txt")))
+      (cl-weave:with-mocked-functions
+          (((symbol-function 'aitools.store.application:view-path-state)
+            (lambda (view path)
+              (declare (ignore view path))
+              (aitools.store.domain:file-state "staged" #o600)))
+           ((symbol-function 'aitools.store.application:workspace-state)
+            (lambda (store path)
+              (declare (ignore store path))
+              (aitools.store.domain:file-state "workspace" #o644))))
+        (multiple-value-bind (mode mtime)
+            (aitools.inspect.application::%stat-fields context target)
+          (expect mode :to-be #o600)
+          (expect mtime :to-be nil))))))

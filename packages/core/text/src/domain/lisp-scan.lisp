@@ -127,7 +127,7 @@ when NAME is not a Lisp family language."
              (setf col next-col)))
   nil)
 
-(defun scan-lisp-delimiters (lines dialect emit &key (start-line 0))
+(defun scan-lisp-delimiters (lines dialect emit &key (start-line (values 0)))
   "Walk LINES (a vector of strings) from index START-LINE, calling EMIT with
 (:OPEN char line col) or (:CLOSE char line col) for each delimiter outside
 strings, comments, and character literals; LINE is 0-based, COL 0-based.
@@ -158,7 +158,7 @@ line col) naming where an unterminated construct began."
          (list :block-comment (%lisp-scan-state-line scanner)
                (%lisp-scan-state-col scanner)))))))
 
-(defun lisp-balance-diagnostics (lines dialect &key (limit 20))
+(defun lisp-balance-diagnostics (lines dialect &key (limit (values 20)))
   "Delimiter problems in LINES as a list of (line col message), 1-based
 positions, in source order, at most LIMIT of them."
   (multiple-value-bind (openers closers) (%dialect-delimiters dialect)

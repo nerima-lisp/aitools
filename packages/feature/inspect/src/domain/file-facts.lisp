@@ -125,7 +125,7 @@ on bytes exactly as SPLIT-TEXT-LINES + LINE-TEXT-LENGTH run on characters."
                             (t :mixed)))
               (values line-count words max-chars total t)))))))
 
-(defun text-content-facts (octets &key (counts t))
+(defun text-content-facts (octets &key (counts (values t)))
   "Return text counts, UTF-8 validity, line ending, final newline, and BOM."
   (let ((start (utf8-bom-length octets)))
     (multiple-value-bind (lines words max-chars characters valid ending)

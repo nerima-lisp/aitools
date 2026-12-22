@@ -1,19 +1,36 @@
 (in-package #:aitools.store.test)
 
 (describe "coverage gap b store i/o macro expansion"
-  (it "expands a cache-invalidating i/o operation to clear disk-view caches"
-    (let ((expansion (macroexpand-1
-                      '(aitools.store.application::%io store rename from to))))
-      (expect (first expansion) :to-be 'progn)
-      (expect (first (second expansion)) :to-be 'dolist)
-      (expect (first (third expansion)) :to-be 'funcall)
-      (expect (search ":RENAME" (prin1-to-string expansion)) :to-be-truthy)))
-  (it "expands %create-file to a cache-clearing progn"
-    (let ((expansion (macroexpand-1
-                      '(aitools.store.application::%create-file store target octets))))
-      (expect (first expansion) :to-be 'progn)
-      (expect (first (second expansion)) :to-be 'dolist)
-      (expect (first (third expansion)) :to-be 'aitools.store.application::%io))))
+  (it "clears disk-view caches when the expanded i/o operation runs"
+    (call-with-temp-store
+     (lambda (store)
+       (put-file store "from" "data")
+       (let* ((cache (make-hash-table :test #'equal))
+              (aitools.store.application::*disk-view-caches*
+                (list (cons "gap-b" cache)))
+              (expansion (macroexpand-1
+                          '(aitools.store.application::%io store rename from to))))
+         (setf (gethash :stale cache) t)
+         (funcall (compile nil `(lambda (store from to) ,expansion))
+                  store (disk-path store "from") (disk-path store "to"))
+         (expect (hash-table-count cache) :to-be 0)
+         (expect (disk-text store "to") :to-equal "data")))))
+  (it "clears disk-view caches when the expanded create-file macro runs"
+    (call-with-temp-store
+     (lambda (store)
+       (let* ((cache (make-hash-table :test #'equal))
+              (aitools.store.application::*disk-view-caches*
+                (list (cons "gap-b" cache)))
+              (target (disk-path store "created.txt"))
+              (octets (bytes "new"))
+              (expansion (macroexpand-1
+                          '(aitools.store.application::%create-file
+                            store target octets))))
+         (setf (gethash :stale cache) t)
+         (funcall (compile nil `(lambda (store target octets) ,expansion))
+                  store target octets)
+         (expect (hash-table-count cache) :to-be 0)
+         (expect (disk-text store "created.txt") :to-equal "new"))))))
 
 (defun gap-b-refusal-code (thunk)
   (handler-case (progn (funcall thunk) :accepted)

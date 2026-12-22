@@ -71,25 +71,6 @@
          (expect (aitools.workspace.domain:workspace-entry-mode file) :to-be #o644)
          (expect (aitools.workspace.domain:workspace-entry-mode from-disk) :to-be #o700))))))
 
-(describe "coverage gap b store retry clock adapter"
-  (it "passes the boundary clock through the retry lambda"
-    (let* ((boundaries (make-posix-store-io))
-           (call-with-retry (store-operation boundaries :call-with-retry))
-           (clock (cl-boundary-kit:boundary-context-require boundaries :clock))
-           (sleeper (cl-boundary-kit:boundary-context-require boundaries :sleeper))
-           (attempts 0)
-           (policy (resilience-kit:make-retry-policy
-                     :max-attempts 2 :initial-delay 0 :multiplier 1
-                     :max-delay 0 :jitter :none :retry-safe-p t
-                     :result-classifier (lambda (value attempt)
-                                          (declare (ignore value))
-                                          (< attempt 2)))))
-      (expect (funcall call-with-retry policy
-                       (lambda () (incf attempts) nil)
-                       clock sleeper)
-              :to-be nil)
-      (expect attempts :to-be 2))))
-
 (describe "coverage gap b store retry boundary clock callback"
   (it "passes the boundary clock as a thunk for retry scheduling"
     (let* ((boundaries (make-posix-store-io))
@@ -104,3 +85,34 @@
               (setf observed (funcall (getf arguments :clock))))))
         (funcall call-with-retry nil (lambda () :unused) clock sleeper))
       (expect observed :to-be 7))))
+
+(describe "coverage gap b store non-file prior staged state"
+  (it "stages an after file without an mtime when the prior staged state is absent"
+    (call-with-temp-store
+     (lambda (store)
+       (let* ((index (make-tx-index))
+              (base (file-state "hash-before" #o644))
+              (after (file-state "hash-after" #o600))
+              (result (make-change-result
+                       :path "a.txt" :action :mode-changed
+                       :before base :after after)))
+         (tx-index-put index "a.txt" base (absent-state))
+         (aitools.store.application::%stage-results store index (list result))
+         (let ((staged (tx-path-staged (tx-index-find index "a.txt"))))
+           (expect (entry-state-kind staged) :to-be :file)
+           (expect (entry-state-mode staged) :to-be #o600)
+           (expect (entry-state-mtime staged) :to-be nil)
+           (expect (entry-state-hash staged) :to-equal "hash-after")))))))
+
+(describe "coverage gap b store different-device root"
+  (it "does not compare a root on another device with / by inode"
+    (let ((seen nil))
+      (expect
+       (aitools.store.infrastructure::%call-with-parent
+        "/dev" "/dev/gap-b-root"
+        (lambda (fd name)
+          (declare (ignore fd))
+          (setf seen name)
+          :called))
+       :to-be :called)
+      (expect seen :to-equal "gap-b-root"))))

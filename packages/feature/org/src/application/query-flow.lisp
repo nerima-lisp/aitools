@@ -16,7 +16,7 @@
                "path" path))
 
 (aitools.kernel.domain:define-flow
-    (org-query/k boundaries &key path paths match at tz dst-policy root limit (offset 0) on-ok on-partial on-error)
+    (org-query/k boundaries &key path paths match at tz dst-policy root limit (offset (values 0)) on-ok on-partial on-error)
   (declare (type function on-ok on-error))
   (cond
   ((not (and (integerp offset) (not (minusp offset))
