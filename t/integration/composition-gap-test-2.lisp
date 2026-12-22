@@ -1,40 +1,5 @@
 (in-package #:aitools/test)
 
-(defun %gap-value (object &rest keys)
-  (reduce (lambda (value key)
-            (cond ((null value) nil)
-                  ((integerp key) (and (< key (length value)) (aref value key)))
-                  (t (gethash key value))))
-          keys :initial-value object))
-
-(defun %gap-dispatch (root arguments &key stdin)
-  (multiple-value-bind (app registry) (aitools/cli:build-app)
-    (let* ((out (make-string-output-stream))
-           (err (make-string-output-stream))
-           (code (with-input-from-string (*standard-input* (or stdin ""))
-                   (aitools/cli:dispatch app registry (list* "aitools" "--root" root arguments)
-                                         :stdout out :stderr err)))
-           (stdout (get-output-stream-string out))
-           (stderr (get-output-stream-string err)))
-      (values code (json-kit:parse (if (plusp (length stdout)) stdout stderr))))))
-
-(defun %gap-run-batch (root argvs &rest flags)
-  (%gap-dispatch root (list* "batch" "--stdin" flags)
-                 :stdin (json-kit:stringify
-                         (coerce (mapcar (lambda (argv) (coerce argv 'vector)) argvs)
-                                 'vector))))
-
-(defun %gap-put (root relative text)
-  (with-open-file (out (concatenate 'string root "/" relative) :direction :output
-                                                            :if-exists :supersede
-                                                            :external-format :utf-8)
-    (write-string text out))
-  relative)
-
-(defun %json-length (value &optional (limit 1000))
-  (aitools/cli::%json-output-length value limit))
-
-
 (describe "aitools CLI additional gap coverage"
   (it "rejects a complex number that the JSON number encoder cannot size"
     (expect (%json-length #c(1 2)) :to-be nil))
