@@ -234,4 +234,3 @@ parse error when the element runs)."
 
 (defun %batch-command-line (globals &rest words)
   (format nil "aitools~{ ~A~}" (append globals (list "batch") words)))
-

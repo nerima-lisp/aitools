@@ -126,4 +126,3 @@
           (expect kind :to-be :ok)
           (expect (mapcar (lambda (op) (member-value op "tx_op")) (field fields "ops")) :to-equal '(1 2 3 4 5 6 7 8)))
         (expect (length (tx-text store tx "log.txt")) :to-be 8))) :io nil)))
-

@@ -183,5 +183,3 @@
         (expect (mapcar (lambda (item) (list (object-field item "pid") (object-field item "command")))
                         (field fields "items"))
                 :to-equal (list (list pid name)))))))
-
-  

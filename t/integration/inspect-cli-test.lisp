@@ -244,4 +244,3 @@ the parsed JSON (hash tables) from whichever stream received output."
                        (search "--pick" command
                                :start2 (1+ (search "--pick" command))))
                   :to-be-truthy))))))
-
