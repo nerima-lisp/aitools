@@ -60,9 +60,9 @@
                       (aitools.kernel.domain:flow-continue :on-partial
                         (%result-fields fields
                           (list (command-line
-                                 (list "aitools" "code" "outline" path
+                                 (append (list "aitools") (when root (list "--root" root)) (list "code" "outline" path
                                        "--offset" (princ-to-string (+ offset limit))
-                                       "--limit" (princ-to-string limit))))))
+                                       "--limit" (princ-to-string limit)))))))
                       (aitools.kernel.domain:flow-continue :on-ok
                         (%result-fields fields)))))))))
     (:on-error (code message &key repairs)
@@ -154,7 +154,7 @@ KIND when given, in the supported-language files below PATH."
                     (list
                      (command-line
                       (append
-                       (list "aitools" "code" "defs" name)
+                       (list "aitools") (when root (list "--root" root)) (list "code" "defs" name)
                        (when path (list path)) (when prefix (list "--prefix"))
                        (when kind (list "--kind" kind))
                        (list "--offset" (princ-to-string (+ offset limit)) "--limit" (princ-to-string limit))
@@ -233,7 +233,7 @@ files below PATH; `kind` is `def` on a line that defines NAME."
                     (list
                      (command-line
                       (append
-                       (list "aitools" "code" "refs" name)
+                       (list "aitools") (when root (list "--root" root)) (list "code" "refs" name)
                        (when path (list path))
                        (list "--offset" (princ-to-string (+ offset limit)) "--limit" (princ-to-string limit))
                        (when tx (list "--tx" tx)))))))

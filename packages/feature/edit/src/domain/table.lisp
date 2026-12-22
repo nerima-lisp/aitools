@@ -46,17 +46,23 @@ A final empty line is not a record."
                   (return))))))
     (nreverse records)))
 
-(defun %field-text (text span)
+(defun %field-text (text span delimiter)
+  "The value of the field at SPAN. TSV keeps the text after a closing quote,
+as `table read` does."
   (let ((raw (subseq text (car span) (cdr span))))
     (if (and (>= (length raw) 2) (char= (char raw 0) #\"))
-        (let ((close (position #\" raw :from-end t)))
+        (let ((close (if (char= delimiter #\Tab)
+                         (1- (%quoted-field-end raw 1 (length raw)))
+                         (position #\" raw :from-end t))))
           (with-output-to-string (out)
             (loop with index = 1
                   while (< index close)
                   do (write-char (char raw index) out) (incf index
                                                              (if (and (char= (char raw index) #\") (< (1+ index) close))
                                                                  2
-                                                                 1)))))
+                                                                 1)))
+            (when (char= delimiter #\Tab)
+              (write-string raw out :start (1+ close)))))
         raw)))
 
 (defun %encode-field (value delimiter)
@@ -89,7 +95,7 @@ has that name) set to VALUE. Signals EDIT-REFUSAL input.not-found."
          (header
           (mapcar
            (lambda (span)
-             (%field-text text span))
+             (%field-text text span delimiter))
            (first records)))
          (index
           (or (position column header :test #'string=)
@@ -106,4 +112,4 @@ has that name) set to VALUE. Signals EDIT-REFUSAL input.not-found."
        (let ((span (nth index record)))
          (values
           (concatenate 'string (subseq text 0 (car span)) (%encode-field value delimiter) (subseq text (cdr span)))
-          (%field-text text span)))))))
+          (%field-text text span delimiter)))))))

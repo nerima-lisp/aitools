@@ -34,3 +34,16 @@
                  (expect code :to-be 0)
                  (expect (search "CANARYPAYLOAD" (format nil "~A" (value-at envelope "lines"))) :to-be nil)
                  (expect (search "REDACTED" (format nil "~A" (value-at envelope "lines"))) :to-be-truthy))))))
+
+(describe "read --range redaction count"
+  (it "counts only the regions inside the output range"
+    (aitools.test.support:with-workspace (workspace state)
+      (declare (ignore state))
+      (let* ((token (format nil "ghp_~A" (make-string 36 :initial-element #\a)))
+             (content (format nil "-----BEGIN PRIVATE KEY-----~%CANARYPAYLOAD123456~%CANARYPAYLOAD654321~%-----END PRIVATE KEY-----~%plain~%~A~%~A~%" token token))
+             (file (write-bytes (inspect-test-path workspace "mixed.txt") content)))
+        (loop for (range count) in '(("2:2" 1) ("1:4" 1) ("3:6" 2) ("6:7" 2) ("1:7" 3) ("5:5" nil))
+              do (multiple-value-bind (code envelope)
+                     (run-aitools "--root" workspace "read" file "--range" range)
+                   (expect code :to-be 0)
+                   (expect (list range (value-at envelope "redactions")) :to-equal (list range count))))))))

@@ -49,3 +49,14 @@
     (expect (table-delimiter-for-path "dir.v/x.tsv") :to-be #\Tab)
     (expect (table-delimiter-for-path "x.txt") :to-be nil)
     (expect (table-delimiter-for-path "noext") :to-be nil)))
+
+(describe "aitools.edit.domain TSV cells with text after the closing quote"
+  (it-each (("trailing text" "\"x\" y" "x y")
+            ("a second quoted run" "\"a\" \"b\"" "a \"b\"")
+            ("doubled quotes before trailing text" "\"a\"\"b\"c" "a\"bc")
+            ("a quote in the middle" "5\" pipe" "5\" pipe"))
+      "reports the previous value of ~A the way table read shows it"
+      (name cell expected)
+    (declare (ignore name))
+    (expect (nth-value 1 (table-set-cell (format nil "h~%~A~%" cell) #\Tab 1 "h" "z"))
+            :to-equal expected)))
