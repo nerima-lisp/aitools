@@ -40,7 +40,7 @@
     (expect (review-pagination-cases size) :to-be t))
   (it "org query agenda history and phrases pages reconstruct the full results broken last page"
     (expect (review-broken-pagination-cases 1) :to-be-falsy))
-  (it "org query and agenda continuations retain pagination without a root option"
+  (it "org query and agenda continuations retain pagination and the root option"
     (aitools.test.support:with-workspace (*root* state-home :chdir t)
       (declare (ignore state-home))
       (put "agenda.org" (format nil "* TODO A~%SCHEDULED: <2026-10-19 Mon>~%* TODO B~%SCHEDULED: <2026-10-19 Mon>~%"))
@@ -53,8 +53,8 @@
                (command (elt (value first-page "next_commands") 0))
                (words (uiop:split-string command :separator " ")))
           (expect (length whole) :to-be 2)
-          (expect (subseq words 0 3) :to-equal (list "aitools" "org" (second args)))
-          (expect (member "--root" words :test #'string=) :to-be nil)
+          (expect (subseq words 0 5) :to-equal
+                  (list "aitools" "--root" (aitools.protocol.domain:shell-quote *root*) "org" (second args)))
           (expect (second (member "--offset" words :test #'string=)) :to-equal "1")
           (expect (second (member "--limit" words :test #'string=)) :to-equal "1")
-          (expect (value (review-result (rest words)) key) :to-equalp (subseq whole 1 2)))))))
+          (expect (value (review-result (nthcdr 3 words)) key) :to-equalp (subseq whole 1 2)))))))
