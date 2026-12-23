@@ -222,7 +222,6 @@
         (second (list :address "::" :port (1+ low) :pid pid :command "a")))
     (expect (sort-and-deduplicate-ports (list second first (copy-list second)))
             :to-equal (list first second))))
-  #+linux
   (cl-weave:it-property "reads generated uptime and load averages"
     ((a (cl-weave:gen-integer :min 0 :max 100000))
      (b (cl-weave:gen-integer :min 0 :max 100000))
@@ -235,7 +234,6 @@
              (format nil "~A ~A ~A 1/120 99" (decimal a) (decimal b) (decimal-three c)))
             :to-equal (list (float (/ a 100) 1d0) (float (/ b 100) 1d0)
                             (float (/ c 1000) 1d0)))))
-  #+linux
   (it "rejects malformed uptime and load averages"
   (expect (parse-proc-uptime "100.25") :to-be nil)
   (expect (parse-proc-uptime "-1.0 2.0") :to-be nil)

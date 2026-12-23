@@ -61,3 +61,44 @@
          (signals aitools.store.application:store-io-error
            (aitools.store.infrastructure::%open-search-root file-path))))
      :io nil)))
+
+#+darwin
+(describe "Darwin search entry descriptor checks"
+  (it "closes the descriptor when the opened entry is not a directory or cannot be inspected"
+    (call-with-temp-store
+     (lambda (store)
+       (let ((io (store-boundaries store))
+             (file-path (disk-path store "plain")))
+         (with-open-file (stream file-path :direction :output)
+           (write-string "file" stream))
+         (multiple-value-bind (root-fd identity)
+             (funcall (store-operation io :open-search-root) (store-root store))
+           (declare (ignore identity))
+           (unwind-protect
+                (flet ((closed-p (fd)
+                         (handler-case (progn (sb-posix:fstat fd) nil)
+                           (sb-posix:syscall-error () t))))
+                  (let ((opened nil))
+                    (cl-weave:with-mocked-functions
+                        (((symbol-function 'aitools.store.infrastructure::%descriptor-info)
+                          (lambda (fd path)
+                            (declare (ignore path))
+                            (setf opened fd)
+                            (values :file (cons 0 0)))))
+                      (expect (multiple-value-list
+                               (aitools.store.infrastructure::%open-entry-darwin root-fd "." "."))
+                              :to-equal '(:file nil nil)))
+                    (expect (closed-p opened) :to-be t))
+                  (dolist (open-entry (list (function aitools.store.infrastructure::%open-entry-darwin)
+                                            (function aitools.store.infrastructure::%open-entry-darwin-metadata)))
+                    (let ((opened nil))
+                      (cl-weave:with-mocked-functions
+                          (((symbol-function 'aitools.store.infrastructure::%descriptor-info)
+                            (lambda (fd path)
+                              (declare (ignore path))
+                              (setf opened fd)
+                              (error "injected inspection failure"))))
+                        (signals simple-error (funcall open-entry root-fd "." ".")))
+                      (expect (closed-p opened) :to-be t))))
+             (funcall (store-operation io :close-search-directory) root-fd)))))
+     :io nil)))

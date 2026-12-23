@@ -86,3 +86,8 @@ bad")) "m.csv"
 
   (it "returns nil when the number helper's JSON parser rejects a token"
     (expect (aitools.inspect.domain::%number-value "x") :to-be nil)))
+
+(describe "aitools.inspect.domain header row detection"
+  (it "rejects a row holding a quoted empty cell"
+    (expect (aitools.inspect.domain::%header-row-p (list "name" :quoted-empty)) :to-be nil)
+    (expect (aitools.inspect.domain::%header-row-p (list "name" "size")) :to-be t)))

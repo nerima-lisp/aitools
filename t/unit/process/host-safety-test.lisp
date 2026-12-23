@@ -107,3 +107,37 @@
           (expect (aitools.process.infrastructure::%ancestor-p (1+ pid))
                   :to-be t)))))
 
+
+(describe "aitools process signal boundary adapters"
+  (it "treats a failing syscall during the safety check as unsafe"
+    (let ((target (aitools.process.domain:make-process-identity
+                   :pid 2101 :ppid 1 :pgid 2101 :uid 0 :ruid 0
+                   :start "start" :command-line "worker")))
+      (cl-weave:with-mocked-functions
+          (((symbol-function
+             (quote aitools.process.infrastructure::%safe-process-info))
+            (lambda (pid) (declare (ignore pid)) (sb-posix:close -1))))
+        (expect (aitools.process.infrastructure::%safe-target-p target)
+                :to-be nil))))
+  #+darwin
+  (it "signals through the context boundary without opening a pidfd"
+    (let* ((opened nil)
+           (target (aitools.process.domain:make-process-identity
+                    :pid 2147483647 :ppid 1 :pgid 2147483647 :uid 0 :ruid 0
+                    :start "start" :command-line "worker"))
+           (signal-process
+             (aitools.process.infrastructure::%make-signal-process-boundary
+              (make-test-process-boundaries
+               :process-pidfd-open (lambda (pid) (push pid opened))
+               :process-pidfd-send-signal (lambda (fd signal) (push (list fd signal) opened))))))
+      (cl-weave:with-mocked-functions
+          (((symbol-function
+             (quote aitools.process.infrastructure::%safe-target-p))
+            (lambda (expected) (declare (ignore expected)) t)))
+        (expect (funcall signal-process target 15) :to-be nil))
+      (expect opened :to-be nil)))
+  #+darwin
+  (it "stops skipping argv padding at the end of the bytes"
+    (expect (aitools.process.infrastructure::%darwin-skip-argv-padding
+             (make-array 3 :element-type '(unsigned-byte 8) :initial-element 0) 1)
+            :to-be 3)))

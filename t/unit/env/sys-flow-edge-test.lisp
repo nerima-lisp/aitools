@@ -183,3 +183,35 @@
         (expect (mapcar (lambda (item) (list (object-field item "pid") (object-field item "command")))
                         (field fields "items"))
                 :to-equal (list (list pid name)))))))
+
+(describe "aitools.env.application host source rejections"
+  (it "collects socket owners only from numeric /proc entries"
+    (let* ((boundaries
+             (make-fake-env-boundaries
+              :directories '(("/proc" "self" "42") ("/proc/42/fd" "3") ("/proc/self/fd" "4"))
+              :links '(("/proc/42/fd/3" . "socket:[777]")
+                       ("/proc/self/fd/4" . "socket:[888]"))
+              :files '(("/proc/42/comm" . "server"))))
+           (owners (aitools.env.application::%linux-socket-owners boundaries)))
+      (expect (hash-table-count owners) :to-be 1)
+      (expect (gethash 777 owners) :to-equal '(42 . "server"))))
+  #+darwin
+  (it-each ((("a" "b" "c")) ((-1 0 0)) ((0 0)) (:unreadable))
+      "rejects a Darwin load average sample: ~S" (sample)
+    (expect (aitools.env.application::%load-average
+             (make-fake-env-boundaries :sysctl-mibs (list (cons :vm-loadavg sample)))
+             :darwin)
+            :to-be nil))
+  #+darwin
+  (it "has no load average source for a Linux host on Darwin"
+    (expect (aitools.env.application::%load-average (make-fake-env-boundaries) :linux)
+            :to-be nil))
+  #+darwin
+  (it "rejects metrics when Darwin reports zero total memory"
+    (let ((host (metrics-host)))
+      (push (cons "/usr/sbin/sysctl" (exits-with (format nil "8~%0~%")))
+            (fake-host-programs host))
+      (multiple-value-bind (kind error)
+          (run-flow (function sys-metrics/k) (make-fake-env-boundaries :host host))
+        (expect kind :to-be :error)
+        (expect (first error) :to-equal "environment.unavailable")))))
