@@ -173,3 +173,31 @@ MIIBIjAN
         (redact-secrets "https://user:[REDACTED_SECRET]tail@example.com")
       (expect count :to-be 1)
       (expect text :to-equal "https://user:[REDACTED_SECRET]@example.com"))))
+
+(describe "aitools.protocol.domain quote inside a URL authority"
+  (it-each (("postgres://user:hunter\"2xyz@example.com/db"
+             "postgres://user:[REDACTED_SECRET]@example.com/db")
+            ("{\"url\":\"postgres://user:hunter\\\"2xyz@example.com/db\"}"
+             "{\"url\":\"postgres://user:[REDACTED_SECRET]@example.com/db\"}")
+            ("DATABASE_URL=postgres://user:\"hunter2xyz\"@example.com/db"
+             "DATABASE_URL=postgres://user:[REDACTED_SECRET]@example.com/db")
+            ("postgres://user:ab\",cd@example.com/db" "postgres://user:[REDACTED_SECRET]@example.com/db")
+            ("postgres://user:ab\"}cd@example.com/db" "postgres://user:[REDACTED_SECRET]@example.com/db")
+            ("postgres://user:ab\"]@example.com/db" "postgres://user:[REDACTED_SECRET]@example.com/db"))
+      "masks a URL password that contains a quote: ~S"
+      (text masked)
+    (multiple-value-bind (redacted count) (redact-secrets text)
+      (expect count :to-be 1)
+      (expect redacted :to-equal masked)))
+
+  (it-each (("[\"http://localhost:8080\",\"dev@example.com\"]")
+            ("[\"http://localhost:8080\",8080,true,\"dev@example.com\"]")
+            ("{\"a\":{\"url\":\"http://localhost:8080\"},\"c\":\"dev@example.com\"}")
+            ("{\"all\":[\"http://localhost:8080\"],\"c\":\"dev@example.com\"}")
+            ("{\"http://localhost:8080\":\"dev@example.com\"}")
+            ("{\"url\":\"http://localhost:8080\" , \"contact\":\"dev@example.com\"}"))
+      "ends a URL at the quote that closes its JSON string: ~S"
+      (text)
+    (multiple-value-bind (redacted count) (redact-secrets text)
+      (expect count :to-be 0)
+      (expect redacted :to-equal text))))

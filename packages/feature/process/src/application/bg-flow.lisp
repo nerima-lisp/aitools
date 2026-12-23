@@ -22,8 +22,13 @@ same workspace keep claiming the one it picked.")
 (defun %bg-path (directory file-name)
   (merge-pathnames file-name directory))
 
-(defun %status-repair ()
-  (repair "list-bg" "List the bg processes started in this workspace." "aitools bg status"))
+(defun %bg-command (root &rest words)
+  "An `aitools` command line that reads this workspace's bg state. ROOT is the
+global `--root` value, which selects that state directory, or NIL."
+  (apply #'aitools.protocol.domain:command-line "aitools" (when root (list "--root" root)) words))
+
+(defun %status-repair (root)
+  (repair "list-bg" "List the bg processes started in this workspace." (%bg-command root "bg" "status")))
 
 (aitools.kernel.domain:define-flow
     (%call-with-bg-directory boundaries command-name &key on-error on-directory)
@@ -42,7 +47,7 @@ same workspace keep claiming the one it picked.")
         #'< :key #'aitools.process.domain:bg-id-number))
 
 (aitools.kernel.domain:define-flow
-    (%call-with-bg-record boundaries directory id &key on-error on-record)
+    (%call-with-bg-record boundaries directory id &key root on-error on-record)
   "Call ON-RECORD with the record for ID. If no record exists, report
 `input.not-found` with the existing IDs as candidates through ON-ERROR.
 Report an invalid record as `environment.io` through ON-ERROR. Check ID
@@ -55,14 +60,14 @@ against the ID grammar before using it in a path."
          "input.not-found"
          (format nil "no bg process ~S was started by aitools in this workspace" id)
          :candidates (%recorded-bg-ids boundaries directory)
-         :repairs (list (%status-repair)))
+         :repairs (list (%status-repair root)))
         (handler-case (aitools.process.domain:parse-bg-record text id)
           (aitools.process.domain:invalid-bg-record (condition)
             (aitools.kernel.domain:flow-continue
              :on-error
              "environment.io"
              (aitools.process.domain:invalid-bg-record-message condition)
-             :repairs (list (%status-repair))))
+             :repairs (list (%status-repair root))))
           (:no-error (record)
             (aitools.kernel.domain:flow-continue :on-record record))))))
 
@@ -102,17 +107,17 @@ LOG-PATH), or NIL when every attempt lost a race."
              (when (process-boundary-call boundaries :process-create-file-exclusive log-path "")
                (return (values id log-path))))))
 
-(defun %bg-started-fields (record log-path)
+(defun %bg-started-fields (record log-path root)
   (let ((id (aitools.process.domain:bg-record-id record)))
     (list (cons "id" id)
           (cons "name" (aitools.process.domain:json-or-null (aitools.process.domain:bg-record-name record)))
           (cons "pid" (aitools.process.domain:bg-record-pid record))
           (cons "log" (namestring log-path))
-          (cons "next_commands" (list (aitools.protocol.domain:command-line "aitools" "bg" "logs" id)
-                                      (aitools.protocol.domain:command-line "aitools" "bg" "stop" id))))))
+          (cons "next_commands" (list (%bg-command root "bg" "logs" id)
+                                      (%bg-command root "bg" "stop" id))))))
 
 (aitools.kernel.domain:define-flow
-    (%record-started-process boundaries directory id name argv log-path pid &key on-ok on-error)
+    (%record-started-process boundaries directory id name argv log-path pid root &key on-ok on-error)
   ;; The record's argv is display-only (bg status shows it, nothing re-runs it),
   ;; so persist a redacted copy: a secret passed on the command line must not
   ;; live on disk in bg/<id>.json.
@@ -132,15 +137,16 @@ LOG-PATH), or NIL when every attempt lost a race."
          "environment.io"
          (format nil "~A; the process was killed because it could not be recorded"
                  (process-port-error-message condition))
-         :repairs (list (%status-repair))))
+         :repairs (list (%status-repair root))))
       (:no-error (&rest values)
         (declare (ignore values))
         (aitools.kernel.domain:flow-continue
-         :on-ok (%bg-started-fields record log-path))))))
+         :on-ok (%bg-started-fields record log-path root))))))
 
 (aitools.kernel.domain:define-flow
-    (bg-start/k boundaries argv name &key on-ok on-partial on-error)
-  "Start ARGV detached, logging to `bg/<id>.log`."
+    (bg-start/k boundaries argv name &key root on-ok on-partial on-error)
+  "Start ARGV detached, logging to `bg/<id>.log`. ROOT is the global `--root`
+value, which selects the state directory the next commands must read."
   (declare (ignore on-partial))
   (cond
     ((null argv)
@@ -169,8 +175,7 @@ LOG-PATH), or NIL when every attempt lost a race."
                  "could not claim a bg ID; other starts kept taking it"
                  :repairs
                  (list (repair "retry" "Start the process again."
-                               (aitools.protocol.domain:command-line
-                                "aitools" "bg" "start" "--" argv))))
+                               (%bg-command root "bg" "start" "--" argv))))
                 (multiple-value-bind (status value program)
                     (process-boundary-call boundaries :process-launch-detached argv
                              log-path
@@ -179,7 +184,7 @@ LOG-PATH), or NIL when every attempt lost a race."
                     (:started
                      (aitools.kernel.domain:flow-call
                       (%record-started-process
-                       boundaries directory id name argv log-path value)
+                       boundaries directory id name argv log-path value root)
                       (:on-ok (fields)
                         (aitools.kernel.domain:flow-continue :on-ok fields))
                       (:on-error (code message &key repairs)

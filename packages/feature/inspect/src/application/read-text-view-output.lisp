@@ -1,6 +1,7 @@
 (in-package #:aitools.inspect.application)
 
-(defvar *text-view-original-lines* nil)
+(defvar *text-view-line-redactions* nil
+  "(COUNTS . LINE-BLOCKS) of the file, as REDACT-SECRET-LINES returns them.")
 
 (defvar *text-view-pem-lines* nil)
 
@@ -28,40 +29,21 @@
    (when next
      (list (cons "next_commands" next)))))
 
-(defun %text-view-last-marker (line)
-  "\"BEGIN\" or \"END\", whichever PEM marker comes last in LINE, or NIL."
-  (let ((begin (search "-----BEGIN" line :from-end t))
-        (end (search "-----END" line :from-end t)))
-    (cond ((and begin (or (null end) (> begin end))) "BEGIN")
-          (end "END"))))
-
-(defun %text-view-block-lines (first last)
-  "The 0-based indexes of lines FIRST through LAST, widened to the whole PEM
-block at either edge so each block is seen as the file has it."
-  (let ((originals *text-view-original-lines*))
-    (let ((open (loop for index from (1- first) downto 0
-                      for marker = (%text-view-last-marker (svref originals index))
-                      when marker
-                        return (and (string= marker "BEGIN") index)))
-          (close (loop for index from (1+ last) below (length originals)
-                       while (svref *text-view-pem-lines* index)
-                       when (equal (%text-view-last-marker (svref originals index)) "END")
-                         return index)))
-      (loop for index from (or open first) to (or close last)
-            collect index))))
-
 (defun %text-view-redaction-field (numbers)
-  "The `redactions` member for the output lines NUMBERS (1-based, ascending),
-or NIL when none of them is masked."
-  (when (and *text-view-pem-lines*
-             (some (lambda (number) (svref *text-view-pem-lines* (1- number))) numbers))
-    (let ((indexes (remove-duplicates
-                    (loop for number in numbers
-                          append (%text-view-block-lines (1- number) (1- number))))))
-      (list (cons "redactions"
-                  (nth-value 1 (aitools.protocol.domain:redact-secret-sequence
-                                (mapcar (lambda (index) (svref *text-view-original-lines* index))
-                                        (sort indexes #'<)))))))))
+  "The `redactions` member for the output lines NUMBERS (1-based), or NIL when
+nothing in them is masked. A PEM block counts once however many of them it
+spans."
+  (when *text-view-line-redactions*
+    (destructuring-bind (counts . line-blocks) *text-view-line-redactions*
+      (let ((blocks (make-hash-table))
+            (total 0))
+        (dolist (number numbers)
+          (incf total (svref counts (1- number)))
+          (dolist (block (svref line-blocks (1- number)))
+            (setf (gethash block blocks) t)))
+        (incf total (hash-table-count blocks))
+        (when (plusp total)
+          (list (cons "redactions" total)))))))
 
 (aitools.kernel.domain:define-flow
  (%text-view-emit options context

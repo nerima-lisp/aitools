@@ -7,7 +7,7 @@
 (defparameter +wait-poll-ms+ 100)
 
 (defstruct (wait-request (:constructor make-wait-request
-                             (&key file pattern port bg exit duration (timeout "60s")))
+                             (&key file pattern port bg exit duration (timeout "60s") root))
                          (:copier nil) (:predicate nil))
   (file nil :type (or null string) :read-only t)
   (pattern nil :type (or null string) :read-only t)
@@ -15,7 +15,9 @@
   (bg nil :type (or null string) :read-only t)
   (exit nil :type boolean :read-only t)
   (duration nil :type (or null string) :read-only t)
-  (timeout "60s" :type string :read-only t))
+  (timeout "60s" :type string :read-only t)
+  ;; The global `--root` value, which selects the state directory of `--bg`.
+  (root nil :type (or null string) :read-only t))
 
 (aitools.kernel.domain:define-flow
     (wait-until/k boundaries timeout-ms probe &key (poll-ms +wait-poll-ms+) wake-at-ms on-matched on-timeout)
@@ -83,7 +85,7 @@ a condition known to turn true at that moment."
          (and (>= elapsed duration-ms) (list (cons "duration_ms" duration-ms))))))))
 
 (aitools.kernel.domain:define-flow
-    (%wait-for-condition boundaries condition pattern timeout-ms directory record &key on-ok on-error)
+    (%wait-for-condition boundaries condition pattern timeout-ms directory record root &key on-ok on-error)
   (let ((duration-ms (aitools.process.domain:wait-condition-duration-ms condition)))
     (aitools.kernel.domain:flow-call
      (wait-until/k boundaries timeout-ms (%wait-probe boundaries condition pattern directory record)
@@ -101,13 +103,11 @@ a condition known to turn true at that moment."
           :repairs
           (append
            (list (repair "wait-longer" "Wait again with a longer timeout."
-                         (aitools.protocol.domain:command-line
-                          "aitools" "wait" arguments "--timeout"
-                          (format nil "~Dms" (* 2 timeout-ms)))))
+                         (%bg-command (and bg-id root) "wait" arguments "--timeout"
+                                      (format nil "~Dms" (* 2 timeout-ms)))))
            (when bg-id
              (list (repair "read-log" "Read the bg process's latest output."
-                           (aitools.protocol.domain:command-line
-                            "aitools" "bg" "logs" bg-id)))))))))))
+                           (%bg-command root "bg" "logs" bg-id)))))))))))
 
 (defun %wait-file-path (boundaries file)
   "--file as the user typed it, made absolute against the working directory
@@ -158,11 +158,13 @@ a condition known to turn true at that moment."
                                    (%call-with-bg-record
                                     boundaries
                                     directory
-                                    (aitools.process.domain:wait-condition-bg-id condition))
+                                    (aitools.process.domain:wait-condition-bg-id condition)
+                                    :root (wait-request-root request))
                                    (:on-record (record)
                                      (aitools.kernel.domain:flow-call
                                       (%wait-for-condition
-                                       boundaries condition pattern timeout-ms directory record)
+                                       boundaries condition pattern timeout-ms directory record
+                                       (wait-request-root request))
                                       (:on-ok (fields)
                                         (aitools.kernel.domain:flow-continue :on-ok fields))
                                       (:on-error (code message &key repairs)
@@ -176,7 +178,7 @@ a condition known to turn true at that moment."
                                    :on-error code message :repairs repairs)))
                                (aitools.kernel.domain:flow-call
                                 (%wait-for-condition
-                                 boundaries condition pattern timeout-ms nil nil)
+                                 boundaries condition pattern timeout-ms nil nil nil)
                                 (:on-ok (fields)
                                   (aitools.kernel.domain:flow-continue :on-ok fields))
                                 (:on-error (code message &key repairs)

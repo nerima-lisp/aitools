@@ -45,7 +45,7 @@ supervisor dies with its group and can never report the signal itself."
           id pid pid))
 
 (aitools.kernel.domain:define-flow
-    (bg-stop/k boundaries id &key (grace (values "5s")) on-ok on-partial on-error)
+    (bg-stop/k boundaries id &key (grace (values "5s")) root on-ok on-partial on-error)
   "SIGTERM to ID's process group, then SIGKILL if it is still there
 after GRACE. `stopped` is false when the process had already ended."
   (declare (ignore on-partial))
@@ -57,7 +57,7 @@ after GRACE. `stopped` is false when the process had already ended."
         (%call-with-bg-directory boundaries "bg.stop")
         (:on-directory (directory)
           (aitools.kernel.domain:flow-call
-           (%call-with-bg-record boundaries directory id)
+           (%call-with-bg-record boundaries directory id :root root)
            (:on-record (record)
              (let ((pid (aitools.process.domain:bg-record-pid record)))
                (cond
@@ -69,8 +69,7 @@ after GRACE. `stopped` is false when the process had already ended."
                    :repairs
                    (list (repair "read-log"
                                  "Read what the process has written."
-                                 (aitools.protocol.domain:command-line
-                                  "aitools" "bg" "logs" id)))))
+                                 (%bg-command root "bg" "logs" id)))))
                  ((not (nth-value 0 (%bg-state boundaries directory record)))
                   (aitools.kernel.domain:flow-continue
                    :on-ok (%stop-fields boundaries directory record nil)))
@@ -93,8 +92,7 @@ after GRACE. `stopped` is false when the process had already ended."
                           :repairs
                           (list (repair "check-status"
                                         "Check the process again."
-                                        (aitools.protocol.domain:command-line
-                                         "aitools" "bg" "status" id))))))))))
+                                        (%bg-command root "bg" "status" id))))))))))
            (:on-error (code message &key repairs candidates)
              (aitools.kernel.domain:flow-continue :on-error code message
                :repairs repairs

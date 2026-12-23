@@ -87,3 +87,59 @@ that returns CONTENT, a file whose last lines end a private key."
                      (run-aitools "--root" workspace "read" file "--range" range)
                    (expect code :to-be 0)
                    (expect (list range (value-at envelope "redactions")) :to-equal (list range count))))))))
+
+(defun range-redactions (workspace file range)
+  (multiple-value-bind (code envelope) (run-aitools "--root" workspace "read" file "--range" range)
+    (declare (ignore code))
+    (value-at envelope "redactions")))
+
+(describe "read --range redaction count with PEM markers"
+  (it "ignores regions outside the range when a BEGIN marker is never closed"
+    (aitools.test.support:with-workspace (workspace state)
+      (declare (ignore state))
+      (let ((token (format nil "ghp_~A" (make-string 36 :initial-element #\a))))
+        (loop for marker in (list "the -----BEGIN marker" "-----BEGIN PRIVATE KEY-----")
+              for file = (write-bytes (inspect-test-path workspace "open.txt")
+                                      (format nil "~A~%x ~A~%y ~A~%z ~A~%plain~%" marker token token token))
+              do (expect (range-redactions workspace file "4:4") :to-be 1)))))
+
+  (it "counts an encrypted block once when the range starts after its blank line"
+    (aitools.test.support:with-workspace (workspace state)
+      (declare (ignore state))
+      (let ((file (write-bytes (inspect-test-path workspace "enc.pem")
+                               (format nil "~{~A~%~}"
+                                       (list "-----BEGIN RSA PRIVATE KEY-----" "Proc-Type: 4,ENCRYPTED"
+                                             "DEK-Info: AES-128-CBC,0011" "" "CANARYPAYLOAD1234567890A"
+                                             "CANARYPAYLOAD1234567890B" "-----END RSA PRIVATE KEY-----")))))
+        (multiple-value-bind (code envelope) (run-aitools "--root" workspace "read" file "--range" "5:6")
+          (expect code :to-be 0)
+          (expect (search "CANARYPAYLOAD" (json-kit:stringify envelope)) :to-be nil)
+          (expect (value-at envelope "redactions") :to-be 1)))))
+
+  (it "counts each of two blocks in the output once"
+    (aitools.test.support:with-workspace (workspace state)
+      (declare (ignore state))
+      (let ((file (write-bytes (inspect-test-path workspace "two.pem")
+                               (format nil "~{-----BEGIN PRIVATE KEY-----~%~A~%~A~%-----END PRIVATE KEY-----~%~}"
+                                       (list "CANARYPAYLOAD1234567890A" "CANARYPAYLOAD1234567890B"
+                                             "CANARYPAYLOAD1234567890C" "CANARYPAYLOAD1234567890D")))))
+        (expect (range-redactions workspace file "2:7") :to-be 2)))))
+
+(defun read-consed-bytes (workspace line-count)
+  (let ((file (write-bytes (inspect-test-path workspace "long.txt")
+                           (format nil "see -----BEGIN CERTIFICATE----- in the docs~%~{~A~%~}ghp_~A~%"
+                                   (make-list (- line-count 2) :initial-element "plain text")
+                                   (make-string 36 :initial-element #\a))))
+        (before (sb-ext:get-bytes-consed)))
+    (multiple-value-bind (code envelope)
+        (run-aitools "--root" workspace "read" file "--max-lines" "100000")
+      (expect (list code (value-at envelope "redactions")) :to-equal '(0 1)))
+    (- (sb-ext:get-bytes-consed) before)))
+
+(describe "read redaction count growth"
+  (it "allocates in proportion to the line count when a PEM marker is present"
+    (aitools.test.support:with-workspace (workspace state)
+      (declare (ignore state))
+      (let ((small (read-consed-bytes workspace 1000))
+            (large (read-consed-bytes workspace 4000)))
+        (expect (< large (* 8 small)) :to-be t)))))

@@ -3,7 +3,7 @@
 ;;; ------------------------------------------------------------- bg logs
 
 (aitools.kernel.domain:define-flow
-    (bg-logs/k boundaries id &key (tail 100) from grep (strip-ansi t) on-ok on-partial on-error)
+    (bg-logs/k boundaries id &key (tail 100) from grep (strip-ansi t) root on-ok on-partial on-error)
   "Lines of ID's log. Without FROM, the last TAIL lines; with FROM
 (a byte offset), up to TAIL lines starting there. `next_offset` is where the
 following `--from` read continues without skipping or repeating a line."
@@ -15,7 +15,7 @@ following `--from` read continues without skipping or repeating a line."
         (%call-with-bg-directory boundaries "bg.logs")
         (:on-directory (directory)
           (aitools.kernel.domain:flow-call
-           (%call-with-bg-record boundaries directory id)
+           (%call-with-bg-record boundaries directory id :root root)
            (:on-record (record)
              (let* ((log-path (%bg-path directory (aitools.process.domain:bg-log-file-name id)))
                     (size (or (process-boundary-call boundaries :process-file-size log-path) 0)))
@@ -27,9 +27,7 @@ following `--from` read continues without skipping or repeating a line."
                     :repairs
                     (list (repair "read-from-end"
                                   "Read from the current end of the log."
-                                  (aitools.protocol.domain:command-line
-                                   "aitools" "bg" "logs" id "--from"
-                                   (princ-to-string size)))))
+                                  (%bg-command root "bg" "logs" id "--from" (princ-to-string size)))))
                  (let* ((start (if from from (max 0 (- size +log-read-limit+))))
                         (end (if from (min size (+ from +log-read-limit+)) size))
                         (running (nth-value 0 (%bg-state boundaries directory record)))
@@ -53,9 +51,7 @@ following `--from` read continues without skipping or repeating a line."
                                       (cons "redactions"
                                             (aitools.process.domain:log-slice-redactions slice))
                                       (cons "next_commands"
-                                            (list (aitools.protocol.domain:command-line
-                                                   "aitools" "bg" "logs" id "--from"
-                                                   (princ-to-string next-offset)))))))
+                                            (list (%bg-command root "bg" "logs" id "--from" (princ-to-string next-offset)))))))
                    (if (aitools.process.domain:log-slice-truncated slice)
                        (aitools.kernel.domain:flow-continue :on-partial fields)
                      (aitools.kernel.domain:flow-continue :on-ok fields))))))
@@ -80,7 +76,7 @@ following `--from` read continues without skipping or repeating a line."
      exit-code signal)))
 
 (aitools.kernel.domain:define-flow
-    (bg-status/k boundaries id &key on-ok on-partial on-error)
+    (bg-status/k boundaries id &key root on-ok on-partial on-error)
   "Every bg process started in this workspace, or only ID."
   (%reporting-boundary-errors "bg.status"
     (aitools.kernel.domain:flow-call
@@ -98,7 +94,7 @@ following `--from` read continues without skipping or repeating a line."
                       (aitools.kernel.domain:flow-continue :on-ok fields)))))
          (if id
              (aitools.kernel.domain:flow-call
-              (%call-with-bg-record boundaries directory id)
+              (%call-with-bg-record boundaries directory id :root root)
               (:on-record (record)
                 (report (list record) 1 nil))
               (:on-error (code message &key repairs candidates)

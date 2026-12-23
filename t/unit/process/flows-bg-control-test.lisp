@@ -226,3 +226,12 @@
         (expect (repair-commands fields) :to-equal '("aitools bg status bg-1")))
       (expect (reverse (fake-world-signals world)) :to-equal '((1001 . 15) (1001 . 9)))
       (expect (>= (fake-world-clock world) 2100) :to-be t))))
+
+(describe "aitools.process.application bg-start/k under --root"
+  (it "keeps --root in next_commands, which select the state directory"
+    (multiple-value-bind (kind fields)
+        (run-flow #'aitools.process.application:bg-start/k
+                  (make-fake-process-boundaries (make-fake-world)) '("sleep" "60") nil :root "/w")
+      (expect kind :to-be :ok)
+      (expect (field fields "next_commands")
+              :to-equal '("aitools --root /w bg logs bg-1" "aitools --root /w bg stop bg-1")))))

@@ -13,7 +13,7 @@
 ON-OK or ON-PARTIAL with the fields after mode/path, or ON-ERROR when
 selection fails."
  (declare (type function on-ok on-partial on-error))
- (multiple-value-bind (*text-view-pem-lines* *text-view-original-lines*) (%text-view-pem-context octets options) (let ((selector (text-view-options-selector options)) (max-lines (text-view-options-max-lines options))
+ (multiple-value-bind (*text-view-pem-lines* *text-view-line-redactions*) (%text-view-pem-context octets options) (let ((selector (text-view-options-selector options)) (max-lines (text-view-options-max-lines options))
        (escape (text-view-options-escape-invisible options))
        (path (text-view-options-path options))
        (hash (content-hash octets))) (labels ((emit (first shown truncated total errors next &key line-numbers cuts)
@@ -179,4 +179,4 @@ selection fails."
                 (window index total start end nil)))))))
 ))))
 
-(defun %text-view-pem-context (octets options) (if (or (text-view-options-encoding options) (find 0 octets) (search (map (quote vector) (function char-code) "-----BEGIN") octets) (search (map (quote vector) (function char-code) "-----END") octets)) (aitools.kernel.domain:flow-call (%decode-all/k octets options) (:on-decoded (lines errors) (declare (ignore errors)) (let ((redacted (aitools.protocol.domain:redact-secret-sequence (coerce lines (quote list))))) (values (map (quote vector) (lambda (original masked) (unless (string= original masked) masked)) lines redacted) lines)))) (values nil nil)))
+(defun %text-view-pem-context (octets options) (if (or (text-view-options-encoding options) (find 0 octets) (search (map (quote vector) (function char-code) "-----BEGIN") octets) (search (map (quote vector) (function char-code) "-----END") octets)) (aitools.kernel.domain:flow-call (%decode-all/k octets options) (:on-decoded (lines errors) (declare (ignore errors)) (multiple-value-bind (redacted counts line-blocks) (aitools.protocol.domain:redact-secret-lines (coerce lines (quote list))) (values (map (quote vector) (lambda (original masked) (unless (string= original masked) masked)) lines redacted) (cons counts line-blocks))))) (values nil nil)))
