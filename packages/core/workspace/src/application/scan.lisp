@@ -52,6 +52,18 @@ ON-ERROR receives :OUTSIDE-ROOT or :NOT-FOUND and the failed start."
              host root context overlay filter lang skip-larger-than newer
              work emit skip complete source starts :max-depth max-depth)))))
 
+(defun workspace-named-entry (host overlay absolute relative)
+  "The entry of a file the caller named: the host's stat of ABSOLUTE, so the
+file system decides how the name is spelled, with OVERLAY's staged state of the
+root-relative RELATIVE applied. NIL when there is no such file."
+  (let ((disk (host-stat host absolute))
+        (hook (and overlay (workspace-overlay-list-directory overlay))))
+    (if hook
+        (find (path-basename relative)
+              (funcall hook (or (path-parent relative) "") (and disk (list disk)))
+              :key #'workspace-entry-name :test #'string=)
+        disk)))
+
 (defun workspace-path-ignored-p (host root path &key no-ignore overlay)
   "(VALUES IGNORED-P IGNORE-SOURCE) for `info`'s `ignored` field. PATH is
 absolute or root-relative; a path outside the root is never ignored. An

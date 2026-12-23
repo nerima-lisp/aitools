@@ -149,3 +149,32 @@
        (expect (char (text "big.txt") 0) :to-be #\c)
        (expect (run-aitools "replace" "c" "d" "big.txt" "--newer" "1h" "--expect-count" "1" "--no-diff") :to-be 0)
        (expect (char (text "big.txt") 0) :to-be #\d)))))
+
+(describe "aitools replace scan limits outside the workspace walk"
+  (it "rewrites an mktemp file through --skip-larger-than and --newer"
+    (call-with-cli-workspace
+     (lambda ()
+       (multiple-value-bind (code created) (run-aitools "mktemp")
+         (expect code :to-be 0)
+         (let ((path (envelope-value created "path")))
+           (expect (run-aitools "write" path "--content" "a" "--overwrite"
+                                "--expect-hash" (envelope-value created "hash"))
+                   :to-be 0)
+           (expect (run-aitools "replace" "a" "b" path "--skip-larger-than" "10" "--expect-count" "1")
+                   :to-be 0)
+           (expect (run-aitools "replace" "b" "c" path "--newer" "1h" "--expect-count" "1")
+                   :to-be 0)
+           (multiple-value-bind (code envelope)
+               (run-aitools "replace" "c" "d" path "--skip-larger-than" "0" "--expect-count" "1")
+             (expect code :to-be 2)
+             (expect (envelope-value envelope "error" "code") :to-equal "selection.no-match"))
+           (expect (uiop:read-file-string path) :to-equal "c"))))))
+
+  (it "finds a file named in another case on a case-insensitive volume"
+    (call-with-cli-workspace
+     (lambda ()
+       (put "readme.txt" "a")
+       (when (probe-file (disk "README.TXT"))
+         (expect (run-aitools "replace" "a" "b" "README.TXT" "--newer" "1h" "--expect-count" "1")
+                 :to-be 0)
+         (expect (text "readme.txt") :to-equal "b"))))))

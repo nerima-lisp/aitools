@@ -133,52 +133,59 @@ else the parsed replacement template. `\\N` naming an existing group is refused
                   collect
                   path-relative))
                (all-named-p (and paths (= (length explicit) (length paths)))))
-          (if (and all-named-p
-                   (null (getf options :skip-larger-than))
-                   (null (getf options :newer)))
-              (plan relative explicit nil)
-              (let ((skipped nil))
-                (aitools.kernel.domain:flow-call
-                  (scan-files/k env
-                                absolute
-                                options
-                                :no-default-limit
-                                all-named-p
-                                :skip-handler
-                                (lambda (entry reason)
-                                  (when (eq reason :too-large)
-                                    (push
-                                     (aitools.protocol.domain:json-object-from-alist
-                                      (list (cons "path" (aitools.workspace.application:scan-entry-path entry))
-                                            (cons "reason" "too-large")))
-                                     skipped))))
-                  (:on-error (code message &key candidates diagnostics conflicts repairs path)
-                             (flow-continue :on-error
-                                            code
-                                            message
-                                            :candidates
-                                            candidates
-                                            :diagnostics
-                                            diagnostics
-                                            :conflicts
-                                            conflicts
-                                            :repairs
-                                            repairs
-                                            :path
-                                            path))
-                  (:on-files (entries)
-                             (let ((files (mapcar (function aitools.workspace.application:scan-entry-path) entries)))
-                               (cond
-                                 ((null files)
-                                  (aitools.kernel.domain:flow-continue
-                                    :on-error
-                                    "selection.no-match"
-                                    "no files to search"
-                                    :path
-                                    (first paths)))
-                                 ((and selector (/= (length files) 1))
-                                  (aitools.kernel.domain:flow-continue
-                                    :on-error
-                                    "argument.invalid"
-                                    "a selector needs exactly one file path"))
-                                 (t (plan files (intersection files explicit :test (function equal)) skipped))))))))))))
+          (let ((skipped nil))
+            (flet ((skip (path)
+                     (push (aitools.protocol.domain:json-object-from-alist
+                            (list (cons "path" path)
+                                  (cons "reason" "too-large")))
+                           skipped))
+                   (select (files explicit)
+                     (cond
+                       ((null files)
+                        (aitools.kernel.domain:flow-continue
+                          :on-error
+                          "selection.no-match"
+                          "no files to search"
+                          :path
+                          (first paths)))
+                       ((and selector (/= (length files) 1))
+                        (aitools.kernel.domain:flow-continue
+                          :on-error
+                          "argument.invalid"
+                          "a selector needs exactly one file path"))
+                       (t (plan files explicit skipped)))))
+              (cond
+                ((not all-named-p)
+                 (aitools.kernel.domain:flow-call
+                   (scan-files/k env
+                                 absolute
+                                 options
+                                 :skip-handler
+                                 (lambda (entry reason)
+                                   (when (eq reason :too-large)
+                                     (skip (aitools.workspace.application:scan-entry-path entry)))))
+                   (:on-error (code message &key candidates diagnostics conflicts repairs path)
+                              (flow-continue :on-error
+                                             code
+                                             message
+                                             :candidates
+                                             candidates
+                                             :diagnostics
+                                             diagnostics
+                                             :conflicts
+                                             conflicts
+                                             :repairs
+                                             repairs
+                                             :path
+                                             path))
+                   (:on-files (entries)
+                              (let ((files (mapcar (function aitools.workspace.application:scan-entry-path) entries)))
+                                (select files (intersection files explicit :test (function equal)))))))
+                ((or (getf options :skip-larger-than) (getf options :newer))
+                 (aitools.kernel.domain:flow-call
+                   (filter-named-files/k env absolute relative options :skip-handler (function skip))
+                   (:on-error (code message)
+                              (flow-continue :on-error code message))
+                   (:on-files (files)
+                              (select files files))))
+                (t (plan relative explicit nil)))))))))
