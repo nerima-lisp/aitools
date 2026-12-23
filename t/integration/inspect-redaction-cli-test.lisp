@@ -87,3 +87,24 @@ that returns CONTENT, a file whose last lines end a private key."
                      (run-aitools "--root" workspace "read" file "--range" range)
                    (expect code :to-be 0)
                    (expect (list range (value-at envelope "redactions")) :to-equal (list range count))))))))
+
+(describe "read --as strings redaction"
+  (it "masks a private key embedded in a binary file and keeps the other strings"
+    (aitools.test.support:with-workspace (workspace state)
+      (declare (ignore state))
+      (flet ((strings-of (label)
+               (let ((file (write-bytes (inspect-test-path workspace "key.bin")
+                                        (format nil "~Cplain-before~C-----BEGIN ~A-----~%CANARYPAYLOAD123456~%-----END ~A-----~Cplain-after~C"
+                                                (code-char 0) (code-char 1) label label (code-char 0) (code-char 1)))))
+                 (multiple-value-bind (code envelope) (run-aitools "--root" workspace "read" file "--as" "strings")
+                   (expect code :to-be 0)
+                   (values (map 'list (lambda (item) (value-at item "text")) (value-at envelope "strings"))
+                           (value-at envelope "redactions"))))))
+        (multiple-value-bind (texts redactions) (strings-of "PRIVATE KEY")
+          (expect (some (lambda (text) (search "CANARYPAYLOAD" text)) texts) :to-be nil)
+          (expect (some (lambda (text) (search "[REDACTED_SECRET]" text)) texts) :to-be-truthy)
+          (expect (list (first texts) (first (last texts))) :to-equal '("plain-before" "plain-after"))
+          (expect redactions :to-be 1))
+        (multiple-value-bind (texts redactions) (strings-of "CERTIFICATE")
+          (expect (some (lambda (text) (search "CANARYPAYLOAD" text)) texts) :to-be-truthy)
+          (expect redactions :to-be nil))))))

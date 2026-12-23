@@ -29,12 +29,15 @@
   (:action reuse-pid
     (:guard (and (eq phase :finished) (not reused)))
     (:next (reused t)))
+  (:action reuse-pid-without-exit-file
+    (:guard (eq phase :running))
+    (:next (phase :replaced) (reused t)))
   (:action stop-running
     (:guard (eq phase :running))
     (:next (phase :stopped) (signalled t)))
   (:action stop-ended
-    (:guard (eq phase :finished))
-    (:next (phase :finished)))
+    (:guard (member phase '(:finished :replaced)))
+    (:next (phase phase)))
   (:invariant only-stopped-is-signalled (or (not signalled) (eq phase :stopped)))
   (:deadlock-check nil))
 
@@ -47,12 +50,14 @@
        :reset (lambda () (setf phase :idle reused nil) (make-fake-world))
        :abstraction
        (lambda (world)
-         (unless (eq phase :idle)
-           (multiple-value-bind (kind fields) (bg-status world "bg-1")
-             (assert (eq kind :ok))
-             (assert (eq (json-alist-value (first (field fields "items")) "running")
-                         (if (eq phase :running) t json-kit:+json-false+)))))
-         (list 'phase phase 'signalled (not (null (fake-world-signals world))) 'reused reused))
+         (list 'phase (if (or (eq phase :idle)
+                              (multiple-value-bind (kind fields) (bg-status world "bg-1")
+                                (assert (eq kind :ok))
+                                (eq (json-alist-value (first (field fields "items")) "running")
+                                    (if (eq phase :running) t json-kit:+json-false+))))
+                          phase
+                          :misreported)
+               'signalled (not (null (fake-world-signals world))) 'reused reused))
        :operations
        (list
         (cons 'start (lambda (world)
@@ -76,6 +81,12 @@
                            (hit 'reuse-pid)
                            (setf (getf (gethash 1001 (fake-world-processes world)) :alive) t
                                  reused t)))
+        (cons 'reuse-pid-without-exit-file
+              (lambda (world)
+                (hit 'reuse-pid-without-exit-file)
+                (unless (eq broken :start-time-ignored)
+                  (setf (getf (gethash 1001 (fake-world-processes world)) :start) 2002))
+                (setf phase :replaced reused t)))
         (cons 'stop-running (lambda (world)
                               (hit 'stop-running)
                               (assert (eq :ok (bg-stop world "bg-1")))
@@ -83,16 +94,20 @@
         (cons 'stop-ended (lambda (world)
                             (hit 'stop-ended)
                             (assert (eq :ok (bg-stop world "bg-1")))
-                            (when (and broken reused) (%fake-signal world 1001 15)))))))))
+                            (when (and (eq broken :ended-is-signalled) reused) (%fake-signal world 1001 15)))))))))
 
 (describe "process lifecycle model"
   (cl-weave/spec:it-spec "process background lifecycle conforms"
   (let ((conformance (let ((hits (make-hash-table)))
       (prog1 (check-process-model nil hits)
-        (dolist (action '(start status logs exit-file reuse-pid stop-running stop-ended))
+        (dolist (action '(start status logs exit-file reuse-pid reuse-pid-without-exit-file
+                          stop-running stop-ended))
           (assert (plusp (gethash action hits 0)) () "unreached transition ~S" action))))))
     (assert (cl-weave/spec:spec-result-passed-p conformance))
     (cl-weave/spec:explore-spec (process-lifecycle-model) :max-depth 6)))
   (it "process background lifecycle conforms broken reused pid is detected"
-    (let ((broken (check-process-model t (make-hash-table))))
+    (let ((broken (check-process-model :ended-is-signalled (make-hash-table))))
+      (expect (cl-weave/spec:spec-result-passed-p broken) :to-be-falsy)))
+  (it "process background lifecycle conforms broken start time comparison is detected"
+    (let ((broken (check-process-model :start-time-ignored (make-hash-table))))
       (expect (cl-weave/spec:spec-result-passed-p broken) :to-be-falsy))))

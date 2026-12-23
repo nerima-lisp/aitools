@@ -175,3 +175,19 @@ bad
           (expect kind :to-be :error)
           (expect (length rows) :to-be 20)
           (expect rows :to-equal (loop for row from 1 to 20 collect row)))))))
+
+(describe "inspect csv input classes"
+  (it "reads or refuses every input class"
+    (flet ((records (text)
+             (aitools.inspect.domain::%csv-records/k
+              text #\, :on-records #'identity
+              :on-error (lambda (message line) (declare (ignore message)) (list :error line)))))
+      (aitools.test.support:call-with-reached-classes
+       '(:empty :multibyte :crlf :error :truncated)
+       (lambda (reach)
+         (dolist (cell (list "" "日本" (format nil "a~C~%b" #\Return)))
+           (expect (records (format nil "\"~A\",z~%" cell))
+                   :to-equal (list (list (if (string= cell "") :quoted-empty cell) "z")))
+           (funcall reach (aitools.test.support:text-classes cell)))
+         (expect (records "\"a,z") :to-equal '(:error 1))
+         (funcall reach (list :error :truncated)))))))

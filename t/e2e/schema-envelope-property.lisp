@@ -7,13 +7,18 @@
       (setf (gethash command *envelope-schema-cache*)
             (run-ok workspace (cons "schema" command)))))
 
+(defun unknown-envelope-keys (envelope detail expected-status)
+  "ENVELOPE's keys that are neither common nor in schema DETAIL's output fields."
+  (let ((allowed (append (quote ("schema_version" "status" "command" "next_commands" "recovered" "meta" "redactions"))
+                         (when (equal expected-status "error") (list "error"))
+                         (mapcar (lambda (field) (jget field "name")) (jlist (jget detail "output_fields"))))))
+    (loop for key being the hash-keys of envelope
+          unless (member key allowed :test (function string=)) collect key)))
+
 (defun expect-envelope-schema (workspace command result expected-status)
   (let* ((schema (envelope-command-schema workspace command))
          (detail (jget schema "commands" 0))
-         (envelope (aitools-envelope result))
-         (allowed (append (quote ("schema_version" "status" "command" "next_commands" "recovered" "meta" "redactions"))
-                          (when (equal expected-status "error") (list "error"))
-                          (mapcar (lambda (field) (jget field "name")) (jlist (jget detail "output_fields"))))))
+         (envelope (aitools-envelope result)))
     (expect (jget detail "name") :to-equal (format nil "~{~A~^ ~}" command))
     (expect (jget envelope "command") :to-equal (jget detail "name"))
     (expect (jget envelope "status") :to-equal expected-status)
@@ -21,7 +26,7 @@
     (if (equal expected-status "error")
         (expect (member (jget envelope "error" "code") (jlist (jget detail "error_codes")) :test (function string=)) :to-be-truthy)
         (expect (nth-value 1 (gethash "error" envelope)) :to-be nil))
-    (expect (loop for key being the hash-keys of envelope unless (member key allowed :test (function string=)) collect key) :to-equal (quote ()))))
+    (expect (unknown-envelope-keys envelope detail expected-status) :to-equal (quote ()))))
 
 (describe "generated envelopes match command schemas"
   (cl-weave:it-property "checks calculated results"
@@ -98,3 +103,49 @@
     (call-with-workspace
      (lambda (ws)
        (expect-envelope-schema ws (list "info") (aitools ws (list "info" name)) "error")))))
+
+(describe "generated envelopes match command schemas with compact output options"
+  (cl-weave:around-each (next)
+    ;; Each trial runs up to three processes under the 20-second per-spec limit.
+    (let ((cl-weave:*property-test-count* 15))
+      (funcall next)))
+  (cl-weave:it-property "checks write and edit with --no-diff"
+      ((content (cl-weave:gen-string :min-length 1 :max-length 32 :alphabet "abcXYZ012")))
+    (call-with-workspace
+     (lambda (ws)
+       (loop for (command . arguments)
+               in (list (list (list "write") "a.txt" "--content" content)
+                        (list (list "edit") "a.txt" "--old" content "--new" "replaced")
+                        (list (list "edit") "a.txt" "--old" "replaced" "--new" content))
+             for compact in '(t t nil)
+             for result = (aitools ws (append command arguments (when compact (list "--no-diff"))))
+             do (expect-envelope-schema ws command result "ok")
+                (expect (nth-value 1 (gethash "diff" (jget (aitools-envelope result) "changes" 0)))
+                        :to-be (not compact))))))
+  (cl-weave:it-property "checks info --fields and find --output paths"
+      ((name (cl-weave:gen-string :min-length 1 :max-length 32 :alphabet "abcXYZ012")))
+    (call-with-workspace
+     (lambda (ws)
+       (put ws name name)
+       (let ((info (aitools ws (list "info" name "--fields" "hash")))
+             (find (aitools ws (list "find" "--type" "file" "--output" "paths"))))
+         (expect-envelope-schema ws (list "info") info "ok")
+         (expect (stringp (jget (aitools-envelope info) "hash")) :to-be t)
+         (expect (jget (aitools-envelope info) "size") :to-be nil)
+         (expect-envelope-schema ws (list "find") find "ok")
+         (expect (jlist (jget (aitools-envelope find) "paths")) :to-equal (list name))))))
+  (cl-weave:it-property "checks run --matches-only"
+      ((content (cl-weave:gen-string :min-length 1 :max-length 32 :alphabet "abcXYZ012")))
+    (call-with-workspace
+     (lambda (ws)
+       (let ((result (aitools ws (list "run" "--grep" content "--matches-only" "--" "printf" content))))
+         (expect-envelope-schema ws (list "run") result "ok")
+         (expect (length (jget (aitools-envelope result) "stdout" "matches")) :to-be 1)
+         (expect (jget (aitools-envelope result) "stdout" "head") :to-be nil)))))
+  (it "checks generated envelopes broken unknown key is detected"
+    (call-with-workspace
+     (lambda (ws)
+       (let ((detail (jget (envelope-command-schema ws (list "util" "calc")) "commands" 0))
+             (envelope (aitools-envelope (aitools ws (list "util" "calc" "1+1")))))
+         (setf (gethash "undeclared" envelope) t)
+         (expect (unknown-envelope-keys envelope detail "ok") :to-equal (list "undeclared")))))))

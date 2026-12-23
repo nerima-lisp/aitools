@@ -128,6 +128,7 @@
   ((:module "t" :pathname "t/" :serial t
     :components
     ((:file "unit/edit/domain-test")
+     (:file "unit/edit/old-edit-input-classes-test")
      (:file "unit/edit/command-spec-test")
      (:file "unit/edit/domain-edge-test")
      (:file "unit/edit/pipeline-edge-test")

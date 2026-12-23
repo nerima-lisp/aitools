@@ -8,7 +8,7 @@
   (files (make-hash-table :test 'equal))
   (clock 0)
   ;; pid -> (:alive BOOLEAN :on-term KEYWORD :on-kill KEYWORD :exit-path STRING
-  ;;         [:exit-on-probe STATUS])
+  ;;         [:exit-on-probe STATUS] [:start START-TIME])
   (processes (make-hash-table))
   (signals '())
   (next-pid 1000)
@@ -145,7 +145,7 @@
        (getf (gethash pid (fake-world-processes world)) :alive))
      :process-signal-group (lambda (pid signal) (%fake-signal world pid signal))
      :process-list-pids #'missing-capability
-     :process-process-info (lambda (pid) (when (gethash pid (fake-world-processes world)) (aitools.process.domain:make-process-identity :pid pid :ppid 1 :pgid pid :uid 1 :ruid 1 :start pid :command-line "fixture")))
+     :process-process-info (lambda (pid) (when (gethash pid (fake-world-processes world)) (aitools.process.domain:make-process-identity :pid pid :ppid 1 :pgid pid :uid 1 :ruid 1 :start (getf (gethash pid (fake-world-processes world)) :start pid) :command-line "fixture")))
      :process-safe-target-p (lambda (identity) (not (null identity)))
      :process-signal-process #'missing-capability
      :process-tcp-connectable-p

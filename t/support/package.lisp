@@ -3,6 +3,7 @@
 (defpackage #:aitools.test.support
   (:use #:cl)
   (:export #:call-with-temporary-directory
+   #:call-with-reached-classes
    #:call-with-workspace
    #:envelope-value
    #:json-alist
@@ -12,6 +13,7 @@
    #:run-aitools
    #:skip-unless-tools
    #:string-bytes
+   #:text-classes
    #:to-match-envelope
    #:tool-path
    #:with-workspace

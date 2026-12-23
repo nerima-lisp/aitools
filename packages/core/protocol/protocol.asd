@@ -27,6 +27,7 @@
                         (:file "unit/protocol/envelope-test")
                         (:file "unit/protocol/error-catalog-test")
                         (:file "unit/protocol/redaction-test")
+                        (:file "unit/protocol/redaction-extra-patterns-test")
                         (:file "unit/protocol/command-placement-test")
                         (:file "unit/protocol/redaction-flow-test")
                         (:file "unit/protocol/schema-flow-test")

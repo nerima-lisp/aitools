@@ -178,3 +178,24 @@ b" (1 2)))
       (let ((broken (prefilter-case-p (list "needle" "needle" nil t)
                       (lambda (matcher input) (not (aitools.search.domain::matcher-could-match-p matcher input))))))
         (expect broken :to-be-falsy)))))
+
+(describe "search prefilter input classes"
+  (it "accepts every matching file in every input class"
+    (aitools.test.support:call-with-reached-classes
+     '(:empty :boundary :multibyte :crlf :error)
+     (lambda (reach)
+       (loop for (pattern input matching) in (list (list "needle" "" nil) (list "needle" "needle" t)
+                                                   (list "日本" "x日本語" t)
+                                                   (list "b$" (format nil "a~C~%b" #\Return) t))
+             do (expect (not (null (search-prefilter-reference (list pattern) input nil))) :to-be matching)
+                (when matching
+                  (expect (aitools.search.domain::matcher-could-match-p (matcher (list pattern)) (%bytes input))
+                          :to-be-truthy))
+                (funcall reach (append (when (= (length pattern) (length input)) (list :boundary))
+                                       (aitools.test.support:text-classes input))))
+       (expect (build-matcher/k '("(") :on-built (constantly :built)
+                                       :on-syntax-error (lambda (index pattern message)
+                                                          (declare (ignore message))
+                                                          (list index pattern)))
+               :to-equal '(0 "("))
+       (funcall reach (list :error))))))

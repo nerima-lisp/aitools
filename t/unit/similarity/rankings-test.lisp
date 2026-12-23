@@ -72,3 +72,20 @@
                  (progn (expect (aitools.similarity.application::%pair-id first second) :to-equal (aitools.similarity.application::%pair-id second first)) (expect (symmetric-p (function aitools.similarity.application::%pair-id) first second) :to-be-truthy))
                  (progn (expect (equal (broken-unsorted-identity first second) (broken-unsorted-identity second first)) :to-be-falsy) (let ((broken (lambda (left right) (format nil "~A:~A" (aitools.similarity.application::%pair-id left right) (first (cl-text-similarity-kit:unit-location left)))))) (expect (symmetric-p broken first second) :to-be-falsy))))
         (expect (every #'plusp hits) :to-be-truthy))))))
+
+(describe "similarity pair identity input classes"
+  (it "keeps the identity symmetric in every input class"
+    (aitools.test.support:call-with-reached-classes
+     '(:empty :multibyte :crlf)
+     (lambda (reach)
+       (dolist (text (list "" "日本" (format nil "a~C~%b" #\Return)))
+         (flet ((unit (group text)
+                  (cl-text-similarity-kit:make-unit :group group :location (list group 1 1)
+                                                    :text text :tokens (list text))))
+           (let ((a (unit "a" text)) (b (unit "b" "other")))
+             (expect (aitools.similarity.application::%pair-id a b)
+                     :to-equal (aitools.similarity.application::%pair-id b a))
+             (expect (equal (aitools.similarity.application::%pair-id a b)
+                            (aitools.similarity.application::%pair-id (unit "a" "changed") b))
+                     :to-be-falsy)))
+         (funcall reach (aitools.test.support:text-classes text)))))))

@@ -148,3 +148,29 @@
 
   (it "names every entry kind, including other"
     (expect (mapcar #'kind-name '(:file :directory :symlink :other)) :to-equal '("file" "dir" "symlink" "other"))))
+
+(defun count-find-listings (&rest options)
+  "Run find/k with OPTIONS on 500 files at depth 3; return its item paths and
+the number of :WORKSPACE-LIST-DIRECTORY calls."
+  (let* ((files (loop for index below 500
+                      collect (list (format nil "/w/d~D/e~D/f~D" (mod index 10) (mod (floor index 10) 5) index) "x")))
+         (boundaries (make-fake-search-boundaries :files files))
+         (host (cl-boundary-kit:boundary-context-require boundaries :workspace-host))
+         (list-directory (cl-boundary-kit:boundary-context-require host :workspace-list-directory))
+         (calls 0)
+         (counting (cl-boundary-kit:boundary-context-with
+                    boundaries :workspace-host
+                    (cl-boundary-kit:boundary-context-with
+                     host :workspace-list-directory (lambda (path) (incf calls) (funcall list-directory path)))))
+         (fields (nth-value 1 (apply #'run-flow #'find/k counting :limit 1000 options))))
+    (values (item-paths fields) calls)))
+
+(describe "find --depth directory reads"
+  (it "lists only the start directory for --depth 1 in a tree of 500 files at depth 3"
+    (multiple-value-bind (paths calls) (count-find-listings :depth 1)
+      (expect paths :to-equal (loop for index below 10 collect (format nil "d~D" index)))
+      (expect calls :to-be 1)))
+  (it "lists every directory without --depth"
+    (multiple-value-bind (paths calls) (count-find-listings)
+      (expect (length paths) :to-be 560)
+      (expect calls :to-be 61))))

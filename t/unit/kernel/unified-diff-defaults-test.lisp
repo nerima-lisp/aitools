@@ -92,3 +92,37 @@
         (expect (diff-roundtrip-p old new 4
                   (lambda (before after width) (kernel-diff-roundtrip before after width nil))) :to-be-truthy)
         (let ((broken (diff-roundtrip-p old new 4 (lambda (before after width) (kernel-diff-roundtrip before after width t))))) (expect broken :to-be-falsy))))))
+
+(describe "kernel diff input classes"
+  (it "round-trips or refuses every input class"
+    (flet ((patched (lines diff)
+             (handler-case
+                 (apply-hunks/k lines (file-patch-hunks (first (parse-unified-diff diff)))
+                                :on-applied (lambda (result final-newline count)
+                                              (declare (ignore final-newline count))
+                                              result)
+                                :on-conflict (constantly :conflict))
+               (error () :malformed)))
+           (joined (lines) (format nil "~{~A~^~%~}" lines)))
+      (aitools.test.support:call-with-reached-classes
+       '(:empty :boundary :multibyte :crlf :error :truncated)
+       (lambda (reach)
+         (loop for (old new) in (list (list '() '("a"))
+                                      (list '("日本" "same") '("日本語" "same"))
+                                      (list (loop for n below 30 collect (format nil "l~D" n))
+                                            (loop for n below 30 collect (format nil "l~D" (if (= n 29) 99 n)))))
+               for diff = (generate-unified-diff old new :path-a "f" :path-b "f")
+               do (expect (patched old diff) :to-equal new)
+                  (funcall reach (aitools.test.support:text-classes (joined old)))
+                  (when (= 30 (length old))
+                    (funcall reach (list :boundary))
+                    (expect (patched '("other") diff) :to-be :conflict)
+                    (funcall reach (list :error))
+                    (expect (patched old (subseq diff 0 (search "-l29" diff))) :to-be :malformed)
+                    (funcall reach (list :truncated))))
+         (let ((diff (with-output-to-string (out)
+                       (loop for char across (generate-unified-diff '("a" "b") '("a" "c") :path-a "f" :path-b "f")
+                             do (when (char= char #\Newline) (write-char #\Return out))
+                                (write-char char out)))))
+           (expect (patched '("a" "b") diff) :to-equal '("a" "c"))
+           (funcall reach (aitools.test.support:text-classes diff))))))))

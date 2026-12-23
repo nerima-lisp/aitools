@@ -49,3 +49,18 @@
                         (let ((actual (boundary-verdict host root path)))
                           (if (eq actual :symlink-escape) :inside actual))))))
         (expect broken :to-be-falsy)))))
+
+(describe "workspace gitignore boundary input classes"
+  (it "classifies every input class"
+    (let* ((host (workspace-boundary-property-host)) (root (resolved-root host :root "/ws")))
+      (aitools.test.support:call-with-reached-classes
+       '(:empty :boundary :multibyte :error)
+       (lambda (reach)
+         (loop for (rules name ignored) in '((() "a.tmp" nil) (("*.tmp") "日本.tmp" t) (("?") "a" t) (("?") "ab" nil))
+               do (expect (eq (verdict rules name) :ignored) :to-be ignored)
+                  (expect (boundary-verdict host root (format nil "src/~A" name)) :to-be :inside)
+                  (funcall reach (append (unless rules (list :empty))
+                                         (when (= 1 (length name)) (list :boundary))
+                                         (aitools.test.support:text-classes name))))
+         (expect (boundary-verdict host root "../other/日本") :to-be :outside-root)
+         (funcall reach (list :error)))))))
