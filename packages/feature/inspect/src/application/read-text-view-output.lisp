@@ -29,6 +29,17 @@
    (when next
      (list (cons "next_commands" next)))))
 
+(defun %text-view-line-candidate (number text)
+  "The {line,text} candidate for line NUMBER, whose text cut to the line limit
+is TEXT, masked as part of the whole file."
+  (let ((masked (and *text-view-pem-lines* (svref *text-view-pem-lines* (1- number)))))
+    (note-premasked
+     (json-object "line" number
+                  "text" (if masked
+                             (subseq masked 0 (min (length masked) +max-line-bytes+))
+                             text))
+     (if masked 1 0))))
+
 (defun %text-view-redaction-field (numbers)
   "The `redactions` member for the output lines NUMBERS (1-based), or NIL when
 nothing in them is masked. A PEM block counts once however many of them it

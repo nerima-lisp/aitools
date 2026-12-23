@@ -38,7 +38,9 @@ replacement; NIL octets are an absent file (no lines)."
 (defun change-diff (result)
   "RESULT's unified diff (hunks only; \"\" when the text is unchanged), or
 NIL when RESULT has no text diff: a move, a mode change, a symlink or
-directory on either side, or binary content on either side."
+directory on either side, or binary content on either side. The second value
+is the PEM-LINE-MASKS of both sides: pass the part of the diff that is shown
+through MASK-PEM-DIFF with it."
   (let ((before (change-result-before-content result))
         (after (change-result-after-content result)))
     (when (and (member (change-result-action result) '(:created :modified :deleted))
@@ -48,9 +50,11 @@ directory on either side, or binary content on either side."
                (not (and after (aitools.text.domain:binary-octets-p after))))
       (multiple-value-bind (old-lines old-final) (%diff-lines before)
         (multiple-value-bind (new-lines new-final) (%diff-lines after)
-          (aitools.kernel.domain:render-hunks
-           (aitools.kernel.domain:generate-diff-hunks
-            old-lines new-lines :final-newline-a old-final :final-newline-b new-final)))))))
+          (values
+           (aitools.kernel.domain:render-hunks
+            (aitools.kernel.domain:generate-diff-hunks
+             old-lines new-lines :final-newline-a old-final :final-newline-b new-final))
+           (aitools.protocol.domain:pem-line-masks old-lines new-lines)))))))
 
 (defun %line-count (text)
   (count #\Newline text))
@@ -60,6 +64,23 @@ directory on either side, or binary content on either side."
   (let ((end 0))
     (dotimes (i count (subseq text 0 end))
       (setf end (1+ (position #\Newline text :start end))))))
+
+(defun %change-result->json (result diff masks cut)
+  "One `changes[]` element. CUT is the number of DIFF lines to show, or NIL
+for all of them."
+  (multiple-value-bind (shown masked)
+      (aitools.protocol.domain:mask-pem-diff (if cut (%first-lines diff cut) diff) masks)
+    (aitools.protocol.domain:note-premasked
+     (apply #'json-object
+            (append (list "path" (change-result-path result)
+                          "action" (action-name (change-result-action result)))
+                    (when (change-result-from result)
+                      (list "from" (change-result-from result)))
+                    (list "hash_before" (%json-null-or (change-result-hash-before result))
+                          "hash_after" (%json-null-or (change-result-hash-after result)))
+                    (when diff (list "diff" shown))
+                    (when cut (list "diff_truncated" t))))
+     masked)))
 
 (defun changes->json (results &key (max-diff-lines +default-max-diff-lines+) no-diff max-changes-with-diff)
   "The write output's `changes[]` for CHANGE-RESULTs RESULTS, in their order. Each
@@ -75,22 +96,13 @@ caller's `next_commands`."
   (let ((longest nil) (index -1))
     (values
      (mapcar (lambda (result)
-               (let* ((diff (progn (incf index) (and (not no-diff) (or (null max-changes-with-diff) (< index max-changes-with-diff)) (change-diff result))))
-                      (lines (and diff (%line-count diff)))
-                      (cut (and lines (> lines max-diff-lines))))
-                 (when cut
-                   (setf longest (max lines (or longest 0))))
-                 (apply #'json-object
-                        (append (list "path" (change-result-path result)
-                                      "action" (action-name (change-result-action result)))
-                                (when (change-result-from result)
-                                  (list "from" (change-result-from result)))
-                                (list "hash_before" (%json-null-or (change-result-hash-before result))
-                                      "hash_after" (%json-null-or (change-result-hash-after result)))
-                                (when diff
-                                  (list "diff" (if cut (%first-lines diff max-diff-lines) diff)))
-                                (when cut
-                                  (list "diff_truncated" t))))))
+               (multiple-value-bind (diff masks)
+                   (progn (incf index) (and (not no-diff) (or (null max-changes-with-diff) (< index max-changes-with-diff)) (change-diff result)))
+                 (let* ((lines (and diff (%line-count diff)))
+                        (cut (and lines (> lines max-diff-lines))))
+                   (when cut
+                     (setf longest (max lines (or longest 0))))
+                   (%change-result->json result diff masks (and cut max-diff-lines)))))
              results)
      longest)))
 

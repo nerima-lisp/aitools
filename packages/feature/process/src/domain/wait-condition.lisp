@@ -49,8 +49,12 @@ MESSAGE). DURATION-MS is DURATION-TEXT already parsed by the caller."
 (defun first-matching-line (text pattern strip-p)
   "(VALUES LINE REDACTIONS): the first line of TEXT that PATTERN matches,
 after normalization and redaction, or NIL."
-  (dolist (raw (split-output-lines text) (values nil 0))
-    (multiple-value-bind (line count)
-        (aitools.protocol.domain:redact-secrets (normalize-terminal-line raw strip-p))
-      (when (line-pattern-matches-p pattern line)
-        (return (values line count))))))
+  (multiple-value-bind (lines line-blocks)
+      (aitools.protocol.domain:redact-pem-lines
+       (mapcar (lambda (raw) (normalize-terminal-line raw strip-p)) (split-output-lines text)))
+    (loop for pem-masked in lines
+          for blocks in line-blocks
+          do (multiple-value-bind (line count) (aitools.protocol.domain:redact-secrets pem-masked)
+               (when (line-pattern-matches-p pattern line)
+                 (return (values line (+ count (length blocks))))))
+          finally (return (values nil 0)))))

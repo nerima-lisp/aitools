@@ -7,6 +7,10 @@
 (defparameter +log-read-limit+ (* 16 1024 1024)
   "Most log bytes one `bg logs` call or `wait --bg --pattern` poll reads.")
 
+(defparameter +log-key-context+ (* 64 1024)
+  "Log bytes read before a `--from` offset, where a PEM private key that the
+returned lines belong to may begin.")
+
 (defparameter +id-reservation-attempts+ 64
   "How many successive IDs `bg start` tries when concurrent starts in the
 same workspace keep claiming the one it picked.")

@@ -30,11 +30,13 @@ following `--from` read continues without skipping or repeating a line."
                                   (%bg-command root "bg" "logs" id "--from" (princ-to-string size)))))
                  (let* ((start (if from from (max 0 (- size +log-read-limit+))))
                         (end (if from (min size (+ from +log-read-limit+)) size))
+                        (context (if from (min from +log-key-context+) 0))
                         (running (nth-value 0 (%bg-state boundaries directory record)))
                         (unverified (%bg-unverified-p boundaries directory record))
                         (slice (aitools.process.domain:slice-log
-                                (process-boundary-call boundaries :process-read-file-octets log-path start end)
+                                (process-boundary-call boundaries :process-read-file-octets log-path (- start context) end)
                                 start
+                                :context context
                                 :count tail :from-p (and from t)
                                 :final-p (and (not running) (not unverified) (= end size))
                                 :strip-p strip-ansi :pattern pattern

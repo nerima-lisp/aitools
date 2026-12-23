@@ -91,6 +91,8 @@
    #:escape-invisible
    #:hex-rows
    #:redact-hex-octets
+   #:key-text-in-p
+   #:+hex-key-context+
    #:make-strings-scan
    #:strings-scan-run-length
    #:scan-strings-chunk

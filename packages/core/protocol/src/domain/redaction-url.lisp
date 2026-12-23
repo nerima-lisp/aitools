@@ -3,9 +3,6 @@
 ;;;; opened earlier on the same line.
 (in-package #:aitools.protocol.domain)
 
-(defun %blank-char-p (char)
-  (member char '(#\Space #\Tab #\Return #\Newline)))
-
 (defun %json-continues-after-quote-p (text index)
   "True when the double quote at INDEX is followed by what can follow a JSON
 string: the next member or element, or the end of the enclosing object or
@@ -99,65 +96,41 @@ when JSON does not continue after it, the text is not JSON at that level."
                       (setf open (remove level open))))))
         finally (return limit)))
 
-(defun %port-placeholder-p (word)
-  "True when WORD stands for a port in a template or in source code: `$PORT`,
-`${port}`, `{}`, `<port>`, `%d`, `*`, or a quote that ends a string literal."
-  (let ((size (length word)))
-    (flet ((starts-with-p (prefix)
-             (and (>= size (length prefix)) (string= prefix word :end2 (length prefix)))))
-      (or (member (string-trim "_" word) '("port" "*" "%d" "%i" "%s" "%u" "%v") :test #'string-equal)
-          (some #'starts-with-p '("${" "$(" "%(" "%{"))
-          (and (> size 1)
-               (or (member (list (char word 0) (char word (1- size))) '((#\{ #\}) (#\< #\>) (#\[ #\]) (#\% #\%)) :test #'equal)
-                   (and (find (char word 0) "\"'`") (find (char word 1) "+.,);&|$"))
-                   (and (char= (char word 0) #\$)
-                        (every (lambda (char) (or (alphanumericp char) (char= char #\_))) (subseq word 1))
-                        (or (notany #'lower-case-p word) (search "port" word :test #'char-equal)))))))))
-
-(defun %authority-colon (text start end)
-  "The first colon of the URL authority TEXT[START,END) outside a placeholder
-such as `${HOST:-localhost}`, or NIL."
+(defun %authority-colon-and-end (text start end levels)
+  "(VALUES COLON END): the first colon of the URL authority TEXT[START,END)
+outside a placeholder such as `${HOST:-localhost}`, or NIL, and the end of the
+authority, which moves on when a placeholder holds the character at END."
   (loop with from = start
         for colon = (position #\: text :start from :end end)
-        for brace = (and colon (position-if (lambda (char) (find char "{}")) text :start from :end colon :from-end t))
-        while (and brace (char= (char text brace) #\{))
-        do (setf from (or (position #\} text :start colon :end end) end))
-        finally (return colon)))
-
-(defun %port-ends-p (text index)
-  "True when a port in TEXT can end at INDEX, before punctuation or a template."
-  (or (find (char text index) ",;)]}>|\"'`\\&")
-      (some (lambda (prefix) (eql (mismatch prefix text :start2 index) 2)) '("${" "$(" "{{"))))
-
-(defun %host-and-port-p (text start colon end)
-  "True when the URL authority TEXT[START,END) can be a host and a port around
-COLON. END is the index of the `/`, `?`, or `#` after it."
-  (let* ((from (1+ colon))
-         (digits-end (or (position-if-not #'digit-char-p text :start from :end end) end)))
-    (or (char= (char text start) #\[)
-        (and (<= 1 (- digits-end from) 5)
-             (or (= digits-end end) (%port-ends-p text digits-end)))
-        (and (= from end)
-             (or (and (char= (char text end) #\/) (= (- colon start) 1))
-                 (some (lambda (prefix) (eql (mismatch prefix text :start2 end) 2)) '("#{" "/@"))))
-        (%port-placeholder-p (subseq text from end)))))
+        for close = (and colon (%default-placeholder-end text from colon))
+        while close
+        do (when (> close end)
+             (setf end (%url-part-end text close (length text) levels "/?#")))
+           (setf from close)
+        finally (return (values colon end))))
 
 (defun %delimited-password-span (text start authority-end levels)
   "The bounds of a password that holds the `/`, `?`, or `#` at AUTHORITY-END,
 or NIL. Only a port can follow the colon of a URL without a password, so any
-other text there starts a password, which ends before an `@` of the same URL."
-  (let ((colon (%authority-colon text start authority-end)))
+other text there starts a password, which ends before an `@` of the same URL.
+After a placeholder that may as well be a user name, only an exact port counts."
+  (multiple-value-bind (colon end) (%authority-colon-and-end text start authority-end levels)
     (when (and colon
                (< authority-end (length text))
                (find (char text authority-end) "/?#")
-               (not (%host-and-port-p text start colon authority-end)))
+               (not (if (= colon (position #\: text :start start))
+                        (%host-and-port-p text start colon end)
+                        (%exact-port-p text (1+ colon) end))))
       (let* ((next-url (or (search "://" text :start2 authority-end) (length text)))
              (at (position #\@ text :start authority-end
                                     :end (%url-part-end text start next-url levels ""))))
         (when at
           (cons (1+ (position #\: text :start start))
+                ;; A password that starts with `/@` holds that `@`.
                 (position #\@ text :start at
-                                   :end (%url-part-end text at (length text) levels "/?#")
+                                   :end (if (and (= authority-end (1+ colon)) (= at (1+ authority-end)))
+                                            (%url-part-end text at next-url levels "")
+                                            (%url-part-end text at (length text) levels "/?#"))
                                    :from-end t)))))))
 
 (defun %url-password-span (text start levels)
