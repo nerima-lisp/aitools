@@ -105,6 +105,42 @@
     (expect (ranges-of "/w/a.sh" "a() { cat <<")
             :to-equal '((1 1 "function" "a")))))
 
+(describe "definition extents across case in a command substitution"
+  (it-each (("x=\"$(case \"$1\" in a) echo \"don't\" ;; esac)\"")
+            ("x=\"$(case $1 in (a) echo \"don't\" ;; (b|c) (d) ;; esac)\"")
+            ("x=\"$(case $1 in a) ;; b) ;& c) ;;& *) echo \"don't\"; esac; f \")}\")\"")
+            ("x=\"$(case $(f $1) in a) echo $(case $2 in b) g \"it's\" ;; esac) ;; esac)\"")
+            ("x=\"$(case $1 in a) case $2 in b) ;; esac ;; c) echo \"it's\" ;; esac)\"")
+            ("x=\"$(case $1 in (a) case $2 in b) ;; esac ;; c) echo \"it's\" ;; esac)\"")
+            ("x=\"$(if f; then case $1 in a) { g; } esac; fi; echo \"it's\")\"")
+            ("x=\"$(f `case $1 in a) g \"it's\" ;; esac`)\"")
+            ("x=\"$(case $1 in a) (f) esac; echo \"it's\")\"")
+            ("x=\"$(case $1 in esac; echo \"it's\")\"")
+            ("x=\"$(! case $1 in a) echo esac ;; b) echo \"it's\" ;; esac)\""))
+      "closes the substitution of ~A after esac"
+      (line)
+    (expect (ranges-of "/w/a.sh" "a() {" (format nil "  ~A" line) "}" "b() { :; }")
+            :to-equal '((1 3 "function" "a") (4 4 "function" "b"))))
+
+  (it "follows case clauses on their own lines"
+    (expect (ranges-of "/w/a.sh" "a() {" "  x=\"$(" "    case $1 in" "      a) echo \"don't\" ;; # it's )"
+                       "      b)" "        f ;;" "    esac" "  )\"" "}" "b() { :; }")
+            :to-equal '((1 9 "function" "a") (10 10 "function" "b"))))
+
+  (it-each (("echo case closed") ("echo $(date) case closed") ("echo then case closed")
+            ("lowercase x") ("f; showcase x") ("f --case x") ("f \\~%  case x") ("case=1; f")
+            ("echo `date` case closed") ("echo a \\; case closed")
+            ("case $1 in a) echo $(date) case closed ;; esac")
+            ("case $1 in a) echo $((n+1)) case closed ;; esac")
+            ("case $1 in a) echo $(case b in (b) ;; esac) case closed ;; esac")
+            ("case $1 in a) echo `date` case closed ;; esac"))
+      "reads ~S as words, not as a case command"
+      (command)
+    (let ((lines (count #\~ command)))
+      (expect (ranges-of "/w/a.sh" "a() {" (format nil "  x=\"$(~?)\"" command nil) "}" "b() { :; }")
+              :to-equal `((1 ,(+ 3 lines) "function" "a")
+                          (,(+ 4 lines) ,(+ 4 lines) "function" "b"))))))
+
 (describe "definition extents and line breaks"
   (it "continues a JavaScript string over an escaped line break"
     (expect (ranges-of "/w/a.js" "function a() {" "  const s = \"x\\" "}y\";" "  return 1;" "}")

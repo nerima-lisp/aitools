@@ -97,32 +97,6 @@ it, or of the last byte. INTERPOLATING is the language whose `${...}`, or
         line-end
         (and (< i length) (= (aref octets i) 39) i))))
 
-(defun %shell-delimiter-byte-p (byte)
-  (find byte '(9 10 32 34 38 39 40 41 59 60 62 92 96 124)))
-
-(defun %shell-comment-start-p (octets position)
-  "True when the `#` at POSITION starts a word, unlike the one in `$#`."
-  (or (zerop position)
-      (find (aref octets (1- position)) '(9 10 32 38 40 41 59 96 124))))
-
-(defun %shell-heredoc-end (octets start)
-  "Offset of the last byte of the terminator line of the here-document whose
-`<<` is at START, or NIL when no such document follows."
-  (let* ((length (length octets))
-         (tabs-p (%starts-with-p octets start "<<-"))
-         (word (or (position-if-not (lambda (byte) (find byte '(9 32 34 39 92))) octets
-                                    :start (+ start (if tabs-p 3 2)))
-                   length))
-         (word-end (or (position-if #'%shell-delimiter-byte-p octets :start word) length)))
-    (when (< word word-end)
-      (loop for line = (next-line-start octets word-end) then (next-line-start octets line)
-            while (< line length)
-            do (let ((text (if tabs-p (or (position 9 octets :start line :test #'/=) length) line))
-                     (end (line-content-end octets line)))
-                 (unless (mismatch octets octets :start1 text :end1 end
-                                                 :start2 word :end2 word-end)
-                   (return (1- (next-line-start octets line)))))))))
-
 (defun %literal-end (octets i language)
   "Offset of the last byte of the string, character, or escape at I, or NIL
 when LANGUAGE has none there."
@@ -156,13 +130,17 @@ line starting with a closing brace."
 (defun %brace-end (octets start language open close)
   "Offset ending a definition that starts at START and is delimited by the
 bytes OPEN and CLOSE: its closing delimiter, or a semicolon or line end before
-any opening one. OCTETS ends its lines with LF alone."
+any opening one. OCTETS ends its lines with LF alone. CASES holds the depth of
+each open shell `case`, where a `)` ends a pattern, and GROUP-END the last `)`
+that ended a pattern or a subshell, but not a `$(...)`, there."
   (let* ((length (length octets))
          (line-comment (language-line-comment language))
          (block-comment (language-block-comment language))
          (rust-p (string= (language-name language) "rust"))
          (shell-p (string= (language-name language) "shell"))
-         (depth 0) (brackets 0) (opened nil) (heredoc nil) (i start))
+         (substitution-p (and shell-p (= open 40)))
+         (depth 0) (brackets 0) (opened nil) (heredoc nil) (cases '()) (group-end nil)
+         (opens '()) (i start))
     (loop while (< i length)
           do (let ((byte (aref octets i))
                    (literal (%literal-end octets i language)))
@@ -178,9 +156,18 @@ any opening one. OCTETS ends its lines with LF alone."
                   (setf i (max i (or heredoc (1- (next-line-start octets i)))) heredoc nil))
                  ((%starts-with-p octets i (first block-comment))
                   (setf i (%block-comment-end octets i block-comment rust-p)))
-                 ((= byte open) (setf opened t) (incf depth))
+                 ((and substitution-p (%shell-case-p octets i group-end))
+                  (push depth cases))
+                 ((and (eql depth (first cases)) (%shell-esac-p octets i group-end))
+                  (pop cases))
+                 ((= byte open) (setf opened t) (incf depth) (push i opens))
+                 ((and (= byte close) (eql depth (first cases))) (setf group-end i))
                  ((= byte close)
                   (when opened (decf depth))
+                  (let ((group-start (pop opens)))
+                    (when (and (eql depth (first cases))
+                               (%shell-comment-start-p octets group-start))
+                      (setf group-end i)))
                   (when (and opened (<= depth 0)) (return-from %brace-end i)))
                  ((member byte '(40 91)) (incf brackets))
                  ((member byte '(41 93)) (decf brackets))
