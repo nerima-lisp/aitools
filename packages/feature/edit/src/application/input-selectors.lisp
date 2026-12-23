@@ -98,8 +98,37 @@ to ON-ERROR with their candidates."
                                                       code
                                                       message))))
 
-(defun lines-candidates (pairs)
-  "(line . text) pairs as {line,text} JSON objects."
-  (loop for (line . text) in pairs
-        repeat 8
-        collect (json-object "line" line "text" (subseq text 0 (min 400 (length text))))))
+(defun %placeholder-count (line)
+  (let ((placeholder aitools.protocol.domain:+redacted-secret+))
+    (loop for found = (search placeholder line)
+            then (search placeholder line :start2 (+ found (length placeholder)))
+          while found
+          count t)))
+
+(defun %masked-regions (masked lines start end)
+  "Regions masked in lines START below END. Consecutive wholly masked lines,
+such as a PEM body, count once."
+  (flet ((whole-p (index)
+           (string= (aref masked index) aitools.protocol.domain:+redacted-secret+)))
+    (loop for index from start below end
+          unless (and (> index start) (whole-p index) (whole-p (1- index)))
+            sum (- (%placeholder-count (aref masked index))
+                   (%placeholder-count (aref lines index))))))
+
+(defun lines-candidates (pairs lines)
+  "(line . text) pairs of the document LINES as {line,text} JSON objects.
+LINES are masked as one sequence before a window is taken or cut, so neither a
+window inside a PEM block nor a cut can leave part of a secret."
+  (let ((masked (coerce (aitools.protocol.domain:redact-secret-sequence
+                         (coerce lines 'list))
+                        'simple-vector)))
+    (loop for (line . text) in pairs
+          repeat 8
+          collect (let* ((start (1- line))
+                         (end (+ start 1 (count #\Newline text)))
+                         (window (format nil "~{~A~^~%~}"
+                                         (coerce (subseq masked start end) 'list))))
+                    (aitools.protocol.domain:note-premasked
+                     (json-object "line" line
+                                  "text" (subseq window 0 (min 400 (length window))))
+                     (%masked-regions masked lines start end))))))

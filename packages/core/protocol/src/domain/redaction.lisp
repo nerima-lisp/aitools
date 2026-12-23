@@ -27,6 +27,20 @@ and counted once."
     (declare (ignore line-blocks))
     (values redacted (reduce #'+ counts :initial-value blocks))))
 
+(defvar *premasked-counts*
+  (make-hash-table :test #'eq :weakness :key :synchronized t)
+  "Masked regions of JSON objects whose strings were masked before the
+envelope writer saw them, which the writer cannot count again.")
+
+(defun note-premasked (object count)
+  "OBJECT, remembered as already holding COUNT masked regions."
+  (when (plusp count)
+    (setf (gethash object *premasked-counts*) count))
+  object)
+
+(defun premasked-count (object)
+  (values (gethash object *premasked-counts* 0)))
+
 (defun redact-secrets (text)
   "Return (VALUES REDACTED-TEXT COUNT). COUNT is the number of masked regions,
 each replaced by the literal string \"[REDACTED_SECRET]\"."

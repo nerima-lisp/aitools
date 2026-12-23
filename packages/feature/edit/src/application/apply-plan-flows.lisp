@@ -73,11 +73,16 @@ marker when the last hunk reaches the end of the file, else DEFAULT."
     (if (and deleting
              (eq :symlink (aitools.store.domain:entry-state-kind
                            (aitools.store.application:view-path-kind (write-context-view context) path))))
-        (aitools.kernel.domain:flow-call
-          (resolve-extra-path/k context path)
-          (:on-inside (resolved) (read-target resolved))
-          (:on-outside (message)
-            (aitools.kernel.domain:flow-continue :on-error "refusal.outside-workspace" message)))
+        ;; `tx rebase` has no host to follow the link with.
+        (if (write-context-host context)
+            (aitools.kernel.domain:flow-call
+              (resolve-extra-path/k context path)
+              (:on-inside (resolved) (read-target resolved))
+              (:on-outside (message)
+                (aitools.kernel.domain:flow-continue :on-error "refusal.outside-workspace" message)))
+            (aitools.kernel.domain:flow-continue
+              :on-error "refusal.target-changed"
+              (format nil "~A is a symlink; deleting it cannot be replayed" path)))
         (read-target path))))
 
 (defun %apply-plan (patches fuzz reverse)

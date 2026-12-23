@@ -21,26 +21,23 @@
     (%org-collect-agenda-paths view globs)))
 
 (defun %org-agenda-document (boundaries view path)
-  (let* ((limit (cl-boundary-kit:boundary-context-require boundaries :org-max-input-bytes))
-         (octets (handler-case (aitools.store.application:view-read-file view path :max-bytes limit)
-                   (aitools.store.application:store-byte-limit-error ()
-                     (return-from %org-agenda-document
-                       (values nil (aitools.org.domain:make-org-failure
-                                    :kind :too-large
-                                    :message (format nil "~A exceeds the Org input limit of ~D bytes" path limit))))))))
-    (if (find 0 octets)
-        (values nil (aitools.org.domain:make-org-failure
-                     :kind :unsupported :message (format nil "~A: Org input contains a NUL byte" path)))
-        (multiple-value-bind (document failure)
-            (funcall (cl-boundary-kit:boundary-context-require boundaries :org-parse) octets :source-name path)
-          (if failure
-              (values nil (aitools.org.domain:make-org-failure
-                           :kind (aitools.org.domain:org-failure-kind failure)
-                           :message (format nil "~A: ~A" path (aitools.org.domain:org-failure-message failure))
-                           :line (aitools.org.domain:org-failure-line failure)
-                           :column (aitools.org.domain:org-failure-column failure)
-                           :offset (aitools.org.domain:org-failure-offset failure)))
-              (values (aitools.org.domain:org-document-engine-value document) nil))))))
+  (multiple-value-bind (octets too-large) (%org-read-bounded boundaries view path)
+    (cond
+      (too-large (values nil too-large))
+      ((find 0 octets)
+       (values nil (aitools.org.domain:make-org-failure
+                    :kind :unsupported :message (format nil "~A: Org input contains a NUL byte" path))))
+      (t
+       (multiple-value-bind (document failure)
+           (funcall (cl-boundary-kit:boundary-context-require boundaries :org-parse) octets :source-name path)
+         (if failure
+             (values nil (aitools.org.domain:make-org-failure
+                          :kind (aitools.org.domain:org-failure-kind failure)
+                          :message (format nil "~A: ~A" path (aitools.org.domain:org-failure-message failure))
+                          :line (aitools.org.domain:org-failure-line failure)
+                          :column (aitools.org.domain:org-failure-column failure)
+                          :offset (aitools.org.domain:org-failure-offset failure)))
+             (values (aitools.org.domain:org-document-engine-value document) nil)))))))
 
 ;;; The loader runs only when the block asks for the agenda, so a block with
 ;;; another scope never reads the agenda files.

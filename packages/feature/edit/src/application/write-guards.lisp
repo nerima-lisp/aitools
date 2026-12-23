@@ -136,8 +136,9 @@ the write target."
   "The workspace boundary check for a path a plan discovers itself (a symlink target, a copy's
 children): ON-INSIDE (relative) or ON-OUTSIDE (message). BASE is as for
 MAKE-WRITE-TARGET, :ROOT by default; :CWD for a path the user typed (an
-archive to read, split's --prefix). Only live runs call it: none of the
-commands a `tx rebase` replays (+REPLAYABLE-COMMANDS+) discovers paths."
+archive to read, split's --prefix). Only live runs call it: a `tx rebase`
+has no HOST, so `apply`, the one replayable command that discovers a path,
+refuses there instead."
   (aitools.kernel.domain:flow-call
     (%boundary/k (write-context-host context) (write-context-root context) (%target-absolute (write-context-host context) (write-context-root context) path base) (write-context-temporary-root context) (%write-context-state-root context) follow)
     (:on-inside (real relative verdict)
