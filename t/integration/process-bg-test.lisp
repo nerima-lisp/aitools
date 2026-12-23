@@ -226,3 +226,15 @@ child reads aitools's package-qualified symbols only after loading them."
       (expect (value envelope "error" "code") :to-equal "environment.unavailable")
       (expect (plusp (length (value envelope "error" "repairs"))) :to-be t))))
 
+
+(describe "aitools bg lookups under --root (integration)"
+  (it "passes --root from the command line to logs, status, stop, and wait repairs"
+    (aitools.test.support:with-workspace (workspace state)
+      (declare (ignore state))
+      (dolist (arguments '(("bg" "logs" "bg-9") ("bg" "status" "bg-9")
+                           ("bg" "stop" "bg-9") ("wait" "--bg" "bg-9" "--exit")))
+        (multiple-value-bind (code envelope)
+            (aitools.test.support:run-aitools workspace arguments)
+          (expect code :to-be 1)
+          (expect (value envelope "error" "repairs" 0 "command")
+                  :to-equal (format nil "aitools --root ~A bg status" workspace)))))))

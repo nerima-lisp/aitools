@@ -92,7 +92,8 @@
                           :bg (option-value invocation :bg)
                           :exit (and (option-value invocation :exit) t)
                           :duration (option-value invocation :duration)
-                          :timeout (option-value invocation :timeout))))))
+                          :timeout (option-value invocation :timeout)
+                          :root (option-value invocation :root))))))
 
 (defun %bg-start-command (boundaries)
   (make-command
@@ -121,7 +122,8 @@
                          :tail (option-value invocation :tail)
                          :from (option-value invocation :from)
                          :grep (option-value invocation :grep)
-                         :strip-ansi (and (option-value invocation :strip-ansi) t)))))
+                         :strip-ansi (and (option-value invocation :strip-ansi) t)
+                         :root (option-value invocation :root)))))
 
 (defun %bg-status-command (boundaries)
   (make-command
@@ -129,7 +131,8 @@
    :positionals (list (%id-positional nil))
    :handler (lambda (invocation)
               (aitools.protocol.application:run-command-flow #'aitools.process.application:bg-status/k boundaries
-                         (positional-value invocation :id)))))
+                         (positional-value invocation :id)
+                         :root (option-value invocation :root)))))
 
 (defun %bg-stop-command (boundaries)
   (make-command
@@ -140,7 +143,8 @@
    :handler (lambda (invocation)
               (aitools.protocol.application:run-command-flow #'aitools.process.application:bg-stop/k boundaries
                          (positional-value invocation :id)
-                         :grace (option-value invocation :grace)))))
+                         :grace (option-value invocation :grace)
+                         :root (option-value invocation :root)))))
 
 (defun %signal-command (boundaries)
   (make-command
