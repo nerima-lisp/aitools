@@ -51,6 +51,7 @@
           (cons :process-remove-file (function %remove-file))
           (cons :process-group-alive-p (function %group-alive-p))
           (cons :process-signal-group (function %signal-group))
+          (cons :process-signal-remaining-group (function %signal-remaining-group))
           (cons :process-list-pids (function %host-list-pids))
           (cons :process-process-info (function %safe-process-info))
           (cons :process-safe-target-p (function %safe-target-p))

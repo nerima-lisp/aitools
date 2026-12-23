@@ -81,6 +81,31 @@ against the ID grammar before using it in a path."
 
 (defun %bg-state (boundaries directory record) "Return whether RECORD is running and its recorded exit status." (let ((id (aitools.process.domain:bg-record-id record))) (multiple-value-bind (found exit-code signal) (%read-exit-status boundaries directory id) (cond (found (values nil exit-code signal)) ((and (aitools.process.domain:bg-record-start-time record) (let ((identity (process-boundary-call boundaries :process-process-info (aitools.process.domain:bg-record-pid record)))) (and identity (equal (aitools.process.domain:bg-record-start-time record) (aitools.process.domain:process-identity-start identity)) (process-boundary-call boundaries :process-safe-target-p identity) (process-boundary-call boundaries :process-group-alive-p (aitools.process.domain:bg-record-pid record))))) (values t nil nil)) (t (multiple-value-bind (found-again exit-again signal-again) (%read-exit-status boundaries directory id) (if found-again (values nil exit-again signal-again) (values nil nil (aitools.process.domain:bg-record-stop-signal record)))))))))
 
+(defun %bg-pid-reused-p (boundaries record)
+  "True when RECORD's pid now names a process with a different start time. A
+pid stays reserved while its process group has members, so this also proves
+that RECORD's group is empty."
+  (let ((identity (process-boundary-call boundaries :process-process-info
+                                         (aitools.process.domain:bg-record-pid record))))
+    (and identity
+         (not (equal (aitools.process.domain:bg-record-start-time record)
+                     (aitools.process.domain:process-identity-start identity))))))
+
+(defun %bg-supervisor-gone-p (boundaries record)
+  "True when RECORD's supervisor can no longer write an exit file. A record
+without a start time counts as gone only once its leader is."
+  (or (and (aitools.process.domain:bg-record-start-time record)
+           (%bg-pid-reused-p boundaries record))
+      (not (process-boundary-call boundaries :process-group-alive-p
+                                  (aitools.process.domain:bg-record-pid record)))))
+
+(defun %bg-group-remains-p (boundaries record)
+  "True while RECORD's process group has a member, with or without its leader.
+Only meaningful once the leader has been confirmed to be RECORD's process."
+  (and (not (%bg-pid-reused-p boundaries record))
+       (process-boundary-call boundaries :process-signal-remaining-group
+                              (aitools.process.domain:bg-record-pid record) 0)))
+
 (defun %bg-unverified-p (boundaries directory record)
   "True when RECORD's pid may still be its process but nothing can confirm it:
 no start time was recorded, no exit file exists, and the group is alive."

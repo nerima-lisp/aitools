@@ -12,9 +12,6 @@
           (return nil))
         (process-boundary-call boundaries :process-sleep-ms (min +stop-poll-ms+ (- budget-ms elapsed)))))))
 
-(defun %wait-for-group-exit (boundaries pid budget-ms)
-  (%wait-for-exit boundaries (lambda () (process-boundary-call boundaries :process-group-alive-p pid)) budget-ms))
-
 (defun %terminate-with-grace (boundaries alive-p send grace-ms)
   "Return the last signal sent. SEND handles its own safety checks."
   (funcall send +sigterm+)
@@ -29,7 +26,9 @@ supervisor dies with its group and can never report the signal itself."
     (process-boundary-call boundaries :process-replace-file (%bg-path directory (aitools.process.domain:bg-record-file-name
                                   (aitools.process.domain:bg-record-id record)))
              (aitools.process.domain:serialize-bg-record updated))
-    (when (nth-value 0 (%bg-state boundaries directory record)) (process-boundary-call boundaries :process-signal-group (aitools.process.domain:bg-record-pid record) signal))
+    (when (%bg-group-remains-p boundaries record)
+      (process-boundary-call boundaries :process-signal-remaining-group
+                             (aitools.process.domain:bg-record-pid record) signal))
     updated))
 
 (defun %stop-fields (boundaries directory record stopped)
@@ -46,8 +45,9 @@ supervisor dies with its group and can never report the signal itself."
 
 (aitools.kernel.domain:define-flow
     (bg-stop/k boundaries id &key (grace (values "5s")) root on-ok on-partial on-error)
-  "SIGTERM to ID's process group, then SIGKILL if it is still there
-after GRACE. `stopped` is false when the process had already ended."
+  "SIGTERM to ID's process group, then SIGKILL if any member is still there
+after GRACE, even one that outlived the leader. `stopped` is false when the
+process had already ended, and then nothing is signalled."
   (declare (ignore on-partial))
   (aitools.kernel.domain:flow-call
    (%call-with-duration-ms grace "--grace" "bg.stop")
@@ -73,14 +73,15 @@ after GRACE. `stopped` is false when the process had already ended."
                  ((not (nth-value 0 (%bg-state boundaries directory record)))
                   (aitools.kernel.domain:flow-continue
                    :on-ok (%stop-fields boundaries directory record nil)))
-                 (t (let ((record record))
+                 (t (let* ((record record)
+                          (remains-p (lambda () (%bg-group-remains-p boundaries record))))
                      (%terminate-with-grace
                       boundaries
-                      (lambda () (process-boundary-call boundaries :process-group-alive-p pid))
+                      remains-p
                       (lambda (signal)
                         (setf record (%send-stop-signal boundaries directory record signal)))
                       grace-ms)
-                     (if (%wait-for-group-exit boundaries pid +kill-wait-ms+)
+                     (if (%wait-for-exit boundaries remains-p +kill-wait-ms+)
                          (aitools.kernel.domain:flow-continue
                           :on-ok (%stop-fields boundaries directory record t))
                          (aitools.kernel.domain:flow-continue

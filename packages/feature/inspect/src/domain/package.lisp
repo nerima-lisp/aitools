@@ -92,6 +92,7 @@
    #:hex-rows
    #:redact-hex-octets
    #:make-strings-scan
+   #:strings-scan-run-length
    #:scan-strings-chunk
    ;; file-facts.lisp
    #:text-content-facts

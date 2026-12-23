@@ -141,3 +141,54 @@
     (expect (aitools.process.infrastructure::%darwin-skip-argv-padding
              (make-array 3 :element-type '(unsigned-byte 8) :initial-element 0) 1)
             :to-be 3)))
+
+(describe "aitools.process.infrastructure zombie-only process groups"
+  (it "is true only when every listed member of the group is a zombie"
+    (aitools.test.support:call-with-temporary-directory
+     (lambda (proc)
+       (flet ((put (pid state pgrp threads)
+                (let ((path (merge-pathnames (format nil "~D/stat" pid) proc)))
+                  (ensure-directories-exist path)
+                  (with-open-file (out path :direction :output :if-exists :supersede)
+                    (format out "~D (a ) b) ~A 1 ~D~{ ~D~} ~D 0 0~%"
+                            pid state pgrp (make-list 14 :initial-element 0) threads))))
+              (zombie-only-p ()
+                (aitools.process.infrastructure::%group-zombie-only-p 500 proc)))
+         (expect (zombie-only-p) :to-be nil)
+         (put 501 "Z" 500 1)
+         (put 900 "S" 900 1)
+         (expect (zombie-only-p) :to-be t)
+         (put 502 "S" 500 1)
+         (expect (zombie-only-p) :to-be nil)
+         (put 502 "Z" 500 2)
+         (expect (zombie-only-p) :to-be nil)))
+     :prefix "aitools-process")))
+
+(describe "aitools.process.infrastructure remaining-group signals"
+  (flet ((remaining (errno &key linux zombies (signal 0))
+           (let ((aitools.process.infrastructure::+eperm-leaves-members+ linux))
+             (cl-weave:with-mocked-functions
+                 (((symbol-function 'aitools.process.infrastructure::%kill-group-errno)
+                   (lambda (pid number) (declare (ignore pid number)) errno))
+                  ((symbol-function 'aitools.process.infrastructure::%group-zombie-only-p)
+                   (lambda (pid) (declare (ignore pid)) zombies)))
+               (aitools.process.infrastructure::%signal-remaining-group 2147483647 signal)))))
+    (it "counts a refused group as remaining only on Linux"
+      (expect (remaining sb-posix:eperm) :to-be nil)
+      (expect (remaining sb-posix:eperm :linux t) :to-be t)
+      (expect (remaining sb-posix:esrch :linux t) :to-be nil))
+    (it "answers a probe of a zombie-only group with no member"
+      (expect (remaining nil) :to-be t)
+      (expect (remaining nil :zombies t) :to-be nil)
+      (expect (remaining nil :zombies t :signal 9) :to-be t))
+    (it "reports any other failure as a port error"
+      (signals aitools.process.application:process-port-error
+        (remaining sb-posix:einval)))))
+
+(describe "aitools.process.infrastructure zombie leader"
+  (it "does not count a zombie leader as alive"
+    (cl-weave:with-mocked-functions
+        (((symbol-function 'aitools.process.infrastructure::%kill-probe-p) (constantly t))
+         ((symbol-function 'aitools.process.infrastructure::%session-leader-p) (constantly t))
+         ((symbol-function 'aitools.process.infrastructure::%zombie-p) (constantly t)))
+      (expect (aitools.process.infrastructure::%group-alive-p 2147483647) :to-be nil))))
