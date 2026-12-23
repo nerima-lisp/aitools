@@ -58,8 +58,25 @@
     (when (and process (getf process :alive))
       (push (cons pid signal) (fake-world-signals world))
       (cond ((and (= signal 9) (not (eq (getf process :on-kill) :ignore))) (%process-exit world pid nil))
+            ((eq (getf process :on-term) :orphan)
+             (setf (getf process :orphans) t
+                   (gethash pid (fake-world-processes world)) process)
+             (%process-exit world pid 143))
             ((eq (getf process :on-term) :exit) (%process-exit world pid nil)))
       t)))
+
+(defun %fake-signal-remaining (world pid signal)
+  "The group's members, with or without its leader. `:orphans` marks members
+that outlived the leader and only SIGKILL removes."
+  (let ((process (gethash pid (fake-world-processes world))))
+    (cond ((getf process :alive) (or (eql signal 0) (%fake-signal world pid signal)))
+          ((getf process :orphans)
+           (unless (eql signal 0)
+             (push (cons pid signal) (fake-world-signals world)))
+           (when (eql signal 9)
+             (setf (getf (gethash pid (fake-world-processes world)) :orphans) nil))
+           t))))
+
 (defun make-test-process-boundaries (&rest capabilities)
   (let ((context (cl-boundary-kit:make-boundary-context)))
     (loop for (key value) on capabilities by #'cddr
@@ -96,12 +113,14 @@
        (ecase (fake-world-launch-behavior world)
          (:unavailable
           (values :unavailable "no trampoline" "cl-process-kit-spawn"))
-         ((:start :ignore-term :ignore-kill)
+         ((:start :ignore-term :ignore-kill :orphan-on-term)
           (let ((pid (incf (fake-world-next-pid world))))
             (setf (gethash pid (fake-world-processes world))
                   (list :alive t :exit-path (namestring exit-path)
-                        :on-term (if (eq (fake-world-launch-behavior world) :start)
-                                     :exit :ignore)
+                        :on-term (case (fake-world-launch-behavior world)
+                                   (:start :exit)
+                                   (:orphan-on-term :orphan)
+                                   (t :ignore))
                         :on-kill (if (eq (fake-world-launch-behavior world) :ignore-kill)
                                      :ignore :exit)))
             (values :started pid)))))
@@ -144,8 +163,14 @@
            (%process-exit world pid status)))
        (getf (gethash pid (fake-world-processes world)) :alive))
      :process-signal-group (lambda (pid signal) (%fake-signal world pid signal))
+     :process-signal-remaining-group
+     (lambda (pid signal) (%fake-signal-remaining world pid signal))
      :process-list-pids #'missing-capability
-     :process-process-info (lambda (pid) (when (gethash pid (fake-world-processes world)) (aitools.process.domain:make-process-identity :pid pid :ppid 1 :pgid pid :uid 1 :ruid 1 :start pid :command-line "fixture")))
+     :process-process-info
+     (lambda (pid)
+       (when (getf (gethash pid (fake-world-processes world)) :alive)
+         (aitools.process.domain:make-process-identity
+          :pid pid :ppid 1 :pgid pid :uid 1 :ruid 1 :start pid :command-line "fixture")))
      :process-safe-target-p (lambda (identity) (not (null identity)))
      :process-signal-process #'missing-capability
      :process-tcp-connectable-p

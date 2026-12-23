@@ -225,4 +225,25 @@
         (expect (field fields :message) :to-equal "bg process bg-1 (pid 1001) did not exit after SIGKILL")
         (expect (repair-commands fields) :to-equal '("aitools bg status bg-1")))
       (expect (reverse (fake-world-signals world)) :to-equal '((1001 . 15) (1001 . 9)))
-      (expect (>= (fake-world-clock world) 2100) :to-be t))))
+      (expect (>= (fake-world-clock world) 2100) :to-be t)))
+
+  (it "sends SIGKILL to members that outlive the leader it terminated"
+    (let ((world (make-fake-world :launch-behavior :orphan-on-term)))
+      (bg-start world)
+      (multiple-value-bind (kind fields) (bg-stop world "bg-1" "100ms")
+        (expect kind :to-be :ok)
+        (expect (field fields "stopped") :to-be t))
+      (expect (reverse (fake-world-signals world)) :to-equal '((1001 . 15) (1001 . 9)))))
+
+  (it "sends no SIGKILL once the leader's pid belongs to another process"
+    (let* ((world (make-fake-world :launch-behavior :orphan-on-term))
+           (boundaries (progn (bg-start world) (make-fake-process-boundaries world)))
+           (info (cl-boundary-kit:boundary-context-require boundaries :process-process-info))
+           (reused (lambda (pid)
+                     (if (fake-world-signals world)
+                         (aitools.process.domain:make-process-identity :pid pid :start 1)
+                         (funcall info pid)))))
+      (run-flow #'aitools.process.application:bg-stop/k
+                (cl-boundary-kit:boundary-context-with boundaries :process-process-info reused)
+                "bg-1" :grace "100ms")
+      (expect (fake-world-signals world) :to-equal '((1001 . 15))))))

@@ -157,12 +157,12 @@ is not guaranteed to have run by then."
   (handler-case (progn (sb-posix:kill pid 0) t)
     (sb-posix:syscall-error () nil)))
 (defun %session-leader-p (pid) (handler-case (= (sb-posix:getsid pid) pid) (sb-posix:syscall-error () nil)))
-(defun %group-alive-p (pid) "True only while the group and its session leader are alive." (when (and (integerp pid) (>= pid 2))
+(defun %group-alive-p (pid) "True only while the group and its session leader are alive; a zombie is not." (when (and (integerp pid) (>= pid 2))
     (%reap-launched-supervisor pid)
     (let* ((group-alive (%kill-probe-p (- pid)))
            (leader-alive (%kill-probe-p pid))
            (alive (and group-alive
-                       (and leader-alive (%session-leader-p pid)))))
+                       (and leader-alive (%session-leader-p pid) (not (%zombie-p pid))))))
       ;; Darwin already answers EPERM for a group whose last member is exiting
       ;; or a zombie, so the supervisor may still be unreaped after a "gone"
       ;; answer; reap it now if it is already waitable, else on a later probe.

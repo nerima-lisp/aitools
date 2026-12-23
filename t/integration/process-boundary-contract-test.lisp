@@ -30,7 +30,8 @@
                                               :process-replace-file
                                               :process-remove-file
                                               :process-group-alive-p)
-                       '(:process-signal-group :process-list-pids
+                       '(:process-signal-group :process-signal-remaining-group
+                                               :process-list-pids
                                                :process-process-info
                                                :process-safe-target-p
                                                :process-signal-process
@@ -53,5 +54,5 @@
                              (expect (functionp capability) :to-be t))
                            key))
                        keys)))
-                (expect (length keys) :to-be 22)
+                (expect (length keys) :to-be 23)
                 (expect provided :to-equal keys))))

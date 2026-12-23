@@ -48,6 +48,23 @@ process there; its group is killed and drained before the root is removed."
                    (expect code :to-be 0)
                    (expect (lines logs "lines") :to-equal '("ready")))))))
 
+  (it "ends `wait --exit` when the supervisor is killed without writing an exit file"
+    (call-with-bg (sh "sleep 30")
+      (lambda (root id pid)
+        (sb-posix:kill (- pid) sb-posix:sigkill)
+        (let ((envelope (bg-await root id "--exit")))
+          (expect (value envelope "exit_code") :to-be json-kit:+json-null+)))))
+
+  (it "kills the members that ignore SIGTERM after the leader it terminated has gone"
+    (call-with-bg (sh "(trap '' TERM; echo armed; while :; do sleep 1; done) & wait")
+      (lambda (root id pid)
+        (bg-await root id "--pattern" "armed")
+        (multiple-value-bind (code envelope)
+            (invoke (list "bg" "stop" id "--grace" "400ms") :state-directory (state-directory root))
+          (expect code :to-be 0)
+          (expect (value envelope "stopped") :to-be t))
+        (expect (wait-for-group-gone pid) :to-be t))))
+
   (it "stays tracked and stoppable when the target survives the signal"
     ;; No PIPE: SBCL ignores SIGPIPE and the target inherits that, so no shell
     ;; can trap it.

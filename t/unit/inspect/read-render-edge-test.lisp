@@ -91,3 +91,78 @@
        octets :min-length 4 :start 0 :end 9
        :emit (lambda (offset text) (push (list offset text) found) nil))
       (expect (nreverse found) :to-equal '((4 "long"))))))
+
+(defun strings-of-pem (min-length &rest lines)
+  "(VALUES TEXTS REDACTIONS) of `read --as strings` over LINES."
+  (multiple-value-bind (kind fields)
+      (run-flow #'read-flow
+                (make-test-boundaries
+                 :files (list (cons "/work/k.pem" (format nil "~{~A~%~}" lines))))
+                "k.pem" :as "strings" :min-length min-length)
+    (expect kind :to-be :ok)
+    (expect (field fields "total") :to-be (length (field fields "strings")))
+    (expect (json-false-value-p (field fields "truncated")) :to-be t)
+    (values (mapcar (lambda (item) (json-object-get item "text")) (field fields "strings"))
+            (field fields "redactions"))))
+
+(describe "read --as strings masks a PEM key whose marker lines --min-length drops"
+  (it-each ((28) (40) (64)) "masks the body at --min-length ~D" (min-length)
+    (let ((body (make-string 64 :initial-element #\Q)))
+      (dolist (markers '((t t) (t nil) (nil t)))
+        (multiple-value-bind (texts redactions)
+            (apply #'strings-of-pem min-length
+                   (append (and (first markers) (list "-----BEGIN PRIVATE KEY-----"))
+                           (list body body)
+                           (and (second markers) (list "-----END PRIVATE KEY-----"))))
+          (expect (length texts) :to-be 2)
+          (expect (some (lambda (text) (search "QQQQ" text)) texts) :to-be nil)
+          (expect redactions :to-be-truthy))))))
+
+(describe "read --as strings masks a PEM key whose END line --max-lines drops"
+  (it-each ((4) (40)) "masks the shown body at --min-length ~D" (min-length)
+    (let ((body (make-string 64 :initial-element #\Q)))
+      (multiple-value-bind (kind fields)
+          (run-flow #'read-flow
+                    (make-test-boundaries
+                     :files (list (cons "/work/k.pem"
+                                        (format nil "~{~A~%~}"
+                                                (list body body body
+                                                      "-----END PRIVATE KEY-----")))))
+                    "k.pem" :as "strings" :min-length min-length :max-lines 2)
+        (expect kind :to-be :partial)
+        (expect (field fields "total") :to-be (if (< min-length 25) 4 3))
+        (expect (length (field fields "strings")) :to-be 2)
+        (expect (some (lambda (item) (search "QQQQ" (json-object-get item "text")))
+                      (field fields "strings"))
+                :to-be nil)))))
+
+(describe "read --as strings keeps a bounded number of marker lines"
+  (it "keeps at most two per shown line and still masks the key"
+    (let* ((body (make-string 64 :initial-element #\Q))
+           (ordinary (make-string 64 :initial-element #\W))
+           (begin "-----BEGIN PRIVATE KEY-----")
+           (end "-----END PRIVATE KEY-----")
+           (noise (loop repeat 500
+                        append (list begin end "-----BEGIN CERTIFICATE-----")))
+           (kept nil)
+           (redact #'aitools.inspect.application::%redact-string-items))
+      (cl-weave:with-mocked-functions
+          (((symbol-function 'aitools.inspect.application::%redact-string-items)
+            (lambda (items)
+              (setf kept (length items))
+              (funcall redact items))))
+        (multiple-value-bind (kind fields)
+            (run-flow #'read-flow
+                      (make-test-boundaries
+                       :files (list (cons "/work/k.pem"
+                                          (format nil "~{~A~%~}"
+                                                  (append (list ordinary) noise (list begin)
+                                                          (list body) noise (list end)
+                                                          noise)))))
+                      "k.pem" :as "strings" :min-length 40 :max-lines 2)
+          (declare (ignore kind))
+          (expect (length (field fields "strings")) :to-be 2)
+          (expect (some (lambda (item) (search "QQQQ" (json-object-get item "text")))
+                        (field fields "strings"))
+                  :to-be nil)))
+      (expect (<= kept 8) :to-be t))))

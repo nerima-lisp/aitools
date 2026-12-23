@@ -51,6 +51,30 @@ a condition known to turn true at that moment."
     (aitools.process.domain:decode-output-octets
      (process-boundary-call boundaries :process-read-file-octets path start size))))
 
+(defun %current-bg-record (boundaries directory record)
+  "RECORD as it is on disk now, so that a stop signal written during the wait
+is seen; RECORD itself when the file can no longer be read as one."
+  (let* ((id (aitools.process.domain:bg-record-id record))
+         (text (process-boundary-call boundaries :process-read-file-text
+                                      (%bg-path directory (aitools.process.domain:bg-record-file-name id)))))
+    (or (and text
+             (handler-case (aitools.process.domain:parse-bg-record text id)
+               (aitools.process.domain:invalid-bg-record () nil)))
+        record)))
+
+(defun %bg-exit-result (boundaries directory record)
+  "The `wait --exit` result once RECORD's process has ended, else NIL. It has
+ended when its exit status is known or its supervisor is gone."
+  ;; Asked before the state is read: an exit file is written before the
+  ;; supervisor ends, so this order cannot miss one.
+  (let ((gone (%bg-supervisor-gone-p boundaries record)))
+    (multiple-value-bind (running exit-code signal)
+        (%bg-state boundaries directory (%current-bg-record boundaries directory record))
+      (and (not running)
+           (or exit-code signal gone)
+           (list (cons "exit_code" (aitools.process.domain:json-or-null exit-code))
+                 (cons "signal" (aitools.process.domain:json-or-null signal)))))))
+
 (defun %wait-probe (boundaries condition pattern directory record)
   "A PROBE for WAIT-UNTIL/K checking CONDITION."
   (ecase (aitools.process.domain:wait-condition-kind condition)
@@ -75,8 +99,7 @@ a condition known to turn true at that moment."
     (:bg-exit
      (lambda (elapsed)
        (declare (ignore elapsed))
-       (multiple-value-bind (running exit-code signal) (%bg-state boundaries directory record)
-         (and (not running) (or exit-code signal) (list (cons "exit_code" (aitools.process.domain:json-or-null exit-code)) (cons "signal" (aitools.process.domain:json-or-null signal)))))))
+       (%bg-exit-result boundaries directory record)))
     (:duration
      (let ((duration-ms (aitools.process.domain:wait-condition-duration-ms condition)))
        (lambda (elapsed)

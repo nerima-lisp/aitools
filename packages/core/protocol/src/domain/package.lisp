@@ -22,6 +22,7 @@
    ;; redaction.lisp
    #:redaction-safe-lowercase-key-p
    #:redact-secret-sequence
+   #:pem-private-key-marker-p
    #:secret-key-name-p
    ;; shell-words.lisp
    #:shell-quote

@@ -62,3 +62,8 @@ line breaks joined, so a block inside one string becomes one marker."
                            always (member (char text index) '(#\Newline #\Return))))
             (setf (cdr top) (cdr span))
             (push (cons (car span) (cdr span)) merged))))))
+
+(defun pem-private-key-marker-p (text)
+  "True when TEXT holds a BEGIN or END line marker of a PEM private key."
+  (or (%find-pem-private-key-marker "BEGIN" text 0 (length text))
+      (%find-pem-private-key-marker "END" text 0 (length text))))
