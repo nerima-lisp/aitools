@@ -176,9 +176,29 @@
           (multiple-value-bind (kind fields) (run-flow #'code-outline/k boundaries :path "gone.lisp" :tx tx)
             (expect kind :to-be :error)
             (expect (getf fields :code) :to-equal "input.not-found"))
+          (multiple-value-bind (kind fields) (run-flow #'code-outline/k boundaries :path "gone.lisp" :root root :tx tx)
+            (expect kind :to-be :error)
+            (expect (getf (first (getf fields :repairs)) :command)
+                    :to-equal (format nil "aitools --root ~A find gone.lisp" root)))
           (multiple-value-bind (kind fields) (run-flow #'find/k boundaries :path "fresh" :tx tx)
             (expect kind :to-be :ok)
             (expect (mapcar (lambda (item) (jfield item "path")) (field fields "items")) :to-equal '("fresh/c.py")))))) :io nil)))
+
+(describe "aitools.search find repair of a missing file on the real filesystem"
+  (it "finds the file by name when run from the same directory outside --root"
+    (%with-temp-workspace (base)
+      (let ((root (format nil "~A/w" base)) (cwd (format nil "~A/elsewhere" base)))
+        (%write-file (format nil "~A/src/real.lisp" root) "(defun real ())")
+        (%write-file (format nil "~A/other.txt" cwd) "x")
+        (multiple-value-bind (code stdout stderr)
+            (dispatch-search (%host-boundaries cwd) "--root" root "code" "outline" (format nil "~A/lib/real.lisp" root))
+          (declare (ignore stdout))
+          (expect code :to-be 1)
+          (let* ((command (json-get stderr "error" "repairs" 0 "command"))
+                 (found (nth-value 1 (apply #'dispatch-search (%host-boundaries cwd)
+                                            (rest (uiop:split-string command :separator " "))))))
+            (expect (json-get found "total") :to-be 1)
+            (expect (json-get found "items" 0 "path") :to-equal "src/real.lisp")))))))
 
 (defun %production-stdin (limit)
   "The outcome of the production :SEARCH-READ-STDIN-OCTETS reader with LIMIT."

@@ -31,7 +31,7 @@
                :on-error
                (lambda (reason path)
                  (aitools.kernel.domain:flow-call
-                     (scan-error "search" reason path)
+                     (scan-error session "search" reason path)
                    (:on-error (code message &key repairs)
                      (aitools.kernel.domain:flow-continue
                       :on-error code message :repairs repairs))))
