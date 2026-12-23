@@ -2,9 +2,6 @@
 
 (progn (defun line-content-end (octets position) (let ((lf (position 10 octets :start position))) (cond ((null lf) (length octets)) ((and (> lf position) (= (aref octets (1- lf)) 13)) (1- lf)) (t lf)))) (defun next-line-start (octets position) (let ((lf (position 10 octets :start position))) (if lf (1+ lf) (length octets)))) (defun next-char-boundary (octets position) (loop for i from (1+ position) below (length octets) unless (= (logand (aref octets i) #xC0) #x80) return i finally (return (length octets)))) (defun count-newlines (octets start end) (loop for i from start below end count (= (aref octets i) 10))))
 
-(defun %line-of (octets position)
-  (1+ (count-newlines octets 0 position)))
-
 (defun %starts-with-p (octets position marker)
   (and marker
        (<= (+ position (length marker)) (length octets))

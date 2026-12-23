@@ -40,3 +40,32 @@
   (it "rejects a negative size in a directly constructed file record"
     (signals type-error
       (make-snapshot-file "a" (1- (parse-integer "0")) 0 "h"))))
+
+(defun outline-test-consed (path count block)
+  (let ((language (aitools.text.domain:language-for-path path))
+        (lines (coerce (loop for index below count
+                             append (mapcar (lambda (line) (format nil line index)) block))
+                       'vector))
+        (before (sb-ext:get-bytes-consed)))
+    (expect (length (find-definitions lines language)) :to-be count)
+    (- (sb-ext:get-bytes-consed) before)))
+
+(describe "outline work grows linearly with the number of definitions"
+  (it-each (("brace" "a.js" ("function f~D() {" "  return 1;" "}"))
+            ("indent" "a.py" ("def f~D():" "    return 1" "")))
+      "reads file-wide state once for a ~A language"
+      (label path block)
+    (declare (ignore label))
+    (outline-test-consed path 1 block)
+    (expect (/ (outline-test-consed path 1600 block) (outline-test-consed path 400 block))
+            :to-be-less-than 8)))
+
+(describe "outline brace end lines"
+  (it "counts lines by bytes across multibyte text, CRLF, and an unclosed block"
+    (let ((lines (vector (format nil "// é~C" #\Return) (format nil "function a() {~C" #\Return)
+                         "  return \"ü}\";" "}" "function b() {" "  if (x) {")))
+      (expect (mapcar (lambda (definition)
+                        (list (aitools.inspect.domain::definition-line definition)
+                              (aitools.inspect.domain::definition-end-line definition)))
+                      (find-definitions lines (aitools.text.domain:language-for-path "a.js")))
+              :to-equal '((2 4) (5 6))))))

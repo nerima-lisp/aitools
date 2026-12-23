@@ -1,6 +1,6 @@
 (in-package #:aitools.inspect.application)
 
-(defvar *text-view-pem-count* 0)
+(defvar *text-view-original-lines* nil)
 
 (defvar *text-view-pem-lines* nil)
 
@@ -28,6 +28,41 @@
    (when next
      (list (cons "next_commands" next)))))
 
+(defun %text-view-last-marker (line)
+  "\"BEGIN\" or \"END\", whichever PEM marker comes last in LINE, or NIL."
+  (let ((begin (search "-----BEGIN" line :from-end t))
+        (end (search "-----END" line :from-end t)))
+    (cond ((and begin (or (null end) (> begin end))) "BEGIN")
+          (end "END"))))
+
+(defun %text-view-block-lines (first last)
+  "The 0-based indexes of lines FIRST through LAST, widened to the whole PEM
+block at either edge so each block is seen as the file has it."
+  (let ((originals *text-view-original-lines*))
+    (let ((open (loop for index from (1- first) downto 0
+                      for marker = (%text-view-last-marker (svref originals index))
+                      when marker
+                        return (and (string= marker "BEGIN") index)))
+          (close (loop for index from (1+ last) below (length originals)
+                       while (svref *text-view-pem-lines* index)
+                       when (equal (%text-view-last-marker (svref originals index)) "END")
+                         return index)))
+      (loop for index from (or open first) to (or close last)
+            collect index))))
+
+(defun %text-view-redaction-field (numbers)
+  "The `redactions` member for the output lines NUMBERS (1-based, ascending),
+or NIL when none of them is masked."
+  (when (and *text-view-pem-lines*
+             (some (lambda (number) (svref *text-view-pem-lines* (1- number))) numbers))
+    (let ((indexes (remove-duplicates
+                    (loop for number in numbers
+                          append (%text-view-block-lines (1- number) (1- number))))))
+      (list (cons "redactions"
+                  (nth-value 1 (aitools.protocol.domain:redact-secret-sequence
+                                (mapcar (lambda (index) (svref *text-view-original-lines* index))
+                                        (sort indexes #'<)))))))))
+
 (aitools.kernel.domain:define-flow
  (%text-view-emit options context
                   hash
@@ -54,7 +89,7 @@
                    (list
                     (command-line context
                                   (funcall hex-words offset (+ offset 256)))))))
-        (fields (append (%text-view-fields first texts line-numbers cuts total hash truncated errors options next) (when (and *text-view-pem-lines* (some (lambda (number) (svref *text-view-pem-lines* (1- number))) (or line-numbers (loop for number from first repeat (length shown) collect number)))) (list (cons "redactions" *text-view-pem-count*))))))
+        (fields (append (%text-view-fields first texts line-numbers cuts total hash truncated errors options next) (%text-view-redaction-field (or line-numbers (loop for number from first repeat (length shown) collect number))))))
    (if truncated
        (aitools.kernel.domain:flow-continue :on-partial fields)
      (aitools.kernel.domain:flow-continue :on-ok fields))))

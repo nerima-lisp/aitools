@@ -8,10 +8,10 @@
 
 (defun %find-command-line (request limit)
   (destructuring-bind (&key pattern path type depth sort min-size max-size empty executable
-                         output sizes glob lang no-ignore skip-larger-than newer tx &allow-other-keys)
+                         output sizes glob lang no-ignore skip-larger-than newer root tx &allow-other-keys)
       request
     (command-line
-     (append (list "aitools" "find")
+     (append (list "aitools") (when root (list "--root" root)) (list "find")
              (when pattern (list pattern))
              (when path (if pattern (list path) (list "--path" path)))
              (when type (list "--type" (kind-option-name type)))

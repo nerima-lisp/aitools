@@ -86,3 +86,15 @@ bad")) "m.csv"
 
   (it "returns nil when the number helper's JSON parser rejects a token"
     (expect (aitools.inspect.domain::%number-value "x") :to-be nil)))
+
+(describe "tsv quotes open a quoted cell only at its start"
+  (it-each (("two mid-cell quotes on different rows" "h	i~%5\" pipe	2~%q	7\" tube~%" (("5\" pipe" "2") ("q" "7\" tube")))
+            ("one mid-cell quote" "h	i~%5\" pipe	2~%" (("5\" pipe" 2)))
+            ("text after a closing quote" "h	i~%\"x\" \"y\"	2~%" (("x \"y\"" 2))))
+      "reads ~A"
+      (name text rows)
+    (declare (ignore name))
+    (multiple-value-bind (kind fields)
+        (table-read (list (cons "/work/q.tsv" (format nil text))) "q.tsv")
+      (expect kind :to-be :ok)
+      (expect (field fields "rows") :to-equal rows))))

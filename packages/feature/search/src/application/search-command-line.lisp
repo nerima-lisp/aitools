@@ -16,11 +16,11 @@ flow's keyword arguments), with LIMIT replacing `--limit` and FIXED adding
 `--fixed`. The pattern is passed with `--pattern` so it reads back
 unambiguously."
   (destructuring-bind (&key patterns paths ignore-case word line-regexp invert multiline
-                         before after output glob lang no-ignore skip-larger-than newer tx
+                         before after output glob lang no-ignore skip-larger-than newer root tx
                        &allow-other-keys)
       request
     (command-line
-     (append (list "aitools" "search")
+     (append (list "aitools") (when root (list "--root" root)) (list "search")
              (loop for pattern in patterns append (list "--pattern" pattern))
              (when (or fixed (getf request :fixed)) (list "--fixed"))
              (when ignore-case (list "--ignore-case"))

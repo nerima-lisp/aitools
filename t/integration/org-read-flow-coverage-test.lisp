@@ -56,3 +56,24 @@
                   :path "export.org" :root *root* :backend :gfm)))
            (expect (field export "backend") :to-equal "gfm")
            (expect (stringp (field export "content")) :to-be t)))))))
+
+(describe "Org paged continuation commands"
+  (it "keeps --root in the query and agenda next commands"
+    (call-with-edit-workspace
+     (lambda ()
+       (let ((boundaries (make-org-write-flow-boundaries)))
+         (put "page.org"
+              (format nil "#+TODO: TODO | DONE~%* TODO A~%SCHEDULED: <2026-10-19 Mon>~%* TODO B~%SCHEDULED: <2026-10-19 Mon>~%"))
+         (let ((prefix (format nil "aitools --root ~A org " (aitools.protocol.domain:shell-quote *root*))))
+           (multiple-value-bind (kind fields)
+               (run-org-flow (function aitools.org.application:org-query/k) boundaries
+                             :path "page.org" :root *root* :match "LEVEL=1" :limit 1
+                             :at "2026-10-19T09:00:00" :tz "UTC")
+             (expect kind :to-be :partial)
+             (expect (first (field fields "next_commands")) :to-contain (format nil "~Aquery" prefix)))
+           (multiple-value-bind (kind fields)
+               (run-org-flow (function aitools.org.application:org-agenda/k) boundaries
+                             :path "page.org" :root *root* :from "2026-10-19" :through "2026-10-19"
+                             :limit 1 :at "2026-10-19T09:00:00" :tz "UTC")
+             (expect kind :to-be :partial)
+             (expect (first (field fields "next_commands")) :to-contain (format nil "~Aagenda" prefix)))))))))

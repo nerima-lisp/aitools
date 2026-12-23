@@ -24,3 +24,22 @@
       (tally-file tally "c" 10 9)
       (tally-file tally "d" 20 1)
       (expect (mapcar #'first (aitools.search.domain::language-tally-rows tally)) :to-equal '("d" "c" "a" "b")))))
+
+(describe "aitools.search.application next commands under --root"
+  (it-each (("overview" overview/k (:limit 1) "aitools --root /w overview ")
+            ("search" search/k (:patterns ("x") :limit 1) "aitools --root /w search ")
+            ("find" find/k (:limit 1) "aitools --root /w find ")
+            ("code outline" code-outline/k (:path "a.lisp" :limit 1) "aitools --root /w code outline ")
+            ("code defs" code-defs/k (:name "x" :prefix t :limit 1) "aitools --root /w code defs ")
+            ("code refs" code-refs/k (:name "x" :limit 1) "aitools --root /w code refs "))
+      "keeps --root for ~A"
+      (label flow arguments prefix)
+    (declare (ignore label))
+    (multiple-value-bind (kind fields)
+        (apply #'run-flow (fdefinition flow)
+               (make-fake-search-boundaries
+                :files (list (list "/w/a.lisp" (format nil "(defun x () x)~%(defun xy () x)~%"))
+                             (list "/w/b.py" "x = 1")))
+               :root "/w" arguments)
+      (expect kind :to-be :partial)
+      (expect (first (field fields "next_commands")) :to-contain prefix))))

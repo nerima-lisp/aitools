@@ -105,7 +105,7 @@
                    (list
                     (command-line
                      (append
-                      (list "aitools" "overview")
+                      (list "aitools") (when root (list "--root" root)) (list "overview")
                       (when path (list path))
                       (list "--limit" (princ-to-string total))
                       (when tx (list "--tx" tx)))))))
