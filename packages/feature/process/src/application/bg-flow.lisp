@@ -83,6 +83,12 @@ no start time was recorded, no exit file exists, and the group is alive."
        (not (nth-value 0 (%read-exit-status boundaries directory (aitools.process.domain:bg-record-id record))))
        (process-boundary-call boundaries :process-group-alive-p (aitools.process.domain:bg-record-pid record))))
 
+(defun %running-value (running unverified)
+  "The `running` result field: null when UNVERIFIED (%BG-UNVERIFIED-P)."
+  (if unverified
+      (aitools.protocol.domain:json-null)
+      (aitools.protocol.domain:json-boolean running)))
+
 ;;; ------------------------------------------------------------ bg start
 
 (defun %reserve-bg-id (boundaries directory)

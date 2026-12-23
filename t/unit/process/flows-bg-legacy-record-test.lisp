@@ -22,11 +22,20 @@
                    'aitools.process.domain:invalid-bg-record)
             :to-be t))
 
-  (it "lists it as not running"
-    (multiple-value-bind (kind fields) (bg-status (world-with-legacy-record))
-      (expect kind :to-be :ok)
-      (expect (field fields "omitted") :to-be nil)
-      (expect (json-alist-value (first (field fields "items")) "running") :to-be json-kit:+json-false+)))
+  (it "reports running as null while its group is alive, false once it has ended"
+    (flet ((running-values (world)
+             (multiple-value-bind (kind fields) (bg-status world)
+               (expect kind :to-be :ok)
+               (expect (field fields "omitted") :to-be nil)
+               (list (json-alist-value (first (field fields "items")) "running")
+                     (field (nth-value 1 (bg-logs world "bg-1")) "running")))))
+      (expect (running-values (world-with-legacy-record))
+              :to-equal (list json-kit:+json-null+ json-kit:+json-null+))
+      (dolist (status '(nil 3))
+        (let ((world (world-with-legacy-record)))
+          (%process-exit world 1001 status)
+          (expect (running-values world)
+                  :to-equal (list json-kit:+json-false+ json-kit:+json-false+))))))
 
   (it "reads its log, leaving a partial last line while the group is alive"
     (let ((world (world-with-legacy-record :log (format nil "done~%par"))))

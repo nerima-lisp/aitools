@@ -148,12 +148,12 @@ written)."
     (format nil "~4,'0D-~2,'0D-~2,'0DT~2,'0D:~2,'0D:~2,'0DZ" year month day hour minute second)))
 
 (defun bg-status-item (record running exit-code signal)
-  "One `bg status` `items[]` entry."
+  "One `bg status` `items[]` entry. RUNNING is a JSON value."
   (json-object "id" (bg-record-id record)
                "name" (json-or-null (bg-record-name record))
                "pid" (bg-record-pid record)
                "argv" (bg-record-argv record)
-               "running" (json-boolean running)
+               "running" running
                "exit_code" (json-or-null exit-code)
                "signal" (json-or-null signal)
                "started" (bg-record-started record)))

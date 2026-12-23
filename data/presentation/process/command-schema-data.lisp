@@ -85,7 +85,7 @@
             (:name "--grep" :type "regex" :description "Only lines matching this pattern.")
             (:name "--no-strip-ansi" :type "flag" :description "Keep ANSI escapes and \\r redraws."))
      :output-fields ((:name "id" :description "bg ID.")
-                     (:name "running" :description "Whether the process is still running.")
+                     (:name "running" :description "True or false: whether the process is still running. Null when the record has no start time (an earlier aitools wrote it) and its process group is alive, so aitools cannot confirm it.")
                      (:name "lines" :description "Log lines.")
                      (:name "truncated" :description "True when lines were left out (status partial, exit 3).")
                      (:name "next_offset" :description "Byte offset for the next --from.")
@@ -95,7 +95,7 @@
      :summary "List the bg processes aitools started in this workspace, or one of them."
      :description "A listing with invalid or disappeared records is partial (exit 3); omitted identifies those records without exposing their contents. A specific ID retains input.not-found or environment.io errors."
      :args ((:name "id" :kind "positional" :type "string" :description "Only this bg ID."))
-     :output-fields ((:name "items" :description "[{id,name,pid,argv,running,exit_code,signal,started}]; started is UTC RFC 3339.")
+     :output-fields ((:name "items" :description "[{id,name,pid,argv,running,exit_code,signal,started}]; running is true, false, or null as in bg logs; started is UTC RFC 3339.")
                      (:name "total" :description "Number of valid returned items.")
                      (:name "observed_total" :description "Number of record IDs observed before reading; equals total plus omitted count, not a count of host processes.")
                      (:name "omitted" :description "[{id,reason}] excluded from a listing; reason is invalid-record or record-unavailable. Empty when complete."))
