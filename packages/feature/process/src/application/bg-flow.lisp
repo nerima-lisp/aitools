@@ -169,8 +169,7 @@ value, which selects the state directory the next commands must read."
                  "could not claim a bg ID; other starts kept taking it"
                  :repairs
                  (list (repair "retry" "Start the process again."
-                               (aitools.protocol.domain:command-line
-                                "aitools" "bg" "start" "--" argv))))
+                               (%bg-command root "bg" "start" "--" argv))))
                 (multiple-value-bind (status value program)
                     (process-boundary-call boundaries :process-launch-detached argv
                              log-path

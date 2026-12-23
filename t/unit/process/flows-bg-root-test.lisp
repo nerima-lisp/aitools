@@ -62,3 +62,15 @@
               :to-equal '("aitools --root /w bg status"))
       (expect (repair-commands (nth-value 1 (wait-on world :port 9 :timeout "1s" :root "/w")))
               :to-equal '("aitools wait --port 9 --timeout 2000ms")))))
+
+(describe "aitools.process.application bg start retry under --root"
+  (it "keeps --root in the retry repair when no bg ID can be claimed"
+    (let ((boundaries (boundaries-without (make-fake-world) :process-create-file-exclusive
+                                          (constantly nil))))
+      (expect (bg-repairs-under-root #'aitools.process.application:bg-start/k
+                                     boundaries '("sleep" "60") nil)
+              :to-equal '("aitools --root /w bg start -- sleep 60"))
+      (expect (repair-commands
+               (nth-value 1 (run-flow #'aitools.process.application:bg-start/k
+                                      boundaries '("sleep" "60") nil)))
+              :to-equal '("aitools bg start -- sleep 60")))))
