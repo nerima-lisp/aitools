@@ -24,7 +24,7 @@
                 (length matches)
                 path)
               :candidates
-              (lines-candidates matches)))
+              (lines-candidates matches (text-document-lines document))))
           (:on-no-match (candidates)
             (aitools.kernel.domain:flow-continue
               :on-error
@@ -34,7 +34,7 @@
                 "--old matches nothing in ~A"
                 path)
               :candidates
-              (lines-candidates candidates))))
+              (lines-candidates candidates (text-document-lines document)))))
         (let ((selector (getf edit :selector)))
           (aitools.kernel.domain:flow-call
             (resolve-lines/k document selector path)

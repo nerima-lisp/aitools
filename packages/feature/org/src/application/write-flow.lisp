@@ -8,6 +8,16 @@
   (multiple-value-bind (code message diagnostics repairs)
       (%failure-response failure command)
     (list :rejected code message diagnostics repairs path)))
+(defun %org-read-bounded (boundaries view path)
+  "(VALUES OCTETS NIL), or (VALUES NIL ORG-FAILURE) when PATH exceeds the Org
+input limit."
+  (let ((limit (cl-boundary-kit:boundary-context-require boundaries :org-max-input-bytes)))
+    (handler-case
+        (values (aitools.store.application:view-read-file view path :max-bytes limit) nil)
+      (aitools.store.application:store-byte-limit-error ()
+        (values nil (aitools.org.domain:make-org-failure
+                     :kind :too-large
+                     :message (format nil "~A exceeds the Org input limit of ~D bytes" path limit)))))))
 (defun %org-apply-write-edit (boundaries path octets operation options command)
   (multiple-value-bind (document failure)
       (funcall (cl-boundary-kit:boundary-context-require boundaries :org-parse) octets :source-name path)
@@ -43,8 +53,10 @@
        (list :rejected "refusal.not-a-file" "Org target is not a regular file"
              nil nil path))
       (t
-       (let ((octets (aitools.store.application:view-read-file view path :max-bytes (cl-boundary-kit:boundary-context-require boundaries :org-max-input-bytes))))
-         (if octets
+       (multiple-value-bind (octets too-large) (%org-read-bounded boundaries view path)
+         (cond
+           (too-large (%org-reject-write-failure too-large command path))
+           (octets
              (if (find 0 octets)
                  (%org-reject-write-failure
                   (aitools.org.domain:make-org-failure
@@ -57,8 +69,10 @@
                        (%org-reject-write-failure failure command path)
                        (%org-apply-write-edit boundaries path octets operation
                                               (append options extra-options) command))))
+           )
+           (t
              (list :rejected "input.not-found" "Org file does not exist"
-                   nil nil path)))))))
+                   nil nil path))))))))
 (defun %org-write-plan (boundaries path command operation options prepare-options)
   (aitools.edit.application:make-write-plan
    :command command

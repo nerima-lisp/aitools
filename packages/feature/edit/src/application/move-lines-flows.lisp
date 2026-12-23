@@ -139,6 +139,7 @@
                                     (cdr range)
                                     '()))))))
                    (if (or same-file (string= source destination))
+                       (flet ((move-within ()
                        (aitools.kernel.domain:flow-call
                          (%insertion-index/k document source kind argument)
                          (:on-error (code message &key candidates diagnostics conflicts repairs &allow-other-keys) (funcall on-rejected
@@ -170,7 +171,16 @@
                                        (- index shift)
                                        moved))
                                    (:on-committed (requests &optional extra)
-                                     (funcall on-committed requests extra)))))))
+                                     (funcall on-committed requests extra)))))))))
+                         ;; The destination is the existing source, so a
+                         ;; position in it needs that file's --expect-hash.
+                         (if (member kind '(:after :before :after-symbol :before-symbol))
+                             (aitools.kernel.domain:flow-call
+                               (require-expect-hash/k context source)
+                               (:on-rejected (code message &key repairs)
+                                 (funcall on-rejected code message :repairs repairs))
+                               (:on-ok () (move-within)))
+                             (move-within)))
                        (flet ((write-both (target-document)
                                 (aitools.kernel.domain:flow-call
                                   (%insertion-index/k target-document destination kind argument)

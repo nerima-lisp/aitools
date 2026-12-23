@@ -91,6 +91,7 @@
        (:file "org-dynamic-block-scope-message-test")
        (:file "org-dynamic-block-emacs-layout-test")
        (:file "org-write-edge-test")
+       (:file "org-write-limit-test")
        (:file "org-capture-coverage-failure-test")
        (:file "org-archive-coverage-test")
        (:file "org-archive-rejection-coverage-test")
