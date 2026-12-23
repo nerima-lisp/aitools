@@ -102,7 +102,8 @@
    :handler (lambda (invocation)
               (aitools.protocol.application:run-command-flow #'aitools.process.application:bg-start/k boundaries
                          (positional-value invocation :argv)
-                         (option-value invocation :name)))))
+                         (option-value invocation :name)
+                         :root (option-value invocation :root)))))
 
 (defun %bg-logs-command (boundaries)
   (make-command

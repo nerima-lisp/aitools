@@ -96,17 +96,18 @@ LOG-PATH), or NIL when every attempt lost a race."
              (when (process-boundary-call boundaries :process-create-file-exclusive log-path "")
                (return (values id log-path))))))
 
-(defun %bg-started-fields (record log-path)
+(defun %bg-started-fields (record log-path root)
   (let ((id (aitools.process.domain:bg-record-id record)))
     (list (cons "id" id)
           (cons "name" (aitools.process.domain:json-or-null (aitools.process.domain:bg-record-name record)))
           (cons "pid" (aitools.process.domain:bg-record-pid record))
           (cons "log" (namestring log-path))
-          (cons "next_commands" (list (aitools.protocol.domain:command-line "aitools" "bg" "logs" id)
-                                      (aitools.protocol.domain:command-line "aitools" "bg" "stop" id))))))
+          (cons "next_commands" (let ((prefix (list* "aitools" (when root (list "--root" root)))))
+                                  (list (aitools.protocol.domain:command-line prefix "bg" "logs" id)
+                                        (aitools.protocol.domain:command-line prefix "bg" "stop" id)))))))
 
 (aitools.kernel.domain:define-flow
-    (%record-started-process boundaries directory id name argv log-path pid &key on-ok on-error)
+    (%record-started-process boundaries directory id name argv log-path pid root &key on-ok on-error)
   ;; The record's argv is display-only (bg status shows it, nothing re-runs it),
   ;; so persist a redacted copy: a secret passed on the command line must not
   ;; live on disk in bg/<id>.json.
@@ -130,11 +131,12 @@ LOG-PATH), or NIL when every attempt lost a race."
       (:no-error (&rest values)
         (declare (ignore values))
         (aitools.kernel.domain:flow-continue
-         :on-ok (%bg-started-fields record log-path))))))
+         :on-ok (%bg-started-fields record log-path root))))))
 
 (aitools.kernel.domain:define-flow
-    (bg-start/k boundaries argv name &key on-ok on-partial on-error)
-  "Start ARGV detached, logging to `bg/<id>.log`."
+    (bg-start/k boundaries argv name &key root on-ok on-partial on-error)
+  "Start ARGV detached, logging to `bg/<id>.log`. ROOT is the global `--root`
+value, which selects the state directory the next commands must read."
   (declare (ignore on-partial))
   (cond
     ((null argv)
@@ -173,7 +175,7 @@ LOG-PATH), or NIL when every attempt lost a race."
                     (:started
                      (aitools.kernel.domain:flow-call
                       (%record-started-process
-                       boundaries directory id name argv log-path value)
+                       boundaries directory id name argv log-path value root)
                       (:on-ok (fields)
                         (aitools.kernel.domain:flow-continue :on-ok fields))
                       (:on-error (code message &key repairs)

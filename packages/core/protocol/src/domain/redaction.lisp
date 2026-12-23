@@ -1,22 +1,31 @@
 ;;;;
 (in-package #:aitools.protocol.domain)
 
+(defun redact-secret-lines (texts)
+  "Like REDACT-SECRET-SEQUENCE, but keeps apart what each string holds:
+return (VALUES REDACTED-TEXTS COUNTS LINE-BLOCKS BLOCKS). COUNTS is a vector
+of the regions masked in each string outside PEM private keys. LINE-BLOCKS is a
+vector of the numbers of the key blocks each string is part of, out of BLOCKS."
+  (let ((vector (coerce texts 'simple-vector)))
+    (multiple-value-bind (pem-spans blocks line-blocks) (%pem-private-key-spans vector)
+      (loop for text across vector
+            for spans across pem-spans
+            for (redacted count) = (multiple-value-list
+                                    (%redact-patterns (if spans
+                                                          (%replace-spans text (%merge-pem-spans text spans))
+                                                          text)))
+            collect redacted into redacted-texts
+            collect count into counts
+            finally (return (values redacted-texts (coerce counts 'vector) line-blocks blocks))))))
+
 (defun redact-secret-sequence (texts)
   "Return (VALUES REDACTED-TEXTS COUNT) for TEXTS, a list of the strings of
 one text in order (e.g. the lines of one file). Each string is masked as by REDACT-SECRETS,
 and a PEM private key split across several strings is masked in all of them
 and counted once."
-  (let ((vector (coerce texts 'simple-vector)))
-    (multiple-value-bind (pem-spans total) (%pem-private-key-spans vector)
-      (values (loop for text across vector
-                    for spans across pem-spans
-                    collect (multiple-value-bind (redacted count)
-                                (%redact-patterns (if spans
-                                                      (%replace-spans text (%merge-pem-spans text spans))
-                                                      text))
-                              (incf total count)
-                              redacted))
-              total))))
+  (multiple-value-bind (redacted counts line-blocks blocks) (redact-secret-lines texts)
+    (declare (ignore line-blocks))
+    (values redacted (reduce #'+ counts :initial-value blocks))))
 
 (defun redact-secrets (text)
   "Return (VALUES REDACTED-TEXT COUNT). COUNT is the number of masked regions,
