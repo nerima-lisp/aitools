@@ -15,18 +15,25 @@
   (with-output-to-string (out)
     (write-char #\" out)
     (loop for char across text
-          do (when (find char "\"\\") (write-char #\\ out))
-             (write-char char out))
+          do (case char
+               (#\Newline (write-string "\\n" out))
+               (#\Return (write-string "\\r" out))
+               (#\Tab (write-string "\\t" out))
+               ((#\" #\\) (write-char #\\ out) (write-char char out))
+               (t (write-char char out))))
     (write-char #\" out)))
 
-(defun %url-document (password depth)
-  "A JSON object holding a URL with PASSWORD and a later e-mail address, itself
-held as a string in DEPTH more objects."
-  (let ((text (format nil "{\"url\":~A,\"c\":\"dev@example.com\"}"
-                      (%json-string (%url-text (format nil "P~AH" password))))))
-    (loop repeat depth
-          do (setf text (format nil "{\"m\":~A,\"c\":\"dev@example.com\"}" (%json-string text))))
-    text))
+(defun %url-documents (url)
+  "JSON texts holding URL and a later e-mail address: an object and arrays with
+several line breaks and indents, each also held as a string in 1 and 2 objects."
+  (loop for text in (cons (format nil "{\"url\":~A,\"c\":\"dev@example.com\"}" (%json-string url))
+                          (loop for gap in (list "" (format nil "~%") (format nil "~%~C" #\Tab)
+                                                 (format nil "~C~%~C~C" #\Return #\Tab #\Tab))
+                                collect (format nil "[~A~A,~A\"dev@example.com\"~A]"
+                                                gap (%json-string url) gap gap)))
+        append (loop repeat 3
+                     collect text
+                     do (setf text (format nil "{\"m\":~A,\"c\":\"dev@example.com\"}" (%json-string text))))))
 
 (defun %generated-passwords (count)
   "COUNT passwords of 1 to 12 characters, the same ones on every run."
@@ -39,13 +46,14 @@ held as a string in DEPTH more objects."
                       (map-into password (lambda () (char alphabet (next (length alphabet))))))))))
 
 (defun %url-document-failures (passwords)
-  "The (PASSWORD DEPTH) pairs whose document is not masked to exactly the
-document of the mask."
-  (loop for password in passwords
-        append (loop for depth from 0 to 2
-                     unless (equal (multiple-value-list (redact-secrets (%url-document password depth)))
-                                   (list (%url-document "[REDACTED_SECRET]" depth) 1))
-                       collect (list password depth))))
+  "The documents of PASSWORDS that are not masked to exactly the document of
+the mask."
+  (loop with masked = (%url-documents (%url-text "PRH"))
+        for password in passwords
+        append (loop for document in (%url-documents (%url-text (format nil "P~AH" password)))
+                     for expected in masked
+                     unless (equal (multiple-value-list (redact-secrets document)) (list expected 1))
+                       collect document)))
 
 (describe "aitools.protocol.domain quotes that do not end a URL"
   (it-each (("Pab\",\"cdH" "PRH")
@@ -54,7 +62,7 @@ document of the mask."
             ("Pab\",1,\"cdH" "PRH")
             ("{\"url\":\"Pab\\\",\\\"cdH\",\"c\":\"dev@example.com\"}"
              "{\"url\":\"PRH\",\"c\":\"dev@example.com\"}")
-            ("DATABASE_URL=\"Pab\",\"cdH\"" "DATABASE_URL=\"PRH\"")
+            ("db=\"Pab\",\"cdH\"" "db=\"PRH\"")
             ("\"Pab\"\",\"\"cdH\",\"dev@example.com\"" "\"PRH\",\"dev@example.com\"")
             ("{\"a\":\"b\"} Pab\",\"cdH" "{\"a\":\"b\"} PRH")
             ("\"open
@@ -69,7 +77,10 @@ PRH"))
 
   (it-each (("{\"msg\":\"say \\\"hi\\\" http://localhost:8080\",\"c\":\"d@e\"}")
             ("f(\"http://localhost:8080\",\"dev@example.com\")")
-            ("{\"msg\":\"see http://localhost:$PORT\",\"c\":\"d@e\"}"))
+            ("{\"msg\":\"see http://localhost:$PORT\",\"c\":\"d@e\"}")
+            ("{\"body\": \"[\\n\\t\\\"http://localhost:8080\\\",\\n\\t\\\"dev@example.com\\\"\\n]\"}")
+            ("{\"body\": \"f(\\n\\t\\\"http://localhost:8080\\\",\\n\\t\\\"dev@example.com\\\")\"}")
+            ("{\"body\": \"list\\n\\\"http://localhost:8080\\\",\\\"dev@example.com\\\"\"}"))
       "ends the URL at the quote that closes its string: ~S"
       (text)
     (expect (multiple-value-list (redact-secrets text)) :to-equal (list text 0))))
@@ -80,10 +91,11 @@ PRH"))
       (expect (count-if (lambda (password) (find #\" password)) passwords) :to-be-greater-than 0)
       (expect (%url-document-failures passwords) :to-equal '())))
 
+  (it "leaves documents without a password as they are"
+    (dolist (document (%url-documents "http://localhost:8080"))
+      (expect (multiple-value-list (redact-secrets document)) :to-equal (list document 0))))
+
   (it "fails for a scanner that ignores the backslashes before a quote"
-    (let ((quote-level #'aitools.protocol.domain::%quote-level))
-      (unwind-protect
-           (progn
-             (setf (symbol-function 'aitools.protocol.domain::%quote-level) (constantly 0))
-             (expect (%url-document-failures (%generated-passwords 500)) :not :to-equal '()))
-        (setf (symbol-function 'aitools.protocol.domain::%quote-level) quote-level)))))
+    (cl-weave:with-mocked-functions
+        (((symbol-function 'aitools.protocol.domain::%quote-level) (constantly 0)))
+      (expect (%url-document-failures (%generated-passwords 500)) :not :to-equal '()))))

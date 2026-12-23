@@ -43,14 +43,21 @@ backslashes closes level N when ESCAPES mod 2(N+1) is N, which holds for one N
 only: the trailing one bits of ESCAPES."
   (logandc2 escapes (1+ escapes)))
 
-(defun %string-may-open-p (text end)
-  "True when the last non-blank character of the line before END is one that a
-JSON value, an object key, or a function argument follows."
-  (declare (type simple-string text) (type fixnum end))
-  (loop for i of-type fixnum downfrom (1- end) to 0
-        for char = (schar text i)
-        unless (member char '(#\Space #\Tab #\Return))
-          return (member char '(#\Newline #\{ #\[ #\, #\: #\())
+(defun %string-may-open-p (text end level)
+  "True when a string of LEVEL may open at END: at the start of a line, or
+after a character that a JSON value, an object key, or a function argument
+follows. In the text that holds a string of LEVEL above 0, a line break or tab
+is itself escaped, as `n`, `r`, or `t` after (LEVEL+1)/2 backslashes."
+  (declare (type simple-string text) (type fixnum end level))
+  (loop with escapes of-type fixnum = (ceiling level 2)
+        with i of-type fixnum = (1- end)
+        while (>= i 0)
+        do (let ((char (schar text i)))
+             (cond ((member char '(#\Space #\Tab #\Return)) (decf i))
+                   ((and (plusp level) (find char "nrt") (= (%escapes-before text i) escapes))
+                    (when (char= char #\n) (return t))
+                    (decf i (1+ escapes)))
+                   (t (return (member char '(#\Newline #\{ #\[ #\, #\: #\())))))
         finally (return t)))
 
 (defun %levels-after-quote (text index levels)
@@ -62,7 +69,7 @@ first, given LEVELS, those open before it."
     (cond (closed (rest closed))
           ((and (= escapes level)
                 (or (null levels) (> level (first levels)))
-                (%string-may-open-p text (- index escapes)))
+                (%string-may-open-p text (- index escapes) level))
            (cons level levels))
           (t levels))))
 
