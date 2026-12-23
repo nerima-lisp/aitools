@@ -46,6 +46,7 @@
      (:file "unit/search/code-flow-test")
      (:file "unit/search/code-lisp-extents-test")
      (:file "unit/search/code-extents-test")
+     (:file "unit/search/code-extent-parity-test")
      (:file "unit/search/application-edge-test")
      (:file "unit/search/domain-edge-test")
      (:file "unit/search/overview-flow-test")

@@ -94,15 +94,13 @@ DEFINITIONs in line order."
       (declare (dynamic-extent #'on-match))
       (map-matches #'on-match (language-index-matcher index) octets :line-mode t))
     (setf found (nreverse found))
-    (loop for (line line-start pattern result) in found
+    (loop with brace-end-line = (and found (eq extent :brace) (brace-end-line-function octets language))
+          for (line line-start pattern result) in found
           collect (%make-definition
                    line
                    (ecase extent
                      (:sexp (1+ (aitools.text.domain:sexp-end-line lisp-lines (1- line) (or (aitools.text.domain:lisp-dialect-for-language (language-name language)) :common-lisp))))
-                     (:brace (+ line (count-newlines octets line-start (%brace-end octets line-start
-                                                          (aitools.text.domain:language-line-comment language)
-                                                          (aitools.text.domain:language-block-comment language)
-                                                          (language-name language)))))
+                     (:brace (funcall brace-end-line line))
                      (:indent (%indent-end-line octets line line-start))
                      (:heading
                       (let* ((level-group (svref (language-index-level-groups index) pattern))

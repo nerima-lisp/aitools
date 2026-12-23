@@ -13,7 +13,7 @@
   (:import-from #:aitools.protocol.domain
                 #:json-object-from-alist #:json-null
                 #:command-line)
-  (:import-from #:aitools.text.domain #:decode-utf8 #:utf8-bom-length #:count-lines #:language-name #:language-extent #:language-identifier #:language-definitions #:language-for-path #:%brace-end #:%indent-end-line #:%fence-lines)
+  (:import-from #:aitools.text.domain #:decode-utf8 #:utf8-bom-length #:count-lines #:language-name #:language-extent #:language-identifier #:language-definitions #:language-for-path #:brace-end-line-function #:%indent-end-line #:%fence-lines)
   (:export
    ;; bytes.lisp
    #:octets

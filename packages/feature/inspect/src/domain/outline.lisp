@@ -61,28 +61,11 @@ STRINGS marks the lines of LINES that begin inside a triple-quoted string."
 fences, or the last line." (let ((level (or (%heading-level (svref lines start)) 1)) (opening nil)) (loop for index from (1+ start) below (length lines) for line = (svref lines index) do (multiple-value-bind (next fenced) (aitools.text.domain:markdown-fence-step line opening) (setf opening next) (when (and (not fenced) (%heading-level line) (<= (%heading-level line) level)) (return-from %heading-end (1- index))))) (1- (length lines))))
 
 (defun %brace-end-function (lines language)
-  "A function from a 0-based start line to the last line of its brace block.
-The joined octets and each line's byte offset are built here, once."
-  (let ((octets (aitools.text.domain:encode-utf8 (format nil "~{~A~^~%~}" (coerce lines 'list))))
-        (offsets (make-array (length lines) :element-type 'fixnum))
-        (offset 0))
-    (loop for line across lines
-          for index from 0
-          do (setf (aref offsets index) offset)
-             (incf offset (1+ (length (aitools.text.domain:encode-utf8 line)))))
-    (lambda (start)
-      (let ((end (aitools.text.domain:%brace-end octets (aref offsets start)
-                                                 (language-line-comment language)
-                                                 (language-block-comment language)
-                                                 (language-name language))))
-        ;; The line holding END, or the next one when END is a line break.
-        (let ((low 0) (high (length offsets)))
-          (loop while (< (1+ low) high)
-                do (let ((middle (floor (+ low high) 2)))
-                     (if (<= (aref offsets middle) (1+ end))
-                         (setf low middle)
-                         (setf high middle))))
-          low)))))
+  "A function from a 0-based start line to the last line of its brace block."
+  (let ((end-line (aitools.text.domain:brace-end-line-function
+                   (aitools.text.domain:encode-utf8 (format nil "~{~A~%~}" (coerce lines 'list)))
+                   language)))
+    (lambda (start) (1- (funcall end-line (1+ start))))))
 
 (defun %definition-end-function (lines language)
   "A function from the 0-based start line of a definition in LINES to its
