@@ -41,7 +41,6 @@
                  (and (> (length system-name) 8)
                       (string= "aitools/" system-name :end2 8))))
         (sb-sys:without-gcing
-          (uiop:symbol-call "SB-COVER" "REFRESH-COVERAGE-BITS")
           (multiple-value-prog1 (call-next-method)
             (uiop:symbol-call "SB-COVER" "REFRESH-COVERAGE-BITS")))
         (call-next-method))))
