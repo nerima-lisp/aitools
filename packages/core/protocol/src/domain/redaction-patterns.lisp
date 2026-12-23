@@ -113,22 +113,32 @@ return the extended SPANS list."
                  (incf i))))
     spans))
 
-(defun %assignment-value-bounds (text index) "Return the value bounds at INDEX. Quoted values end at the first matching
-quote or newline; backslash escapes are not interpreted. Unquoted values end
-at whitespace or the end of line." (if (and (> index 0) (< index (length text)) (char= (char text index) #\") (char= (char text (1- index)) #\\)) (%escaped-value-bounds text index) (progn (let ((quote-char (and (< index (length text)) (find (char text index) "\"'"))))
-    (if quote-char
-        (let ((start (1+ index)))
-          (values start (or (position-if (lambda (char) (or (char= char quote-char) (char= char #\Newline)))
-                                         text :start start)
-                            (length text))))
-        (values index (or (position-if (lambda (char) (member char '(#\Space #\Tab #\Return #\Newline)))
-                                       text :start index)
-                          (length text))))))))
+(defun %assignment-value-bounds (text index)
+  "Return the value bounds at INDEX. Quoted values end at the first matching
+quote or newline; backslash escapes are not interpreted, except the quotes of
+JSON inside a string and those inside a word SHELL-QUOTE wrapped. Unquoted
+values end at whitespace or the end of line."
+  (let ((char (and (< index (length text)) (char text index))))
+    (flet ((end-from (start stops)
+             (or (position-if (lambda (char) (member char stops)) text :start start)
+                 (length text))))
+      (cond ((and (eql char #\") (> index 0) (char= (char text (1- index)) #\\))
+             (%escaped-value-bounds text index))
+            ((%string-at-p "'\\''" text index #'char=)
+             (let* ((start (+ index 4))
+                    (line-end (end-from start '(#\Newline))))
+               (values start (or (search "'\\''" text :start2 start :end2 line-end) line-end))))
+            ((find char "\"'")
+             (values (1+ index) (end-from (1+ index) (list char #\Newline))))
+            (t (values index (end-from index '(#\Space #\Tab #\Return #\Newline))))))))
 
 (defun %marker-at-p (text start end)
-  "True when TEXT[START,END) is the redaction marker from an earlier call."
-  (and (= (- end start) (length +redacted-secret+))
-       (string= +redacted-secret+ text :start2 start :end2 end)))
+  "True when TEXT[START,END) is the redaction marker from an earlier call, alone
+or with the quote that closes the word SHELL-QUOTE wrapped it in."
+  (let ((marker-end (+ start (length +redacted-secret+))))
+    (and (or (= end marker-end)
+             (and (= end (1+ marker-end)) (char= (char text marker-end) #\')))
+         (string= +redacted-secret+ text :start2 start :end2 marker-end))))
 
 (defun %merge-spans (spans)
   "Sort SPANS by start and merge any that touch or overlap, so a value that

@@ -189,6 +189,21 @@
       (expect count :to-be 0)
       (expect text :to-equal "passwordless=true max_tokens=100")))
 
+  (it "leaves a mask inside a shell-quoted word as it is"
+    (dolist (value '("password=[REDACTED_SECRET]" "a password='[REDACTED_SECRET]' b"
+                     "password=\"[REDACTED_SECRET]\""))
+      (let ((line (shell-quote value)))
+        (expect (multiple-value-list (redact-secrets line)) :to-equal (list line 0)))))
+  (it "masks a single-quoted assignment inside a shell-quoted word"
+    (expect (multiple-value-list (redact-secrets (shell-quote "a password='hunter2 x' b")))
+            :to-equal (list (shell-quote "a password='[REDACTED_SECRET]' b") 1))
+    (expect (multiple-value-list (redact-secrets "password='\\''hunter2 x"))
+            :to-equal (list "password='\\''[REDACTED_SECRET]" 1)))
+  (it "masks a value that only starts with the marker"
+    (dolist (tail '("x" "'x" "''"))
+      (expect (multiple-value-list
+               (redact-secrets (concatenate 'string "password=[REDACTED_SECRET]" tail)))
+              :to-equal (list "password=[REDACTED_SECRET]" 1))))
   (it "does not count an assignment whose value is already the marker"
     (multiple-value-bind (text count) (redact-secrets "PASSWORD=[REDACTED_SECRET]")
       (expect count :to-be 0)
