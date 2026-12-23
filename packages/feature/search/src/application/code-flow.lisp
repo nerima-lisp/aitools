@@ -60,7 +60,8 @@
                           (list (command-line
                                  (append (list "aitools") (when root (list "--root" root)) (list "code" "outline" path
                                        "--offset" (princ-to-string (+ offset limit))
-                                       "--limit" (princ-to-string limit)))))))
+                                       "--limit" (princ-to-string limit))
+                                  (when tx (list "--tx" tx)))))))
                       (aitools.kernel.domain:flow-continue :on-ok
                         (%result-fields fields)))))))))
     (:on-error (code message &key repairs)
