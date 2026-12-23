@@ -63,7 +63,7 @@
 ;;; ENTRY-STATE
 
 (defstruct (entry-state
-            (:constructor %make-entry-state (kind hash mode target &optional mtime))
+            (:constructor %make-entry-state (kind hash mode target &optional mtime provisional))
             (:copier nil))
   (kind :absent :type (member :absent :file :directory :symlink) :read-only t)
   (hash nil :type (or null string) :read-only t)
@@ -72,13 +72,16 @@
   ;; A regular file's modification time in Unix seconds, carried only by the
   ;; states a `touch` of an existing file produces and the disk states
   ;; compared with them (see ENTRY-STATE-EQUAL); NIL everywhere else.
-  (mtime nil :type (or null integer) :read-only t))
+  (mtime nil :type (or null integer) :read-only t)
+  ;; True when MTIME is only when a tx staged the content: commit writes it,
+  ;; and undo does not compare it.
+  (provisional nil :type boolean :read-only t))
 
 (defun absent-state ()
   (%make-entry-state :absent nil nil nil))
 
-(defun file-state (hash mode &optional mtime)
-  (%make-entry-state :file hash mode nil mtime))
+(defun file-state (hash mode &optional mtime provisional)
+  (%make-entry-state :file hash mode nil mtime provisional))
 
 (defun directory-state (&optional mode)
   (%make-entry-state :directory nil mode nil))
@@ -116,7 +119,8 @@ before a hash read from a record is joined into a blob path."
   (ecase (entry-state-kind state)
     (:absent (json-object "kind" "absent"))
     (:file (apply #'json-object "kind" "file" "hash" (entry-state-hash state) "mode" (entry-state-mode state)
-                  (when (entry-state-mtime state) (list "mtime" (entry-state-mtime state)))))
+                  (append (when (entry-state-mtime state) (list "mtime" (entry-state-mtime state)))
+                          (when (entry-state-provisional state) (list "provisional_mtime" t)))))
     (:directory (json-object "kind" "directory" "mode" (%json-null-or (entry-state-mode state))))
     (:symlink (json-object "kind" "symlink" "target" (entry-state-target state)))))
 
@@ -135,7 +139,8 @@ before a hash read from a record is joined into a blob path."
          (unless (valid-blob-hash-p hash)
            (%format-error "file hash is not a content hash"))
          (file-state hash (%json-mode object :required t)
-                     (%json-field object "mtime" :type '(integer 0) :required nil))))
+                     (%json-field object "mtime" :type '(integer 0) :required nil)
+                     (eq (gethash "provisional_mtime" object) t))))
       ((string= kind "directory") (directory-state (%json-mode object)))
       ((string= kind "symlink") (symlink-state (%json-field object "target" :type 'string)))
       (t (%format-error "unknown entry kind")))))

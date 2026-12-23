@@ -10,24 +10,22 @@
 ;;;; argv reaches sh only as positional parameters expanded by "$@", never as
 ;;;; script text, so no argument is ever interpreted by a shell.
 ;;;;
-;;;; The supervisor deliberately does not trap signals. A trap would let it
-;;;; outlive `bg stop`'s group SIGTERM and record the target's real status,
-;;;; but a SIGTERM that arrives before sh has forked the target would then be
-;;;; swallowed and the target started anyway (observed in the integration
-;;;; test). Untrapped, sh dies with its group and the status of a stopped
-;;;; process comes from the signal `bg stop` recorded.
+;;;; The supervisor must outlive the target, or a signal to the group would
+;;;; leave an untracked orphan. It catches the catchable terminating signals
+;;;; with a no-op; a caught (not ignored) signal reverts to its default in the
+;;;; child. The target runs in the foreground because a non-interactive sh
+;;;; starts `&` commands with SIGINT and SIGQUIT ignored. The shell's own
+;;;; report of a signalled child goes to /dev/null, not the bg log. A signal
+;;;; arriving before the target is forked is swallowed; `bg stop` then ends
+;;;; the group with SIGKILL after its grace period.
 (in-package #:aitools.process.infrastructure)
 
 (defparameter +spawn-trampoline-name+ "cl-process-kit-spawn")
 
-(defparameter +supervisor-script+ "trap : TERM
-\"$@\" &
-child=$!
-while :; do
-  wait \"$child\"
-  status=$?
-  kill -0 \"$child\" 2>/dev/null || break
-done
+(defparameter +supervisor-script+ "trap : HUP INT QUIT ILL TRAP ABRT FPE BUS SEGV SYS PIPE ALRM TERM XCPU XFSZ VTALRM PROF USR1 USR2
+exec 3>&2 2>/dev/null
+\"$@\" 2>&3 3>&-
+status=$?
 umask 077
 set -C
 printf '%s\\n' \"$status\" > \"$0\"
