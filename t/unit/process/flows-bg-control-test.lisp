@@ -226,4 +226,3 @@
         (expect (repair-commands fields) :to-equal '("aitools bg status bg-1")))
       (expect (reverse (fake-world-signals world)) :to-equal '((1001 . 15) (1001 . 9)))
       (expect (>= (fake-world-clock world) 2100) :to-be t))))
-

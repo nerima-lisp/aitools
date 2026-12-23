@@ -14,8 +14,6 @@
    :reason "SB-COVER does not attribute lambda-list initforms to calls omitting :LIMIT; process specs exercise the default limit." :expected-uncovered-count 1)
   (:kind :expression :package "AITOOLS.ENV.APPLICATION" :symbol "SYS-METRICS/K"
    :reason "SB-COVER does not attribute lambda-list initforms to calls omitting :LIMIT; metrics specs exercise the default limit." :expected-uncovered-count 2)
-  (:kind :expression :package "AITOOLS.ENV.APPLICATION" :symbol "SYS-SNAPSHOT/K"
-   :reason "SB-COVER does not attribute lambda-list initforms to calls omitting the three limit keywords; snapshot specs assert all defaults.")
   (:kind :expression :package "AITOOLS.ENV.APPLICATION" :symbol "SYS-TOOLS/K"
    :reason "SB-COVER does not attribute the :TIMEOUT lambda-list initform to calls omitting it; tool specs assert the default timeout." :expected-uncovered-count 1)
   (:kind :expression :package "AITOOLS.ENV.APPLICATION" :symbol "TIME-CONVERT/K"

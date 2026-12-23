@@ -76,6 +76,19 @@ against the ID grammar before using it in a path."
 
 (defun %bg-state (boundaries directory record) "Return whether RECORD is running and its recorded exit status." (let ((id (aitools.process.domain:bg-record-id record))) (multiple-value-bind (found exit-code signal) (%read-exit-status boundaries directory id) (cond (found (values nil exit-code signal)) ((and (aitools.process.domain:bg-record-start-time record) (let ((identity (process-boundary-call boundaries :process-process-info (aitools.process.domain:bg-record-pid record)))) (and identity (equal (aitools.process.domain:bg-record-start-time record) (aitools.process.domain:process-identity-start identity)) (process-boundary-call boundaries :process-safe-target-p identity) (process-boundary-call boundaries :process-group-alive-p (aitools.process.domain:bg-record-pid record))))) (values t nil nil)) (t (multiple-value-bind (found-again exit-again signal-again) (%read-exit-status boundaries directory id) (if found-again (values nil exit-again signal-again) (values nil nil (aitools.process.domain:bg-record-stop-signal record)))))))))
 
+(defun %bg-unverified-p (boundaries directory record)
+  "True when RECORD's pid may still be its process but nothing can confirm it:
+no start time was recorded, no exit file exists, and the group is alive."
+  (and (null (aitools.process.domain:bg-record-start-time record))
+       (not (nth-value 0 (%read-exit-status boundaries directory (aitools.process.domain:bg-record-id record))))
+       (process-boundary-call boundaries :process-group-alive-p (aitools.process.domain:bg-record-pid record))))
+
+(defun %running-value (running unverified)
+  "The `running` result field: null when UNVERIFIED (%BG-UNVERIFIED-P)."
+  (if unverified
+      (aitools.protocol.domain:json-null)
+      (aitools.protocol.domain:json-boolean running)))
+
 ;;; ------------------------------------------------------------ bg start
 
 (defun %reserve-bg-id (boundaries directory)

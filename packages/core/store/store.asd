@@ -83,6 +83,7 @@
                         (:file "integration/store-lock-recovery-test")
                         (:file "integration/store-security-symlink-limit-test")
                         (:file "integration/store-security-write-test")
+                        (:file "integration/store-security-state-dir-test")
                         (:file "integration/store-security-gc-test")
                         (:file "integration/store-security-concurrency-test")
                         (:file "integration/store-posix-io-coverage-test")

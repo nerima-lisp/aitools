@@ -134,7 +134,7 @@ Without --from, the last --tail lines. With --from, up to --tail lines starting 
 | Output field | Description |
 |---+---|
 | =id= | bg ID. |
-| =running= | Whether the process is still running. |
+| =running= | True or false: whether the process is still running. Null when the record has no start time (an earlier aitools wrote it) and its process group is alive, so aitools cannot confirm it. |
 | =lines= | Log lines. |
 | =truncated= | True when lines were left out (status partial, exit 3). |
 | =next_offset= | Byte offset for the next --from. |
@@ -156,7 +156,7 @@ A listing with invalid or disappeared records is partial (exit 3); omitted ident
 
 | Output field | Description |
 |---+---|
-| =items= | [{id,name,pid,argv,running,exit_code,signal,started}]; started is UTC RFC 3339. |
+| =items= | [{id,name,pid,argv,running,exit_code,signal,started}]; running is true, false, or null as in bg logs; started is UTC RFC 3339. |
 | =total= | Number of valid returned items. |
 | =observed_total= | Number of record IDs observed before reading; equals total plus omitted count, not a count of host processes. |
 | =omitted= | [{id,reason}] excluded from a listing; reason is invalid-record or record-unavailable. Empty when complete. |
@@ -181,4 +181,4 @@ Stop a bg process: SIGTERM to its process group, SIGKILL if it outlives --grace.
 | =exit_code= | Exit code, or null. |
 | =signal= | Ending signal (15 or 9 when stopped here), or null. |
 
-Errors: =argument.invalid=, =input.not-found=, =environment.unavailable=, =environment.io=.
+Errors: =argument.invalid=, =input.not-found=, =refusal.target-changed=, =environment.unavailable=, =environment.io=.

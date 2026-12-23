@@ -1,40 +1,5 @@
 (in-package #:aitools/test)
 
-(defun %gap-value (object &rest keys)
-  (reduce (lambda (value key)
-            (cond ((null value) nil)
-                  ((integerp key) (and (< key (length value)) (aref value key)))
-                  (t (gethash key value))))
-          keys :initial-value object))
-
-(defun %gap-dispatch (root arguments &key stdin)
-  (multiple-value-bind (app registry) (aitools/cli:build-app)
-    (let* ((out (make-string-output-stream))
-           (err (make-string-output-stream))
-           (code (with-input-from-string (*standard-input* (or stdin ""))
-                   (aitools/cli:dispatch app registry (list* "aitools" "--root" root arguments)
-                                         :stdout out :stderr err)))
-           (stdout (get-output-stream-string out))
-           (stderr (get-output-stream-string err)))
-      (values code (json-kit:parse (if (plusp (length stdout)) stdout stderr))))))
-
-(defun %gap-run-batch (root argvs &rest flags)
-  (%gap-dispatch root (list* "batch" "--stdin" flags)
-                 :stdin (json-kit:stringify
-                         (coerce (mapcar (lambda (argv) (coerce argv 'vector)) argvs)
-                                 'vector))))
-
-(defun %gap-put (root relative text)
-  (with-open-file (out (concatenate 'string root "/" relative) :direction :output
-                                                            :if-exists :supersede
-                                                            :external-format :utf-8)
-    (write-string text out))
-  relative)
-
-(defun %json-length (value &optional (limit 1000))
-  (aitools/cli::%json-output-length value limit))
-
-
 (describe "aitools CLI additional gap coverage"
   (it "rejects a complex number that the JSON number encoder cannot size"
     (expect (%json-length #c(1 2)) :to-be nil))
@@ -51,8 +16,8 @@
           (expect (%json-length object) :to-be nil)))))
 
   (it "rejects a hash table with more than a million entries"
-    (let ((table (make-hash-table :test #'eq :size 1000001)))
-      (dotimes (i 1000001) (setf (gethash i table) 0))
+    (let ((table (make-hash-table :test #'equal :size 1000001)))
+      (dotimes (i 1000001) (setf (gethash (write-to-string i) table) 0))
       (expect (%json-length table) :to-be nil)))
 
   (it "errors when a child dispatch produced no envelope"
@@ -137,21 +102,21 @@
   (it "skips equals-form, flag, and empty tokens before inserting output flags"
     (multiple-value-bind (app registry) (aitools/cli:build-app)
       (declare (ignore registry))
-      (flet ((inserted (argv)
-               (aitools/cli::%batch-insert-output-args app argv '(:no-diff t))))
-        (expect (member "--no-diff" (inserted '("write" "a.txt" "--content=x"))
-                        :test #'string=)
-                :to-be-truthy)
-        (expect (member "--no-diff" (inserted '("--trace" "write" "a.txt" "--content" "x"))
-                        :test #'string=)
-                :to-be-truthy)
-        (expect (member "--no-diff" (inserted '("write" "a.txt" "--content" ""))
-                        :test #'string=)
-                :to-be-truthy)
-        (expect (member "--no-diff"
-                        (inserted '("md" "replace" "a.md" "1" "--expect-hash" "x" "--stdin"))
-                        :test #'string=)
-                :to-be-truthy)))))
+      (let* ((group (cl-cli:make-command :name "grp"))
+             (leaf (cl-cli:make-command :name "leaf"))
+             (invocation (cl-cli::%make-invocation
+                          :command-path (list group leaf) :command leaf)))
+        (cl-weave:with-mocked-functions
+            (((symbol-function 'aitools/cli::%element-invocation)
+              (lambda (&rest ignored) (declare (ignore ignored)) invocation))
+             ((symbol-function 'aitools/cli::%batch-output-args)
+              (lambda (&rest ignored) (declare (ignore ignored)) (list "--no-diff"))))
+          (dolist (argv '(("grp" "--unknown-flag" "" "leaf")
+                          ("grp" "--x=1" "leaf")
+                          ("grp" "" "leaf")))
+            (expect (aitools/cli::%batch-insert-output-args app argv '(:no-diff t))
+                    :to-equal (append argv '("--no-diff")))))))))
+
 
 (describe "aitools CLI batch output insertion branch gap coverage"
   (it "returns argv unchanged when there is no eligible node to insert before"

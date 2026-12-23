@@ -41,7 +41,6 @@
       (expect (aitools.process.infrastructure::%group-alive-p 1) :to-be nil)
       (expect (aitools.process.infrastructure::%signal-group 1 15) :to-be nil)
       (expect (aitools.process.infrastructure::%signal-group 0 15) :to-be nil))
-    #+linux
     (it "closes a pidfd through the helper outside cleanup"
       (let ((source-fd (sb-posix:open "/dev/null" sb-posix:o-rdonly))
             (fd nil))
@@ -57,7 +56,6 @@
                        :to-be nil))
           (when fd (ignore-errors (sb-posix:close fd)))
           (ignore-errors (sb-posix:close source-fd)))))
-    #+linux
     (it "reports a process port error when pidfd close fails"
       (let* ((pid (sb-posix:getpid)) (fd (sb-posix:open "/dev/null" sb-posix:o-rdonly))
              (prefix (format nil "closing pidfd for process ~D failed:" pid)) (condition nil))

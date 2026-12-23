@@ -74,19 +74,22 @@
   (it "tolerates a directory created concurrently by another caller"
     (aitools.test.support:call-with-temporary-directory
      (lambda (directory)
-       (let ((target (concatenate 'string (namestring directory) "fresh"))
-             (mkdir (symbol-function 'sb-posix:mkdir)))
+       (let* ((target (concatenate 'string (namestring directory) "raced"))
+              (exists (symbol-function 'uiop:directory-exists-p))
+              (hidden 0))
+         (sb-posix:mkdir target #o700)
          (cl-weave:with-mocked-functions
-             (((symbol-function 'sb-posix:mkdir)
-               (lambda (path mode)
-                 (funcall mkdir path mode)
-                 (error 'sb-posix:syscall-error
-                        :errno sb-posix:eexist :name 'mkdir))))
+             (((symbol-function 'uiop:directory-exists-p)
+               (lambda (path)
+                 (if (and (zerop hidden)
+                          (string= (namestring path) target))
+                     (progn (incf hidden) nil)
+                     (funcall exists path)))))
            (expect (progn
                      (aitools.process.infrastructure::%ensure-private-directory target)
                      :ok)
-                   :to-be :ok)
-           (expect (uiop:directory-exists-p target) :to-be-truthy))))))
+                   :to-be :ok))
+         (expect hidden :to-be 1)))))
 
   (it "stops walking parents when the parent is the directory itself"
     (let ((original (symbol-function 'uiop:directory-exists-p)))
@@ -150,26 +153,3 @@
                             (sb-posix:syscall-error (condition) condition))))
            (expect condition :to-be-truthy)
            (expect (sb-posix:syscall-errno condition) :to-be sb-posix:eexist)))))))
-
-(describe "aitools.process.infrastructure private directory creation race gap coverage"
-  (it "accepts a directory that appears after the initial existence check"
-    (aitools.test.support:call-with-temporary-directory
-     (lambda (directory)
-       (let* ((target (concatenate 'string (namestring directory) "raced"))
-              (exists (symbol-function 'uiop:directory-exists-p))
-              (calls 0))
-         (cl-weave:with-mocked-functions
-             (((symbol-function 'uiop:directory-exists-p)
-               (lambda (path)
-                 (if (and (zerop calls)
-                          (string= (namestring path) target))
-                     (progn
-                       (incf calls)
-                       (sb-posix:mkdir target #o700)
-                       nil)
-                     (funcall exists path)))))
-           (expect (progn
-                     (aitools.process.infrastructure::%ensure-private-directory target)
-                     :ok)
-                   :to-be :ok)
-           (expect (uiop:directory-exists-p target) :to-be-truthy)))))))

@@ -7,7 +7,7 @@
 (in-package #:aitools.store.domain)
 
 (defstruct (change-request
-            (:constructor %make-change-request (op path &key from content mode target mtime max-bytes))
+            (:constructor %make-change-request (op path &key from content mode target mtime provisional-mtime max-bytes))
             (:copier nil))
   (op nil :type (member :write :delete :move :chmod :symlink :mkdir :mtime) :read-only t)
   (path nil :type string :read-only t)
@@ -18,19 +18,22 @@
   (max-bytes nil :type (or null (integer 0)) :read-only t)
   ;; Unix seconds: the modification time :MTIME sets, or a :WRITE applies to
   ;; its new file; NIL leaves the time to the filesystem.
-  (mtime nil :type (or null (integer 0)) :read-only t))
+  (mtime nil :type (or null (integer 0)) :read-only t)
+  ;; True when MTIME is written but undo must not compare it.
+  (provisional-mtime nil :type boolean :read-only t))
 
-(defun write-file-request (path content &key mode mtime)
+(defun write-file-request (path content &key mode mtime provisional-mtime)
   "Create or replace the regular file PATH with CONTENT. MODE defaults to the
 existing file's mode, or DEFAULT-FILE-MODE for a new file. MTIME, when
 given, becomes the new file's modification time."
-  (%make-change-request :write path :content (coerce content 'octets) :mode mode :mtime mtime))
+  (%make-change-request :write path :content (coerce content 'octets) :mode mode :mtime mtime
+                        :provisional-mtime provisional-mtime))
 
-(defun mtime-request (path mtime &key mode)
+(defun mtime-request (path mtime &key mode provisional-mtime)
   "Set the existing regular file PATH's modification time to MTIME (Unix
 seconds), keeping its content; MODE, when given, is applied with it (a tx
 that both chmods and touches a file commits both as one step)."
-  (%make-change-request :mtime path :mtime mtime :mode mode))
+  (%make-change-request :mtime path :mtime mtime :mode mode :provisional-mtime provisional-mtime))
 
 (defun delete-request (path &key max-bytes)
   "Remove a file, a symlink, or an empty directory."

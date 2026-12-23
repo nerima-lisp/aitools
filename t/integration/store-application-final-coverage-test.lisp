@@ -192,3 +192,22 @@
              (expect (mapcar #'conflict-path (getf keys :conflicts)) :to-equal '("undo.txt"))
              (expect (disk-text store "undo.txt") :to-equal "external"))))
        :io nil)))
+
+(describe "aitools.store recovery from a temporary store"
+  (it-each ((:after-prepare) (:after-apply-step))
+      "leaves a workspace op stopped at ~A for that workspace's own store"
+      (point)
+    (call-with-temp-store
+     (lambda (store)
+       (put-file store "a.txt" "a-old")
+       (expect (call-with-fault-at point (lambda () (commit store (list (write-file-request "a.txt" (bytes "a-new"))))))
+               :to-be-truthy)
+       (let* ((state (store-state-directory store))
+              (tmp (tmp-directory state)))
+         (ensure-directories-exist (concatenate 'string tmp "/"))
+         (let ((temporary (make-store (make-posix-store-io :root tmp) tmp (workspace-state-root state)
+                                      :temporary t)))
+           (expect (recover temporary) :to-be :none)
+           (expect (length (intent-files store)) :to-be 1)
+           (expect (recover store) :to-be :recovered))))
+     :io nil)))

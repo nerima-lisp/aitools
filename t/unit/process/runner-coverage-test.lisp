@@ -137,3 +137,12 @@
             (lambda (process) (declare (ignore process)) nil)))
         (expect (sb-gray:stream-read-byte input) :to-be :eof)
         (expect (sb-gray:stream-read-sequence input sequence 1) :to-be 1)))))
+
+(describe "aitools borrowed binary input without buffered bytes"
+  (it "reads a non-descriptor source directly while the process is alive"
+    (let ((input (make-instance 'aitools.process.infrastructure::%borrowed-binary-input
+                                :source (make-fake-binary-input #()) :process :fake)))
+      (cl-weave:with-mocked-functions
+          (((symbol-function 'process-kit:process-alive-p)
+            (lambda (process) (declare (ignore process)) t)))
+        (expect (sb-gray:stream-read-byte input) :to-be :eof)))))

@@ -60,7 +60,7 @@ element redacted on its own."
   (if (and *redacted-subtrees* (gethash value *redacted-subtrees*)) value (typecase value
     (string (first (%redact-sequence (list value))))
     ((satisfies aitools.protocol.domain:json-object-p)
-     (let* ((before *redaction-count*) (original (aitools.protocol.domain:json-object-members value)) (members (mapcar (lambda (pair) (cons (%redact-key (car pair)) (%redact-value (cdr pair)))) (aitools.protocol.domain:json-object-members value)))) (if (and (= before *redaction-count*) (every (lambda (old new) (and (eq (car old) (car new)) (eq (cdr old) (cdr new)))) original members)) value (aitools.protocol.domain:json-object-from-alist members))))
+     (let* ((before *redaction-count*) (original (aitools.protocol.domain:json-object-members value)) (members (mapcar (lambda (pair) (cons (%redact-key (car pair)) (%redact-value (cdr pair)))) (aitools.protocol.domain:json-object-members value)))) (if (and (= before *redaction-count*) (every (lambda (old new) (eq (cdr old) (cdr new))) original members)) value (aitools.protocol.domain:json-object-from-alist members))))
     (hash-table
      (let ((copy (make-hash-table :test (hash-table-test value) :size (hash-table-count value))))
        (maphash (lambda (key entry)

@@ -62,8 +62,8 @@ PATH-HASH or VIEW-PATH-STATE supply the hash where a value is compared."
 
 (defun view-path-mtime (view path)
   "PATH's modification time in VIEW (Unix seconds) when it is a regular file
-there: a staged file's is the one a tx `touch` staged (NIL when none was),
-any other path's is the disk's."
+there: a staged file's is the one a tx `touch` staged, else when its content
+was staged (NIL when neither happened), any other path's is the disk's."
   (let ((entry (%view-entry view path)))
     (if entry
         (entry-state-mtime (tx-path-staged entry))

@@ -116,3 +116,43 @@
       (expect (disk-mtime store "a.txt") :to-be +new-mtime+)
       (expect (length (read-journal store)) :to-be 1)
       (expect (recover store) :to-be :none)) :io nil)))
+
+(defun staged-mtime (store tx)
+  (aitools.store.application:call-with-tx-view/k
+   store tx
+   :on-view (lambda (view) (aitools.store.application:view-path-mtime view "a.txt"))
+   :on-not-found (lambda () (error "no tx ~A" tx))))
+
+(describe "aitools.store mtime of content committed from a tx"
+  (it "writes the staging time and stays undoable after a touch"
+    (call-with-temp-store (lambda (store) (put-old-file store "a.txt" "keep")
+      (let ((tx (begin store)))
+        (stage store tx (list (write-file-request "a.txt" (bytes "changed"))))
+        (let ((staged (staged-mtime store tx)))
+          (sleep 1.1)
+          (stage store tx (list (chmod-request "a.txt" #o600)))
+          (expect (staged-mtime store tx) :to-be staged)
+          (multiple-value-bind (status op) (commit-tx store tx)
+            (expect status :to-be :committed)
+            (expect (disk-mtime store "a.txt") :to-be staged)
+            (sb-posix:utimes (disk-path store "a.txt") +new-mtime+ +new-mtime+)
+            (expect (undo store op) :to-be :committed)
+            (expect (disk-text store "a.txt") :to-equal "keep"))))) :io nil))
+
+  (it "stays undoable after a touch when the tx moved what it wrote"
+    (call-with-temp-store (lambda (store)
+      (let ((tx (begin store)))
+        (stage store tx (list (write-file-request "new.txt" (bytes "changed"))))
+        (stage store tx (list (move-request "new.txt" "b.txt")))
+        (let ((op (nth-value 1 (commit-tx store tx))))
+          (sb-posix:utimes (disk-path store "b.txt") +new-mtime+ +new-mtime+)
+          (expect (undo store op) :to-be :committed)))) :io nil))
+
+  (it "still refuses the undo when an explicit touch of new content was changed"
+    (call-with-temp-store (lambda (store) (put-old-file store "a.txt" "keep")
+      (let ((tx (begin store)))
+        (stage store tx (list (write-file-request "a.txt" (bytes "changed"))))
+        (stage store tx (list (mtime-request "a.txt" +new-mtime+)))
+        (let ((op (nth-value 1 (commit-tx store tx))))
+          (sb-posix:utimes (disk-path store "a.txt") 1234567890 1234567890)
+          (expect (nth-value 1 (undo store op)) :to-equal "refusal.target-changed")))) :io nil)))

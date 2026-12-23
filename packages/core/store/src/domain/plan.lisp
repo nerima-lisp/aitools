@@ -106,7 +106,8 @@ before and after states differ only in mtime (and mode, when it names one)."
                                                   (entry-state-mode before))
                                              +default-file-mode+))
                                    (after (file-state (content-hash content) mode
-                                                      (change-request-mtime request))))
+                                                      (change-request-mtime request)
+                                                      (change-request-provisional-mtime request))))
                               (if (eq (entry-state-kind before) :directory)
                                   (reject "refusal.not-a-file" "~A is a directory" path)
                                   (record (make-change-result
@@ -213,7 +214,8 @@ before and after states differ only in mtime (and mode, when it names one)."
                                                (entry-state-hash before)
                                                (or (change-request-mode request)
                                                    (entry-state-mode before))
-                                               (change-request-mtime request)))
+                                               (change-request-mtime request)
+                                               (change-request-provisional-mtime request)))
                                        (content (content-of path before)))
                                    (record (make-change-result
                                             :path path :action :modified

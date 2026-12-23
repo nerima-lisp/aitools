@@ -57,6 +57,8 @@
                                    :if-exists :supersede)
            (write-string "outside" out))
          (sb-posix:symlink target (disk "gap-outside-link.txt"))
+         (sb-posix:chdir (aitools.workspace.domain:path-parent *root*))
+         (expect (sb-posix:getcwd) :to-equal (aitools.workspace.domain:path-parent *root*))
          (aitools.kernel.domain:flow-call
           (aitools.edit.application::resolve-extra-path/k context "inside.md")
           (:on-inside (relative) (setf inside relative))

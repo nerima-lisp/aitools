@@ -37,8 +37,19 @@ startup does no regex work.")
 (defun %blank-line-p (line)
   (every (lambda (char) (member char '(#\Space #\Tab #\Return))) line))
 
-(defun %indent-end (lines start) "Last line of the block opened at START: up to the line before the next
-non-blank line indented no deeper than START, trailing blank lines left out." (let ((indent (%leading-width (svref lines start))) (last start) (strings (aitools.text.domain:python-triple-string-lines lines))) (loop for index from (1+ start) below (length lines) for line = (svref lines index) do (cond ((aref strings index) (setf last index)) ((not (%blank-line-p line)) (when (<= (%leading-width line) indent) (return)) (setf last index)))) last))
+(defun %indent-end (lines strings start)
+  "Last line of the block opened at START: up to the line before the next
+non-blank line indented no deeper than START, trailing blank lines left out.
+STRINGS marks the lines of LINES that begin inside a triple-quoted string."
+  (let ((indent (%leading-width (svref lines start)))
+        (last start))
+    (loop for index from (1+ start) below (length lines)
+          for line = (svref lines index)
+          do (cond ((aref strings index) (setf last index))
+                   ((not (%blank-line-p line))
+                    (when (<= (%leading-width line) indent) (return))
+                    (setf last index))))
+    last))
 
 (defun %heading-level (line)
   (let ((hashes (or (position #\# line :test-not #'char=) (length line))))
@@ -49,14 +60,41 @@ non-blank line indented no deeper than START, trailing blank lines left out." (l
 (defun %heading-end (lines start) "Line before the next heading of the same or a higher level outside code
 fences, or the last line." (let ((level (or (%heading-level (svref lines start)) 1)) (opening nil)) (loop for index from (1+ start) below (length lines) for line = (svref lines index) do (multiple-value-bind (next fenced) (aitools.text.domain:markdown-fence-step line opening) (setf opening next) (when (and (not fenced) (%heading-level line) (<= (%heading-level line) level)) (return-from %heading-end (1- index))))) (1- (length lines))))
 
-(defun definition-end-index (lines start language)
-  "The 0-based last line of the definition starting at 0-based START."
+(defun %brace-end-function (lines language)
+  "A function from a 0-based start line to the last line of its brace block.
+The joined octets and each line's byte offset are built here, once."
+  (let ((octets (aitools.text.domain:encode-utf8 (format nil "~{~A~^~%~}" (coerce lines 'list))))
+        (offsets (make-array (length lines) :element-type 'fixnum))
+        (offset 0))
+    (loop for line across lines
+          for index from 0
+          do (setf (aref offsets index) offset)
+             (incf offset (1+ (length (aitools.text.domain:encode-utf8 line)))))
+    (lambda (start)
+      (let ((end (aitools.text.domain:%brace-end octets (aref offsets start)
+                                                 (language-line-comment language)
+                                                 (language-block-comment language)
+                                                 (language-name language))))
+        ;; The line holding END, or the next one when END is a line break.
+        (let ((low 0) (high (length offsets)))
+          (loop while (< (1+ low) high)
+                do (let ((middle (floor (+ low high) 2)))
+                     (if (<= (aref offsets middle) (1+ end))
+                         (setf low middle)
+                         (setf high middle))))
+          low)))))
+
+(defun %definition-end-function (lines language)
+  "A function from the 0-based start line of a definition in LINES to its
+0-based last line."
   (ecase (language-extent language)
-    (:sexp (sexp-end-line lines start (or (lisp-dialect-for-language (language-name language)) :common-lisp)))
-    (:brace (let* ((octets (aitools.text.domain:encode-utf8 (format nil "~{~A~^~%~}" (coerce lines (quote list))))) (offset (loop for index below start sum (1+ (length (aitools.text.domain:encode-utf8 (svref lines index)))))) (end (aitools.text.domain:%brace-end octets offset (language-line-comment language) (language-block-comment language) (language-name language)))) (min (1- (length lines)) (count 10 octets :end (min (length octets) (1+ end))))))
-    (:indent (%indent-end lines start))
-    (:heading (%heading-end lines start))))
+    (:sexp (let ((dialect (or (lisp-dialect-for-language (language-name language)) :common-lisp)))
+             (lambda (start) (sexp-end-line lines start dialect))))
+    (:brace (%brace-end-function lines language))
+    (:indent (let ((strings (aitools.text.domain:python-triple-string-lines lines)))
+               (lambda (start) (%indent-end lines strings start))))
+    (:heading (lambda (start) (%heading-end lines start)))))
 
 (defun find-definitions (lines language) "Every definition in LINES recognised by LANGUAGE's patterns, in line
 order. The first pattern (in table order) matching a line names it. Markdown
-headings inside code fences are not definitions." (let ((patterns (%language-patterns language)) (markdown (eq (language-extent language) :heading)) (opening nil)) (loop for index from 0 below (length lines) for line = (svref lines index) for fenced = (and markdown (multiple-value-bind (next inside) (aitools.text.domain:markdown-fence-step line opening) (setf opening next) inside)) for hit = (and (not fenced) (loop for (kind . regex) in patterns for name = (pattern-group-string regex line "name") when name return (cons kind name))) when hit collect (make-definition (1+ index) (1+ (definition-end-index lines index language)) (car hit) (cdr hit)))))
+headings inside code fences are not definitions." (let ((patterns (%language-patterns language)) (markdown (eq (language-extent language) :heading)) (opening nil) (end-of (%definition-end-function lines language))) (loop for index from 0 below (length lines) for line = (svref lines index) for fenced = (and markdown (multiple-value-bind (next inside) (aitools.text.domain:markdown-fence-step line opening) (setf opening next) inside)) for hit = (and (not fenced) (loop for (kind . regex) in patterns for name = (pattern-group-string regex line "name") when name return (cons kind name))) when hit collect (make-definition (1+ index) (1+ (funcall end-of index)) (car hit) (cdr hit)))))

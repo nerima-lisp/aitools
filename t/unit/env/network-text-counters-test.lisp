@@ -151,3 +151,16 @@
             (dolist (key (list "rx_bytes" "rx_packets" "rx_errors"
                                "tx_bytes" "tx_packets" "tx_errors"))
               (expect (field row key) :to-be n))))))))
+
+#+darwin
+(describe "aitools.env.domain Darwin network counter layout"
+  (it "skips a blank netstat line"
+    (multiple-value-bind (items valid)
+        (parse-network-counters
+         (format nil "~A~%~%~A~%"
+                 "Name Mtu Network Address Ipkts Ierrs Ibytes Opkts Oerrs Obytes"
+                 "lo0 16384 <Link#1> 10 0 100 20 0 200")
+         :darwin)
+      (expect valid :to-be t)
+      (expect (mapcar (lambda (item) (cdr (assoc "rx_bytes" item :test #'equal))) items)
+              :to-equal '(100)))))

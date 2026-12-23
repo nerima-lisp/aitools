@@ -99,10 +99,10 @@ DEFINITIONs in line order."
                    line
                    (ecase extent
                      (:sexp (1+ (aitools.text.domain:sexp-end-line lisp-lines (1- line) (or (aitools.text.domain:lisp-dialect-for-language (language-name language)) :common-lisp))))
-                     (:brace (%line-of octets (%brace-end octets line-start
+                     (:brace (+ line (count-newlines octets line-start (%brace-end octets line-start
                                                           (aitools.text.domain:language-line-comment language)
                                                           (aitools.text.domain:language-block-comment language)
-                                                          (language-name language))))
+                                                          (language-name language)))))
                      (:indent (%indent-end-line octets line line-start))
                      (:heading
                       (let* ((level-group (svref (language-index-level-groups index) pattern))

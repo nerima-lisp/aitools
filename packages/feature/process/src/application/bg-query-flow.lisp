@@ -33,16 +33,18 @@ following `--from` read continues without skipping or repeating a line."
                  (let* ((start (if from from (max 0 (- size +log-read-limit+))))
                         (end (if from (min size (+ from +log-read-limit+)) size))
                         (running (nth-value 0 (%bg-state boundaries directory record)))
+                        (unverified (%bg-unverified-p boundaries directory record))
                         (slice (aitools.process.domain:slice-log
                                 (process-boundary-call boundaries :process-read-file-octets log-path start end)
                                 start
-                                :count tail :from-p (and from t) :final-p (and (not running) (= end size))
+                                :count tail :from-p (and from t)
+                                :final-p (and (not running) (not unverified) (= end size))
                                 :strip-p strip-ansi :pattern pattern
                                 :omitted-before-p (and (null from) (plusp start))
                                 :more-after-p (< end size)))
                         (next-offset (aitools.process.domain:log-slice-next-offset slice))
                         (fields (list (cons "id" id)
-                                      (cons "running" (aitools.protocol.domain:json-boolean running))
+                                      (cons "running" (%running-value running unverified))
                                       (cons "lines" (aitools.process.domain:log-slice-lines slice))
                                       (cons "truncated"
                                             (aitools.protocol.domain:json-boolean
@@ -72,7 +74,10 @@ following `--from` read continues without skipping or repeating a line."
 
 (defun %status-item (boundaries directory record)
   (multiple-value-bind (running exit-code signal) (%bg-state boundaries directory record)
-    (aitools.process.domain:bg-status-item record running exit-code signal)))
+    (aitools.process.domain:bg-status-item
+     record
+     (%running-value running (%bg-unverified-p boundaries directory record))
+     exit-code signal)))
 
 (aitools.kernel.domain:define-flow
     (bg-status/k boundaries id &key on-ok on-partial on-error)

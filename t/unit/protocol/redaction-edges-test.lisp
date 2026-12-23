@@ -7,6 +7,26 @@
       (expect count :to-be 1)
       (expect text :to-equal (format nil "[REDACTED_SECRET]~%src/key.pem:3 note~%: stray~%[REDACTED_SECRET]~%tail"))))
 
+  (it-each (("AbC=") ("AbCdEf") ("="))
+      "masks the short last body line ~S before an END line whose BEGIN line is not in the text"
+      (last-line)
+    (multiple-value-bind (text count)
+        (redact-secrets (format nil "note: x~%MIIEvQIBADANBgkqhkiG9w0B~%QyNTUxOQAAACD1234567890A~%~A~%-----END OPENSSH PRIVATE KEY-----~%tail" last-line))
+      (expect count :to-be 1)
+      (expect text :to-equal (format nil "note: x~%[REDACTED_SECRET]~%tail"))))
+
+  (it-each (("identifier") ("MIIEvQIBADANBgkqhkiG9w0B
+note: x
+identifier") ("MIIEvQIBADANBgkqhkiG9w0B
+
+identifier"))
+      "keeps a short word line before an END line when no long base64 line directly precedes it: ~S"
+      (lines)
+    (multiple-value-bind (text count)
+        (redact-secrets (format nil "~A~%-----END PRIVATE KEY-----~%tail" lines))
+      (expect count :to-be 1)
+      (expect text :to-equal (format nil "~A~%[REDACTED_SECRET]~%tail" lines))))
+
   (it "leaves a BEGIN marker with no closing dashes alone"
     (multiple-value-bind (text count) (redact-secrets (format nil "-----BEGIN RSA PRIVATE KEY~%plain words"))
       (expect count :to-be 0)
@@ -123,4 +143,33 @@ MIIBIjAN
   (it "matches a key name in any case with tabs around the separator"
     (multiple-value-bind (text count) (redact-secrets (format nil "Client_Secret~C=~Cabc def" #\Tab #\Tab))
       (expect count :to-be 1)
-      (expect text :to-equal (format nil "Client_Secret~C=~C[REDACTED_SECRET] def" #\Tab #\Tab)))))
+      (expect text :to-equal (format nil "Client_Secret~C=~C[REDACTED_SECRET] def" #\Tab #\Tab))))
+
+  (it "does not count an already masked URL password or assigned value again"
+    (dolist (masked '("https://user:[REDACTED_SECRET]@example.com/x"
+                      "password=[REDACTED_SECRET] next"
+                      "Authorization: Basic [REDACTED_SECRET]"))
+      (multiple-value-bind (text count) (redact-secrets masked)
+        (expect count :to-be 0)
+        (expect text :to-equal masked))))
+
+  (it-each (("{\"url\":\"http://localhost:8080\",\"contact\":\"dev@example.com\"}")
+            ("{\\\"url\\\":\\\"http://localhost:8080\\\",\\\"contact\\\":\\\"dev@example.com\\\"}"))
+      "does not join a JSON URL to an e-mail address in a later field: ~S"
+      (text)
+    (multiple-value-bind (redacted count) (redact-secrets text)
+      (expect count :to-be 0)
+      (expect redacted :to-equal text)))
+
+  (it "masks a URL password inside a JSON string and keeps the later fields"
+    (multiple-value-bind (text count)
+        (redact-secrets "{\"url\":\"https://user:dummy@example.com\",\"contact\":\"dev@example.com\"}")
+      (expect count :to-be 1)
+      (expect text :to-equal
+              "{\"url\":\"https://user:[REDACTED_SECRET]@example.com\",\"contact\":\"dev@example.com\"}")))
+
+  (it "still masks a URL password that only starts with the mask"
+    (multiple-value-bind (text count)
+        (redact-secrets "https://user:[REDACTED_SECRET]tail@example.com")
+      (expect count :to-be 1)
+      (expect text :to-equal "https://user:[REDACTED_SECRET]@example.com"))))

@@ -39,13 +39,14 @@ outside the workspace."
                store
                (lambda (entry)
                  (when (and (>= total offset) (< total (+ offset limit)))
-                   (push (history-item entry) items))
+                   (push (multiple-value-list (history-item entry)) items))
                  (incf total)
                  nil)
                :path (and relative (plusp (length relative)) relative))
-              (let ((fields (list (cons "items" (nreverse items))
-                                  (cons "total" total)
-                                  (cons "truncated" (json-boolean (> total (+ offset limit)))))))
+              (let ((fields (append (list (cons "items" (mapcar #'first (reverse items)))
+                                          (cons "total" total)
+                                          (cons "truncated" (json-boolean (> total (+ offset limit)))))
+                                    (redaction-fields (reduce #'+ items :key #'second)))))
                 (if (> total (+ offset limit))
                     (aitools.kernel.domain:flow-continue
                      :on-partial (append fields

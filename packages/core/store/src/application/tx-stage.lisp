@@ -29,6 +29,35 @@
         (tx-index-put index path base base)))))
 (defun %set-staged (index path state)
   (setf (tx-path-staged (tx-index-find index path)) state))
+(defun %staged-state (store base prior result)
+  "RESULT's after state with the times a tx carries for a regular file: the
+mtime a `touch` asked for, and when its content was staged. Content that
+returns to BASE carries neither, so it is no change."
+  (let* ((after (change-result-after result))
+         (content (change-result-after-content result)))
+    (if (or (not (eq (entry-state-kind after) :file))
+            (and content
+                 (null (entry-state-mtime after))
+                 (eq (entry-state-kind base) :file)
+                 (equal (entry-state-hash base) (entry-state-hash after))
+                 (eql (entry-state-mode base) (entry-state-mode after))))
+        after
+        (let* ((same (and (eq (entry-state-kind prior) :file)
+                          (equal (entry-state-hash prior) (entry-state-hash after))))
+               ;; A move hands AFTER the source's staged state, so its mtime
+               ;; may be a staging time rather than a `touch`.
+               (touched (or (and (not (entry-state-provisional after)) (entry-state-mtime after))
+                            (and same (not content) (not (entry-state-provisional prior))
+                                 (entry-state-mtime prior))))
+               (staged-at (and (not touched)
+                               (cond ((entry-state-provisional after) (entry-state-mtime after))
+                                     (content (aitools.kernel.domain:universal-time-to-unix-seconds
+                                               (cl-boundary-kit:clock-now (store-clock store))))
+                                     (same (entry-state-mtime prior))))))
+          (if (or touched staged-at)
+              (file-state (entry-state-hash after) (entry-state-mode after)
+                          (or touched staged-at) (not touched))
+              after)))))
 (defun %stage-results (store index results)
   "Apply planned RESULTS to INDEX and return previous/after alists in first-touch order."
   (let ((previous (list '())))
@@ -45,7 +74,9 @@
         ;; whose blob %TOUCH or an earlier op already wrote.
         (when (and (eq (entry-state-kind after) :file) (change-result-after-content result))
           (write-blob store (change-result-after-content result)))
-        (let* ((entry (tx-index-find index path)) (prior (tx-path-staged entry)) (base (tx-path-base entry)) (returned-to-base (and (eq (entry-state-kind after) :file) (change-result-after-content result) (null (entry-state-mtime after)) (eq (entry-state-kind base) :file) (equal (entry-state-hash base) (entry-state-hash after)) (eql (entry-state-mode base) (entry-state-mode after)))) (mtime (and (not returned-to-base) (eq (entry-state-kind after) :file) (or (entry-state-mtime after) (and (change-result-after-content result) (aitools.kernel.domain:universal-time-to-unix-seconds (cl-boundary-kit:clock-now (store-clock store)))) (and (eq (entry-state-kind prior) :file) (equal (entry-state-hash prior) (entry-state-hash after)) (entry-state-mtime prior)))))) (%set-staged index path (if mtime (file-state (entry-state-hash after) (entry-state-mode after) mtime) after)))))
+        (let ((entry (tx-index-find index path)))
+          (%set-staged index path
+                       (%staged-state store (tx-path-base entry) (tx-path-staged entry) result)))))
     (let ((previous (reverse (car previous))))
       (values previous
               (mapcar (lambda (pair) (cons (car pair) (tx-path-staged (tx-index-find index (car pair)))))

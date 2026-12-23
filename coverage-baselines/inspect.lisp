@@ -12,7 +12,7 @@
           :branch-total
           1280
           :coverage-exclusions
-          ((:kind :expression :package "AITOOLS.INSPECT.APPLICATION" :symbol "CALL-WITH-ARCHIVE/K" :reason "SB-COVER cannot mark the omitted keyword default.")
+          ((:kind :expression :package "AITOOLS.INSPECT.APPLICATION" :symbol "CALL-WITH-ARCHIVE/K" :reason "SB-COVER cannot mark the omitted keyword default." :expected-uncovered-count 1)
            (:kind :expression :package "AITOOLS.INSPECT.APPLICATION" :symbol "ARCHIVE-LIST-FLOW" :reason "SB-COVER cannot mark the omitted keyword default." :expected-uncovered-count 1)
            (:kind :expression :package "AITOOLS.INSPECT.APPLICATION" :symbol "ARCHIVE-READ-FLOW" :reason "SB-COVER cannot mark the omitted keyword defaults." :expected-uncovered-count 2)
            (:kind :expression :package "AITOOLS.INSPECT.APPLICATION" :symbol "DIFF-FLOW" :reason "SB-COVER cannot mark the omitted keyword defaults." :expected-uncovered-count 3)
