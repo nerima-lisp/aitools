@@ -85,6 +85,48 @@ marker when the last hunk reaches the end of the file, else DEFAULT."
               (format nil "~A is a symlink; deleting it cannot be replayed" path)))
         (read-target path))))
 
+(defun %lines-with-hunks (lines hunks reverse omitted-op)
+  "LINES with the lines of each hunk, except those of OMITTED-OP, put where the
+hunk says it belongs."
+  (let ((result (coerce lines 'list)))
+    (dolist (hunk (reverse hunks) result)
+      (multiple-value-bind (line count)
+          (if reverse
+              (values (aitools.kernel.domain:diff-hunk-new-start hunk)
+                      (aitools.kernel.domain:diff-hunk-new-count hunk))
+              (values (aitools.kernel.domain:diff-hunk-old-start hunk)
+                      (aitools.kernel.domain:diff-hunk-old-count hunk)))
+        (let ((start (min (length result) (if (zerop count) line (max 0 (1- line))))))
+          (setf result
+                (append (subseq result 0 start)
+                        (mapcar #'aitools.kernel.domain:diff-line-text
+                                (remove omitted-op (aitools.kernel.domain:diff-hunk-lines hunk)
+                                        :key #'aitools.kernel.domain:diff-line-op))
+                        (nthcdr (+ start count) result))))))))
+
+(defun %hunk-conflict-record (path hunk-index hunk nearby reverse lines hunks)
+  "The candidate for a HUNK of HUNKS that does not apply to PATH, whose lines
+are LINES. The hunks may hold lines of a key that LINES does not."
+  (let ((masks (aitools.protocol.domain:pem-line-masks
+                lines
+                (%lines-with-hunks lines hunks reverse :insert)
+                (%lines-with-hunks lines hunks reverse :delete)))
+        (expected (mapcar #'aitools.kernel.domain:diff-line-text
+                          (remove (if reverse :delete :insert)
+                                  (aitools.kernel.domain:diff-hunk-lines hunk)
+                                  :key #'aitools.kernel.domain:diff-line-op))))
+    (multiple-value-bind (expected expected-count)
+        (aitools.protocol.domain:mask-pem-lines expected masks)
+      (multiple-value-bind (current current-count)
+          (aitools.protocol.domain:mask-pem-lines nearby masks)
+        (aitools.protocol.domain:note-premasked
+         (json-object "path" path
+                      "hunk" (1+ hunk-index)
+                      "expected_start" (aitools.kernel.domain:diff-hunk-old-start hunk)
+                      "expected" expected
+                      "current" current)
+         (+ expected-count current-count))))))
+
 (defun %apply-plan (patches fuzz reverse)
   (lambda (context &key on-committed on-rejected)
     (let ((requests '())
@@ -170,27 +212,16 @@ marker when the last hunk reaches the end of the file, else DEFAULT."
                                                              (text-document-eol document)
                                                              (text-document-bom-p document))))
                                       (:on-conflict (hunk-index hunk nearby)
-                                                    (flet ((conflict-record ()
-                                                                            (json-object
-                                                                             "path" source-path
-                                                                             "hunk" (1+ hunk-index)
-                                                                             "expected_start"
-                                                                             (aitools.kernel.domain:diff-hunk-old-start hunk)
-                                                                             "expected"
-                                                                             (mapcar #'aitools.kernel.domain:diff-line-text
-                                                                                     (remove (if reverse :delete :insert)
-                                                                                             (aitools.kernel.domain:diff-hunk-lines hunk)
-                                                                                             :key #'aitools.kernel.domain:diff-line-op))
-                                                                             "current" nearby)))
-                                                      (reject "selection.no-match"
-                                                              (format nil
-                                                                      (concatenate 'string
-                                                                                   "hunk ~D of ~A does not "
-                                                                                   "apply within --fuzz ~D")
-                                                                      (1+ hunk-index)
-                                                                      source-path
-                                                                      fuzz)
-                                                              :candidates (list (conflict-record)))))))
+                                        (reject "selection.no-match"
+                                                (format nil
+                                                        "hunk ~D of ~A does not apply within --fuzz ~D"
+                                                        (1+ hunk-index)
+                                                        source-path
+                                                        fuzz)
+                                                :candidates
+                                                (list (%hunk-conflict-record
+                                                       source-path hunk-index hunk nearby reverse
+                                                       (text-document-lines document) hunks))))))
                        (:on-filtered ())))))
         (dolist (patch (mapcar #'cdr patches))
           (unless failure

@@ -24,6 +24,9 @@
    #:redact-secret-sequence
    #:note-premasked
    #:premasked-count
+   #:pem-line-masks
+   #:mask-pem-lines
+   #:mask-pem-diff
    #:secret-key-name-p
    ;; shell-words.lisp
    #:shell-quote

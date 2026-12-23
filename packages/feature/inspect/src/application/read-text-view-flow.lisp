@@ -166,8 +166,7 @@ selection fails."
                                            total
                                            :max-line-bytes
                                            +max-line-bytes+)
-                      (list
-                       (json-object "line" total "text" (svref lines 0))))
+                      (list (%text-view-line-candidate total (svref lines 0))))
                     :path path)
                    (:on-error (code message &key candidates diagnostics conflicts repairs)
                      (aitools.kernel.domain:flow-continue

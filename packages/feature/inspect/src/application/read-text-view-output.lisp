@@ -50,6 +50,17 @@ block at either edge so each block is seen as the file has it."
       (loop for index from (or open first) to (or close last)
             collect index))))
 
+(defun %text-view-line-candidate (number text)
+  "The {line,text} candidate for line NUMBER, whose text cut to the line limit
+is TEXT, masked as part of the whole file."
+  (let ((masked (and *text-view-pem-lines* (svref *text-view-pem-lines* (1- number)))))
+    (note-premasked
+     (json-object "line" number
+                  "text" (if masked
+                             (subseq masked 0 (min (length masked) +max-line-bytes+))
+                             text))
+     (if masked 1 0))))
+
 (defun %text-view-redaction-field (numbers)
   "The `redactions` member for the output lines NUMBERS (1-based, ascending),
 or NIL when none of them is masked."

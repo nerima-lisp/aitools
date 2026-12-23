@@ -181,7 +181,8 @@
                    (:file "edit-data-refusals-test")
                    (:file "edit-cli-expect-count-test")
                    (:file "edit-cli-paths-test")
-                   (:file "edit-review-regressions-test")))
+                   (:file "edit-review-regressions-test")
+                   (:file "edit-pem-leak-test")))
      (:module "e2e" :pathname "e2e/" :serial t
       :components ((:file "edit-cases")
                    (:file "edit-envelope-compatibility")

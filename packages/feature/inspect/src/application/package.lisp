@@ -7,7 +7,8 @@
 (defpackage #:aitools.inspect.application
   (:use #:cl #:aitools.inspect.domain)
   (:import-from #:aitools.protocol.domain
-                #:json-object #:json-null #:repair)
+                #:json-object #:json-null #:repair #:json-object-members #:json-object-from-alist
+                #:note-premasked #:pem-line-masks #:mask-pem-lines #:mask-pem-diff)
   (:import-from #:aitools.kernel.domain
                 #:make-range-selector #:make-symbol-selector #:make-between-selector #:make-match-selector
                 #:selector-kind #:selector-range-start #:selector-range-end #:selector-match-pattern
