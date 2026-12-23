@@ -24,7 +24,7 @@
 
 (defparameter +supervisor-script+ "trap : HUP INT QUIT ILL TRAP ABRT FPE BUS SEGV SYS PIPE ALRM TERM XCPU XFSZ VTALRM PROF USR1 USR2
 exec 3>&2 2>/dev/null
-\"$@\" 2>&3 3>&-
+(exec \"$@\" 2>&3 3>&-)
 status=$?
 umask 077
 set -C

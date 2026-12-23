@@ -82,13 +82,14 @@ reach) is discarded without touching the workspace."
 
 Call ON-ROLLED-FORWARD (op-id) or ON-DISCARDED (op-id) after releasing the
 workspace lock for each recovered entry. On success, return the (op-id . action)
-list. Call ON-NONE () when no entries remain, without acquiring the lock if the
-initial scan is empty or after releasing it if the locked scan is empty. Call
+list. Call ON-NONE () when no entries remain or STORE is temporary (its records
+belong to the workspace's own store), without acquiring the lock if STORE is
+temporary or the initial scan is empty, or after releasing it if the locked scan is empty. Call
 ON-BUSY () if acquisition times out without taking the lock. ON-FAILED
 (condition entries) receives the committed error and entries recovered before
 failure after lock release; the default signals that condition."
   (declare (type function on-rolled-forward on-discarded on-none on-busy on-failed))
-  (if (null (%intent-names store))
+  (if (or (store-temporary store) (null (%intent-names store)))
       (aitools.kernel.domain:flow-continue :on-none)
       (let ((entries '())
             (failure nil))

@@ -76,3 +76,59 @@ process there; its group is killed and drained before the root is removed."
                   :to-be 0))
         (expect (value (bg-await root id "--exit") "signal") :to-be 2)
         (expect (wait-for-group-gone pid) :to-be t)))))
+
+(defun call-with-supervisor (shell script function)
+  "Run the bg supervisor under SHELL with SCRIPT as the target, in a new
+session. Call FUNCTION with its pid and the pathnames of the log and exit file."
+  (aitools.test.support:call-with-temporary-directory
+   (lambda (root)
+     (let* ((log (format nil "~A/log" root))
+            (exit (format nil "~A/exit" root))
+            (process-kit:*native-spawn-program* (aitools.process.infrastructure:find-spawn-trampoline)))
+       (close (open log :direction :output))
+       (let ((pid (process-kit:process-id
+                   (aitools.process.infrastructure::call-with-bg-log
+                    log (lambda (stream)
+                          (process-kit:spawn-native
+                           shell (list "-c" aitools.process.infrastructure::+supervisor-script+ exit "/bin/sh" "-c" script)
+                           :session t :detached t :environment (sb-ext:posix-environ)
+                           :output stream :error :output))))))
+         (unwind-protect (funcall function pid log exit)
+           (kill-group pid)
+           (wait-for-group-gone pid)))))
+   :prefix "aitools-supervisor"))
+
+(defun file-lines (path)
+  (with-open-file (in path :if-does-not-exist nil)
+    (and in (loop for line = (read-line in nil) while line collect line))))
+
+(defun await-lines (path)
+  (loop repeat 500
+        thereis (file-lines path)
+        do (sleep 0.02)))
+
+(describe-skip-if (null (aitools.process.infrastructure:find-spawn-trampoline))
+    "aitools bg supervisor under each POSIX shell (integration; skipped without the cl-process-kit-spawn trampoline)"
+  (it "writes nothing of its own to the log when a signal ends the target"
+    (dolist (shell (remove-if-not #'probe-file '("/bin/sh" "/bin/dash")))
+      (loop for number in (list sb-posix:sigint sb-posix:sigquit sb-posix:sighup sb-posix:sigterm sb-posix:sigusr1)
+            do (call-with-supervisor shell "echo ready; exec sleep 30"
+                 (lambda (pid log exit)
+                   (expect (await-lines log) :to-equal '("ready"))
+                   (sb-posix:kill (- pid) number)
+                   (expect (wait-for-group-gone pid) :to-be t)
+                   (expect (list shell (file-lines exit)) :to-equal (list shell (list (princ-to-string (+ 128 number)))))
+                   (expect (list shell (file-lines log)) :to-equal (list shell '("ready"))))))
+      (call-with-supervisor shell "echo ready; kill -KILL $$"
+        (lambda (pid log exit)
+          (declare (ignore pid))
+          (expect (await-lines exit) :to-equal '("137"))
+          (expect (list shell (file-lines log)) :to-equal (list shell '("ready")))))))
+
+  (it "keeps the target's stderr and exit status"
+    (dolist (shell (remove-if-not #'probe-file '("/bin/sh" "/bin/dash")))
+      (call-with-supervisor shell "echo oops >&2; exit 7"
+        (lambda (pid log exit)
+          (declare (ignore pid))
+          (expect (await-lines exit) :to-equal '("7"))
+          (expect (list shell (file-lines log)) :to-equal (list shell '("oops"))))))))
