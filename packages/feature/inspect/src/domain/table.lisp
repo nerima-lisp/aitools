@@ -52,8 +52,8 @@ when neither decides. ws, sep, and lines are never detected."
 (aitools.kernel.domain:define-flow
  (%csv-records/k text delimiter &key on-records on-error)
  "RFC 4180 records of TEXT (lists of strings). ON-ERROR (message line) for
-a quoted field left open. With a Tab DELIMITER a quote opens a quoted field
-only as the field's first character, as `table set` reads it."
+a quoted field left open. A quote opens a quoted field only as the field's
+first character, as `table set` reads it."
  (declare (type function on-records on-error))
  (let ((records '()) (record '()) (field (make-string-output-stream)) (index 0) (length (length text)) (line 1) (quoted nil) (quote-line 1) (any nil) (quoted-field nil)) (flet ((end-field ()
             (let ((value (get-output-stream-string field))) (push (if (and quoted-field (zerop (length value))) :quoted-empty value) record) (setf quoted-field nil))
@@ -79,8 +79,8 @@ only as the field's first character, as `table set` reads it."
                           (write-char char field)
                           (incf index))))
                   ((and (char= char #\")
-                       (or (char/= delimiter #\Tab) (zerop index)
-                           (member (char text (1- index)) '(#\Tab #\Newline))))
+                       (or (zerop index)
+                           (member (char text (1- index)) (list delimiter #\Newline #\Return))))
                    (setf quoted t quoted-field t quote-line line any t)
                    (incf index))
                   ((char= char delimiter)

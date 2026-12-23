@@ -47,7 +47,7 @@
                      (:name "files_scanned" :description "Text files searched.")
                      (:name "skipped" :description "[{path,reason}]; reason is binary, too-large, unreadable, or regex-limit.")
                      (:name "ignore_source" :description "gitignore, builtin, or none (--no-ignore).")
-                     (:name "truncated" :description "True when --limit cut the result (status partial, exit 3; next_commands repeats the search with a sufficient --limit).")
+                     (:name "truncated" :description "True when --limit cut the result (status partial, exit 3; next_commands continues the search with --offset).")
                      (:name "approx_tokens" :description "ceil(characters of returned text / 4)."))
      :error-codes ("argument.invalid" "input.syntax-error" "input.not-found" "environment.io" "internal.unexpected"))
     (:name "find"

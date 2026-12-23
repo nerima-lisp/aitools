@@ -34,6 +34,16 @@
                       (aitools.protocol.application:all-command-schemas registry))
               :to-equal '("search" "find" "overview" "code.outline" "code.defs" "code.refs"))))
 
+  (it "describes a truncated search as continued with --offset"
+    (let* ((registry (aitools.protocol.application:make-command-registry))
+           (schema (progn
+                     (aitools.search.presentation:register-search-commands registry (make-fake-search-boundaries))
+                     (find "search" (aitools.protocol.application:all-command-schemas registry)
+                           :key #'aitools.protocol.domain:command-schema-name :test #'string=)))
+           (truncated (find "truncated" (aitools.protocol.domain:command-schema-output-fields schema)
+                            :key (lambda (field) (getf field :name)) :test #'equal)))
+      (expect (getf truncated :description) :to-contain "--offset")))
+
   (it "treats the first positional as a path once --pattern supplies the pattern"
     (multiple-value-bind (code stdout)
         (dispatch-search (make-fake-search-boundaries :files *command-files*) "search" "--pattern" "hit" "src" "--output" "files")

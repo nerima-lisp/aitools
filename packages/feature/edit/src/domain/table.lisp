@@ -46,14 +46,12 @@ A final empty line is not a record."
                   (return))))))
     (nreverse records)))
 
-(defun %field-text (text span delimiter)
-  "The value of the field at SPAN. TSV keeps the text after a closing quote,
-as `table read` does."
+(defun %field-text (text span)
+  "The value of the field at SPAN, keeping the text after a closing quote as
+`table read` does."
   (let ((raw (subseq text (car span) (cdr span))))
     (if (and (>= (length raw) 2) (char= (char raw 0) #\"))
-        (let ((close (if (char= delimiter #\Tab)
-                         (1- (%quoted-field-end raw 1 (length raw)))
-                         (position #\" raw :from-end t))))
+        (let ((close (1- (%quoted-field-end raw 1 (length raw)))))
           (with-output-to-string (out)
             (loop with index = 1
                   while (< index close)
@@ -61,15 +59,17 @@ as `table read` does."
                                                              (if (and (char= (char raw index) #\") (< (1+ index) close))
                                                                  2
                                                                  1)))
-            (when (char= delimiter #\Tab)
-              (write-string raw out :start (1+ close)))))
+            (write-string raw out :start (1+ close))))
         raw)))
 
-(defun %encode-field (value delimiter)
-  (if (find-if
-       (lambda (char)
-         (member char (list delimiter #\" #\Newline #\Return)))
-       value)
+(defun %encode-field (value delimiter only-field-p)
+  "VALUE as a field, quoted when it holds a special character, or when it is
+empty and ONLY-FIELD-P: `table read` skips an unquoted empty line."
+  (if (or (and only-field-p (string= value ""))
+          (find-if
+           (lambda (char)
+             (member char (list delimiter #\" #\Newline #\Return)))
+           value))
       (with-output-to-string (out)
         (write-char #\" out)
         (loop for char across value
@@ -95,7 +95,7 @@ has that name) set to VALUE. Signals EDIT-REFUSAL input.not-found."
          (header
           (mapcar
            (lambda (span)
-             (%field-text text span delimiter))
+             (%field-text text span))
            (first records)))
          (index
           (or (position column header :test #'string=)
@@ -111,5 +111,5 @@ has that name) set to VALUE. Signals EDIT-REFUSAL input.not-found."
       (t
        (let ((span (nth index record)))
          (values
-          (concatenate 'string (subseq text 0 (car span)) (%encode-field value delimiter) (subseq text (cdr span)))
-          (%field-text text span delimiter)))))))
+          (concatenate 'string (subseq text 0 (car span)) (%encode-field value delimiter (null (rest record))) (subseq text (cdr span)))
+          (%field-text text span)))))))

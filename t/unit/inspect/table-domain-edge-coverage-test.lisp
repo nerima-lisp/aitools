@@ -99,6 +99,22 @@ bad")) "m.csv"
       (expect kind :to-be :ok)
       (expect (field fields "rows") :to-equal rows))))
 
+(describe "csv quotes open a quoted cell only at its start"
+  (it-each (("one mid-cell quote" "h,i~%1,5\" pipe~%" ((1 "5\" pipe")))
+            ("two mid-cell quotes on different rows" "h,i~%5\" pipe,2~%q,7\" tube~%" (("5\" pipe" "2") ("q" "7\" tube")))
+            ("text after a closing quote" "h,i~%\"x\" \"y\",2~%" (("x \"y\"" 2)))
+            ("quoted cells at the start and after a delimiter" "\"h\",i~%\"a,b\",\"c\"\"d\"~%" (("a,b" "c\"d"))))
+      "reads ~A"
+      (name text rows)
+    (declare (ignore name))
+    (multiple-value-bind (kind fields)
+        (table-read (list (cons "/work/q.csv" (format nil text))) "q.csv")
+      (expect kind :to-be :ok)
+      (expect (field fields "rows") :to-equal rows)))
+  (it "refuses an unterminated quote after a lone carriage return"
+    (expect (error-code (nth-value 1 (table-read (list (cons "/work/q.csv" (format nil "h~C\"x~%" #\Return))) "q.csv")))
+            :to-equal "input.syntax-error")))
+
 (describe "aitools.inspect.domain header row detection"
   (it "rejects a row holding a quoted empty cell"
     (expect (aitools.inspect.domain::%header-row-p (list "name" :quoted-empty)) :to-be nil)

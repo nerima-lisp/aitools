@@ -131,14 +131,19 @@ else the parsed replacement template. `\\N` naming an existing group is refused
                   when
                   (and entry (eq (aitools.workspace.application:workspace-entry-kind entry) :file))
                   collect
-                  path-relative)))
-          (if (and paths (= (length explicit) (length paths)))
+                  path-relative))
+               (all-named-p (and paths (= (length explicit) (length paths)))))
+          (if (and all-named-p
+                   (null (getf options :skip-larger-than))
+                   (null (getf options :newer)))
               (plan relative explicit nil)
               (let ((skipped nil))
                 (aitools.kernel.domain:flow-call
                   (scan-files/k env
                                 absolute
                                 options
+                                :no-default-limit
+                                all-named-p
                                 :skip-handler
                                 (lambda (entry reason)
                                   (when (eq reason :too-large)

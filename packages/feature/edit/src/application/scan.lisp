@@ -46,13 +46,16 @@
         (aitools.kernel.domain:flow-continue :on-options keywords)))))
 
 (aitools.kernel.domain:define-flow
-  (scan-files/k env paths options &key (kinds (list :file)) skip-handler on-error on-files)
-  "Return workspace-relative entries of KINDS below PATHS in path order."
+  (scan-files/k env paths options &key (kinds (list :file)) no-default-limit skip-handler on-error on-files)
+  "Return workspace-relative entries of KINDS below PATHS in path order.
+NO-DEFAULT-LIMIT applies a size limit only when OPTIONS gives one."
   (aitools.kernel.domain:flow-call
     (%scan-options/k env options)
     (:on-error (code message)
       (aitools.kernel.domain:flow-continue :on-error code message))
     (:on-options (keywords)
+      (when (and no-default-limit (null (getf options :skip-larger-than)))
+        (setf keywords (list* :skip-larger-than nil keywords)))
       (when (getf options :tx)
         (setf keywords
               (list* :overlay
