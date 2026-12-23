@@ -7,7 +7,8 @@
   :components
   ((:module "domain"
     :components ((:file "package") (:file "error-catalog")
-                 (:file "redaction-candidates") (:file "redaction-patterns")
+                 (:file "redaction-candidates") (:file "redaction-url")
+                 (:file "redaction-patterns")
                  (:file "redaction-pem")
                  (:file "redaction") (:file "shell-words")
                  (:file "command-placement") (:file "envelope")
@@ -34,5 +35,6 @@
                         (:file "unit/protocol/command-registry-test")
                         (:file "unit/protocol/json-writer-test")
                         (:file "unit/protocol/redaction-edges-test")
+                        (:file "unit/protocol/redaction-url-test")
                         (:file "unit/protocol/redaction-helpers-test")
                         (:file "unit/protocol/gap-coverage-test")))

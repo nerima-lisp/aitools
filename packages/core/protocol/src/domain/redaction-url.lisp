@@ -1,0 +1,112 @@
+;;;; The password in a URL's `scheme://user:password@host`. A password may hold
+;;;; double quotes, so a quote ends the URL only when it closes a string that
+;;;; opened earlier on the same line.
+(in-package #:aitools.protocol.domain)
+
+(defun %blank-char-p (char)
+  (member char '(#\Space #\Tab #\Return #\Newline)))
+
+(defun %json-continues-after-quote-p (text index)
+  "True when the double quote at INDEX is followed by what can follow a JSON
+string: the next member or element, or the end of the enclosing object or
+array."
+  (labels ((next (from)
+             (position-if-not #'%blank-char-p text :start from))
+           (value-start-p (from)
+             (and from
+                  (or (find (char text from) "\"\\{[")
+                      (let ((end (position-if-not (lambda (char) (or (alphanumericp char) (find char "+-."))) text :start from)))
+                        (and end (> end from) (find (char text end) ",}]")
+                             (let ((word (subseq text from end)))
+                               (or (member word '("true" "false" "null") :test #'string=)
+                                   (every (lambda (char) (find char "0123456789+-.eE")) word)))))))))
+    (let* ((at (next (1+ index)))
+           (char (and at (char text at))))
+      (case char
+        ((#\, #\:) (value-start-p (next (1+ at))))
+        ((#\} #\])
+         (let ((after (next (1+ at))))
+           (or (null after) (find (char text after) ",}]"))))))))
+
+(defun %escapes-before (text index)
+  "The number of backslashes directly before INDEX."
+  (declare (type simple-string text) (type fixnum index))
+  (loop for i of-type fixnum downfrom (1- index) to 0
+        while (char= (schar text i) #\\)
+        count t))
+
+(defun %quote-level (escapes)
+  "The level of the string that a quote after ESCAPES backslashes can close.
+A string's level is the number of backslashes before its own quotes: 0, then
+1, 3, 7 and so on for each JSON string it is nested in. A quote after ESCAPES
+backslashes closes level N when ESCAPES mod 2(N+1) is N, which holds for one N
+only: the trailing one bits of ESCAPES."
+  (logandc2 escapes (1+ escapes)))
+
+(defun %string-may-open-p (text end)
+  "True when the last non-blank character of the line before END is one that a
+JSON value, an object key, or a function argument follows."
+  (declare (type simple-string text) (type fixnum end))
+  (loop for i of-type fixnum downfrom (1- end) to 0
+        for char = (schar text i)
+        unless (member char '(#\Space #\Tab #\Return))
+          return (member char '(#\Newline #\{ #\[ #\, #\: #\())
+        finally (return t)))
+
+(defun %levels-after-quote (text index levels)
+  "The levels of the strings still open after the quote at INDEX, innermost
+first, given LEVELS, those open before it."
+  (let* ((escapes (%escapes-before text index))
+         (level (%quote-level escapes))
+         (closed (member level levels)))
+    (cond (closed (rest closed))
+          ((and (= escapes level)
+                (or (null levels) (> level (first levels)))
+                (%string-may-open-p text (- index escapes)))
+           (cons level levels))
+          (t levels))))
+
+(defun %url-authority-end (text start levels)
+  "The end of the URL authority at START, inside open strings of LEVELS. Only
+the first quote that could close a string is tried for each level: when JSON
+does not continue after it, the text is not JSON at that level."
+  (declare (type simple-string text) (type fixnum start))
+  (loop with open = levels
+        for index of-type fixnum from start below (length text)
+        for char = (schar text index)
+        do (cond ((or (find char "/?#") (%blank-char-p char)) (return index))
+                 ((char= char #\")
+                  (let ((level (%quote-level (%escapes-before text index))))
+                    (when (member level open)
+                      (when (%json-continues-after-quote-p text index) (return index))
+                      (setf open (remove level open))))))
+        finally (return (length text))))
+
+(defun %url-password-span (text start levels)
+  "The bounds (START . END) of the password in the URL authority at START, or
+NIL when it has none."
+  (let* ((end (%url-authority-end text start levels))
+         (at (position #\@ text :start start :end end :from-end t))
+         (colon (and at (position #\: text :start start :end at))))
+    (when (and colon (< (1+ colon) at))
+      (cons (1+ colon) at))))
+
+(defun %collect-url-password-spans (text spans)
+  "Add the bounds of every URL password in TEXT to SPANS. The scan resumes at
+the `@` after a password, so quotes inside one never open or close a string and
+masked text scans as the original did."
+  (declare (type simple-string text))
+  (when (search "://" text)
+    (loop with levels = '()
+          with index of-type fixnum = 0
+          while (< index (length text))
+          do (let ((char (schar text index)) (next (1+ index)))
+               (cond ((char= char #\Newline) (setf levels '()))
+                     ((char= char #\") (setf levels (%levels-after-quote text index levels)))
+                     ((and (char= char #\:)
+                           (search "://" text :start2 index :end2 (min (length text) (+ index 3))))
+                      (let ((span (%url-password-span text (+ index 3) levels)))
+                        (when span (push span spans))
+                        (setf next (if span (cdr span) (+ index 3))))))
+               (setf index next))))
+  spans)
