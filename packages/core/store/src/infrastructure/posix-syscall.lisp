@@ -58,20 +58,34 @@ handles, not as an SBCL stream condition."
 
 ;;; Parent pinning.
 
-(defun %state-anchor (state-home path)
-  "(VALUES ANCHOR ANCHORED-PATH) to pin the state PATH from, else NIL. ANCHOR
-is the real path of STATE-HOME (`<state-home>/aitools`, which may be a symlink)
-for a path strictly below it, or of its parent for STATE-HOME itself and while
-STATE-HOME is missing. No symlink below ANCHOR is followed."
-  (let* ((slash (and (stringp state-home) (position #\/ state-home :from-end t)))
-         (base (and slash (plusp slash) (subseq state-home 0 slash)))
-         (below (and base (%relative-below state-home path)))
-         (home (and below (%real-directory state-home))))
-    (cond (home (values home (concatenate 'string home "/" below)))
-          ((and base (or below (string= state-home path)))
-           (let ((real (%real-directory base)))
+(defun %parent-path (path)
+  "The lexical parent of PATH, or NIL when that is `/` or PATH has none."
+  (let ((slash (position #\/ path :from-end t)))
+    (and slash (plusp slash) (subseq path 0 slash))))
+
+(defun %anchor-from (start path)
+  "(VALUES ANCHOR ANCHORED-PATH) for PATH, which is strictly below START.
+ANCHOR is the real path of the deepest existing directory among START and its
+ancestors below `/`; NIL when there is none. Each step drops one component."
+  (loop for ancestor = start then (%parent-path ancestor)
+        while ancestor
+        do (let ((real (%real-directory ancestor)))
              (when real
-               (values real (concatenate 'string real "/" (%relative-below base path)))))))))
+               (return (values real (concatenate 'string real "/" (%relative-below ancestor path))))))))
+
+(defun %state-anchor (state-home path)
+  "(VALUES ANCHOR ANCHORED-PATH) to pin PATH from when it is STATE-HOME
+(`<state-home>/aitools`, which may be a symlink) or below it, else NIL. No
+symlink below ANCHOR is followed."
+  (when (and (stringp state-home) (%parent-path state-home))
+    (cond ((%relative-below state-home path) (%anchor-from state-home path))
+          ((string= state-home path) (%anchor-from (%parent-path path) path)))))
+
+(defun %state-parent-anchor (state-home path)
+  "%STATE-ANCHOR for a PATH that STATE-HOME lies below: a parent directory
+created on the way to a missing STATE-HOME."
+  (when (and (stringp state-home) (%relative-below path state-home))
+    (%anchor-from (%parent-path path) path)))
 
 (defun %relative-below (root path) "PATH relative to ROOT when PATH is strictly below it, else NIL." (if (string= root "/") (and (> (length path) 1) (char= (char path 0) #\/) (subseq path 1)) (progn (let ((length (length root)))
     (and root
@@ -219,6 +233,8 @@ STATE-HOME is missing. No symlink below ANCHOR is followed."
                                (sb-posix:close fd)
                                (setf fd next walked (format nil "~A/~A" walked component))))
                            (funcall function fd (car (last components)))))
-                        (t (%call-with-parent "/" path function t)))))))
+                        (t (multiple-value-bind (anchor anchored) (%state-parent-anchor state-home path)
+                             (%call-with-parent (or anchor "/") (or anchored path) function
+                                                (or (null anchor) (string= anchor "/"))))))))))
         (sb-posix:close fd)))))
 

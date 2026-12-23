@@ -34,6 +34,50 @@
                    :to-equal '())
            (expect (disk-text plain "a.txt") :to-be :absent)))
        :io nil)))
+  (it-each (("state") ("state/deep/er"))
+      "writes when XDG_STATE_HOME is a missing ~A below a symlink" (missing)
+    (call-with-temp-store
+     (lambda (plain)
+       (let ((base (base-directory plain)))
+         (sb-posix:mkdir (concatenate 'string base "/elsewhere") #o700)
+         (sb-posix:symlink (concatenate 'string base "/elsewhere") (concatenate 'string base "/link"))
+         (let ((store (posix-store-under (store-root plain) (format nil "~A/link/~A" base missing))))
+           (expect (commit store (list (write-file-request "a.txt" (bytes "a")))) :to-be :committed)
+           (expect (disk-text store "a.txt") :to-equal "a")
+           (expect (aitools.store.infrastructure::%real-directory
+                    (format nil "~A/elsewhere/~A/aitools" base missing))
+                   :to-be-truthy))))
+     :io nil))
+  (it "refuses a dangling symlink inside a missing XDG_STATE_HOME"
+    (call-with-temp-store
+     (lambda (plain)
+       (let ((base (base-directory plain)))
+         (sb-posix:symlink (concatenate 'string base "/gone") (concatenate 'string base "/link"))
+         (signals store-io-error
+           (commit (posix-store-under (store-root plain) (concatenate 'string base "/link/state"))
+                   (list (write-file-request "a.txt" (bytes "a")))))
+         (expect (exists-p (concatenate 'string base "/gone")) :to-be nil)
+         (expect (disk-text plain "a.txt") :to-be :absent)))
+     :io nil))
+  (it "anchors a missing state path at its deepest existing ancestor"
+    (call-with-temp-store
+     (lambda (plain)
+       (let* ((base (base-directory plain))
+              (real-base (aitools.store.infrastructure::%real-directory base))
+              (home (concatenate 'string base "/x/y/aitools")))
+         (flet ((state (path) (multiple-value-list (aitools.store.infrastructure::%state-anchor home path)))
+                (above (state-home path)
+                  (multiple-value-list
+                   (aitools.store.infrastructure::%state-parent-anchor state-home path)))
+                (at (relative) (list real-base (concatenate 'string real-base relative))))
+           (expect (state (concatenate 'string home "/id/lock")) :to-equal (at "/x/y/aitools/id/lock"))
+           (expect (state home) :to-equal (at "/x/y/aitools"))
+           (expect (above home (concatenate 'string base "/x/y")) :to-equal (at "/x/y"))
+           (expect (above home (concatenate 'string base "/x")) :to-equal (at "/x"))
+           (expect (above home (concatenate 'string base "/other")) :to-equal '(nil))
+           (expect (above nil (concatenate 'string base "/x")) :to-equal '(nil))
+           (expect (above "/no-such-aitools-dir/aitools" "/no-such-aitools-dir") :to-equal '(nil)))))
+     :io nil))
   (it "anchors a state path at the deepest existing state directory"
     (call-with-temp-store
      (lambda (plain)
