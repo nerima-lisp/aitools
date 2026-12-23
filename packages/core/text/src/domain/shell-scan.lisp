@@ -1,5 +1,8 @@
 (in-package #:aitools.text.domain)
 
+(defvar *shell-case-tracking-p* t
+  "NIL while a command substitution is rescanned by counting parentheses alone.")
+
 (defun %shell-delimiter-byte-p (byte)
   (find byte '(9 10 32 34 38 39 40 41 59 60 62 92 96 124)))
 
@@ -37,19 +40,33 @@
   (let ((before (position 92 octets :end position :from-end t :test #'/=)))
     (oddp (- position 1 (or before -1)))))
 
+(defun %shell-function-parens-p (octets close)
+  "True when the `)` at CLOSE ends the `()` of a function header."
+  (flet ((previous (end)
+           (position-if-not (lambda (byte) (find byte '(9 32))) octets
+                            :end end :from-end t)))
+    (let ((open (previous close)))
+      (and open
+           (= (aref octets open) 40)
+           (let ((name (previous open)))
+             (and name (not (find (aref octets name) '(36 61)))))))))
+
 (defun %shell-command-position-p (octets position group-end openers)
   "True when the word at POSITION starts a command: it follows a separator, an
-adjacent backquote, the `)` at GROUP-END, or one of the reserved words OPENERS
-that starts a command."
+adjacent backquote, the `)` at GROUP-END or of a function header, or one of the
+reserved words OPENERS that starts a command. The `(` of `a=(` and `((` opens
+words, not a command."
   (let ((end (position-if-not (lambda (byte) (find byte '(9 32))) octets
                               :end position :from-end t)))
     (when (null end) (return-from %shell-command-position-p t))
     (case (aref octets end)
       (10 (or (not (%shell-escaped-p octets end))
               (%shell-command-position-p octets (1- end) group-end openers)))
-      ((38 40 59 124) (not (%shell-escaped-p octets end)))
+      ((38 59 124) (not (%shell-escaped-p octets end)))
+      (40 (not (or (%shell-escaped-p octets end)
+                   (and (plusp end) (find (aref octets (1- end)) '(40 61))))))
       (96 (and (= (1+ end) position) (not (%shell-escaped-p octets end))))
-      (41 (eql end group-end))
+      (41 (or (eql end group-end) (%shell-function-parens-p octets end)))
       (t (let ((start (1+ (or (position-if #'%shell-delimiter-byte-p octets
                                            :end end :from-end t)
                               -1))))

@@ -122,6 +122,24 @@
     (expect (ranges-of "/w/a.sh" "a() {" (format nil "  ~A" line) "}" "b() { :; }")
             :to-equal '((1 3 "function" "a") (4 4 "function" "b"))))
 
+  (it-each (("x=\"$((case + 1))\"")
+            ("x=\"$((1 + (case)))\"")
+            ("x=\"$(a=(case b); f)\"")
+            ("x=\"$(a+=(case b); f)\"")
+            ("x=\"$(case $1 in *) echo ${1%%(*} ;; esac)\"")
+            ("x=\"$(case $1 in *) echo ${1#*)} \"it's\" ;; esac)\"")
+            ("x=\"$(case $1 {a) f ;; })\"")
+            ("x=\"$(g() { case $1 in a) echo \"don't\" ;; esac; }; g)\""))
+      "ends the substitution of ~A inside its function"
+      (line)
+    (expect (ranges-of "/w/a.sh" "a() {" (format nil "  ~A" line) "}" "b() { :; }")
+            :to-equal '((1 3 "function" "a") (4 4 "function" "b"))))
+
+  (it "keeps a parenthesis in an expansion from borrowing a later one"
+    (expect (ranges-of "/w/a.sh" "a() {" "  x=\"$(case $1 in *) echo ${1%%(*} ;; esac)\"" "}"
+                       "b() {" "  y=\"$(case $1 in x) ;; y) ;; esac)\"" "  echo \")\"" "}")
+            :to-equal '((1 3 "function" "a") (4 7 "function" "b"))))
+
   (it "follows case clauses on their own lines"
     (expect (ranges-of "/w/a.sh" "a() {" "  x=\"$(" "    case $1 in" "      a) echo \"don't\" ;; # it's )"
                        "      b)" "        f ;;" "    esac" "  )\"" "}" "b() { :; }")

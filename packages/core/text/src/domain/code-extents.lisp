@@ -132,13 +132,16 @@ line starting with a closing brace."
 bytes OPEN and CLOSE: its closing delimiter, or a semicolon or line end before
 any opening one. OCTETS ends its lines with LF alone. CASES holds the depth of
 each open shell `case`, where a `)` ends a pattern, and GROUP-END the last `)`
-that ended a pattern or a subshell, but not a `$(...)`, there."
+that ended a pattern or a subshell, but not a `$(...)`, there. A shell
+substitution that stays open after a `case` or `${...}` was read is rescanned
+without them, so a misreading cannot stretch it to the end."
   (let* ((length (length octets))
          (line-comment (language-line-comment language))
          (block-comment (language-block-comment language))
          (rust-p (string= (language-name language) "rust"))
          (shell-p (string= (language-name language) "shell"))
-         (substitution-p (and shell-p (= open 40)))
+         (substitution-p (and shell-p (= open 40) *shell-case-tracking-p*))
+         (rescan-p nil)
          (depth 0) (brackets 0) (opened nil) (heredoc nil) (cases '()) (group-end nil)
          (opens '()) (i start))
     (loop while (< i length)
@@ -156,8 +159,11 @@ that ended a pattern or a subshell, but not a `$(...)`, there."
                   (setf i (max i (or heredoc (1- (next-line-start octets i)))) heredoc nil))
                  ((%starts-with-p octets i (first block-comment))
                   (setf i (%block-comment-end octets i block-comment rust-p)))
+                 ((and substitution-p (%starts-with-p octets i "${"))
+                  (setf i (%brace-end octets (1+ i) language 123 125) rescan-p t))
                  ((and substitution-p (%shell-case-p octets i group-end))
-                  (push depth cases))
+                  (push depth cases)
+                  (setf rescan-p t))
                  ((and (eql depth (first cases)) (%shell-esac-p octets i group-end))
                   (pop cases))
                  ((= byte open) (setf opened t) (incf depth) (push i opens))
@@ -177,7 +183,10 @@ that ended a pattern or a subshell, but not a `$(...)`, there."
                        (not (eql open (%next-content-byte octets i))))
                   (return-from %brace-end (max start (1- i)))))
                (incf i)))
-    (max start (1- length))))
+    (if rescan-p
+        (let ((*shell-case-tracking-p* nil))
+          (%brace-end octets start language open close))
+        (max start (1- length)))))
 
 (defun %lf-octets (octets)
   "OCTETS with the CR of every CRLF removed; OCTETS itself when it has no CR."
