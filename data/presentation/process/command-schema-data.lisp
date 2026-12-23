@@ -108,7 +108,7 @@
                      (:name "stopped" :description "False when the process had already ended.")
                      (:name "exit_code" :description "Exit code, or null.")
                      (:name "signal" :description "Ending signal (15 or 9 when stopped here), or null."))
-     :error-codes ("argument.invalid" "input.not-found" "environment.unavailable" "environment.io")))
+     :error-codes ("argument.invalid" "input.not-found" "refusal.target-changed" "environment.unavailable" "environment.io")))
   "One plist per process-context command: :NAME, :SUMMARY, :DESCRIPTION,
 :ARGS, :OUTPUT-FIELDS, :ERROR-CODES, in COMMAND-SCHEMA terms.")
 

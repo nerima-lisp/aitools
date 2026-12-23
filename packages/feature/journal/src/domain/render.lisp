@@ -8,14 +8,24 @@
 
 (defun history-item (entry)
   "`history`'s `items[]` element for journal ENTRY: {op_id, command, paths,
-time, undoes?}; `undoes` only on an entry written by `undo`."
-  (apply #'json-object
-         "op_id" (aitools.store.domain:journal-entry-op-id entry)
-         "command" (argv-command-line (aitools.store.domain:journal-entry-argv entry))
-         "paths" (aitools.store.domain:journal-entry-paths entry)
-         "time" (aitools.store.domain:journal-entry-time entry)
-         (let ((undoes (aitools.store.domain:journal-entry-undoes entry)))
-           (when undoes (list "undoes" undoes)))))
+time, undoes?}; `undoes` only on an entry written by `undo`. The second value
+is ARGV-COMMAND-LINE's."
+  (multiple-value-bind (command redactions)
+      (argv-command-line (aitools.store.domain:journal-entry-argv entry))
+    (values (apply #'json-object
+                   "op_id" (aitools.store.domain:journal-entry-op-id entry)
+                   "command" command
+                   "paths" (aitools.store.domain:journal-entry-paths entry)
+                   "time" (aitools.store.domain:journal-entry-time entry)
+                   (let ((undoes (aitools.store.domain:journal-entry-undoes entry)))
+                     (when undoes (list "undoes" undoes))))
+            redactions)))
+
+(defun redaction-fields (count)
+  "The `redactions` result field for COUNT secrets a flow masked itself, or
+nothing."
+  (when (plusp count)
+    (list (cons "redactions" count))))
 
 (defun tx-path-action (entry)
   "The write-result action that committing tx path ENTRY would perform, or

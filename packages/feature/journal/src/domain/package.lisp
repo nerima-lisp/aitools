@@ -15,6 +15,7 @@
    ;; render.lisp
    #:+default-history-limit+
    #:history-item
+   #:redaction-fields
    #:tx-path-action
    #:state-hash
    #:repair

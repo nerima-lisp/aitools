@@ -34,3 +34,43 @@
                  (expect code :to-be 0)
                  (expect (search "CANARYPAYLOAD" (format nil "~A" (value-at envelope "lines"))) :to-be nil)
                  (expect (search "REDACTED" (format nil "~A" (value-at envelope "lines"))) :to-be-truthy))))))
+
+(defun call-with-redaction-routes (content function)
+  "Call FUNCTION with a route name, exit code, and envelope for each command
+that returns CONTENT, a file whose last lines end a private key."
+  (aitools.test.support:with-workspace (workspace state)
+    (declare (ignore state))
+    (let ((file (write-bytes (inspect-test-path workspace "tail.txt") content)))
+      (loop for (route . arguments)
+              in (list (list "read" "read" file)
+                       (list "search" "search" "END OPENSSH" file "--before" "4")
+                       (list "util redact" "util" "redact" "--content-file" file))
+            do (multiple-value-bind (code envelope)
+                   (apply (function run-aitools) "--root" workspace arguments)
+                 (funcall function route code (json-kit:stringify envelope)))))))
+
+(describe "private key tail redaction across commands"
+  (it "masks a key tail that ends in a short base64 line"
+    (call-with-redaction-routes
+     (format nil "~A~%~A~%AbC=~%-----END OPENSSH PRIVATE KEY-----~%"
+             "CANARYPAYLOAD1234567890A" "CANARYPAYLOAD1234567890B")
+     (lambda (route code output)
+       (expect (list route code (search "CANARYPAYLOAD" output) (search "AbC=" output))
+               :to-equal (list route 0 nil nil))
+       (expect (search "[REDACTED_SECRET]" output) :to-be-truthy))))
+  (it "keeps an identifier line directly before a lone END line"
+    (call-with-redaction-routes
+     (format nil "plain note~%identifier~%-----END OPENSSH PRIVATE KEY-----~%")
+     (lambda (route code output)
+       (expect (list route code (and (search "identifier" output) t))
+               :to-equal (list route 0 t)))))
+  (it "keeps JSON fields after a URL without credentials"
+    (aitools.test.support:with-workspace (workspace state)
+      (declare (ignore state))
+      (let* ((content "{\"url\":\"http://localhost:8080\",\"contact\":\"dev@example.com\"}")
+             (file (write-bytes (inspect-test-path workspace "plain.json") content)))
+        (multiple-value-bind (code envelope)
+            (run-aitools "--root" workspace "util" "redact" "--content-file" file)
+          (expect code :to-be 0)
+          (expect (value-at envelope "text") :to-equal content)
+          (expect (value-at envelope "redactions") :to-be 0))))))

@@ -58,6 +58,21 @@ handles, not as an SBCL stream condition."
 
 ;;; Parent pinning.
 
+(defun %state-anchor (state-home path)
+  "(VALUES ANCHOR ANCHORED-PATH) to pin the state PATH from, else NIL. ANCHOR
+is the real path of STATE-HOME (`<state-home>/aitools`, which may be a symlink)
+for a path strictly below it, or of its parent for STATE-HOME itself and while
+STATE-HOME is missing. No symlink below ANCHOR is followed."
+  (let* ((slash (and (stringp state-home) (position #\/ state-home :from-end t)))
+         (base (and slash (plusp slash) (subseq state-home 0 slash)))
+         (below (and base (%relative-below state-home path)))
+         (home (and below (%real-directory state-home))))
+    (cond (home (values home (concatenate 'string home "/" below)))
+          ((and base (or below (string= state-home path)))
+           (let ((real (%real-directory base)))
+             (when real
+               (values real (concatenate 'string real "/" (%relative-below base path)))))))))
+
 (defun %relative-below (root path) "PATH relative to ROOT when PATH is strictly below it, else NIL." (if (string= root "/") (and (> (length path) 1) (char= (char path 0) #\/) (subseq path 1)) (progn (let ((length (length root)))
     (and root
          (> (length path) (1+ length))
@@ -182,13 +197,9 @@ handles, not as an SBCL stream condition."
                            (= (sb-posix:stat-ino actual) (sb-posix:stat-ino system-root)))
                   (error 'aitools.store.application:store-io-error
                          :operation "open" :path path :detail "workspace root is missing or invalid"))))
-            (let* ((slash (and (stringp state-home) (position #\/ state-home :from-end t)))
-                   (base (and slash (plusp slash) (subseq state-home 0 slash)))
-                   (inside (and base (or (string= state-home path) (%relative-below state-home path))))
-                   (real (and inside (%real-directory base))))
-              (if real
-                  (%call-with-parent real (concatenate 'string real "/" (%relative-below base path))
-                                     function (string= real "/"))
+            (multiple-value-bind (anchor anchored) (%state-anchor state-home path)
+              (if anchor
+                  (%call-with-parent anchor anchored function (string= anchor "/"))
                 (let ((relative (%relative-below root path)))
                   (cond ((string= root path) (funcall function fd "."))
                         (relative

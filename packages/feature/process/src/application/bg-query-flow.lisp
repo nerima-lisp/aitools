@@ -36,7 +36,9 @@ following `--from` read continues without skipping or repeating a line."
                         (slice (aitools.process.domain:slice-log
                                 (process-boundary-call boundaries :process-read-file-octets log-path start end)
                                 start
-                                :count tail :from-p (and from t) :final-p (and (not running) (= end size))
+                                :count tail :from-p (and from t)
+                                :final-p (and (not running) (= end size)
+                                              (not (%bg-unverified-p boundaries directory record)))
                                 :strip-p strip-ansi :pattern pattern
                                 :omitted-before-p (and (null from) (plusp start))
                                 :more-after-p (< end size)))

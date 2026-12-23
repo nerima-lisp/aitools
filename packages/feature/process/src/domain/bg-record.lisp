@@ -85,24 +85,33 @@ taken once any of them exists, even before its record is written."
 
 (defun serialize-bg-record (record) (json-kit:stringify (json-object "id" (bg-record-id record) "name" (json-or-null (bg-record-name record)) "argv" (bg-record-argv record) "pid" (bg-record-pid record) "started" (bg-record-started record) "start_time" (json-or-null (bg-record-start-time record)) "stop_signal" (json-or-null (bg-record-stop-signal record)))))
 
+(defun %expected-record-keys (table)
+  "The keys TABLE must have. A record written before `start_time` was recorded
+is still read, so that its process stays visible."
+  (if (nth-value 1 (gethash "start_time" table))
+      +bg-record-keys+
+      (remove "start_time" +bg-record-keys+ :test #'string=)))
+
 (defun %invalid-record (format-control &rest arguments)
   (error 'invalid-bg-record :message (apply #'format nil format-control arguments)))
 
 (defun parse-bg-record (text expected-id)
   "Parse TEXT as the record for EXPECTED-ID. Signals INVALID-BG-RECORD on
 malformed JSON, a missing or unknown key, a wrongly typed value, or an `id`
-that differs from EXPECTED-ID (the file it was read from)."
+that differs from EXPECTED-ID (the file it was read from). Only `start_time`
+may be absent, and it then reads as NIL."
   (let ((table (handler-case (json-kit:parse text :max-input-length 1048576)
                  (json-kit:json-kit-error (condition)
                    (%invalid-record "bg record ~A is not valid JSON: ~A" expected-id condition)))))
     (unless (hash-table-p table)
       (%invalid-record "bg record ~A is not a JSON object" expected-id))
-    (let ((keys (loop for key being the hash-keys of table collect key)))
-      (unless (and (= (length keys) (length +bg-record-keys+))
-                   (every (lambda (key) (member key +bg-record-keys+ :test #'string=)) keys))
+    (let ((keys (loop for key being the hash-keys of table collect key))
+          (expected (%expected-record-keys table)))
+      (unless (and (= (length keys) (length expected))
+                   (every (lambda (key) (member key expected :test #'string=)) keys))
         (%invalid-record "bg record ~A must have exactly the keys ~{~A~^, ~}" expected-id +bg-record-keys+)))
     (flet ((field (key) (gethash key table)))
-      (let ((start-time (field "start_time")) (id (field "id")) (name (field "name")) (argv (field "argv"))
+      (let ((start-time (gethash "start_time" table json-kit:+json-null+)) (id (field "id")) (name (field "name")) (argv (field "argv"))
             (pid (field "pid")) (started (field "started")) (stop-signal (field "stop_signal"))) (unless (and (stringp id) (string= id expected-id))
           (%invalid-record "bg record ~A has a mismatched id" expected-id))
         (unless (or (json-kit:json-null-p name) (stringp name))

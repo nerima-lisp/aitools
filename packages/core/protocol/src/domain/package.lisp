@@ -18,6 +18,7 @@
    #:*error-codes*
    ;; redaction.lisp
    #:redact-secrets
+   #:+redacted-secret+
    ;; redaction.lisp
    #:redaction-safe-lowercase-key-p
    #:redact-secret-sequence

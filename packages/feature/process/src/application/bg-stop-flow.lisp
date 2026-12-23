@@ -40,6 +40,10 @@ supervisor dies with its group and can never report the signal itself."
           (cons "exit_code" (aitools.process.domain:json-or-null exit-code))
           (cons "signal" (aitools.process.domain:json-or-null signal)))))
 
+(defun %unverified-stop-message (id pid)
+  (format nil "bg process ~A (pid ~D) has no recorded start time, so aitools cannot confirm that pid ~D is still that process; no signal was sent"
+          id pid pid))
+
 (aitools.kernel.domain:define-flow
     (bg-stop/k boundaries id &key (grace (values "5s")) on-ok on-partial on-error)
   "SIGTERM to ID's process group, then SIGKILL if it is still there
@@ -56,10 +60,21 @@ after GRACE. `stopped` is false when the process had already ended."
            (%call-with-bg-record boundaries directory id)
            (:on-record (record)
              (let ((pid (aitools.process.domain:bg-record-pid record)))
-               (if (not (nth-value 0 (%bg-state boundaries directory record)))
-                   (aitools.kernel.domain:flow-continue
-                    :on-ok (%stop-fields boundaries directory record nil))
-                   (let ((record record))
+               (cond
+                 ((%bg-unverified-p boundaries directory record)
+                  (aitools.kernel.domain:flow-continue
+                   :on-error
+                   "refusal.target-changed"
+                   (%unverified-stop-message id pid)
+                   :repairs
+                   (list (repair "read-log"
+                                 "Read what the process has written."
+                                 (aitools.protocol.domain:command-line
+                                  "aitools" "bg" "logs" id)))))
+                 ((not (nth-value 0 (%bg-state boundaries directory record)))
+                  (aitools.kernel.domain:flow-continue
+                   :on-ok (%stop-fields boundaries directory record nil)))
+                 (t (let ((record record))
                      (%terminate-with-grace
                       boundaries
                       (lambda () (process-boundary-call boundaries :process-group-alive-p pid))
@@ -79,7 +94,7 @@ after GRACE. `stopped` is false when the process had already ended."
                           (list (repair "check-status"
                                         "Check the process again."
                                         (aitools.protocol.domain:command-line
-                                         "aitools" "bg" "status" id)))))))))
+                                         "aitools" "bg" "status" id))))))))))
            (:on-error (code message &key repairs candidates)
              (aitools.kernel.domain:flow-continue :on-error code message
                :repairs repairs

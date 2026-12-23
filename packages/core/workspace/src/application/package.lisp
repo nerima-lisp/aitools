@@ -51,6 +51,7 @@
    #:user-path-absolute
    #:resolve-user-path/k
    #:workspace-relative-path
+   #:protected-directory-contains-p
    ;; boundary.lisp
    #:call-with-workspace-boundary/k
    ;; ignore-context.lisp

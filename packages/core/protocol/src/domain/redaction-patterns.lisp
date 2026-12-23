@@ -44,74 +44,6 @@ character by character under TEST."
          (loop for k fixnum below len
                always (funcall test (char needle k) (schar text (+ start k)))))))
 
-(defconstant +literal-candidate+ 1)
-
-(defconstant +aws-candidate+ 2)
-
-(defconstant +bearer-candidate+ 4)
-
-(defconstant +assignment-candidate+ 8)
-
-(defun %redaction-candidate-table (literals aws-prefixes key-names)
-  (let ((table (make-array 128 :element-type (quote (unsigned-byte 8)) :initial-element 0)))
-    (declare (type (simple-array (unsigned-byte 8) (128)) table))
-    (flet ((mark (character kind)
-             (let ((code (char-code character)))
-               (when (< code 128)
-                 (setf (aref table code) (logior (aref table code) kind))))))
-      (dolist (prefix literals)
-        (when (plusp (length prefix)) (mark (char prefix 0) +literal-candidate+)))
-      (dolist (prefix aws-prefixes)
-        (when (plusp (length prefix)) (mark (char prefix 0) +aws-candidate+)))
-      (dolist (name key-names)
-        (when (plusp (length name))
-          (mark (char-upcase (char name 0)) +assignment-candidate+)
-          (mark (char-downcase (char name 0)) +assignment-candidate+)))
-      (mark (char "b" 0) +bearer-candidate+)
-      (mark (char "B" 0) +bearer-candidate+))
-    table))
-(defparameter *redaction-patterns-snapshot*
-  (map (quote vector)
-       (lambda (patterns) (mapcar (function copy-seq) patterns))
-       (list aitools.data:*redaction-literal-prefixes*
-             aitools.data:*redaction-slack-prefixes*
-             aitools.data:*redaction-extra-prefixes*
-             aitools.data:*redaction-aws-key-prefixes*
-             aitools.data:*redaction-secret-key-names*
-             aitools.data:*redaction-extra-key-names*)))
-(defparameter *redaction-defaults*
-  (let ((literals (append (aref *redaction-patterns-snapshot* 0)
-                          (aref *redaction-patterns-snapshot* 1)
-                          (aref *redaction-patterns-snapshot* 2)))
-        (aws-prefixes (aref *redaction-patterns-snapshot* 3))
-        (key-names (append (aref *redaction-patterns-snapshot* 4)
-                           (aref *redaction-patterns-snapshot* 5))))
-    (list literals aws-prefixes key-names
-          (%redaction-candidate-table literals aws-prefixes key-names))))
-(defun %redaction-default-patterns-p ()
-  (and (equal aitools.data:*redaction-literal-prefixes* (aref *redaction-patterns-snapshot* 0))
-       (equal aitools.data:*redaction-slack-prefixes* (aref *redaction-patterns-snapshot* 1))
-       (equal aitools.data:*redaction-extra-prefixes* (aref *redaction-patterns-snapshot* 2))
-       (equal aitools.data:*redaction-aws-key-prefixes* (aref *redaction-patterns-snapshot* 3))
-       (equal aitools.data:*redaction-secret-key-names* (aref *redaction-patterns-snapshot* 4))
-       (equal aitools.data:*redaction-extra-key-names* (aref *redaction-patterns-snapshot* 5))))
-(defun redaction-safe-lowercase-key-p (key) (and (%redaction-default-patterns-p) (loop for character across key for code = (char-code character) always (and (<= 97 code 122) (zerop (aref (fourth *redaction-defaults*) code))))))
-(defun %redaction-nonascii-kind (character literals aws-prefixes key-names)
-  (logior
-   (if (some (lambda (prefix) (and (plusp (length prefix)) (char= character (char prefix 0))))
-             literals)
-       +literal-candidate+ 0)
-   (if (some (lambda (prefix) (and (plusp (length prefix)) (char= character (char prefix 0))))
-             aws-prefixes)
-       +aws-candidate+ 0)
-   (if (some (lambda (name)
-               (and (plusp (length name))
-                    (let ((first (char name 0)))
-                      (or (char= character (char-upcase first))
-                          (char= character (char-downcase first))))))
-             key-names)
-       +assignment-candidate+ 0)))
-
 (defun %collect-token-spans (text spans)
   "Collect spans for literal/Slack prefixes, AWS access-key IDs, Bearer tokens,
 and values assigned to configured secret keys. TEXT must be a simple string;
@@ -168,8 +100,7 @@ return the extended SPANS list."
                        (loop while (and (< index n) (or (char= (schar text index) #\\) (member (schar text index) '(#\Space #\Tab))))
                              do (incf index))
                        (multiple-value-bind (value-start value-end) (%assignment-value-bounds text index)
-                         (when (and (> value-end value-start)
-                                    (not (%marker-at-p text value-start value-end)))
+                         (when (> value-end value-start)
                            (push (cons value-start value-end) spans)))))))))
       (loop with i fixnum = 0
             while (< i n)
@@ -222,7 +153,10 @@ happens to satisfy two matchers (e.g. a `sk-...` token assigned to
 (defun %redact-patterns (text)
   ;; Coerce once so the token scan can use SCHAR.
   (let* ((simple (coerce text 'simple-string))
-         (spans (%merge-spans (%extra-token-spans simple (%collect-token-spans simple nil)))))
+         (spans (%merge-spans
+                 ;; A mask from an earlier pass is not a second secret.
+                 (remove-if (lambda (span) (%marker-at-p simple (car span) (cdr span)))
+                            (%extra-token-spans simple (%collect-token-spans simple nil))))))
     (if (null spans)
         (values text 0)
         (values (%replace-spans simple spans) (length spans)))))
@@ -245,6 +179,6 @@ TEXT[START,END), KIND being \"BEGIN\" or \"END\", or NIL."
               (return (values found (+ close 5)))))
           (setf from (1+ found)))))))
 
-(defun %extra-token-spans (text spans) (let ((length (length text))) (loop for pos = (search "://" text) then (search "://" text :start2 (+ pos 3)) while pos do (let* ((start (+ pos 3)) (end (or (position-if (lambda (c) (or (find c "/?#") (member c (list #\Space #\Tab #\Return #\Newline)))) text :start start) length)) (at (position #\@ text :start start :end end :from-end t)) (colon (and at (position #\: text :start start :end at)))) (when (and colon (< (1+ colon) at)) (push (cons (1+ colon) at) spans)))) (loop for pos = (search "Authorization: Basic " text :test (function char-equal)) then (search "Authorization: Basic " text :start2 (1+ pos) :test (function char-equal)) while pos do (let* ((start (+ pos 21)) (end (%scan-token-run-end text start))) (when (> end start) (push (cons start end) spans)))) spans))
+(defun %extra-token-spans (text spans) (let ((length (length text))) (loop for pos = (search "://" text) then (search "://" text :start2 (+ pos 3)) while pos do (let* ((start (+ pos 3)) (end (or (position-if (lambda (c) (or (find c "/?#\"") (member c (list #\Space #\Tab #\Return #\Newline)))) text :start start) length)) (at (position #\@ text :start start :end end :from-end t)) (colon (and at (position #\: text :start start :end at)))) (when (and colon (< (1+ colon) at)) (push (cons (1+ colon) at) spans)))) (loop for pos = (search "Authorization: Basic " text :test (function char-equal)) then (search "Authorization: Basic " text :start2 (1+ pos) :test (function char-equal)) while pos do (let* ((start (+ pos 21)) (end (%scan-token-run-end text start))) (when (> end start) (push (cons start end) spans)))) spans))
 
 (defun %escaped-value-bounds (text index) (let ((start (1+ index))) (values start (loop for quote = (position #\" text :start start) then (position #\" text :start (1+ quote)) while quote do (let ((slash-start (loop for i downfrom (1- quote) to start while (char= (char text i) #\\) finally (return (1+ i))))) (when (= (- quote slash-start) 1) (return slash-start))) finally (return (length text))))))
