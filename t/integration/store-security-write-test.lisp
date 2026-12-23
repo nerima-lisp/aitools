@@ -232,7 +232,7 @@
                    :to-be :committed)
                   (expect (disk-mode temporary "private") :to-be #o400)
                   (sb-posix:chmod (disk-path temporary "private") #o700)
-                  (expect (disk-mode temporary "private/nested") :to-be #o750)
+                  (expect (disk-mode temporary "private/nested") :to-be #o700)
                   (expect (disk-text temporary "private/nested/file") :to-equal "data"))
              (when (probe-file (disk-path temporary "private"))
                (sb-posix:chmod (disk-path temporary "private") #o700))))))

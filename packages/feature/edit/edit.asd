@@ -175,6 +175,7 @@
                    (:file "edit-archive-tx-parent-swap-test")
                    (:file "edit-archive-symlink-commit-recheck-test")
                    (:file "edit-file-metadata-test")
+                   (:file "edit-link-parity-test")
                    (:file "edit-rm-safety-test")
                    (:file "edit-mktemp-race-test")
                    (:file "edit-files-refusals-more-test")

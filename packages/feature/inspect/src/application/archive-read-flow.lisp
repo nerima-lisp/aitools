@@ -79,7 +79,8 @@
                                        :root root
                                        :tx tx
                                        :lock-timeout lock-timeout
-                                       :record t)
+                                       :record t
+                                       :record-max-bytes aitools.text.domain:+archive-max-input-bytes+)
              (:on-file (context target)
                (aitools.kernel.domain:flow-call
                 (%archive-read-target context

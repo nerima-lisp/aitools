@@ -37,56 +37,55 @@
     (aitools.store.application::store-refusal (condition)
       (aitools.store.application::store-refusal-code condition))))
 
+(defun gap-b-recheck (store path target)
+  (let ((index (make-tx-index)))
+    (tx-index-put index path (absent-state) (symlink-state target))
+    (gap-b-refusal-code
+     (lambda ()
+       (aitools.store.application::%recheck-tx-symlink-targets store index)))))
+
 (describe "coverage gap b store absolute tx symlink targets"
-  (it "rewrites absolute targets inside the workspace relative to the link parent"
+  (it "accepts absolute and relative targets inside the workspace"
     (call-with-temp-store
      (lambda (store)
        (put-file store "sub/target" "data")
        (sb-posix:mkdir (disk-path store "dir") #o755)
-       (expect (aitools.store.application::%tx-link-target-for-check
-                store "dir/link" (disk-path store "sub/target"))
-               :to-equal "../sub/target")
-       (expect (aitools.store.application::%tx-link-target-for-check
-                store "link" (disk-path store "sub/target"))
-               :to-equal "sub/target")
-       (expect (aitools.store.application::%tx-link-target-for-check
-                store "deep/nested/link" (disk-path store "sub/target"))
-               :to-equal "../../sub/target")
-       (expect (aitools.store.application::%tx-link-target-for-check
-                store "link" (disk-path store ""))
-               :to-equal ".")
-       (expect (aitools.store.application::%tx-link-target-for-check
-                store "dir/link" (disk-path store ""))
-               :to-equal "../.")
-       (expect (aitools.store.application::%tx-link-target-for-check
-                store "link" "relative/target")
-               :to-equal "relative/target")
-       (let ((index (make-tx-index)))
-         (tx-index-put index "dir/link" (absent-state)
-                       (symlink-state (disk-path store "sub/target")))
-         (expect (aitools.store.application::%recheck-tx-symlink-targets store index)
-                 :to-be nil)))))
+       (dolist (entry (list (list "dir/link" (disk-path store "sub/target"))
+                            (list "link" (disk-path store "sub/target"))
+                            (list "deep/nested/link" (disk-path store "sub/target"))
+                            (list "link" (disk-path store ""))
+                            (list "link" "relative/target")
+                            (list "link" "link")))
+         (expect (gap-b-recheck store (first entry) (second entry)) :to-be :accepted)))))
   (it "refuses absolute targets outside the root or inside git metadata"
     (call-with-temp-store
      (lambda (store)
        (put-file store "sub/target" "data")
        (put-file store ".git/sub/x" "x")
        (sb-posix:symlink ".git/sub" (disk-path store "git-link"))
-       (expect (gap-b-refusal-code
-                (lambda ()
-                  (aitools.store.application::%tx-link-target-for-check
-                   store "link" (concatenate 'string (store-root store) "/../outside"))))
-               :to-equal "refusal.outside-workspace")
-       (expect (gap-b-refusal-code
-                (lambda ()
-                  (aitools.store.application::%tx-link-target-for-check
-                   store "link" (concatenate 'string (store-root store) "/.git/config"))))
-               :to-equal "refusal.outside-workspace")
-       (expect (gap-b-refusal-code
-                (lambda ()
-                  (aitools.store.application::%tx-link-target-for-check
-                   store "link" (disk-path store "git-link"))))
-               :to-equal "refusal.outside-workspace")))))
+       (dolist (target (list (concatenate 'string (store-root store) "/../outside")
+                             (concatenate 'string (store-root store) "/.git/config")
+                             (disk-path store "git-link/x")))
+         (expect (gap-b-recheck store "link" target)
+                 :to-equal "refusal.outside-workspace")))))
+  (it "resolves a target through staged symlinks, their aliases, and pending deletions"
+    (call-with-temp-store
+     (lambda (store)
+       (flet ((escapes-p (staged path target)
+                (let ((index (make-tx-index)))
+                  (loop for (staged-path state) in staged
+                        do (tx-index-put index staged-path (absent-state) state))
+                  (aitools.store.application:symlink-target-escapes-p
+                   (aitools.store.application::%make-store-view store index) path target))))
+         (put-file store "a/b/file" "x")
+         (sb-posix:symlink "." (disk-path store "up"))
+         (expect (escapes-p '() "l" "up/../secret") :to-be t)
+         (expect (escapes-p (list (list "up" (absent-state))) "l" "up/../secret") :to-be t)
+         (expect (escapes-p (list (list "up" (directory-state))) "l" "up/../secret") :to-be nil)
+         (expect (escapes-p (list (list "up" (file-state "h" #o644))) "l" "up/../secret") :to-be nil)
+         (expect (escapes-p (list (list "new" (symlink-state "."))) "l" "new/../secret") :to-be t)
+         (expect (escapes-p (list (list "new" (symlink-state "."))) "l" "NEW/../secret") :to-be t)
+         (expect (escapes-p (list (list "new" (symlink-state "a/b"))) "l" "new/../secret") :to-be nil))))))
 
 (describe "coverage gap b store intent identities"
   (it "round-trips a device/inode pair and rejects non-canonical forms"

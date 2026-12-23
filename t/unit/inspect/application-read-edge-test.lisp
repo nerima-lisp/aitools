@@ -25,7 +25,7 @@
            (target nil))
       (cl-weave:with-mocked-functions
           (((symbol-function
-             (quote aitools.store.application:view-path-state))
+             (quote aitools.store.application:view-path-kind))
             (lambda (view path)
               (declare (ignore view path))
               (aitools.store.domain:file-state "staged" #o600))))
@@ -38,7 +38,7 @@
            (target nil))
       (cl-weave:with-mocked-functions
           (((symbol-function
-             (quote aitools.store.application:view-path-state))
+             (quote aitools.store.application:view-path-kind))
             (lambda (view path)
               (declare (ignore view path))
               (aitools.store.domain:symlink-state "elsewhere"))))
@@ -173,15 +173,14 @@
             (lambda (store tx &key on-view on-not-found)
               (declare (ignore store tx on-not-found))
               (funcall on-view :mock-view)))
-           ((symbol-function
-             (quote aitools.store.application:view-path-state))
-            (lambda (view path)
-              (declare (ignore view path))
-              (aitools.store.domain:file-state "disk" #o644)))
+           ((symbol-function 'aitools.store.application:view-path-state)
+            (lambda (view path) (declare (ignore view path)) (aitools.store.domain:file-state "disk" #o644)))
+           ((symbol-function 'aitools.store.application:view-path-kind)
+            (lambda (view path) (declare (ignore view path)) (aitools.store.domain:file-state nil #o644)))
            ((symbol-function
              (quote aitools.store.application:tx-record-read/k))
-            (lambda (store tx path &key lock-timeout-ms on-recorded on-not-found on-busy)
-              (declare (ignore store tx path lock-timeout-ms on-recorded on-busy))
+            (lambda (store tx path &key lock-timeout-ms max-bytes on-recorded on-not-found on-busy)
+              (declare (ignore store tx path lock-timeout-ms max-bytes on-recorded on-busy))
               (funcall on-not-found))))
         (multiple-value-bind (kind fields)
             (run-flow #'aitools.inspect.application:info-flow

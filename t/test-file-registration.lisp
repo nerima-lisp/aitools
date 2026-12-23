@@ -2,8 +2,7 @@
 
 (defparameter *test-file-excluded-directories*
   '(("perf/" . "Performance tests use a separate runner.")
-    ("integration/structure-budget-baselines/" . "Structure budget data is loaded by the structure tests.")
-    ("integration/structure-context-allowances/" . "Structure allowance data is loaded by the structure tests.")))
+    ("integration/structure-budget-baselines/" . "Structure budget data is loaded by the structure tests.")))
 
 (defparameter *conditional-test-files*
   '(("unit/process/pidfd-test.lisp" (:and :linux (:or :x86-64 :arm64))

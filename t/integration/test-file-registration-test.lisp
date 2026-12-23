@@ -25,13 +25,13 @@
   (it "excludes fixture, performance, and dynamically loaded baseline directories"
     (expect (%test-file-registration-problems
              '("e2e/fixtures/example.lisp" "integration/a/fixtures/example.lisp"
-               "perf/example.lisp" "integration/structure-budget-baselines/example.lisp"
-               "integration/structure-context-allowances/example.lisp")
+               "perf/example.lisp" "integration/structure-budget-baselines/example.lisp")
              nil nil)
             :to-equal nil)
-    (expect (length (%test-file-registration-problems
-                     '("integration/fixtures-extra/example.lisp") nil nil))
-            :to-equal 1))
+    (dolist (file '("integration/fixtures-extra/example.lisp"
+                    "integration/structure-context-allowances/example.lisp"))
+      (expect (length (%test-file-registration-problems (list file) nil nil))
+              :to-equal 1)))
   (it "matches pidfd files to the same feature condition as their ASD declarations"
     (dolist (path (mapcar #'car *conditional-test-files*))
       (expect (length (%test-file-registration-problems (list path) nil '(:linux :x86-64)))

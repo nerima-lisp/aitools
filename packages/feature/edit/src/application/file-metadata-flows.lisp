@@ -126,7 +126,14 @@ tool creates would be a privilege-escalation surface)."
                                                                                   (aitools.store.domain:symlink-request
                                                                                    path
                                                                                    target)))))
-                                                                                (case (%kind context path)
+                                                                                (case (if (aitools.store.application:symlink-target-escapes-p
+                                                                                           (write-context-view context) path target)
+                                                                                          :escape
+                                                                                          (%kind context path))
+                                                                                  (:escape
+                                                                                   (funcall on-rejected
+                                                                                            "refusal.outside-workspace"
+                                                                                            (%link-message :outside target)))
                                                                                   (:absent (link))
                                                                                   (:symlink
                                                                                    (if (getf options :overwrite)

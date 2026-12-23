@@ -33,7 +33,7 @@
                 #:change-result-path #:change-result-action #:change-result-from
                 #:change-result-before #:change-result-after #:make-change-result #:action-name
                 #:change-diff)
-  (:import-from #:aitools.store.application #:+default-lock-timeout-ms+ #:call-with-tx-view/k #:tx-record-read/k #:path-hash #:view-path-state #:view-read-file #:find-journal-entry #:read-blob #:workspace-state #:store-boundaries #:store-clock)
+  (:import-from #:aitools.store.application #:+default-lock-timeout-ms+ #:call-with-tx-view/k #:tx-record-read/k #:path-hash #:view-path-state #:view-path-kind #:view-read-file #:store-byte-limit-error #:find-journal-entry #:read-blob #:workspace-state #:store-boundaries #:store-clock)
   ;; snapshot-flows.lisp
   (:import-from #:aitools.store.application #:store-state-directory)
   (:import-from #:aitools.kernel.domain #:parse-size #:size-bytes)

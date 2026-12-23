@@ -60,31 +60,35 @@ or a directory ends in ON-ERROR with its repairs."
          (aitools.kernel.domain:flow-continue
           :on-error code message :repairs repairs)))))))
 (aitools.kernel.domain:define-flow
- (record-read/k context target &key on-recorded on-error)
+ (record-read/k context target &key max-bytes on-recorded on-error)
  "With `--tx`, record TARGET's disk state in the tx's read set (a
-path outside the workspace cannot be in it), then call ON-RECORDED ()."
+path outside the workspace cannot be in it), then call ON-RECORDED (). A disk
+file over MAX-BYTES (NIL for no limit) is refused without being read."
  (declare (type function on-recorded on-error))
  (if (and (inspect-context-tx context)
           (file-target-relative target)
           (plusp (length (file-target-relative target))))
-     (tx-record-read/k
-      (inspect-context-store context)
-      (inspect-context-tx context)
-      (file-target-relative target)
-      :lock-timeout-ms (inspect-context-lock-timeout-ms context)
-      :on-recorded (lambda (state)
-                     (declare (ignore state))
-                     (aitools.kernel.domain:flow-continue :on-recorded))
-      :on-not-found (lambda ()
-                      (aitools.kernel.domain:flow-continue
-                       :on-error
-                       "input.not-found"
-                       (format nil "tx ~A does not exist" (inspect-context-tx context))
-                       :repairs
-                       (list (repair "list-tx" "List the open transactions."
-                                     "aitools tx status"))))
-      :on-busy
-      (lambda ()
+     (ecase (handler-case
+                (tx-record-read/k
+                 (inspect-context-store context)
+                 (inspect-context-tx context)
+                 (file-target-relative target)
+                 :lock-timeout-ms (inspect-context-lock-timeout-ms context)
+                 :max-bytes max-bytes
+                 :on-recorded (constantly :recorded)
+                 :on-not-found (constantly :not-found)
+                 :on-busy (constantly :busy))
+              (store-byte-limit-error () :too-large))
+       (:recorded (aitools.kernel.domain:flow-continue :on-recorded))
+       (:not-found
+        (aitools.kernel.domain:flow-continue
+         :on-error
+         "input.not-found"
+         (format nil "tx ~A does not exist" (inspect-context-tx context))
+         :repairs
+         (list (repair "list-tx" "List the open transactions."
+                       "aitools tx status"))))
+       (:busy
         (aitools.kernel.domain:flow-continue
          :on-error
          "environment.busy"
@@ -94,14 +98,24 @@ path outside the workspace cannot be in it), then call ON-RECORDED ()."
           (repair "retry" "Retry once the tx is idle."
                   (command-line context
                                 (list "read" (file-target-argument target)))))))
-     )
+       (:too-large
+        (aitools.kernel.domain:flow-continue
+         :on-error
+         "refusal.too-large"
+         (format nil "~A exceeds archive reader limit" (file-target-argument target))
+         :repairs
+         (list
+          (repair "describe" "Inspect the file."
+                  (command-line context
+                                (list "info" (file-target-argument target))))))))
      (aitools.kernel.domain:flow-continue :on-recorded)))
 (aitools.kernel.domain:define-flow
  (call-with-inspect-file/k boundaries path
-                           &key root tx lock-timeout record on-file on-error)
+                           &key root tx lock-timeout record record-max-bytes on-file on-error)
  "Resolve the inspect context, probe PATH as a readable regular file, and,
-when RECORD (and --tx), record the read before calling ON-FILE (context
-target). The context/readable-file/record chain every single-file flow opens."
+when RECORD (and --tx), record the read, refusing a file over RECORD-MAX-BYTES,
+before calling ON-FILE (context target). The context/readable-file/record chain
+every single-file flow opens."
  (declare (type function on-file on-error))
  (aitools.kernel.domain:flow-call
   (inspect-context-flow boundaries :root root :tx tx :lock-timeout lock-timeout)
@@ -111,7 +125,7 @@ target). The context/readable-file/record chain every single-file flow opens."
      (:on-file (target)
        (if record
            (aitools.kernel.domain:flow-call
-            (record-read/k context target)
+            (record-read/k context target :max-bytes record-max-bytes)
             (:on-recorded ()
               (aitools.kernel.domain:flow-continue :on-file context target))
             (:on-error (code message &key repairs)

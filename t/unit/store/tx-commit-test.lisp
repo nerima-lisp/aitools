@@ -39,7 +39,9 @@
                                         (store-operation io :close-search-directory)
                                         fd))))
                      (tracked-store
-                      (make-store tracked-io (store-root store) "/tmp")))
+                      (make-store tracked-io (store-root store)
+                                  (aitools.store.application:workspace-state-root
+                                   (store-state-directory store)))))
                 (flet ((symlink-index (target &optional (path "link"))
                          (let ((index (make-tx-index)))
                            (tx-index-put index
@@ -53,6 +55,8 @@
                              (list "safe/./child" "link")
                              (list "safe//child" "link")
                              (list "safe/../child" "link")
+                             (list (format nil "bad~Ctarget" (code-char 92)) "link")
+                             (list "C:outside" "link")
                              (list "child" "safe/nested/link")))
                     (let ((opened-before opened)
                           (closed-before closed))
@@ -68,9 +72,7 @@
                        (list nil
                              ""
                              "/outside"
-                             (format nil "bad~Ctarget" (code-char 92))
                              (format nil "bad~Ctarget" (code-char 0))
-                             "C:outside"
                              "safe/../../outside"))
                     (let ((opened-before opened)
                           (closed-before closed)

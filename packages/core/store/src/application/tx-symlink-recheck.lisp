@@ -93,3 +93,55 @@
                                        (car path-target)
                                        (cdr path-target)))
         (funcall checker :finish)))))
+
+(defun %staged-symlink-aliases (view)
+  "VIEW's staged symlink entries by case- and normalization-folded path."
+  (let ((aliases (make-hash-table :test 'equal)))
+    (when (store-view-index view)
+      (dolist (entry (%tx-commit-symlink-entries (store-view-index view)) aliases)
+        (push entry (gethash (%archive-symlink-component-key (tx-path-path entry)) aliases))))
+    aliases))
+
+(defun %staged-alias-target (store path deleted aliases)
+  "The target of a staged symlink that a case- or normalization-insensitive
+file system reaches as PATH, or NIL. DELETED means the tx frees PATH itself."
+  (flet ((identity-of (relative)
+           (nth-value 5 (%io store lstat (%workspace-path store relative)))))
+    (loop for entry in (gethash (%archive-symlink-component-key path) aliases)
+          when (or deleted (equal (identity-of path) (identity-of (tx-path-path entry))))
+            return (entry-state-target (tx-path-staged entry)))))
+
+(defun %view-link-target (view root absolute aliases)
+  "ABSOLUTE's symlink target in VIEW, or NIL. A disk symlink whose deletion is
+staged still counts: a commit applies writes before deletions."
+  (let* ((store (store-view-store view))
+         (relative (and (aitools.kernel.domain:path-inside-p root absolute)
+                        (aitools.kernel.domain:path-relative-to root absolute)))
+         (entry (and relative (%view-entry view relative)))
+         (kind (and entry (entry-state-kind (tx-path-staged entry)))))
+    (case kind
+      (:symlink (entry-state-target (tx-path-staged entry)))
+      ((:file :directory) nil)
+      (t (or (and relative
+                  (plusp (hash-table-count aliases))
+                  (%staged-alias-target store relative (eq kind :absent) aliases))
+             (%disk-link-target store absolute))))))
+
+(defun symlink-target-escapes-p (view path target &key (aliases (%staged-symlink-aliases view)))
+  "True when following a symlink at workspace-relative PATH to TARGET in VIEW
+leaves the workspace or reaches protected metadata. Every symlink on the way is
+resolved as VIEW shows it. A loop leads nowhere, so it does not escape. The
+mktemp area holds links into the workspace, so its store is exempt."
+  (let* ((store (store-view-store view))
+         (root (or (%real-path store (store-root store)) (store-root store)))
+         (absolute (if (and (plusp (length target)) (char= (char target 0) #\/))
+                       target
+                       (join-path (%workspace-path store (parent-relative-path path)) target)))
+         (real (%real-path store absolute
+                           (lambda (candidate) (%view-link-target view root candidate aliases)))))
+    (cond ((or (store-temporary store) (null real)) nil)
+          ((not (aitools.kernel.domain:path-inside-p root real)) t)
+          (t (let ((relative (aitools.kernel.domain:path-relative-to root real)))
+               (and (plusp (length relative))
+                    (%path-violation store relative)
+                    t))))))

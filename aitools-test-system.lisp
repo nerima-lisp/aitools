@@ -93,7 +93,7 @@
                                                            :components
                                                            ((:file "edit")
                                                             (:file "org")
-                                                            (:file "md")
+                                                            (:file "md") (:file "net")
                                                             (:file "store")
                                                             (:file "text") (:file "similarity")))
                                                           (:file "structure-source-scanner-reader" :depends-on ("structure-context-allowances"))

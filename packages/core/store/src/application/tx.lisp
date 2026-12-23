@@ -143,10 +143,11 @@ because each tx op replaces index.json with one rename."
       (aitools.kernel.domain:flow-continue :on-not-found)))
 
 (aitools.kernel.domain:define-flow
-    (tx-record-read/k store tx-id path &key (lock-timeout-ms +default-lock-timeout-ms+)
+    (tx-record-read/k store tx-id path &key (lock-timeout-ms +default-lock-timeout-ms+) max-bytes
                                            on-recorded on-not-found on-busy)
   "The tx read set: record PATH's current disk state in reads.json, replacing
-an earlier record for the same path. ON-RECORDED (entry-state)."
+an earlier record for the same path. ON-RECORDED (entry-state). A file over
+MAX-BYTES (NIL for no limit) signals STORE-BYTE-LIMIT-ERROR and records nothing."
   (declare (type function on-recorded on-not-found on-busy))
   (unless (valid-relative-path-p path)
     (error "tx-record-read/k: ~S is not a workspace-relative path" path))
@@ -154,7 +155,7 @@ an earlier record for the same path. ON-RECORDED (entry-state)."
       (%run-under-tx-locks
        store tx-id lock-timeout-ms
        (lambda ()
-         (let* ((state (workspace-state store path))
+         (let* ((state (workspace-state store path :max-bytes max-bytes))
                 (reads (decode-tx-reads (%read-text-if-exists store (%tx-file store tx-id "reads.json"))))
                 (updated (acons path state (remove path reads :key #'car :test #'string=))))
            (%replace-file store (%tx-file store tx-id "reads.json") (encode-tx-reads updated))

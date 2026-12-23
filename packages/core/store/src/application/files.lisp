@@ -174,9 +174,15 @@ outcome a removal wanted, so succeed."
                (if (char= (char target 0) #\/) "" resolved)
                next-hops nil)))))
 
-(defun %real-path (store absolute)
-  "Resolve symlinks in ABSOLUTE while preserving a missing tail. On failure,
-returns NIL and a second value of :SYMLINK-LOOP or :EMPTY-SYMLINK-TARGET."
+(defun %disk-link-target (store absolute)
+  (multiple-value-bind (kind mode target) (%io store lstat absolute)
+    (declare (ignore mode))
+    (and (eq kind :symlink) target)))
+
+(defun %real-path (store absolute &optional (link-target (lambda (path) (%disk-link-target store path))))
+  "Resolve symlinks in ABSOLUTE while preserving a missing tail; LINK-TARGET
+maps a path to its symlink target or NIL. On failure, returns NIL and a second
+value of :SYMLINK-LOOP or :EMPTY-SYMLINK-TARGET."
   (let ((pending (%path-components absolute))
         (resolved "")
         (hops 0))
@@ -190,22 +196,18 @@ returns NIL and a second value of :SYMLINK-LOOP or :EMPTY-SYMLINK-TARGET."
                                          (or (position #\/ resolved :from-end t)
                                              0))))
                  (t
-                  (let ((candidate
-                          (concatenate 'string resolved "/" component)))
-                    (multiple-value-bind (kind mode target)
-                        (%io store lstat candidate)
-                      (declare (ignore mode))
-                      (if (eq kind :symlink)
-                          (multiple-value-bind (next-pending next-resolved
-                                                next-hops failure)
-                              (%real-path-symlink-step
-                               target pending resolved hops)
-                            (setf pending next-pending
-                                  resolved next-resolved
-                                  hops next-hops)
-                            (when failure
-                              (return-from %real-path (values nil failure))))
-                        (setf resolved candidate))))))))
+                  (let* ((candidate (concatenate 'string resolved "/" component))
+                         (target (funcall link-target candidate)))
+                    (if target
+                        (multiple-value-bind (next-pending next-resolved
+                                              next-hops failure)
+                            (%real-path-symlink-step target pending resolved hops)
+                          (setf pending next-pending
+                                resolved next-resolved
+                                hops next-hops)
+                          (when failure
+                            (return-from %real-path (values nil failure))))
+                        (setf resolved candidate)))))))
     (if (zerop (length resolved)) "/" resolved)))
 
 (defun %absolute-inside-p (directory path)
