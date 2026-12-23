@@ -73,6 +73,15 @@ first, given LEVELS, those open before it."
            (cons level levels))
           (t levels))))
 
+(defun %levels-after-n (text index levels)
+  "The levels still open after the `n` at INDEX, given LEVELS, those open
+before it. After (N+1)/2 backslashes it is a line break in the text that holds
+strings of level N, and no string of that text spans lines."
+  (let ((escapes (%escapes-before text index)))
+    (if (= (logcount escapes) 1)
+        (member-if (lambda (level) (< level (1- (* 2 escapes)))) levels)
+        levels)))
+
 (defun %url-authority-end (text start levels)
   "The end of the URL authority at START, inside open strings of LEVELS. Only
 the first quote that could close a string is tried for each level: when JSON
@@ -110,6 +119,7 @@ masked text scans as the original did."
           do (let ((char (schar text index)) (next (1+ index)))
                (cond ((char= char #\Newline) (setf levels '()))
                      ((char= char #\") (setf levels (%levels-after-quote text index levels)))
+                     ((char= char #\n) (setf levels (%levels-after-n text index levels)))
                      ((and (char= char #\:)
                            (search "://" text :start2 index :end2 (min (length text) (+ index 3))))
                       (let ((span (%url-password-span text (+ index 3) levels)))

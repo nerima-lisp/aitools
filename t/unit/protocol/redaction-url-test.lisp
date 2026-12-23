@@ -91,6 +91,22 @@ PRH"))
       (expect (count-if (lambda (password) (find #\" password)) passwords) :to-be-greater-than 0)
       (expect (%url-document-failures passwords) :to-equal '())))
 
+  (it-each (("a
+\"open
+Pab\",\"cdH" "a
+\"open
+PRH")
+            ("(\"open
+Pab\",\"cdH" "(\"open
+PRH"))
+      "masks a password on the line after an unclosed quote, in 0 to 2 JSON strings: ~S"
+      (template masked)
+    (loop repeat 3
+          for text = (%url-text template) then (format nil "{\"log\":~A}" (%json-string text))
+          for expected = (%url-text masked) then (format nil "{\"log\":~A}" (%json-string expected))
+          do (expect (multiple-value-list (redact-secrets text)) :to-equal (list expected 1))
+             (expect (multiple-value-list (redact-secrets expected)) :to-equal (list expected 0))))
+
   (it "leaves documents without a password as they are"
     (dolist (document (%url-documents "http://localhost:8080"))
       (expect (multiple-value-list (redact-secrets document)) :to-equal (list document 0))))
