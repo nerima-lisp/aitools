@@ -41,7 +41,8 @@
   (it-each (("a parent step taken from a symlinked directory" "." "up" "up/../secret")
             ("a symlink that points outside" "../secret" "out" "out")
             ("a symlink into git metadata" ".git" "g" "g/config")
-            ("a parent step past the root" nil nil "../secret"))
+            ("a parent step past the root" nil nil "../secret")
+            ("a symlink loop" "loop" "loop" "loop/x"))
       "refuses ~A"
       (label first-target first-link target)
     (declare (ignore label))
@@ -104,3 +105,37 @@
          (expect (run "touch" (list file)) :to-be :ok)
          (expect (run "chmod" (list file) :mode "640") :to-be :ok)
          (expect (absolute-mode file) :to-be #o640))))))
+
+(describe "aitools link over a symlink replaced in the same tx"
+  (it "accepts a path through a symlink that pointed outside before the tx replaced it"
+    (dolist (route '(:direct :tx))
+      (call-with-edit-workspace
+       (lambda ()
+         (put "dir/b.txt" "b")
+         (sb-posix:symlink "../secret" (disk "out"))
+         (let ((tx (and (eq route :tx) (begin-tx))))
+           (flet ((link-to (target link &rest options)
+                    (if tx
+                        (apply #'run-in tx "link" (list target link) options)
+                        (apply #'run "link" (list target link) options))))
+             (expect (link-to "dir" "out" :overwrite t
+                              :expect-hash (list (aitools.kernel.domain:content-hash
+                                                (aitools.text.domain:encode-utf8 "../secret"))))
+                     :to-be :ok)
+             (expect (link-to "out/b.txt" "l2") :to-be :ok))
+           (when tx
+             (expect (commit-tx tx) :to-be :committed))
+           (expect (sb-posix:readlink (disk "l2")) :to-equal "out/b.txt")))))))
+
+(describe "aitools link over a symlink deleted in the same tx"
+  (it "still refuses a path through it, since a commit writes before it deletes"
+    (call-with-edit-workspace
+     (lambda ()
+       (sb-posix:symlink "../secret" (disk "out"))
+       (let ((tx (begin-tx)))
+         (expect (run-in tx "rm" '("out") :expect-hash
+                         (list (aitools.kernel.domain:content-hash
+                                (aitools.text.domain:encode-utf8 "../secret"))))
+                 :to-be :ok)
+         (with-error (code) (run-in tx "link" '("out/b.txt" "l2"))
+           (expect code :to-equal "refusal.outside-workspace")))))))

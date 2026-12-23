@@ -63,7 +63,8 @@ or a directory ends in ON-ERROR with its repairs."
  (record-read/k context target &key max-bytes on-recorded on-error)
  "With `--tx`, record TARGET's disk state in the tx's read set (a
 path outside the workspace cannot be in it), then call ON-RECORDED (). A disk
-file over MAX-BYTES (NIL for no limit) is refused without being read."
+file over MAX-BYTES (NIL for no limit) is refused without being read, unless the
+tx has it staged: the command then applies its limit to the staged content."
  (declare (type function on-recorded on-error))
  (if (and (inspect-context-tx context)
           (file-target-relative target)

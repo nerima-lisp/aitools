@@ -147,7 +147,10 @@ because each tx op replaces index.json with one rename."
                                            on-recorded on-not-found on-busy)
   "The tx read set: record PATH's current disk state in reads.json, replacing
 an earlier record for the same path. ON-RECORDED (entry-state). A file over
-MAX-BYTES (NIL for no limit) signals STORE-BYTE-LIMIT-ERROR and records nothing."
+MAX-BYTES (NIL for no limit) signals STORE-BYTE-LIMIT-ERROR and records nothing,
+unless the tx has PATH staged: the read is then answered by the staged state and
+the commit check compares the disk with `base`, so the earlier record is dropped
+and ON-RECORDED receives NIL."
   (declare (type function on-recorded on-not-found on-busy))
   (unless (valid-relative-path-p path)
     (error "tx-record-read/k: ~S is not a workspace-relative path" path))
@@ -155,10 +158,14 @@ MAX-BYTES (NIL for no limit) signals STORE-BYTE-LIMIT-ERROR and records nothing.
       (%run-under-tx-locks
        store tx-id lock-timeout-ms
        (lambda ()
-         (let* ((state (workspace-state store path :max-bytes max-bytes))
+         (let* ((state (handler-case (workspace-state store path :max-bytes max-bytes)
+                         (store-byte-limit-error (condition)
+                           (unless (tx-index-find (nth-value 1 (%load-tx store tx-id)) path)
+                             (error condition)))))
                 (reads (decode-tx-reads (%read-text-if-exists store (%tx-file store tx-id "reads.json"))))
-                (updated (acons path state (remove path reads :key #'car :test #'string=))))
-           (%replace-file store (%tx-file store tx-id "reads.json") (encode-tx-reads updated))
+                (others (remove path reads :key #'car :test #'string=)))
+           (%replace-file store (%tx-file store tx-id "reads.json")
+                          (encode-tx-reads (if state (acons path state others) others)))
            (lambda () (aitools.kernel.domain:flow-continue :on-recorded state))))
        :workspace nil)
     (:on-busy ()

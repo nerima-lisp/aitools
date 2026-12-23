@@ -130,18 +130,22 @@ staged still counts: a commit applies writes before deletions."
 (defun symlink-target-escapes-p (view path target &key (aliases (%staged-symlink-aliases view)))
   "True when following a symlink at workspace-relative PATH to TARGET in VIEW
 leaves the workspace or reaches protected metadata. Every symlink on the way is
-resolved as VIEW shows it. A loop leads nowhere, so it does not escape. The
+resolved as VIEW shows it. A loop leads nowhere, so it does not escape; the
+second value then names why TARGET cannot be resolved, else NIL. The
 mktemp area holds links into the workspace, so its store is exempt."
   (let* ((store (store-view-store view))
          (root (or (%real-path store (store-root store)) (store-root store)))
          (absolute (if (and (plusp (length target)) (char= (char target 0) #\/))
                        target
-                       (join-path (%workspace-path store (parent-relative-path path)) target)))
-         (real (%real-path store absolute
-                           (lambda (candidate) (%view-link-target view root candidate aliases)))))
-    (cond ((or (store-temporary store) (null real)) nil)
-          ((not (aitools.kernel.domain:path-inside-p root real)) t)
-          (t (let ((relative (aitools.kernel.domain:path-relative-to root real)))
-               (and (plusp (length relative))
-                    (%path-violation store relative)
-                    t))))))
+                       (join-path (%workspace-path store (parent-relative-path path)) target))))
+    (multiple-value-bind (real failure)
+        (%real-path store absolute
+                    (lambda (candidate) (%view-link-target view root candidate aliases)))
+      (values
+       (cond ((or (store-temporary store) (null real)) nil)
+             ((not (aitools.kernel.domain:path-inside-p root real)) t)
+             (t (let ((relative (aitools.kernel.domain:path-relative-to root real)))
+                  (and (plusp (length relative))
+                       (%path-violation store relative)
+                       t))))
+       failure))))

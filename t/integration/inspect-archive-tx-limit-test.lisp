@@ -61,3 +61,48 @@ byte over the limit; UNBOUNDED-READS returns how often it was read without one."
          (expect (funcall unbounded-reads) :to-be 0)
          (expect (aitools.protocol.application:command-result-kind result) :to-be :error)
          (expect (getf fields :code) :to-equal "refusal.too-large"))))))
+
+(defun %run-archive-flow (flow boundaries arguments workspace tx)
+  (aitools.protocol.application:command-result-kind
+   (aitools.protocol.application:call-with-command-result/k
+    (lambda (&rest continuations)
+      (apply flow boundaries (append arguments (list :root workspace :tx tx) continuations))))))
+
+(describe "archive commands on a small staged archive over an oversized disk file"
+  (it "answers from the staged archive and keeps no read record of the disk file"
+    (aitools.test.support:with-workspace (workspace state)
+      (declare (ignore state))
+      (let* ((file (string-right-trim "/" (ws-file workspace "big.zip" (zip-of "old.txt" "o"))))
+             (store (open-store workspace))
+             (tx (begin-tx store))
+             (boundaries (aitools.inspect.composition::make-inspect-dependencies
+                          :workspace-host (aitools.workspace.infrastructure:make-host-workspace-boundaries)
+                          :text-source (aitools.text.infrastructure:make-host-text-source)
+                          :open-store (constantly store)
+                          :state-directory-function (constantly nil))))
+        (flet ((run-read (entry)
+                 (%run-archive-flow #'aitools.inspect.application:archive-read-flow
+                                    boundaries (list file entry) workspace tx)))
+          (expect (run-read "old.txt") :to-be :ok)
+          (aitools.store.application:tx-stage/k
+           store tx (list "test")
+           (lambda (view commit reject)
+             (declare (ignore view reject))
+             (funcall commit (list (aitools.store.domain:write-file-request
+                                    "big.zip" (zip-of "a.txt" "staged")))))
+           :on-staged (lambda (tx-op results) (declare (ignore results)) tx-op)
+           :on-rejected (lambda (code &rest rest) (declare (ignore rest)) (fail code))
+           :on-not-found (lambda () (fail "tx not found"))
+           :on-busy (lambda () (fail "busy")))
+          (sb-posix:truncate file (1+ aitools.text.domain:+archive-max-input-bytes+))
+          (expect (run-read "a.txt") :to-be :ok)
+          (expect (%run-archive-flow #'aitools.inspect.application:archive-list-flow
+                                     boundaries (list file) workspace tx)
+                  :to-be :ok)
+          (aitools.store.application:tx-status/k
+           store tx
+           :on-status (lambda (status)
+                        (expect (aitools.store.application::tx-status-stale-reads status) :to-be nil)
+                        (expect (aitools.store.application::tx-status-drift status)
+                                :to-equal '("big.zip")))
+           :on-not-found (lambda () (fail "tx not found"))))))))
