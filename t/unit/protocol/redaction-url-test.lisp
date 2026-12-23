@@ -35,9 +35,10 @@ several line breaks and indents, each also held as a string in 1 and 2 objects."
                      collect text
                      do (setf text (format nil "{\"m\":~A,\"c\":\"dev@example.com\"}" (%json-string text))))))
 
-(defun %generated-passwords (count)
-  "COUNT passwords of 1 to 12 characters, the same ones on every run."
-  (let ((state 20261223) (alphabet "\"\\,:{}[]@ab1"))
+(defun %generated-passwords (count &optional (alphabet "\"\\,:{}[]@ab1"))
+  "COUNT passwords of 1 to 12 characters from ALPHABET, the same ones on every
+run."
+  (let ((state 20261223))
     (flet ((next (limit)
              (setf state (mod (+ (* state 1103515245) 12345) 2147483648))
              (mod (ash state -16) limit)))
@@ -108,10 +109,69 @@ PRH"))
              (expect (multiple-value-list (redact-secrets expected)) :to-equal (list expected 0))))
 
   (it "leaves documents without a password as they are"
-    (dolist (document (%url-documents "http://localhost:8080"))
-      (expect (multiple-value-list (redact-secrets document)) :to-equal (list document 0))))
+    (dolist (url '("http://localhost:8080" "http://localhost:8080/@vite/client" "http://localhost:8080/?m=dev@example.com"))
+      (dolist (document (%url-documents url))
+        (expect (multiple-value-list (redact-secrets document)) :to-equal (list document 0)))))
 
   (it "fails for a scanner that ignores the backslashes before a quote"
     (cl-weave:with-mocked-functions
         (((symbol-function 'aitools.protocol.domain::%quote-level) (constantly 0)))
       (expect (%url-document-failures (%generated-passwords 500)) :not :to-equal '()))))
+
+(describe "aitools.protocol.domain URL passwords that hold a slash, question mark, or hash"
+  (it-each (("Pab/cdH" "PRH")
+            ("Pab?cdH" "PRH")
+            ("Pab#cdH" "PRH")
+            ("P/abH" "PRH")
+            ("P#abH" "PRH")
+            ("P8080a/bH" "PRH")
+            ("P123456/abH" "PRH")
+            ("P$ecret/abH" "PRH")
+            ("P{ab/cdH" "PRH")
+            ("P\"ab/cd\"H" "PRH")
+            ("Pab/c@dH" "PRH")
+            ("Pab/cdH?m=dev@example.com" "PRH?m=dev@example.com")
+            ("redis://:ab/cdH" "redis://:RH")
+            ("see http://h:x/y,Pab/cdH" "see http://h:x/y,PRH")
+            ("{\"url\":\"Pab/cdH\",\"c\":\"dev@example.com\"}"
+             "{\"url\":\"PRH\",\"c\":\"dev@example.com\"}"))
+      "masks the whole password of ~S, and nothing more on a second pass"
+      (template masked)
+    (let ((text (%url-text template)) (expected (%url-text masked)))
+      (expect (multiple-value-list (redact-secrets text)) :to-equal (list expected 1))
+      (expect (multiple-value-list (redact-secrets expected)) :to-equal (list expected 0))))
+
+  (it "masks exactly the password in nested JSON"
+    (let ((passwords (mapcar (lambda (tail) (format nil "x~A" tail))
+                             (%generated-passwords 500 "\"\\,{}[]ab1/?#"))))
+      (expect (count-if (lambda (password) (find-if (lambda (char) (find char "/?#")) password)) passwords)
+              :to-be-greater-than 0)
+      (expect (%url-document-failures passwords) :to-equal '())))
+
+  (it-each (("http://localhost:8080/users/dev@example.com")
+            ("http://localhost:5173/@vite/client")
+            ("http://localhost:8080?m=dev@example.com")
+            ("http://localhost:8080#dev@example.com")
+            ("http://[::1]:8080/@vite/client")
+            ("https://example.com/a:b/dev@example.com")
+            ("oci://localhost:5000/app@sha256:0123")
+            ("mongodb://a:27017,b:27017/db?m=dev@example.com")
+            ("ssh://git@example.com:org/repo.git@v1")
+            ("file://C:/Users/dev@example.com")
+            ("http://localhost:$PORT/@vite/client")
+            ("http://localhost:$port/@vite/client")
+            ("http://localhost:${PORT:-80}/@vite/client")
+            ("http://localhost:$(port)/@vite/client")
+            ("http://localhost:#{port}/@vite/client")
+            ("http://localhost:{port}/@vite/client")
+            ("http://localhost:<port>/@vite/client")
+            ("http://localhost:PORT/@vite/client")
+            ("http://localhost:%d/@vite/client")
+            ("http://localhost:*/@vite/client")
+            ("'http://localhost:'+port+'/@vite/client'")
+            ("[a](http://localhost:8080),[b](/users/dev@example.com)")
+            ("http://h:x/y http://localhost:8080/@vite/client")
+            ("{\"url\":\"http://h:x/y\",\"c\":\"dev@example.com\"}"))
+      "does not take a port and a later at sign for a password: ~S"
+      (text)
+    (expect (multiple-value-list (redact-secrets text)) :to-equal (list text 0))))

@@ -82,30 +82,77 @@ strings of level N, and no string of that text spans lines."
         (member-if (lambda (level) (< level (1- (* 2 escapes)))) levels)
         levels)))
 
-(defun %url-authority-end (text start levels)
-  "The end of the URL authority at START, inside open strings of LEVELS. Only
-the first quote that could close a string is tried for each level: when JSON
-does not continue after it, the text is not JSON at that level."
-  (declare (type simple-string text) (type fixnum start))
+(defun %url-part-end (text start limit levels delimiters)
+  "The end of the URL part at START, inside open strings of LEVELS: LIMIT, or
+the first blank, character of DELIMITERS, or quote that closes a string before
+it. Only the first quote that could close a string is tried for each level:
+when JSON does not continue after it, the text is not JSON at that level."
+  (declare (type simple-string text) (type fixnum start limit))
   (loop with open = levels
-        for index of-type fixnum from start below (length text)
+        for index of-type fixnum from start below limit
         for char = (schar text index)
-        do (cond ((or (find char "/?#") (%blank-char-p char)) (return index))
+        do (cond ((or (find char delimiters) (%blank-char-p char)) (return index))
                  ((char= char #\")
                   (let ((level (%quote-level (%escapes-before text index))))
                     (when (member level open)
                       (when (%json-continues-after-quote-p text index) (return index))
                       (setf open (remove level open))))))
-        finally (return (length text))))
+        finally (return limit)))
+
+(defun %port-placeholder-p (word)
+  "True when WORD stands for a port in a template or in source code: `$PORT`,
+`${port}`, `{}`, `<port>`, `%d`, `*`, or a quote that ends a string literal."
+  (let ((size (length word)))
+    (flet ((starts-with-p (prefix)
+             (and (>= size (length prefix)) (string= prefix word :end2 (length prefix)))))
+      (or (member word '("port" "*" "%d" "%i" "%s" "%u" "%v") :test #'string-equal)
+          (some #'starts-with-p '("${" "$(" "%("))
+          (and (> size 1)
+               (or (member (list (char word 0) (char word (1- size))) '((#\{ #\}) (#\< #\>) (#\[ #\])) :test #'equal)
+                   (and (find (char word 0) "\"'`") (find (char word 1) "+.,);&"))
+                   (and (char= (char word 0) #\$)
+                        (every (lambda (char) (or (alphanumericp char) (char= char #\_))) (subseq word 1))
+                        (or (notany #'lower-case-p word) (search "port" word :test #'char-equal)))))))))
+
+(defun %host-and-port-p (text start colon end)
+  "True when the URL authority TEXT[START,END) can be a host and a port around
+COLON. END is the index of the `/`, `?`, or `#` after it."
+  (let* ((from (1+ colon))
+         (digits-end (or (position-if-not #'digit-char-p text :start from :end end) end)))
+    (or (char= (char text start) #\[)
+        (and (<= 1 (- digits-end from) 5)
+             (or (= digits-end end) (find (char text digits-end) ",;)]}>|\"'`\\")))
+        (and (= from end)
+             (or (and (char= (char text end) #\/) (= (- colon start) 1))
+                 (eql (mismatch "#{" text :start2 end) 2)))
+        (%port-placeholder-p (subseq text from end)))))
+
+(defun %delimited-password-span (text start authority-end levels)
+  "The bounds of a password that holds the `/`, `?`, or `#` at AUTHORITY-END,
+or NIL. Only a port can follow the colon of a URL without a password, so any
+other text there starts a password, which ends before an `@` of the same URL."
+  (let ((colon (position #\: text :start start :end authority-end)))
+    (when (and colon
+               (< authority-end (length text))
+               (find (char text authority-end) "/?#")
+               (not (%host-and-port-p text start colon authority-end)))
+      (let* ((next-url (or (search "://" text :start2 authority-end) (length text)))
+             (at (position #\@ text :start authority-end
+                                    :end (%url-part-end text start next-url levels ""))))
+        (when at
+          (cons (1+ colon)
+                (position #\@ text :start at
+                                   :end (%url-part-end text at (length text) levels "/?#")
+                                   :from-end t)))))))
 
 (defun %url-password-span (text start levels)
   "The bounds (START . END) of the password in the URL authority at START, or
 NIL when it has none."
-  (let* ((end (%url-authority-end text start levels))
+  (let* ((end (%url-part-end text start (length text) levels "/?#"))
          (at (position #\@ text :start start :end end :from-end t))
          (colon (and at (position #\: text :start start :end at))))
-    (when (and colon (< (1+ colon) at))
-      (cons (1+ colon) at))))
+    (cond ((null at) (%delimited-password-span text start end levels))
+          ((and colon (< (1+ colon) at)) (cons (1+ colon) at)))))
 
 (defun %collect-url-password-spans (text spans)
   "Add the bounds of every URL password in TEXT to SPANS. The scan resumes at
