@@ -72,7 +72,7 @@
           (expect code :to-equal "input.not-found")
           (expect message :to-equal "missing.txt does not exist")
           (expect (repair-commands keys)
-                  :to-equal (list "aitools find missing.txt")))
+                  :to-equal (list (format nil "aitools --root ~A find missing.txt" *root*))))
         (expect-unchanged before)))))
   (it "refuses to insert into a binary target without changing it"
     (call-with-edit-workspace (lambda () (put "bad.bin" (octet-vector 97 0 98))
@@ -172,7 +172,7 @@
           (expect code :to-equal "input.not-found")
           (expect message :to-equal "src/missing.txt does not exist")
           (expect (repair-commands keys)
-                  :to-equal '("aitools find missing.txt")))
+                  :to-equal (list (format nil "aitools --root ~A find missing.txt" *root*))))
         (expect-unchanged before)))))
 
   (it "uses the injected edit clock for --newer durations"

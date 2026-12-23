@@ -1,7 +1,7 @@
 (in-package #:aitools.edit.application)
 
 (aitools.kernel.domain:define-flow
- (%run-resolved boundaries write-plan workspace-root hash-entries expect-count lock-timeout-ms dry-run tx command-line no-diff diff-limit &key on-ok on-error)
+ (%run-resolved boundaries write-plan workspace-root hash-entries expect-count lock-timeout-ms dry-run tx command-line no-diff diff-limit &key root on-ok on-error)
  (let* ((host (cl-boundary-kit:boundary-context-require boundaries :workspace-host))
         (workspace-store
          (funcall (cl-boundary-kit:boundary-context-require boundaries :open-store)
@@ -40,7 +40,7 @@
                                (%record-options write-plan paths)))
                 (extra '()))
            (aitools.kernel.domain:flow-call
-            (%run-write-operation/k boundaries store write-plan workspace-root workspace-store hash-entries paths area temporary-root command-line expect-count lock-timeout-ms dry-run tx argv extra no-diff diff-limit)
+            (%run-write-operation/k boundaries store write-plan workspace-root workspace-store hash-entries paths area temporary-root command-line expect-count lock-timeout-ms dry-run tx argv extra no-diff diff-limit :root root)
             (:on-ok (result)
               (aitools.kernel.domain:flow-continue :on-ok result))
             (:on-error (code message &key candidates diagnostics conflicts repairs path)

@@ -71,7 +71,7 @@
       (t
        (default-repairs code command
                         (append (command-words command) (list path))
-                        path)))))
+                        :path path)))))
 
 (defun %format-document (format document value comment-count serializer)
   (declare (ignore document comment-count))

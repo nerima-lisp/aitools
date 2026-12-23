@@ -63,7 +63,7 @@ it reports the count it selected as `expect_count` instead."
                                                                      (lambda
                                                                          (workspace-root)
                                                                        (aitools.kernel.domain:flow-call
-                                                                        (%run-resolved boundaries write-plan workspace-root hash-entries expect-count lock-timeout-ms dry-run tx command-line no-diff diff-limit)
+                                                                        (%run-resolved boundaries write-plan workspace-root hash-entries expect-count lock-timeout-ms dry-run tx command-line no-diff diff-limit :root root)
                                                                         (:on-ok
                                                                          (fields)
                                                                          (aitools.kernel.domain:flow-continue
@@ -95,9 +95,8 @@ it reports the count it selected as `expect_count` instead."
                                                                             code
                                                                             command
                                                                             argv
-                                                                            (or
-                                                                             path
-                                                                             display-path)))))))))
+                                                                            :path (or path display-path)
+                                                                            :root root))))))))
     (:on-error (code message repairs)
                (aitools.kernel.domain:flow-continue :on-error
                                                     code
@@ -107,4 +106,5 @@ it reports the count it selected as `expect_count` instead."
                                                         (default-repairs code
                                                                          command
                                                                          argv
-                                                                         display-path)))))))
+                                                                         :path display-path
+                                                                         :root root)))))))

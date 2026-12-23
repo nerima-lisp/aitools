@@ -161,3 +161,29 @@
                             (list "aitools" "schema" "--format=JSON")))
           (expect (result (function aitools/cli::%parse-argv-preserving-document-format) argv)
                   :to-equal (result (function cl-cli:parse-argv) argv))))))))
+
+(describe "the find repair of a write to a missing path"
+  (it "finds the file from a directory outside the workspace"
+    (call-with-cli-workspace
+     (lambda ()
+       (put "src/real.txt" "x")
+       (put "lib/other.txt" "x")
+       (call-in-directory
+        (concatenate 'string *root* "/..")
+        (lambda ()
+          (dolist (options '(() ("--dry-run")))
+            (multiple-value-bind (code envelope) (apply #'run-aitools "rm" (disk "lib/real.txt") options)
+              (expect code :to-be 1)
+              (expect (envelope-value envelope "error" "code") :to-equal "input.not-found")
+              (expect (first-repair-command envelope) :to-equal (typed-command-line "find" "real.txt"))))
+          (multiple-value-bind (code envelope) (run-aitools "find" "real.txt")
+            (expect code :to-be 0)
+            (expect (envelope-value envelope "total") :to-be 1)))))))
+
+  (it "quotes the root and leaves it out when none was given"
+    (flet ((find-command (&rest keys)
+             (getf (first (apply #'aitools.edit.application:default-repairs "input.not-found" "rm" '("rm" "d/no such")
+                                 :path "d/no such" keys))
+                   :command)))
+      (expect (find-command :root "/w x") :to-equal "aitools --root '/w x' find 'no such'")
+      (expect (find-command) :to-equal "aitools find 'no such'"))))

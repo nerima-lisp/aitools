@@ -1,7 +1,7 @@
 (in-package #:aitools.edit.application)
 
 (aitools.kernel.domain:define-flow
-  (%run-write-operation/k boundaries store write-plan workspace-root workspace-store hash-entries paths area temporary-root command-line expect-count lock-timeout-ms dry-run tx argv extra no-diff diff-limit &key on-ok on-error)
+  (%run-write-operation/k boundaries store write-plan workspace-root workspace-store hash-entries paths area temporary-root command-line expect-count lock-timeout-ms dry-run tx argv extra no-diff diff-limit &key root on-ok on-error)
   (labels ((rejected (code message &key candidates diagnostics conflicts repairs path)
              (if path
                  (aitools.kernel.domain:flow-continue
@@ -104,7 +104,8 @@
                                                  code
                                                  (write-plan-command write-plan)
                                                  argv
-                                                 path)))))))
+                                                 :path path
+                                                 :root root)))))))
                :replayable (write-plan-replayable write-plan)
                :lock-timeout-ms lock-timeout-ms)
              (:on-staged (tx-op results)
@@ -150,7 +151,8 @@
                                                  code
                                                  (write-plan-command write-plan)
                                                  argv
-                                                 path)))))))
+                                                 :path path
+                                                 :root root)))))))
                :lock-timeout-ms lock-timeout-ms
                :dry-run dry-run
                :precommit-check (write-plan-precommit-check write-plan))

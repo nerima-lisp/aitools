@@ -123,10 +123,12 @@ selection itself, and a stale --expect-count would fail it again. Words after
                (list "--dry-run")
                (and separator (subseq argv separator)))))))
 
-(defun default-repairs (code command argv &optional path)
+(defun default-repairs (code command argv &key path root)
   "The repairs of a write error CODE without its own. ARGV is the command as
-typed after the program name (or its canonical argv)."
-  (let ((path (and path (aitools.protocol.domain:shell-quote path))) (basename (and path (aitools.protocol.domain:shell-quote (aitools.workspace.domain:path-basename path))))
+typed after the program name (or its canonical argv). ROOT is the global
+`--root` value, or NIL."
+  (let ((path (and path (aitools.protocol.domain:shell-quote path)))
+        (basename (and path (aitools.workspace.domain:path-basename path)))
         (schema
          (repair "inspect-schema"
                  "Show this command's arguments and rules."
@@ -176,7 +178,7 @@ typed after the program name (or its canonical argv)."
              (list
               (repair "find"
                       "Look for the path."
-                      (format nil "aitools find ~A" basename)))
+                      (command-line (append (when root (list "--root" root)) (list "find" basename)))))
              (list schema)))
         ((string= code "refusal.outside-workspace")
          (list

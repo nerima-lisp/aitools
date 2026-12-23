@@ -29,7 +29,7 @@ commands."
               :conflicts
               conflicts
               :repairs
-              (or repairs (default-repairs code name argv path)))))
+              (or repairs (default-repairs code name argv :path path :root root)))))
      (if (string= name "mktemp")
          (aitools.kernel.domain:flow-call
            (mktemp-flow boundaries options :root root)
