@@ -37,9 +37,7 @@
                 (aitools.kernel.domain:flow-continue :on-error "input.not-found"
                   (format nil "~A is not a readable file" path)
                   :repairs (list (repair "find-path" "Look for the file by name."
-                                    (command-line
-                                     (list "aitools" "find"
-                                           (aitools.workspace.domain:path-basename absolute)))))))
+                                    (%find-path-command session absolute)))))
               (:on-binary ()
                 (aitools.kernel.domain:flow-continue :on-error "input.unsupported-format"
                   (format nil "~A is a binary file" path)
@@ -62,7 +60,8 @@
                           (list (command-line
                                  (append (list "aitools") (when root (list "--root" root)) (list "code" "outline" path
                                        "--offset" (princ-to-string (+ offset limit))
-                                       "--limit" (princ-to-string limit)))))))
+                                       "--limit" (princ-to-string limit))
+                                  (when tx (list "--tx" tx)))))))
                       (aitools.kernel.domain:flow-continue :on-ok
                         (%result-fields fields)))))))))
     (:on-error (code message &key repairs)
@@ -106,7 +105,7 @@ on the pool, EMIT receiving (relative-path result) in path order."
            nil)
    :on-error (lambda (reason scan-path)
                (aitools.kernel.domain:flow-call
-                 (scan-error command reason scan-path)
+                 (scan-error session command reason scan-path)
                  (:on-error (code message &key repairs)
                    (aitools.kernel.domain:flow-continue
                      :on-error code message :repairs repairs))))

@@ -6,9 +6,10 @@
 ;;;; options, and file reads with the binary check.
 (in-package #:aitools.search.application)
 
-(defstruct (session (:constructor %make-session (boundaries root overlay view staged)) (:copier nil) (:predicate nil))
+(defstruct (session (:constructor %make-session (boundaries root root-argument overlay view staged)) (:copier nil) (:predicate nil))
   (boundaries nil :read-only t)
   (root nil :read-only t)
+  (root-argument nil :read-only t)
   (overlay nil :read-only t)
   ;; The tx's STORE-VIEW and its staged states (relative path ->
   ;; ENTRY-STATE), or NIL outside a tx.
@@ -106,8 +107,15 @@ ON-ERROR. SKIP-LARGER-THAN is a size string; NEWER is a path or duration."
    :on-options (lambda (options)
                  (aitools.kernel.domain:flow-continue :on-options options))))
 
+(defun %find-path-command (session path)
+  "The command that looks for PATH's file name under the root SESSION was
+opened with."
+  (let ((root (session-root-argument session)))
+    (command-line "aitools" (when root (list "--root" root))
+                  "find" (aitools.workspace.domain:path-basename path))))
+
 (aitools.kernel.domain:define-flow
-    (scan-error command reason path &key on-error)
+    (scan-error session command reason path &key on-error)
   "Report a scan start rejected by workspace scan."
   (ecase reason
     (:outside-root
@@ -119,5 +127,4 @@ ON-ERROR. SKIP-LARGER-THAN is a size string; NEWER is a path or duration."
      (aitools.kernel.domain:flow-continue :on-error "input.not-found"
       (format nil "~A does not exist" path)
       :repairs (list (repair "find-path" "Look for the path by name."
-                             (command-line (list "aitools" "find"
-                                                 (aitools.workspace.domain:path-basename path)))))))))
+                             (%find-path-command session path)))))))

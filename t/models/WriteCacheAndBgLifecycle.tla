@@ -12,10 +12,11 @@ EXTENDS Naturals, TLC
 \*    - An edit made by a program other than aitools while a record is pending is outside this model.
 \* 2. POSIX process-group background job (`bg`) lifecycle under leader exit, surviving descendants,
 \*    and OS PID wraparound:
-\*    - Preserves stopping surviving process-group descendants (-pid) after the leader writes bg/<id>.exit
-\*      (POSIX guarantees numeric pid cannot be reused by the kernel while any member of pgid == pid lives),
-\*      while preventing `bg status` or `bg stop` from treating a reused PID (different kernel start_time
-\*      after full group exit) as running or signaling it.
+\*    - A job whose bg/<id>.exit exists, or whose pid has another kernel start_time, is not running, and a
+\*      `bg stop` that starts then sends no signal, even when descendants survive.
+\*    - A `bg stop` that confirmed the leader at its start signals process group -pid until the group is
+\*      empty, up to SIGKILL after --grace, even when the leader exits first. POSIX guarantees the kernel
+\*      does not reuse a numeric pid while any member of pgid == pid lives; a reused pid is never signaled.
 
 CONSTANTS
   MaxVer,
@@ -42,10 +43,15 @@ VARIABLES
   bgDescendantAlive, \* TRUE while a non-leader child in pgid == pid remains alive
   osPidState,        \* "bg_leader" | "dead" | "reused_other_session"
   osPidStart,        \* Start generation of current process at numeric pid (0, 1, or 2)
-  wrongSignalSent    \* TRUE if bg stop ever signaled "reused_other_session"
+  stopPhase,         \* "idle" | "term" | "grace" | "kill" | "done" | "refused"
+  stopSawLeader,     \* TRUE if no .exit existed and the leader was alive when bg stop started
+  wrongSignalSent    \* TRUE if bg stop signaled "reused_other_session" or signaled without stopSawLeader
 
-vars == <<diskVer, lockHolder, cacheVer, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer, unsettledReleases,
-          bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
+cacheVars == <<diskVer, lockHolder, cacheVer, expectedVer, intentState, intentTargetVer,
+               pendingState, pendingTargetVer, unsettledReleases>>
+stopVars == <<stopPhase, stopSawLeader, wrongSignalSent>>
+bgVars == <<bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, stopVars>>
+vars == <<cacheVars, bgVars>>
 
 Init ==
   /\ diskVer = 1
@@ -62,6 +68,8 @@ Init ==
   /\ bgDescendantAlive \in {FALSE, TRUE}
   /\ osPidState = "bg_leader"
   /\ osPidStart = 1
+  /\ stopPhase = "idle"
+  /\ stopSawLeader = FALSE
   /\ wrongSignalSent = FALSE
 
 ExternalWrite ==
@@ -69,15 +77,15 @@ ExternalWrite ==
   /\ pendingState = "none"
   /\ diskVer < MaxVer
   /\ diskVer' = diskVer + 1
-  /\ UNCHANGED <<lockHolder, cacheVer, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer, unsettledReleases,
-                 bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
+  /\ UNCHANGED <<lockHolder, cacheVer, expectedVer, intentState, intentTargetVer,
+                 pendingState, pendingTargetVer, unsettledReleases, bgVars>>
 
 WriterAcquireLock ==
   /\ lockHolder = "none"
   /\ lockHolder' = "writer"
   /\ cacheVer' = 0
-  /\ UNCHANGED <<diskVer, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer, unsettledReleases,
-                 bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
+  /\ UNCHANGED <<diskVer, expectedVer, intentState, intentTargetVer,
+                 pendingState, pendingTargetVer, unsettledReleases, bgVars>>
 
 WriterSettlePending ==
   /\ lockHolder = "writer"
@@ -86,8 +94,7 @@ WriterSettlePending ==
   /\ pendingState' = "none"
   /\ pendingTargetVer' = 0
   /\ unsettledReleases' = 0
-  /\ UNCHANGED <<lockHolder, cacheVer, expectedVer, intentState, intentTargetVer,
-                 bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
+  /\ UNCHANGED <<lockHolder, cacheVer, expectedVer, intentState, intentTargetVer, bgVars>>
 
 \* A live holder releases the lock without settling: settling failed, or it writes only the mktemp area.
 WriterReleaseUnsettled ==
@@ -96,16 +103,15 @@ WriterReleaseUnsettled ==
   /\ unsettledReleases < MaxUnsettledReleases
   /\ unsettledReleases' = unsettledReleases + 1
   /\ lockHolder' = "none"
-  /\ UNCHANGED <<diskVer, cacheVer, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer,
-                 bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
+  /\ UNCHANGED <<diskVer, cacheVer, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer, bgVars>>
 
 WriterPopulateCache ==
   /\ lockHolder = "writer"
   /\ pendingState = "none"
   /\ cacheVer = 0
   /\ cacheVer' = diskVer
-  /\ UNCHANGED <<diskVer, lockHolder, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer, unsettledReleases,
-                 bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
+  /\ UNCHANGED <<diskVer, lockHolder, expectedVer, intentState, intentTargetVer,
+                 pendingState, pendingTargetVer, unsettledReleases, bgVars>>
 
 WriterGuardReject ==
   /\ lockHolder = "writer"
@@ -114,8 +120,8 @@ WriterGuardReject ==
   /\ cacheVer' = 0
   /\ lockHolder' = "none"
   /\ expectedVer' = diskVer
-  /\ UNCHANGED <<diskVer, intentState, intentTargetVer, pendingState, pendingTargetVer, unsettledReleases,
-                 bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
+  /\ UNCHANGED <<diskVer, intentState, intentTargetVer,
+                 pendingState, pendingTargetVer, unsettledReleases, bgVars>>
 
 WriterStageIncompleteIntent ==
   /\ lockHolder = "writer"
@@ -125,15 +131,15 @@ WriterStageIncompleteIntent ==
   /\ diskVer < MaxVer
   /\ intentState' = "incomplete"
   /\ intentTargetVer' = cacheVer + 1
-  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, pendingState, pendingTargetVer, unsettledReleases,
-                 bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
+  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer,
+                 pendingState, pendingTargetVer, unsettledReleases, bgVars>>
 
 WriterSealCompleteIntent ==
   /\ lockHolder = "writer"
   /\ intentState = "incomplete"
   /\ intentState' = "complete"
-  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, intentTargetVer, pendingState, pendingTargetVer, unsettledReleases,
-                 bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
+  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, intentTargetVer,
+                 pendingState, pendingTargetVer, unsettledReleases, bgVars>>
 
 WriterCompleteAndRelease ==
   /\ lockHolder = "writer"
@@ -143,7 +149,7 @@ WriterCompleteAndRelease ==
   /\ intentTargetVer' = 0
   /\ cacheVer' = 0
   /\ lockHolder' = "none"
-  /\ UNCHANGED <<expectedVer, pendingState, pendingTargetVer, unsettledReleases, bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
+  /\ UNCHANGED <<expectedVer, pendingState, pendingTargetVer, unsettledReleases, bgVars>>
 
 WriterCrash ==
   /\ lockHolder = "writer"
@@ -155,8 +161,7 @@ WriterCrash ==
   /\ pendingTargetVer' = IF intentState # "none" THEN intentTargetVer ELSE pendingTargetVer
   /\ intentState' = "none"
   /\ intentTargetVer' = 0
-  /\ UNCHANGED <<diskVer, expectedVer,
-                 bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
+  /\ UNCHANGED <<diskVer, expectedVer, bgVars>>
 
 RecoveryRun ==
   /\ lockHolder = "none"
@@ -168,29 +173,25 @@ RecoveryRun ==
   /\ pendingTargetVer' = 0
   /\ unsettledReleases' = 0
   /\ cacheVer' = 0
-  /\ UNCHANGED <<lockHolder, expectedVer, intentState, intentTargetVer,
-                 bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
+  /\ UNCHANGED <<lockHolder, expectedVer, intentState, intentTargetVer, bgVars>>
 
 \* --- POSIX bg process-group transitions ---
 BgLeaderExits ==
   /\ osPidState = "bg_leader"
   /\ osPidState' = "dead"
   /\ osPidStart' = 0
-  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer, unsettledReleases,
-                 bgExitWritten, bgRecordedStart, bgDescendantAlive, wrongSignalSent>>
+  /\ UNCHANGED <<cacheVars, bgExitWritten, bgRecordedStart, bgDescendantAlive, stopVars>>
 
 BgDescendantExits ==
   /\ bgDescendantAlive
   /\ bgDescendantAlive' = FALSE
-  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer, unsettledReleases,
-                 bgExitWritten, bgRecordedStart, osPidState, osPidStart, wrongSignalSent>>
+  /\ UNCHANGED <<cacheVars, bgExitWritten, bgRecordedStart, osPidState, osPidStart, stopVars>>
 
 BgSupervisorWritesExit ==
   /\ osPidState \in {"dead", "reused_other_session"}
   /\ ~bgExitWritten
   /\ bgExitWritten' = TRUE
-  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer, unsettledReleases,
-                 bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
+  /\ UNCHANGED <<cacheVars, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, stopVars>>
 
 \* POSIX kernel rule: numeric PID cannot be allocated to a new process while pgid == pid still has any live member
 OsPidReused ==
@@ -198,31 +199,57 @@ OsPidReused ==
   /\ ~bgDescendantAlive
   /\ osPidState' = "reused_other_session"
   /\ osPidStart' = 2
-  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer, unsettledReleases,
-                 bgExitWritten, bgRecordedStart, bgDescendantAlive, wrongSignalSent>>
+  /\ UNCHANGED <<cacheVars, bgExitWritten, bgRecordedStart, bgDescendantAlive, stopVars>>
 
-\* Hardened POSIX group-alive predicate:
-\* 1. If a process currently exists at numeric pid, its kernel start_time MUST equal bgRecordedStart
-\*    (if start_time differs, the original group already died and the OS reused the PID -> NOT running).
-\* 2. Group is running iff (~PidReused) /\ (osPidState = "bg_leader" \/ bgDescendantAlive).
+\* A process exists at the numeric pid, but its kernel start_time is not the recorded one: the original
+\* group is gone and the OS reused the pid.
 PidReusedDetected ==
   /\ osPidState # "dead"
   /\ osPidStart # bgRecordedStart
 
+\* `bg status` and the start of `bg stop`: no .exit exists and the leader is the recorded process.
 BgConsideredRunning ==
+  /\ ~bgExitWritten
+  /\ osPidState = "bg_leader"
+  /\ osPidStart = bgRecordedStart
+
+\* The group still has a member, with or without its leader. bg stop asks this before each signal.
+BgGroupRemains ==
   /\ ~PidReusedDetected
   /\ (osPidState = "bg_leader" \/ bgDescendantAlive)
 
-BgStop ==
-  /\ IF BgConsideredRunning
-       THEN /\ wrongSignalSent' = (wrongSignalSent \/ (osPidState = "reused_other_session"))
-            /\ osPidState' = IF osPidState = "bg_leader" THEN "dead" ELSE osPidState
-            /\ osPidStart' = IF osPidState = "bg_leader" THEN 0 ELSE osPidStart
+BgSignalSent ==
+  wrongSignalSent' = (wrongSignalSent \/ osPidState = "reused_other_session" \/ ~stopSawLeader)
+
+BgStopStarts ==
+  /\ stopPhase = "idle"
+  /\ stopPhase' = IF BgConsideredRunning THEN "term" ELSE "refused"
+  /\ stopSawLeader' = (~bgExitWritten /\ osPidState = "bg_leader")
+  /\ UNCHANGED <<cacheVars, bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, wrongSignalSent>>
+
+\* SIGTERM may be ignored: a member that obeys it takes BgLeaderExits or BgDescendantExits.
+BgStopSendsTerm ==
+  /\ stopPhase = "term"
+  /\ stopPhase' = "grace"
+  /\ IF BgGroupRemains THEN BgSignalSent ELSE UNCHANGED wrongSignalSent
+  /\ UNCHANGED <<cacheVars, bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart, stopSawLeader>>
+
+BgStopGraceEnds ==
+  /\ stopPhase = "grace"
+  /\ stopPhase' = IF BgGroupRemains THEN "kill" ELSE "done"
+  /\ UNCHANGED <<cacheVars, bgExitWritten, bgRecordedStart, bgDescendantAlive, osPidState, osPidStart,
+                 stopSawLeader, wrongSignalSent>>
+
+BgStopSendsKill ==
+  /\ stopPhase = "kill"
+  /\ stopPhase' = "done"
+  /\ IF BgGroupRemains
+       THEN /\ BgSignalSent
+            /\ osPidState' = "dead"
+            /\ osPidStart' = 0
             /\ bgDescendantAlive' = FALSE
-       ELSE /\ wrongSignalSent' = wrongSignalSent
-            /\ UNCHANGED <<osPidState, osPidStart, bgDescendantAlive>>
-  /\ UNCHANGED <<diskVer, lockHolder, cacheVer, expectedVer, intentState, intentTargetVer, pendingState, pendingTargetVer, unsettledReleases,
-                 bgExitWritten, bgRecordedStart>>
+       ELSE UNCHANGED <<osPidState, osPidStart, bgDescendantAlive, wrongSignalSent>>
+  /\ UNCHANGED <<cacheVars, bgExitWritten, bgRecordedStart, stopSawLeader>>
 
 StutterAtCap ==
   /\ diskVer = MaxVer
@@ -246,7 +273,10 @@ Next ==
   \/ BgDescendantExits
   \/ BgSupervisorWritesExit
   \/ OsPidReused
-  \/ BgStop
+  \/ BgStopStarts
+  \/ BgStopSendsTerm
+  \/ BgStopGraceEnds
+  \/ BgStopSendsKill
   \/ StutterAtCap
 
 Fairness ==
@@ -272,11 +302,12 @@ InvIntentGuarded ==
 InvPendingSettledBeforeRead ==
   (lockHolder = "writer" /\ (cacheVer # 0 \/ intentState # "none")) => (pendingState = "none")
 
-\* Safety Invariant 4: bg stop never signals a reused PID, while surviving descendants remain stoppable after .exit
+\* Safety Invariant 4: a job with .exit or another start_time is not running, bg stop signals neither a
+\* reused pid nor a job it did not confirm at its start, and a confirmed stop ends with the group empty.
 InvNoPidReuseKill ==
   /\ ~wrongSignalSent
-  /\ (osPidState = "reused_other_session" => ~BgConsideredRunning)
-  /\ ((osPidState = "dead" /\ bgDescendantAlive) => BgConsideredRunning)
+  /\ ((bgExitWritten \/ osPidStart # bgRecordedStart) => ~BgConsideredRunning)
+  /\ ((stopSawLeader /\ stopPhase = "done") => ~BgGroupRemains)
 
 EventualRecovery ==
   []((pendingState # "none" /\ lockHolder = "none") => <>(pendingState = "none"))

@@ -9,7 +9,7 @@
                           (format nil "aitools schema ~A" command)))))
 
 (aitools.kernel.domain:define-flow
-    (%open-tx/k boundaries workspace-root tx command &key on-session on-error)
+    (%open-tx/k boundaries workspace-root root-argument tx command &key on-session on-error)
   (let ((open-store (cl-boundary-kit:boundary-context-require boundaries :open-store)))
     (if (null open-store)
         (aitools.kernel.domain:flow-call (%unavailable command)
@@ -24,7 +24,7 @@
              :repairs (list (repair "list-tx" "List the open transactions." "aitools tx status"))))
           (:on-view (view overlay staged)
             (aitools.kernel.domain:flow-continue :on-session
-             (%make-session boundaries workspace-root overlay view staged)))))))
+             (%make-session boundaries workspace-root root-argument overlay view staged)))))))
 
 (aitools.kernel.domain:define-flow
     (call-with-session/k boundaries command &key root tx on-session on-error)
@@ -48,11 +48,11 @@ COMMAND names the command used to build repairs."
          :on-resolved (lambda (workspace-root)
                         (if tx
                             (aitools.kernel.domain:flow-call
-                                (%open-tx/k boundaries workspace-root tx command)
+                                (%open-tx/k boundaries workspace-root root tx command)
                               (:on-session (session)
                                 (aitools.kernel.domain:flow-continue :on-session session))
                               (:on-error (code message &key repairs)
                                 (aitools.kernel.domain:flow-continue
                                  :on-error code message :repairs repairs)))
                             (aitools.kernel.domain:flow-continue
-                             :on-session (%make-session boundaries workspace-root nil nil nil))))))))
+                             :on-session (%make-session boundaries workspace-root root nil nil nil))))))))

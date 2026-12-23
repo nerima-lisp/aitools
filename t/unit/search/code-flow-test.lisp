@@ -132,6 +132,18 @@
       (expect (getf fields :code) :to-equal "input.not-found")
       (expect (getf (first (getf fields :repairs)) :command) :to-equal "aitools find nope.lisp")))
 
+  (it-each ((code-outline/k (:root "/w" :path "src/nope.lisp") "aitools --root /w find nope.lisp")
+            (code-defs/k (:root "/w" :name "parse" :path "nope") "aitools --root /w find nope")
+            (code-refs/k (:root "/w" :name "parse" :path "nope") "aitools --root /w find nope")
+            (code-outline/k (:root "/w x" :path "/w x/nope.lisp") "aitools --root '/w x' find nope.lisp"))
+      "repeats --root in the find repair of ~S ~S"
+      (flow arguments command)
+    (multiple-value-bind (kind fields)
+        (apply #'run-flow flow (make-fake-search-boundaries :directories '("/w/src" "/w x")) arguments)
+      (expect kind :to-be :error)
+      (expect (getf fields :code) :to-equal "input.not-found")
+      (expect (getf (first (getf fields :repairs)) :command) :to-equal command)))
+
   (it "reports a binary file as input.unsupported-format with an info repair"
     (multiple-value-bind (kind fields)
         (run-flow #'code-outline/k (make-fake-search-boundaries :files (list (list "/w/bin.lisp" (coerce #(40 0 41) '(vector (unsigned-byte 8))))))

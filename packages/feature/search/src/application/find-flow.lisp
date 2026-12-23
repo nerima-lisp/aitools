@@ -63,7 +63,7 @@ start-kind): ENTRIES are the scan entries in path order."
            :on-error
            (lambda (reason path)
              (aitools.kernel.domain:flow-call
-                 (scan-error "find" reason path)
+                 (scan-error session "find" reason path)
                (:on-error (code message &key repairs)
                  (aitools.kernel.domain:flow-continue
                   :on-error code message :repairs repairs))))

@@ -189,29 +189,14 @@ TEXT[START,END), KIND being \"BEGIN\" or \"END\", or NIL."
               (return (values found (+ close 5)))))
           (setf from (1+ found)))))))
 
-(defun %quote-closes-json-string-p (text index)
-  "True when the double quote at INDEX is followed by what can follow a JSON
-string: the next member or element, or the end of the enclosing object or
-array. A URL password may hold a quote, even before `,` or `}`, so the
-character after the quote alone does not decide."
-  (labels ((next (from)
-             (position-if-not (lambda (char) (member char '(#\Space #\Tab #\Return #\Newline))) text :start from))
-           (value-start-p (from)
-             (and from
-                  (or (find (char text from) "\"\\{[")
-                      (let ((end (position-if-not (lambda (char) (or (alphanumericp char) (find char "+-."))) text :start from)))
-                        (and end (> end from) (find (char text end) ",}]")
-                             (let ((word (subseq text from end)))
-                               (or (member word '("true" "false" "null") :test #'string=)
-                                   (every (lambda (char) (find char "0123456789+-.eE")) word)))))))))
-    (let* ((at (next (1+ index)))
-           (char (and at (char text at))))
-      (case char
-        ((#\, #\:) (value-start-p (next (1+ at))))
-        ((#\} #\])
-         (let ((after (next (1+ at))))
-           (or (null after) (find (char text after) ",}]"))))))))
-
-(defun %extra-token-spans (text spans) (let ((length (length text))) (loop for pos = (search "://" text) then (search "://" text :start2 (+ pos 3)) while pos do (let* ((start (+ pos 3)) (end (or (loop for index from start below length for c = (char text index) when (or (find c "/?#") (member c (list #\Space #\Tab #\Return #\Newline)) (and (char= c #\") (%quote-closes-json-string-p text index))) return index) length)) (at (position #\@ text :start start :end end :from-end t)) (colon (and at (position #\: text :start start :end at)))) (when (and colon (< (1+ colon) at)) (push (cons (1+ colon) at) spans)))) (loop for pos = (search "Authorization: Basic " text :test (function char-equal)) then (search "Authorization: Basic " text :start2 (1+ pos) :test (function char-equal)) while pos do (let* ((start (+ pos 21)) (end (%scan-token-run-end text start))) (when (> end start) (push (cons start end) spans)))) spans))
+(defun %extra-token-spans (text spans)
+  "Add the spans of URL passwords and Basic credentials in TEXT to SPANS."
+  (let ((spans (%collect-url-password-spans text spans)))
+    (loop for pos = (search "Authorization: Basic " text :test #'char-equal)
+            then (search "Authorization: Basic " text :start2 (1+ pos) :test #'char-equal)
+          while pos
+          do (let* ((start (+ pos 21)) (end (%scan-token-run-end text start)))
+               (when (> end start) (push (cons start end) spans))))
+    spans))
 
 (defun %escaped-value-bounds (text index) (let ((start (1+ index))) (values start (loop for quote = (position #\" text :start start) then (position #\" text :start (1+ quote)) while quote do (let ((slash-start (loop for i downfrom (1- quote) to start while (char= (char text i) #\\) finally (return (1+ i))))) (when (= (- quote slash-start) 1) (return slash-start))) finally (return (length text))))))
