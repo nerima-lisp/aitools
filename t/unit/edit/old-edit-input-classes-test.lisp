@@ -26,7 +26,7 @@
                                            (aitools.test.support:text-classes text)))))
          (let* ((pairs (loop for line from 1 to 9
                              collect (cons line (make-string 401 :initial-element #\a))))
-                (candidates (aitools.edit.application::lines-candidates pairs (mapcar #'cdr pairs))))
+                (candidates (aitools.edit.application::lines-candidates pairs (map 'simple-vector #'cdr pairs))))
            (expect (length candidates) :to-be 8)
            (expect (length (aitools.test.support:json-alist-value (first candidates) "text")) :to-be 400)
            (funcall reach (list :truncated))))))))
@@ -49,7 +49,7 @@
          (candidates-case-p (count width character builder)
            (let* ((pairs (loop for line from 1 to count
                                collect (cons line (make-string width :initial-element character))))
-                  (candidates (funcall builder pairs (mapcar #'cdr pairs))))
+                  (candidates (funcall builder pairs (map 'simple-vector #'cdr pairs))))
              (and (= (length candidates) (min count 8))
                   (every (lambda (candidate)
                            (= (length (aitools.test.support:json-alist-value candidate "text")) (min width 400)))
