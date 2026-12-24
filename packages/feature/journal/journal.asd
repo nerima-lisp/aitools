@@ -43,6 +43,7 @@
                    (:file "journal-tx-rebase-test")
                    (:file "journal-tx-failure-test")
                    (:file "journal-state-machine-spec-test")
+                   (:file "journal-store-model-spec-test")
                    (:file "journal-cli-test")
                    (:file "journal-cli-redaction-test")
                    (:file "journal-boundary-contract-test")))))))
