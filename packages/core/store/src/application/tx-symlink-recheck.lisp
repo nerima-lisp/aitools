@@ -127,9 +127,10 @@ staged still counts: a commit applies writes before deletions."
                   (%staged-alias-target store relative (eq kind :absent) aliases))
              (%disk-link-target store absolute))))))
 
-(defun symlink-target-escapes-p (view path target &key (aliases (%staged-symlink-aliases view)))
+(defun symlink-target-escapes-p (view path target protected-p &key (aliases (%staged-symlink-aliases view)))
   "True when following a symlink at workspace-relative PATH to TARGET in VIEW
-leaves the workspace or reaches protected metadata. Every symlink on the way is
+leaves the workspace or reaches protected metadata. PROTECTED-P judges the
+resolved path for metadata the store cannot recognize by name. Every symlink on the way is
 resolved as VIEW shows it. A loop leads nowhere, so it does not escape; the
 second value then names why TARGET cannot be resolved, else NIL. The
 mktemp area holds links into the workspace, so its store is exempt."
@@ -146,6 +147,7 @@ mktemp area holds links into the workspace, so its store is exempt."
              ((not (aitools.kernel.domain:path-inside-p root real)) t)
              (t (let ((relative (aitools.kernel.domain:path-relative-to root real)))
                   (and (plusp (length relative))
-                       (%path-violation store relative)
+                       (or (%path-violation store relative)
+                           (funcall protected-p real))
                        t))))
        failure))))

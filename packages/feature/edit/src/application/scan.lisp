@@ -6,6 +6,35 @@
 
 ;;; ------------------------------------------------------------------ scans
 
+(defun %named-outside-refusal (env paths absolute)
+  "(MESSAGE PATH) for the first named non-directory that the write boundary
+refuses, or NIL. PATHS are as typed and ABSOLUTE names the same files. The
+mktemp area is writable, so it is not refused."
+  (let* ((host (command-env-host env))
+         (root (command-env-root env))
+         (store (funcall (cl-boundary-kit:boundary-context-require
+                          (command-env-boundaries env) :open-store)
+                         (aitools.workspace.application:workspace-root-real root)))
+         (directory (aitools.store.application:store-state-directory store))
+         (temporary (aitools.store.domain:tmp-directory directory))
+         (temporary-root (or (aitools.workspace.application:resolve-real-path host temporary)
+                             temporary))
+         (state-root (aitools.store.application:workspace-state-root directory)))
+    (loop for path in paths
+          for file in absolute
+          for entry = (aitools.workspace.application:host-stat host file)
+          thereis (and entry
+                       (not (eq (aitools.workspace.application:workspace-entry-kind entry)
+                                :directory))
+                       (aitools.kernel.domain:flow-call
+                        (%boundary/k host root file temporary-root state-root t)
+                        (:on-inside (real relative verdict)
+                                    (declare (ignore real relative verdict))
+                                    nil)
+                        (:on-outside (verdict lexical real)
+                                     (declare (ignore real))
+                                     (list (%outside-message verdict lexical) path)))))))
+
 (aitools.kernel.domain:define-flow
   (%scan-options/k env options &key on-error on-options)
   "Validate common scan options and pass the resulting keywords."

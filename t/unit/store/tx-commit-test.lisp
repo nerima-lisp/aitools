@@ -62,7 +62,7 @@
                           (closed-before closed))
                       (aitools.store.application::%recheck-tx-symlink-targets
                        tracked-store
-                       (symlink-index (first entry) (second entry)))
+                       (symlink-index (first entry) (second entry)) (constantly nil))
                       (expect (> opened opened-before) :to-be t)
                       (expect (- opened opened-before)
                               :to-be
@@ -79,7 +79,7 @@
                           (refusal nil))
                       (handler-case (aitools.store.application::%recheck-tx-symlink-targets
                                      tracked-store
-                                     (symlink-index target))
+                                     (symlink-index target) (constantly nil))
                         (aitools.store.application::store-refusal (condition)
                           (setf refusal condition)))
                       (expect refusal :to-be-truthy)

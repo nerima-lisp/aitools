@@ -21,10 +21,11 @@ write and read conflicts (exit 2) and write nothing."
          :conflicts conflicts
          :repairs repairs))
       (:on-store (store root timeout)
-        (declare (ignore root))
         (aitools.kernel.domain:flow-call
           (aitools.store.application:tx-commit/k
            store tx-id (remove nil (list "tx" "commit" tx-id flag))
+           (aitools.workspace.application:git-metadata-target-predicate
+            (%workspace-host boundaries) root)
            :ignore-stale-reads ignore-stale-reads
            :lock-timeout-ms timeout)
         (:on-committed (op-id results)

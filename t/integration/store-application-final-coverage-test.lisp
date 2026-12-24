@@ -42,7 +42,7 @@
                               :on-busy (constantly :busy))
                    :to-equal '(1))
            (expect (tx-view-text store tx "discard.txt") :to-be :absent)
-           (expect (tx-commit/k store tx '("tx" "commit")
+           (expect (tx-commit/k store tx '("tx" "commit") (constantly nil)
                                 :on-committed (lambda (op-id results)
                                                 (list :committed op-id results))
                                 :on-rejected #'list

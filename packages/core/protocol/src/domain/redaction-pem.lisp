@@ -20,20 +20,27 @@
                   (cons (1+ quote) close))))
 
 (defun %pem-line-parts (text start end)
-  "(VALUES PARTS DECORATED). PARTS holds the (FIRST . LAST) bounds of what can
-be key text in the line TEXT[START,END): its quoted literals, as in a key
-embedded in source code, or else the line without indentation and one diff
-sign. DECORATED is true when a quote or a sign was left out."
+  "(VALUES PARTS DECORATED PLUS-LINE). PARTS holds the (FIRST . LAST) bounds of
+what can be key text in the line TEXT[START,END): its quoted literals, as in a
+key embedded in source code, or else the line without indentation and one diff
+sign. DECORATED is :QUOTED, the sign left out, or NIL. PLUS-LINE holds the
+bounds with the sign kept when a `+` has text right after it, or nothing at all:
+base64 can start with `+`."
   (flet ((skip-blanks (from)
            (or (position-if-not #'%pem-blank-p text :start from :end end) end)))
     (let ((quoted (%pem-quoted-parts text start end))
           (first (skip-blanks start)))
       (if quoted
-          (values quoted t)
+          (values quoted :quoted nil)
           (let* ((sign (and (< first end) (find (char text first) "+-")))
-                 (first (if sign (skip-blanks (1+ first)) first))
-                 (last (position-if-not #'%pem-blank-p text :start first :end end :from-end t)))
-            (values (list (cons first (if last (1+ last) first))) sign))))))
+                 (rest (if sign (skip-blanks (1+ first)) first))
+                 (last (position-if-not #'%pem-blank-p text :start rest :end end :from-end t))
+                 (stop (if last (1+ last) rest)))
+            (values (list (cons rest stop))
+                    sign
+                    (and (eql sign #\+)
+                         (or (null last) (= rest (1+ first)))
+                         (cons first (if last stop (1+ first))))))))))
 
 (defun %pem-escape-p (text index last)
   "True for an escaped line break or a line continuation at INDEX."
@@ -71,17 +78,45 @@ line."
                           (and (digit-char-p char) (not capitals))
                           (and (upper-case-p char) (lower-at-p (+ index 1)) (lower-at-p (+ index 2))))))))
 
+(defun %pem-quoted-literal-p (text start end)
+  "True when a quoted literal of the line TEXT[START,END) holds only base64 text."
+  (loop for (first . last) in (%pem-quoted-parts text start end)
+          thereis (plusp (%pem-body-length text first last))))
+
 (defun %pem-body-line-p (text start end &key open after-body)
-  "True when the line TEXT[START,END) can be a body line of a key. Directly
-AFTER-BODY, another body line, any base64 text can, and so can an undecorated
-line of an OPEN block. Elsewhere it takes 16 characters, and text with a quote
-or a sign must not read as words: it may be ordinary source code after a marker
-constant."
-  (multiple-value-bind (parts decorated) (%pem-line-parts text start end)
-    (loop for (first . last) in parts
-            thereis (and (>= (%pem-body-length text first last)
-                             (if (or after-body (and open (not decorated))) 1 16))
-                         (or after-body (not decorated) (not (%pem-words-p text first last)))))))
+  "(VALUES BODY-P STATE). BODY-P is true when the line TEXT[START,END) can be a
+body line of a key. After any body line, an unquoted line of base64 text can, and
+so can an undecorated line of an OPEN block; a `+` may belong to the key there.
+Elsewhere it takes 16 characters, and a signed line must not read as words.
+
+Only quoted literals are held back further, as they may be ordinary source code
+after a marker constant: unless the line before is :ANCHORED they must not read
+as words. AFTER-BODY is the STATE of the line before. STATE is :ANCHORED after an
+undecorated line of 16 characters, any line of 40, or two lines of 16 in a row.
+Else it is :CANDIDATE for a line of 16 to 39 characters and :SHORT for a shorter
+one. It is NIL where the key ends; a quoted literal held back as words does not
+end it, so STATE stays AFTER-BODY."
+  (multiple-value-bind (parts decorated plus-line) (%pem-line-parts text start end)
+    (let* ((anchored (eq after-body :anchored))
+           (length (loop for (first . last) in parts
+                         for length = (%pem-body-length text first last)
+                         when (and (>= length (if (or after-body (and open (not decorated))) 1 16))
+                                   (or (if (eq decorated :quoted)
+                                           anchored
+                                           (or after-body (not decorated)))
+                                       (not (%pem-words-p text first last))))
+                           maximize length))
+           (body-p (or (plusp length)
+                       (and plus-line
+                            (>= (%pem-body-length text (car plus-line) (cdr plus-line))
+                                (if (or open after-body) 1 16))))))
+      (values body-p
+              (cond ((not body-p)
+                     (and (%pem-quoted-literal-p text start end) after-body))
+                    ((or anchored (>= length 40)) :anchored)
+                    ((< length 16) :short)
+                    ((or (not decorated) (eq after-body :candidate)) :anchored)
+                    (t :candidate))))))
 
 (defun pem-body-line-p (line)
   "True when LINE alone, outside any key block, can be a body line of a key."
@@ -121,10 +156,12 @@ counts each block once however many strings it spans."
              "Mask inside a block; return where to go on."
              (let ((end-end (nth-value 1 (%find-pem-private-key-marker "END" text start end))))
                (cond (end-end (mask index start end-end)
-                              (setf open nil))
-                     (t (setf after-body (%pem-body-line-p text start end :open t :after-body after-body))
-                        (when (or after-body (%pem-header-line-p text start end))
-                          (mask index start end))))
+                              (setf open nil after-body nil))
+                     (t (multiple-value-bind (body-p state)
+                            (%pem-body-line-p text start end :open t :after-body after-body)
+                          (setf after-body state)
+                          (when (or body-p (%pem-header-line-p text start end))
+                            (mask index start end)))))
                (or end-end end)))
            (visit-begin (index text start marker-end end)
              (let ((close-end (nth-value 1 (%find-pem-private-key-marker "END" text marker-end end))))
@@ -143,15 +180,16 @@ return where to go on."
                         (incf blocks)
                         (dolist (line pending) (apply #'mask line))
                         (mask index start end-end)
-                        (setf pending '())
+                        (setf pending '() after-body nil)
                         end-end)
-                       ((%pem-body-line-p text start end :after-body pending)
-                        (push (list index start end) pending)
-                        end)
-                       (t (setf pending '())
+                       (t (multiple-value-bind (body-p state)
+                              (%pem-body-line-p text start end :after-body after-body)
+                            (cond (body-p (push (list index start end) pending))
+                                  ((not state) (setf pending '())))
+                            (setf after-body state))
                           end)))))
            (visit-line (index text start end)
-             (when (and (= start end) (not open)) (setf pending '()))
+             (when (and (= start end) (not open)) (setf pending '() after-body nil))
              (loop with position = start
                    while (< position end)
                    do (setf position (if open

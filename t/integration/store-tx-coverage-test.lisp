@@ -39,7 +39,7 @@
                                           :on-not-found (lambda () :not-found)
                                           :on-busy (lambda () :busy))
                              :to-be :not-found)
-                     (expect (tx-commit/k store tx '("tx" "commit")
+                     (expect (tx-commit/k store tx '("tx" "commit") (constantly nil)
                                           :on-committed (lambda (&rest arguments)
                                                           (declare (ignore arguments))
                                                           :committed)
@@ -116,7 +116,7 @@
                                           :on-rebased #'identity :on-conflict #'identity
                                           :on-not-found (constantly :not-found) :on-busy (constantly :busy))
                              :to-be :busy)
-                     (expect (tx-commit/k store tx '("tx" "commit") :lock-timeout-ms 0
+                     (expect (tx-commit/k store tx '("tx" "commit") (constantly nil) :lock-timeout-ms 0
                                           :on-committed #'list :on-rejected #'list
                                           :on-not-found (constantly :not-found) :on-busy (constantly :busy))
                              :to-be :busy)

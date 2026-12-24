@@ -3,9 +3,9 @@
 # which its lispDerivation (Lisp sources only) does not build. The
 # delivered package carries a copy next to bin/aitools, where the
 # process context looks for it relative to the running executable. The
-# Linux check and Darwin apps.test runner set CL_PROCESS_KIT_SPAWN so
-# the bg specs run instead of being skipped. Flags match cl-process-kit's
-# own `spawnCflags`.
+# Linux check, Darwin apps.test runner and dev shell set
+# CL_PROCESS_KIT_SPAWN so the bg specs run instead of being skipped. Flags
+# match cl-process-kit's own `spawnCflags`.
 ctx:
 let
   spawnTrampoline = ctx.pkgs.runCommandCC "cl-process-kit-spawn" { } ''
@@ -96,6 +96,9 @@ in
   packages.default = delivered;
   apps.default = deliveredApp;
   apps.aitools = deliveredApp;
+  devShells.default = ctx.generated.devShells.default.overrideAttrs (_: {
+    CL_PROCESS_KIT_SPAWN = "${spawnTrampoline}/bin/cl-process-kit-spawn";
+  });
   apps.test = {
     type = "app";
     program = "${hostTestRunner}/bin/aitools-host-tests";

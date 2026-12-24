@@ -27,7 +27,10 @@ tool creates would be a privilege-escalation surface)."
     (flet ((refuse (detail)
              (funcall on-rejected "refusal.outside-workspace" (%link-message :outside detail))))
       (multiple-value-bind (escapes failure)
-          (aitools.store.application:symlink-target-escapes-p view path target)
+          (aitools.store.application:symlink-target-escapes-p
+           view path target
+           (aitools.workspace.application:git-metadata-target-predicate
+            (write-context-host context) (write-context-root context)))
         (if (or escapes failure
                 (aitools.store.application:store-temporary
                  (aitools.store.application:store-view-store view)))
