@@ -178,3 +178,53 @@
          (expect (run-aitools "replace" "a" "b" "README.TXT" "--newer" "1h" "--expect-count" "1")
                  :to-be 0)
          (expect (text "readme.txt") :to-equal "b"))))))
+
+(describe "aitools replace scan limits on a named file outside the workspace"
+  (it-each (("--skip-larger-than" "0" nil) ("--newer" "1h" nil)
+            ("--skip-larger-than" "0" t) ("--newer" "1h" t))
+      "refuses instead of skipping it under ~A ~A (tx ~A)"
+      (option limit staged)
+    (call-with-cli-workspace
+     (lambda ()
+       (let ((outside (concatenate 'string *root* "/../outside.txt")))
+         (with-open-file (out outside :direction :output :if-exists :supersede)
+           (write-string "a" out))
+         (sb-posix:utime outside 0 0)
+         (unwind-protect
+              (progn
+                (put "in.txt" "a")
+                (let ((tx (and staged
+                               (envelope-value (nth-value 1 (run-aitools "tx" "begin")) "tx"))))
+                  (multiple-value-bind (code envelope)
+                      (apply #'run-aitools "replace" "a" "b" "in.txt" outside option limit
+                             "--expect-count" "1" (and tx (list "--tx" tx)))
+                    (expect code :to-be 1)
+                    (expect (envelope-value envelope "error" "code")
+                            :to-equal "refusal.outside-workspace")))
+                (expect (uiop:read-file-string outside) :to-equal "a")
+                (expect (text "in.txt") :to-equal "a"))
+           (delete-file outside)))))))
+
+(describe "aitools replace scan limits on a path that leads outside the workspace"
+  (it-each (("link/outside.txt") ("l"))
+      "refuses ~A named beside a directory"
+      (path)
+    (call-with-cli-workspace
+     (lambda ()
+       (let ((outside (concatenate 'string *root* "/../outside.txt")))
+         (with-open-file (out outside :direction :output :if-exists :supersede)
+           (write-string "a" out))
+         (sb-posix:utime outside 0 0)
+         (unwind-protect
+              (progn
+                (put "src/in.txt" "a")
+                (sb-posix:symlink ".." (disk "link"))
+                (sb-posix:symlink "../outside.txt" (disk "l"))
+                (multiple-value-bind (code envelope)
+                    (run-aitools "replace" "a" "b" "src" path "--newer" "1h" "--expect-count" "1")
+                  (expect code :to-be 1)
+                  (expect (envelope-value envelope "error" "code")
+                          :to-equal "refusal.outside-workspace"))
+                (expect (uiop:read-file-string outside) :to-equal "a")
+                (expect (text "src/in.txt") :to-equal "a"))
+           (delete-file outside)))))))

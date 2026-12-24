@@ -150,3 +150,18 @@
                           (aitools.test.support:envelope-value repair "command"))
                   :to-be-truthy))
         (expect (uiop:read-file-string path :external-format :utf-8) :to-equal source)))))
+(describe "md replace without --expect-hash or --stdin"
+  (it "names md replace, asks for --stdin and leaves the file unchanged"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (let ((path (concatenate 'string root "/guide.md"))
+            (source (format nil "# One~%body~%")))
+        (aitools.test.support:write-text path source)
+        (let* ((envelope (%md-error root '("md" "replace" "guide.md" "1")
+                                    "md replace" "argument.invalid"))
+               (repair (elt (aitools.test.support:envelope-value envelope "error" "repairs") 0)))
+          (expect (aitools.test.support:envelope-value envelope "error" "message")
+                  :to-equal "md replace requires --stdin")
+          (expect (aitools.test.support:envelope-value repair "command")
+                  :to-equal "aitools schema md replace"))
+        (expect (uiop:read-file-string path :external-format :utf-8) :to-equal source)))))

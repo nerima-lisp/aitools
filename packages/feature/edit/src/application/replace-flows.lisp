@@ -133,7 +133,10 @@ else the parsed replacement template. `\\N` naming an existing group is refused
                   collect
                   path-relative))
                (all-named-p (and paths (= (length explicit) (length paths)))))
-          (let ((skipped nil))
+          (let* ((skipped nil)
+                 (filtered (or (getf options :skip-larger-than) (getf options :newer)))
+                 ;; Before the scan or the filter can drop the file unreported.
+                 (refusal (and filtered (%named-outside-refusal env paths absolute))))
             (flet ((skip (path)
                      (push (aitools.protocol.domain:json-object-from-alist
                             (list (cons "path" path)
@@ -155,6 +158,13 @@ else the parsed replacement template. `\\N` naming an existing group is refused
                           "a selector needs exactly one file path"))
                        (t (plan files explicit skipped)))))
               (cond
+                (refusal
+                 (aitools.kernel.domain:flow-continue
+                   :on-error
+                   "refusal.outside-workspace"
+                   (first refusal)
+                   :path
+                   (second refusal)))
                 ((not all-named-p)
                  (aitools.kernel.domain:flow-call
                    (scan-files/k env
@@ -181,7 +191,7 @@ else the parsed replacement template. `\\N` naming an existing group is refused
                    (:on-files (entries)
                               (let ((files (mapcar (function aitools.workspace.application:scan-entry-path) entries)))
                                 (select files (intersection files explicit :test (function equal)))))))
-                ((or (getf options :skip-larger-than) (getf options :newer))
+                (filtered
                  (aitools.kernel.domain:flow-call
                    (filter-named-files/k env absolute relative options :skip-handler (function skip))
                    (:on-error (code message)
