@@ -76,3 +76,71 @@
     (expect (nth 5 (redact-pem-lines (list "-----BEGIN PRIVATE KEY-----" *made-up-body* "-----END PRIVATE KEY-----"
                                            "a = '-----BEGIN PRIVATE KEY-----'" "" "else")))
             :to-equal "else")))
+
+(defparameter *begin-constant* "const b = \"-----BEGIN PRIVATE KEY-----\";")
+(defparameter *end-constant* "const e = \"-----END PRIVATE KEY-----\";")
+(defparameter *digest-literal* "  \"AbC123dEf456GhI789\",")
+
+(describe "aitools.protocol.domain source code after a short or quoted line"
+  (it-each (("else") ("  \"AbC123dEf456GhI789\",") ("-AbC123dEf456GhI789")
+            ("else
+  \"AbC123dEf456GhI789\","))
+      "keeps the quoted lines after ~S, with a BEGIN constant"
+      (line)
+    (let ((text (redact-secrets (%lines *begin-constant* line "  \"utf8\"," "  \"a\","))))
+      (expect text :to-contain (%lines "  \"utf8\"," "  \"a\","))))
+
+  (it "keeps the quoted lines between a quoted line and an END constant"
+    (let ((text (redact-secrets (%lines *digest-literal* "  \"utf8\"," "  \"a\"," *end-constant*))))
+      (expect text :to-contain (%lines *digest-literal* "  \"utf8\"," "  \"a\",")))))
+
+(describe "aitools.protocol.domain short key lines that start with a plus"
+  (it-each (("+") ("+Qx9=") ("+/8=") ("+Qx9aZk3Lm2Np4=") ("    +Qx9="))
+      "masks ~S directly after the BEGIN line"
+      (tail)
+    (expect (redact-secrets (%lines "-----BEGIN PRIVATE KEY-----" tail)) :to-equal "[REDACTED_SECRET]"))
+
+  (it-each (("+") ("+Qx9=") ("+/8="))
+      "masks ~S as the last line, with only the END line"
+      (tail)
+    (expect (redact-secrets (%lines *made-up-body* tail "-----END PRIVATE KEY-----"))
+            :to-equal "[REDACTED_SECRET]")))
+
+(describe "aitools.protocol.domain short lines of a key stay masked"
+  (it-each ((("~A" "Qx9=")) (("-~A" "-Qx9=" "+~A" "+Zk3=")) ((" ~A" "-Qx9=" "+Zk3="))
+            (("\"~A\\n\" +" "\"Qx9=\\n\" +" "\"Zk3=\\n\"")) (("key = '~A'" "  'Qx9='")))
+      "masks ~S after a full body line"
+      (formats)
+    (let ((lines (mapcar (lambda (line) (format nil line *made-up-body*)) formats)))
+      (expect (redact-secrets (apply #'%lines "-----BEGIN PRIVATE KEY-----" lines))
+              :to-equal "[REDACTED_SECRET]")
+      (expect (redact-secrets (apply #'%lines (append lines (list "-----END PRIVATE KEY-----"))))
+              :to-equal "[REDACTED_SECRET]")))
+
+  (it-each (("\"~A\"") ("-~A"))
+      "masks the short tail after two lines wrapped at 20 characters, written as ~S"
+      (format)
+    (let ((lines (list (format nil format "MIIEvQIBADANBgkqhkiG") (format nil format "9w0BAQEFAASCBKcwggSj")
+                       (format nil format "Qx9="))))
+      (expect (redact-secrets (apply #'%lines "-----BEGIN PRIVATE KEY-----" lines))
+              :to-equal "[REDACTED_SECRET]")
+      (expect (redact-secrets (apply #'%lines (append lines (list "-----END PRIVATE KEY-----"))))
+              :to-equal "[REDACTED_SECRET]"))))
+
+(describe "aitools.protocol.domain short key lines after a narrow or split line"
+  (it-each (("'Zm9vYmFyMTIzNDU2Nzg5'" "'Qx9aZk3='") ("-Zm9vYmFyMTIzNDU2Nzg5MDEyMzQ1Ng" "-Qx9aZk3=")
+            ("abcd" "-Qx9="))
+      "masks ~S and ~S before an END line, with or without the BEGIN line"
+      (line tail)
+    (expect (redact-secrets (%lines "-----BEGIN PRIVATE KEY-----" line tail "-----END PRIVATE KEY-----"))
+            :to-equal "[REDACTED_SECRET]")
+    (expect (redact-secrets (%lines "-----BEGIN PRIVATE KEY-----" line tail)) :to-equal "[REDACTED_SECRET]"))
+
+  (it "masks a short quoted line before an END line without the BEGIN line"
+    (expect (redact-secrets (%lines "'Zm9vYmFyMTIzNDU2Nzg5'" "'Qx9aZk3='" "-----END PRIVATE KEY-----"))
+            :to-equal "[REDACTED_SECRET]"))
+
+  (it "carries nothing past the END line of a block"
+    (let ((text (redact-secrets (%lines "-----BEGIN PRIVATE KEY-----" *made-up-body* "-----END PRIVATE KEY-----"
+                                        "else" "  \"utf8\"," *end-constant*))))
+      (expect text :to-contain (%lines "else" "  \"utf8\",")))))
