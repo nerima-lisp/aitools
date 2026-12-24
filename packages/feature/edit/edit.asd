@@ -179,6 +179,7 @@
                    (:file "edit-mktemp-race-test")
                    (:file "edit-files-refusals-more-test")
                    (:file "edit-data-refusals-test")
+                   (:file "edit-replace-symlink-test")
                    (:file "edit-cli-expect-count-test")
                    (:file "edit-cli-paths-test")))
      (:module "e2e" :pathname "e2e/" :serial t
