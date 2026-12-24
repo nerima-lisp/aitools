@@ -24,6 +24,12 @@
             :to-be expected)))
 
 (describe "aitools.protocol.domain step of the PEM scan"
+  (it-each ((:short t) (:anchored nil))
+      "tells a closed state after a short line from one after ~S: ~S"
+      (after same)
+    (expect (equalp (aitools.protocol.domain::make-%pem-closed :after :short)
+                    (aitools.protocol.domain::make-%pem-closed :after after))
+            :to-be same))
   (it "refuses a state of another type"
     (signals type-error
       (aitools.protocol.domain::%pem-step :unknown 0 "" 0 0))))
