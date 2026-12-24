@@ -15,7 +15,7 @@
   (pending '() :type list :read-only t)
   (evidence nil :type boolean :read-only t))
 
-(defstruct (%pem-open (:copier nil))
+(defstruct (%pem-open (:copier nil) (:predicate nil))
   (after nil :type (member nil :short :candidate :anchored) :read-only t))
 
 ;;; A step consumes TEXT[START,END) of string INDEX up to the first marker or
@@ -102,24 +102,25 @@ once however many strings it spans."
         (key-texts (make-array (length texts) :initial-element nil))
         (blocks 0)
         (state (make-%pem-closed)))
-    (when (some (lambda (text) (search "-----" text)) texts)
-      (loop for text across texts
-            for index from 0
-            do (loop with start = 0
-                     for newline = (position #\Newline text :start start)
-                     do (loop with position = start
-                              with end = (or newline (length text))
-                              do (multiple-value-bind (next stop masks new-block)
-                                     (%pem-step state index text position end)
-                                   (when new-block (incf blocks))
-                                   (loop for (line from to header) in masks
-                                         do (push (cons from to) (aref spans line))
-                                            (pushnew blocks (aref line-blocks line))
-                                            (unless header (setf (aref key-texts line) t)))
-                                   (setf state next position stop))
-                              while (< position end))
-                     while newline
-                     do (setf start (1+ newline)))))
+    (flet ((scan-line (index text start end)
+             (loop with position = start
+                   do (multiple-value-bind (next stop masks new-block)
+                          (%pem-step state index text position end)
+                        (when new-block (incf blocks))
+                        (loop for (line from to header) in masks
+                              do (push (cons from to) (aref spans line))
+                                 (pushnew blocks (aref line-blocks line))
+                                 (unless header (setf (aref key-texts line) t)))
+                        (setf state next position stop))
+                   while (< position end))))
+      (when (some (lambda (text) (search "-----" text)) texts)
+        (loop for text across texts
+              for index from 0
+              do (loop with start = 0
+                       for newline = (position #\Newline text :start start)
+                       do (scan-line index text start (or newline (length text)))
+                       while newline
+                       do (setf start (1+ newline))))))
     (values spans blocks line-blocks key-texts)))
 
 (defun %merge-pem-spans (text spans)
