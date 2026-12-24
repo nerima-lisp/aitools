@@ -117,9 +117,10 @@
   (uiop:symbol-call "CL-WEAVE" "REQUIRE-COVERAGE-SUPPORT")
   (proclaim (list 'optimize
                   (list (find-symbol "STORE-COVERAGE-DATA" "SB-COVER") 3))))
-(defun load-coverage-systems ()
+(defun load-coverage-systems (&key recompile)
   "Load every measured and test system in one ASDF plan. A second LOAD-SYSTEM
-call would load files again and clear their coverage marks."
+call would load files again and clear their coverage marks. With RECOMPILE,
+replace fasls that an earlier build compiled without coverage."
   (asdf:find-system "aitools")
   (let ((shared "aitools/test/shared")
         (tests (uiop:symbol-call :asdf-user :%registered-aitools-test-systems)))
@@ -127,7 +128,11 @@ call would load files again and clear their coverage marks."
              :depends-on ("aitools" "aitools/cli" "aitools/test"
                           ,@(remove shared tests :test (function string=))
                           ,shared))))
-  (asdf:load-system "aitools/coverage-load"))
+  (asdf:load-system "aitools/coverage-load"
+                    :force (and recompile
+                                (remove-if-not
+                                 (lambda (name) (uiop:string-prefix-p "aitools" name))
+                                 (asdf:registered-systems)))))
 (defun compile-coverage-systems (root)
   "Compile the coverage systems in another process: macro functions that run
 during compilation would otherwise leave coverage marks in this one."
@@ -249,7 +254,7 @@ during compilation would otherwise leave coverage marks in this one."
         (cond
           ((equal coverage "compile")
            (prepare-coverage-instrumentation)
-           (load-coverage-systems))
+           (load-coverage-systems :recompile t))
           (coverage
            (run-coverage root))
           (t
