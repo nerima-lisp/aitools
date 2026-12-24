@@ -34,6 +34,16 @@
                       (aitools.protocol.application:all-command-schemas registry))
               :to-equal '("search" "find" "overview" "code.outline" "code.defs" "code.refs"))))
 
+  (it "describes a truncated search as continued with --offset"
+    (let* ((registry (aitools.protocol.application:make-command-registry))
+           (schema (progn
+                     (aitools.search.presentation:register-search-commands registry (make-fake-search-boundaries))
+                     (find "search" (aitools.protocol.application:all-command-schemas registry)
+                           :key #'aitools.protocol.domain:command-schema-name :test #'string=)))
+           (truncated (find "truncated" (aitools.protocol.domain:command-schema-output-fields schema)
+                            :key (lambda (field) (getf field :name)) :test #'equal)))
+      (expect (getf truncated :description) :to-contain "--offset")))
+
   (it "treats the first positional as a path once --pattern supplies the pattern"
     (multiple-value-bind (code stdout)
         (dispatch-search (make-fake-search-boundaries :files *command-files*) "search" "--pattern" "hit" "src" "--output" "files")
@@ -95,29 +105,39 @@
       (declare (ignore stdout))
       (expect code :to-be 1)
       (expect (json-get stderr "error" "code") :to-equal "input.not-found")))
-  (flet ((consistent (path content name &optional broken)
-           (let* ((outline (find name (outline-of path content) :key #'fourth :test #'equal))
-                  (ranges (aitools.inspect.application:resolve-selector/k
-                           (aitools.text.domain:split-text-lines content)
-                           (aitools.kernel.domain:make-symbol-selector name)
-                           :path path :on-selected #'identity
-                           :on-no-match (lambda (candidates) (declare (ignore candidates)) nil)
-                           :on-ambiguous (lambda (candidates) (declare (ignore candidates)) nil)
-                           :on-invalid (lambda (code message) (declare (ignore code message)) nil))))
-             (and outline
+  (labels ((selected-ranges (path content name)
+             (aitools.inspect.application:resolve-selector/k
+              (aitools.text.domain:split-text-lines content)
+              (aitools.kernel.domain:make-symbol-selector name)
+              :path path :on-selected #'identity
+              :on-no-match (lambda (candidates) (declare (ignore candidates)) nil)
+              :on-ambiguous (lambda (candidates) (declare (ignore candidates)) nil)
+              :on-invalid (lambda (code message) (declare (ignore code message)) nil)))
+           (consistent (path content name &optional broken)
+             (let ((outline (find name (outline-of path content) :key #'fourth :test #'equal))
+                   (ranges (selected-ranges path content name)))
+               (and outline
                   (equal ranges (list (cons (first outline)
                                             (+ (second outline) (if broken 1 0)))))))))
-    (it-property "inspect symbol and code outline agree"
-        ((seed (gen-integer :min 0 :max 100)))
-      (let* ((name (format nil "probe~D" seed))
-             (cases (list (list "/w/probe.lisp" (format nil "(defun ~A ()~%  \")\")~%" name))
-                          (list "/w/probe.rs" (format nil "fn ~A() {~%  let s = \"}\";~%}~%" name))
-                          (list "/w/probe.md" (format nil "# ~A~%body~%" name))))
-             (hits (make-array 3 :initial-element 0)))
-        (loop for (path content) in cases for index from 0
-              do (assert (consistent path content name))
-                 (incf (aref hits index)))
-        (expect (every #'plusp hits) :to-be t)))
+    (aitools.test.support:it-property-reaching
+        "inspect symbol and code outline agree"
+        (reach :empty :multibyte :crlf :error)
+        ((seed (gen-integer :min 0 :max 100))
+         (stem (cl-weave:gen-member (list "probe" "調べ")))
+         (ending (cl-weave:gen-member (list (string #\Newline) (format nil "~C~%" #\Return))))
+         (body (cl-weave:gen-member (list "" "x" "日本"))))
+      (let ((name (format nil "~A~D" stem seed)))
+        (reach (aitools.test.support:text-classes (concatenate 'string name ending)))
+        (when (string= body "") (reach '(:empty)))
+        (loop for (path control) in '(("/w/probe.lisp" "(defun ~A ()~A  \"~A)\")~A")
+                                      ("/w/probe.rs" "fn ~A() {~A  let s = \"~A}\";~A}")
+                                      ("/w/probe.md" "# ~A~Abody ~A~A"))
+              for content = (format nil control name ending body ending)
+              ;; The Rust outline reads ASCII identifiers only.
+              unless (and (string= path "/w/probe.rs") (find :multibyte (aitools.test.support:text-classes name)))
+              do (expect (consistent path content name) :to-be-truthy)
+                 (expect (selected-ranges path content (concatenate 'string name "-absent")) :to-be nil)
+                 (reach '(:error)))))
     (it "inspect symbol and code outline agree broken end range is detected"
       (let ((broken (consistent "/w/probe.lisp" (lines "(defun probe ()" "  1)") "probe" t)))
         (expect broken :to-be-falsy)))))

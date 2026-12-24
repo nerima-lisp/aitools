@@ -46,7 +46,7 @@ Patterns use cl-regex-kit syntax and match the bytes of each file, with =.=, =\w
 | =files_scanned= | Text files searched. |
 | =skipped= | [{path,reason}]; reason is binary, too-large, unreadable, or regex-limit. |
 | =ignore_source= | gitignore, builtin, or none (--no-ignore). |
-| =truncated= | True when --limit cut the result (status partial, exit 3; next_commands repeats the search with a sufficient --limit). |
+| =truncated= | True when --limit cut the result (status partial, exit 3; next_commands continues the search with --offset). |
 | =approx_tokens= | ceil(characters of returned text / 4). |
 
 Errors: =argument.invalid=, =input.syntax-error=, =input.not-found=, =environment.io=, =internal.unexpected=.

@@ -51,13 +51,10 @@
                count
                argument)
              :candidates
-             (list
-              (json-object "line"
-                           count
-                           "text"
-                           (if (plusp count)
-                               (document-line document (1- count))
-                               ""))))
+             (if (plusp count)
+                 (lines-candidates (list (cons count (document-line document (1- count))))
+                                   (text-document-lines document))
+                 (list (json-object "line" 0 "text" ""))))
            (aitools.kernel.domain:flow-continue
              :on-index
              (if (eq kind :after)

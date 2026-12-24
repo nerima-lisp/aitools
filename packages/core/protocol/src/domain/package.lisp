@@ -26,6 +26,12 @@
    #:pem-private-key-marker-p
    #:note-premasked
    #:premasked-count
+   #:pem-body-line-p
+   #:redact-pem-lines
+   #:count-pem-blocks
+   #:pem-line-masks
+   #:mask-pem-lines
+   #:mask-pem-diff
    #:secret-key-name-p
    ;; shell-words.lisp
    #:shell-quote

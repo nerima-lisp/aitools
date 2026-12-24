@@ -5,6 +5,12 @@
            (cl-boundary-kit:clock-now (store-clock store))
            (%io store random-hex 8)))
 
+(defun %owner-only-creation-mode (kind requested)
+  "Creation modes in the mktemp area, whose contents only the owner may access."
+  (if requested
+      (logand requested #o700)
+      (ecase kind (:file #o600) (:directory #o700))))
+
 (aitools.kernel.domain:define-flow
     (%disk-plan/k store requests &key on-planned on-rejected)
   (aitools.kernel.domain:flow-call
@@ -16,7 +22,8 @@
                       (lambda (path)
                         (view-read-file (disk-view store) path :max-bytes (%request-byte-limit requests path)))
                       :list-children (lambda (path) (%list-children store path))
-                      :lookup-mtime (lambda (path) (workspace-mtime store path)))
+                      :lookup-mtime (lambda (path) (workspace-mtime store path))
+                      :creation-mode (and (store-temporary store) #'%owner-only-creation-mode))
     (:on-planned (results)
       (multiple-value-bind (refusal-code refusal-message)
           (handler-case

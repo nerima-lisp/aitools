@@ -17,7 +17,7 @@
 
 (aitools.kernel.domain:define-flow
     (plan-changes/k requests &key lookup-state lookup-content list-children (lookup-mtime (constantly nil))
-                                   on-planned on-rejected)
+                                   creation-mode on-planned on-rejected)
   "Plan REQUESTS (a list of CHANGE-REQUEST) and call exactly one of:
 
 - ON-PLANNED (results): RESULTS is a list of CHANGE-RESULT in application
@@ -30,7 +30,8 @@ LOOKUP-CONTENT (path) returns the bytes of a regular file; LIST-CHILDREN
 (path) returns the relative paths of a directory's existing entries;
 LOOKUP-MTIME (path) returns a regular file's modification time in Unix
 seconds (or NIL), recorded as the `before` of an :MTIME request so undo can
-restore it.
+restore it. CREATION-MODE (kind requested), when given, picks the modes of a
+write and of a created directory from the requested mode or NIL.
 
 An :MTIME request is a `modified` change whose content is unchanged: its
 before and after states differ only in mtime (and mode, when it names one)."
@@ -78,15 +79,19 @@ before and after states differ only in mtime (and mode, when it names one)."
                (push result results)
                (setf (gethash (change-result-path result) overrides) new-state)
                nil)
+             (created-mode (kind requested)
+               (cond (creation-mode (funcall creation-mode kind requested))
+                     (t (or requested (and (eq kind :file) +default-file-mode+)))))
              (ensure-parents (path)
                (loop for ancestor in (path-ancestors path)
                      for existing = (state ancestor)
                      do (ecase (entry-state-kind existing)
                           (:directory)
                           (:absent
-                           (record (make-change-result :path ancestor :action :created
-                                                       :before existing :after (directory-state))
-                                   (directory-state)))
+                           (let ((after (directory-state (created-mode :directory nil))))
+                             (record (make-change-result :path ancestor :action :created
+                                                         :before existing :after after)
+                                     after)))
                           ((:file :symlink)
                            (return (reject "refusal.not-a-file" "~A is not a directory" ancestor))))))
              (content-of (path state)
@@ -101,10 +106,9 @@ before and after states differ only in mtime (and mode, when it names one)."
                             (ensure-parents path)
                             (let* ((before (state path))
                                    (content (change-request-content request))
-                                   (mode (or (change-request-mode request)
-                                             (and (eq (entry-state-kind before) :file)
-                                                  (entry-state-mode before))
-                                             +default-file-mode+))
+                                   (requested (change-request-mode request))
+                                   (mode (if (or requested (not (eq (entry-state-kind before) :file)))
+                                             (created-mode :file requested) (entry-state-mode before)))
                                    (after (file-state (content-hash content) mode
                                                       (change-request-mtime request)
                                                       (change-request-provisional-mtime request))))
@@ -230,7 +234,7 @@ before and after states differ only in mtime (and mode, when it names one)."
                                 (:absent
                                  (or (ensure-parents path)
                                      (let ((after (directory-state
-                                                   (change-request-mode request))))
+                                                   (created-mode :directory (change-request-mode request)))))
                                        (record (make-change-result
                                                 :path path :action :created
                                                 :before before :after after)

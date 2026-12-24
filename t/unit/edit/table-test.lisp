@@ -50,7 +50,7 @@
     (expect (table-delimiter-for-path "x.txt") :to-be nil)
     (expect (table-delimiter-for-path "noext") :to-be nil)))
 
-(describe "aitools.edit.domain TSV cells with text after the closing quote"
+(describe "aitools.edit.domain cells with quotes that do not enclose the whole field"
   (it-each (("trailing text" "\"x\" y" "x y")
             ("a second quoted run" "\"a\" \"b\"" "a \"b\"")
             ("doubled quotes before trailing text" "\"a\"\"b\"c" "a\"bc")
@@ -58,5 +58,17 @@
       "reports the previous value of ~A the way table read shows it"
       (name cell expected)
     (declare (ignore name))
-    (expect (nth-value 1 (table-set-cell (format nil "h~%~A~%" cell) #\Tab 1 "h" "z"))
-            :to-equal expected)))
+    (dolist (delimiter '(#\, #\Tab))
+      (expect (nth-value 1 (table-set-cell (format nil "h~%~A~%" cell) delimiter 1 "h" "z"))
+              :to-equal expected))))
+
+(describe "aitools.edit.domain empty cells"
+  (it-each (("the only field of a CSV record" #\, "h~%x~%y~%" "h~%\"\"~%y~%")
+            ("the only field of a TSV record" #\Tab "h~%x~%y~%" "h~%\"\"~%y~%")
+            ("the only field of a short record" #\, "h,i~%x~%y,z~%" "h,i~%\"\"~%y,z~%")
+            ("one of several fields" #\, "h,i~%x,1~%" "h,i~%,1~%"))
+      "keeps the record when emptying ~A"
+      (name delimiter text expected)
+    (declare (ignore name))
+    (expect (table-set-cell (format nil text) delimiter 1 "h" "")
+            :to-equal (format nil expected))))

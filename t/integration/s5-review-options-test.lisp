@@ -44,3 +44,27 @@
         (expect (coerce (value paths "paths") 'list)
                 :to-equal (map 'list (lambda (item) (value item "path")) (value flat "items")))
         (expect (value paths "items") :to-be nil)))))
+
+(defun stdout-size (root &rest arguments)
+  "UTF-8 bytes `aitools ARGUMENTS` writes to standard output when run in ROOT."
+  (multiple-value-bind (app registry) (aitools/cli:build-app)
+    (let* ((out (make-string-output-stream))
+           (code (uiop:with-current-directory ((uiop:ensure-directory-pathname root))
+                   (aitools/cli:dispatch app registry (list* "aitools" arguments)
+                                       :stdout out :stderr (make-broadcast-stream)))))
+      (unless (member code '(0 3)) (error "Unexpected exit ~S for ~S" code arguments))
+      (length (aitools.test.support:string-bytes (get-output-stream-string out))))))
+
+(describe "output size limits"
+  (it "keeps schema, hash, and path output within the byte limits"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (put "README.org" (format nil "#+title: sample~%"))
+      (let ((source (asdf:system-source-directory "aitools")))
+        (flet ((within-p (limit root &rest arguments)
+                 (<= 1 (apply #'stdout-size root arguments) limit)))
+          (expect (within-p 4000 *root* "schema" "org") :to-be-truthy)
+          (expect (within-p 220 *root* "info" "README.org" "--fields" "hash") :to-be-truthy)
+          (expect (within-p 220 *root* "info" "README.org") :to-be-falsy)
+          (expect (within-p 3000 source "find" "*" "packages" "--limit" "50" "--output" "paths") :to-be-truthy)
+          (expect (within-p 3000 source "find" "*" "packages" "--limit" "50" "--output" "flat") :to-be-falsy))))))

@@ -22,7 +22,7 @@
                 #:split-text-lines #:decode-text-lines
                 #:line-index-bounds
                 #:language-name #:language-extent #:language-definitions
-                #:language-line-comment #:language-block-comment #:language-for-path #:lisp-dialect-for-language #:lisp-balance-diagnostics #:sexp-end-line)
+                #:language-for-path #:lisp-dialect-for-language #:lisp-balance-diagnostics #:sexp-end-line)
   ;; archive.lisp
   (:import-from #:aitools.text.domain
                 #:read-zip-entries #:read-tar-entries #:gzip-decompress #:gzip-member-header
@@ -91,6 +91,8 @@
    #:escape-invisible
    #:hex-rows
    #:redact-hex-octets
+   #:key-text-in-p
+   #:+hex-key-context+
    #:make-strings-scan
    #:strings-scan-run-length
    #:scan-strings-chunk

@@ -1,22 +1,43 @@
 (in-package #:aitools.text.domain)
 
 (defun %skip-quoted-literal (octets start quote escapes-p newline-ends-p
-                             &optional line-comment block-comment language)
-  (let ((i (1+ start)) (length (length octets)))
+                             &optional interpolating)
+  "Offset of the QUOTE closing the literal at START, of the newline that ends
+it, or of the last byte. INTERPOLATING is the language whose `${...}`, or
+`$(...)` in shell, it holds."
+  (let* ((i (1+ start)) (length (length octets))
+         (name (and interpolating (language-name interpolating)))
+         (nix-p (equal name "nix"))
+         (shell-p (equal name "shell")))
     (loop while (< i length)
           do (let ((byte (aref octets i)))
                (cond
                  ((and escapes-p (= byte 92)) (incf i 2))
-                 ((and (= quote 96) line-comment block-comment language
-                       (= byte 36) (< (1+ i) length)
-                       (= (aref octets (1+ i)) 123))
-                  (setf i (1+ (%brace-end octets (1+ i) line-comment
-                                         block-comment language))))
+                 ((and nix-p (%starts-with-p octets i "$$")) (incf i 2))
+                 ((and interpolating (%starts-with-p octets i (if shell-p "$(" "${")))
+                  (setf i (1+ (%brace-end octets (1+ i) interpolating
+                                          (if shell-p 40 123) (if shell-p 41 125)))))
                  ((= byte quote) (return-from %skip-quoted-literal i))
                  ((and newline-ends-p (= byte 10))
                   (return-from %skip-quoted-literal i))
                  (t (incf i)))))
     (max start (1- length))))
+
+(defun %nix-indented-string-end (octets start language)
+  "Offset of the last byte of the `''...''` string at START."
+  (let ((i (+ start 2)) (length (length octets)))
+    (loop while (< i length)
+          do (cond
+               ((%starts-with-p octets i "'''") (incf i 3))
+               ((%starts-with-p octets i "''$") (incf i 3))
+               ((%starts-with-p octets i "''\\") (incf i 4))
+               ((%starts-with-p octets i "''")
+                (return-from %nix-indented-string-end (1+ i)))
+               ((%starts-with-p octets i "$$") (incf i 2))
+               ((%starts-with-p octets i "${")
+                (setf i (1+ (%brace-end octets (1+ i) language 123 125))))
+               (t (incf i))))
+    (1- length)))
 
 (defun %rust-unicode-escape-end (octets position)
   "End of a Unicode escape on this line, using the line end when unclosed."
@@ -76,73 +97,118 @@
         line-end
         (and (< i length) (= (aref octets i) 39) i))))
 
-(defun %brace-end (octets start line-comment block-comment language)
-  "Offset ending a brace-delimited definition that starts at START: its
-closing brace, or a semicolon or line end before any opening brace."
+(defun %literal-end (octets i language)
+  "Offset of the last byte of the string, character, or escape at I, or NIL
+when LANGUAGE has none there."
+  (flet ((in-p (&rest names)
+           (member (language-name language) names :test #'string=)))
+    (case (aref octets i)
+      (34 (%skip-quoted-literal octets i 34 t (in-p "go" "javascript" "typescript")
+                                (and (in-p "nix" "shell") language)))
+      (39 (cond
+            ((in-p "go" "javascript" "typescript") (%skip-quoted-literal octets i 39 t t))
+            ((in-p "shell") (%skip-quoted-literal octets i 39 nil nil))
+            ((in-p "rust") (%rust-char-literal-end octets i))
+            ((%starts-with-p octets i "''") (%nix-indented-string-end octets i language))))
+      (60 (and (in-p "shell") (%starts-with-p octets i "<<<") (+ i 2)))
+      (92 (and (in-p "shell") (1+ i)))
+      (96 (cond
+            ((in-p "javascript" "typescript")
+             (%skip-quoted-literal octets i 96 t nil language))
+            ((in-p "go") (%skip-quoted-literal octets i 96 nil nil))))
+      ((98 114) (and (in-p "rust") (%rust-raw-string-end octets i))))))
+
+(defun %next-content-byte (octets position)
+  "The first byte after the line of POSITION that is neither blank nor on a
+line starting with a closing brace."
+  (loop for line = (next-line-start octets position) then (next-line-start octets line)
+        while (< line (length octets))
+        do (let ((byte (%first-content-byte octets line (line-content-end octets line))))
+             (unless (member byte '(nil 125))
+               (return byte)))))
+
+(defun %brace-end (octets start language open close)
+  "Offset ending a definition that starts at START and is delimited by the
+bytes OPEN and CLOSE: its closing delimiter, or a semicolon or line end before
+any opening one. OCTETS ends its lines with LF alone. CASES holds the depth of
+each open shell `case`, where a `)` ends a pattern, and GROUP-END the last `)`
+that ended a pattern or a subshell, but not a `$(...)`, there. A shell
+substitution that stays open after a `case` or `${...}` was read is rescanned
+without them, so a misreading cannot stretch it to the end."
   (let* ((length (length octets))
-         (javascript-p (or (string-equal language "javascript")
-                           (string-equal language "typescript")))
-         (go-p (string-equal language "go"))
-         (rust-p (string-equal language "rust"))
-         (shell-p (string-equal language "shell"))
-         (nix-p (string-equal language "nix"))
-         (depth 0) (brackets 0) (opened nil) (i start))
-    (labels ((nix-indented-string-end (position)
-               (let ((i (+ position 2)))
-                 (block nix-indented-string-end
-                   (loop while (< i length)
-                         do (cond
-                              ((%starts-with-p octets i "'''") (incf i 3))
-                              ((and (%starts-with-p octets i "''$")
-                                    (< (+ i 3) length)
-                                    (= (aref octets (+ i 3)) 123))
-                               (incf i 4))
-                              ((and (%starts-with-p octets i "''")
-                                    (< (+ i 2) length)
-                                    (= (aref octets (+ i 2)) 92))
-                               (incf i 3))
-                              ((%starts-with-p octets i "''")
-                               (return-from nix-indented-string-end (1+ i)))
-                              (t (incf i))))
-                   (1- length)))))
-      (loop while (< i length)
-            do (let* ((byte (aref octets i))
-                    (raw-end (and rust-p (member byte '(98 114))
-                                  (%rust-raw-string-end octets i)))
-                    (char-end (and rust-p (= byte 39)
-                                   (%rust-char-literal-end octets i))))
-                 (cond
-                   ((= byte 34)
-                    (setf i (%skip-quoted-literal octets i 34 t t)))
-                   ((and javascript-p (= byte 39))
-                    (setf i (%skip-quoted-literal octets i 39 t t)))
-                   ((and javascript-p (= byte 96))
-                    (setf i (%skip-quoted-literal octets i 96 t nil
-                                           line-comment block-comment language)))
-                   ((and shell-p (= byte 39))
-                    (setf i (%skip-quoted-literal octets i 39 nil nil)))
-                   ((and nix-p (= byte 39) (%starts-with-p octets i "''"))
-                    (setf i (nix-indented-string-end i)))
-                   (raw-end (setf i raw-end))
-                   (char-end (setf i char-end))
-                   ((and go-p (= byte 39))
-                    (setf i (%skip-quoted-literal octets i 39 t t)))
-                   ((and go-p (= byte 96))
-                    (setf i (%skip-quoted-literal octets i 96 nil nil)))
-                   ((%starts-with-p octets i line-comment)
-                    (setf i (1- (next-line-start octets i))))
-                   ((%starts-with-p octets i (first block-comment))
-                    (setf i (%block-comment-end octets i block-comment rust-p)))
-                   ((= byte 123) (setf opened t) (incf depth))
-                   ((= byte 125) (when opened (decf depth) (when (<= depth 0) (return-from %brace-end i))))
-                   ((member byte '(40 91)) (incf brackets))
-                   ((member byte '(41 93)) (decf brackets))
-                   ((and (not opened) (= byte 59) (<= brackets 0))
-                    (return-from %brace-end i))
-                   ((and (not opened) (= byte 10) (<= brackets 0))
-                    (let ((next (loop for pos = (1+ i) then (next-line-start octets pos) while (< pos length) unless (or (%blank-line-p octets pos (line-content-end octets pos)) (eql 125 (%first-content-byte octets pos (line-content-end octets pos)))) return (%first-content-byte octets pos (line-content-end octets pos))))) (unless (eql next 123) (return-from %brace-end (max start (1- i))))))))
-              (incf i))
-      (max start (1- length)))))
+         (line-comment (language-line-comment language))
+         (block-comment (language-block-comment language))
+         (rust-p (string= (language-name language) "rust"))
+         (shell-p (string= (language-name language) "shell"))
+         (substitution-p (and shell-p (= open 40) *shell-case-tracking-p*))
+         (rescan-p nil)
+         (depth 0) (brackets 0) (opened nil) (heredoc nil) (cases '()) (group-end nil)
+         (opens '()) (i start))
+    (loop while (< i length)
+          do (let ((byte (aref octets i))
+                   (literal (%literal-end octets i language)))
+               (cond
+                 (literal (setf i literal))
+                 ((and shell-p (%starts-with-p octets i "<<"))
+                  (setf heredoc (or (%shell-heredoc-end octets i) heredoc))
+                  (incf i))
+                 ((and heredoc (= byte 10))
+                  (setf i (max i heredoc) heredoc nil))
+                 ((and (%starts-with-p octets i line-comment)
+                       (or (not shell-p) (%shell-comment-start-p octets i)))
+                  (setf i (max i (or heredoc (1- (next-line-start octets i)))) heredoc nil))
+                 ((%starts-with-p octets i (first block-comment))
+                  (setf i (%block-comment-end octets i block-comment rust-p)))
+                 ((and substitution-p (%starts-with-p octets i "${"))
+                  (setf i (%brace-end octets (1+ i) language 123 125) rescan-p t))
+                 ((and substitution-p (%shell-case-p octets i group-end))
+                  (push depth cases)
+                  (setf rescan-p t))
+                 ((and (eql depth (first cases)) (%shell-esac-p octets i group-end))
+                  (pop cases))
+                 ((= byte open) (setf opened t) (incf depth) (push i opens))
+                 ((and (= byte close) (eql depth (first cases))) (setf group-end i))
+                 ((= byte close)
+                  (when opened (decf depth))
+                  (let ((group-start (pop opens)))
+                    (when (and (eql depth (first cases))
+                               (%shell-comment-start-p octets group-start))
+                      (setf group-end i)))
+                  (when (and opened (<= depth 0)) (return-from %brace-end i)))
+                 ((member byte '(40 91)) (incf brackets))
+                 ((member byte '(41 93)) (decf brackets))
+                 ((and (not opened) (= byte 59) (<= brackets 0))
+                  (return-from %brace-end i))
+                 ((and (not opened) (= byte 10) (<= brackets 0)
+                       (not (eql open (%next-content-byte octets i))))
+                  (return-from %brace-end (max start (1- i)))))
+               (incf i)))
+    (if rescan-p
+        (let ((*shell-case-tracking-p* nil))
+          (%brace-end octets start language open close))
+        (max start (1- length)))))
+
+(defun %lf-octets (octets)
+  "OCTETS with the CR of every CRLF removed; OCTETS itself when it has no CR."
+  (if (not (find 13 octets))
+      octets
+      (let ((result (make-array (length octets) :element-type '(unsigned-byte 8)))
+            (end 0))
+        (loop for byte across octets
+              for next from 1
+              unless (and (= byte 13) (< next (length octets)) (= (aref octets next) 10))
+                do (setf (aref result end) byte)
+                   (incf end))
+        (subseq result 0 end))))
+
+(defun brace-end-line-function (octets language)
+  "A function from the 1-based line where a definition of the brace LANGUAGE
+starts in OCTETS (BOM removed) to the 1-based line where it ends."
+  (let* ((text (%lf-octets octets))
+         (starts (line-index-starts (build-line-index text))))
+    (lambda (line)
+      (let ((start (aref starts (1- line))))
+        (+ line (count-newlines text start (%brace-end text start language 123 125)))))))
 
 (defun %indentation (octets start end)
   (loop for i from start below end

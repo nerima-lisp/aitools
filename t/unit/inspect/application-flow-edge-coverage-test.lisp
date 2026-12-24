@@ -18,7 +18,7 @@
              (aitools.inspect.application::probe-target context "."))
            (staged-target nil))
       (cl-weave:with-mocked-functions
-          (((symbol-function (quote aitools.store.application:view-path-state))
+          (((symbol-function (quote aitools.store.application:view-path-kind))
             (lambda (view path)
               (declare (ignore view path))
               (aitools.store.domain:directory-state))))

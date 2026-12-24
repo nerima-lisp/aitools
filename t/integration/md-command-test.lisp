@@ -136,3 +136,17 @@
                           (declare (ignore value))
                           (aitools.test.support:run-aitools root (list "md" "read" "guide.md" "1"))))))
           (expect broken :to-be-falsy))))))
+(describe "md replace without --expect-hash through the parser"
+  (it "fails with the command that prints the hash and leaves the file unchanged"
+    (aitools.test.support:with-workspace (root state :chdir t)
+      (declare (ignore state))
+      (let ((path (concatenate 'string root "/guide.md"))
+            (source (format nil "# One~%body~%")))
+        (aitools.test.support:write-text path source)
+        (let* ((envelope (%md-error root '("md" "replace" "guide.md" "1" "--stdin")
+                                    "md replace" "argument.invalid"))
+               (repair (elt (aitools.test.support:envelope-value envelope "error" "repairs") 0)))
+          (expect (search "info guide.md --fields hash"
+                          (aitools.test.support:envelope-value repair "command"))
+                  :to-be-truthy))
+        (expect (uiop:read-file-string path :external-format :utf-8) :to-equal source)))))

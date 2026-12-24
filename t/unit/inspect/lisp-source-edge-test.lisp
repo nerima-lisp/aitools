@@ -12,10 +12,17 @@
             :to-be nil))
 
   (it "does not treat a character introducer inside a token as a character literal"
-    (expect (lisp-balance-diagnostics
-             (lines-of (format nil "(list?~C))" #\\))
-             :emacs-lisp)
-            :to-equal '((1 9 "unexpected ')' with no open delimiter"))))
+    (expect (lisp-balance-diagnostics (lines-of "(list?))") :emacs-lisp)
+            :to-equal '((1 8 "unexpected ')' with no open delimiter"))))
+
+  (it-each (("(setq x '\\()") ("(list?\\))") ("(a \\) b)") ("(a \\[ b)") ("(a \\\" b)") ("(a \\; b)"))
+      "reads a backslash in ~S as quoting one Emacs Lisp symbol character"
+      (source)
+    (expect (lisp-balance-diagnostics (lines-of source) :emacs-lisp) :to-be nil))
+
+  (it "counts the delimiter after a quoted Emacs Lisp backslash"
+    (expect (lisp-balance-diagnostics (lines-of "(a \\\\)") :emacs-lisp) :to-be nil)
+    (expect (length (lisp-balance-diagnostics (lines-of "(a \\\\))") :emacs-lisp)) :to-be 1))
 
   (it "skips escaped delimiters in strings and escaped symbols"
     (expect (lisp-balance-diagnostics

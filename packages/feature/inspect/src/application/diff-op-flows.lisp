@@ -30,10 +30,9 @@ the file on disk when that still has the recorded hash."
                (or after-content
                    (not
                     (eq (entry-state-kind (change-result-after change)) :file)))))
-         (diff
+         (result
           (and available
-               (change-diff
-                (make-change-result :path
+               (make-change-result :path
                                     (change-result-path change)
                                     :action
                                     (change-result-action change)
@@ -46,16 +45,20 @@ the file on disk when that still has the recorded hash."
                                     :before-content
                                     before-content
                                     :after-content
-                                    after-content)))))
-    (json-object-from-pairs
-     (append
-      (list (cons "path" (change-result-path change))
-            (cons "action" (action-name (change-result-action change))))
-      (when (change-result-from change)
-        (list (cons "from" (change-result-from change))))
-      (cond
-        (diff (list (cons "diff" diff)))
-        ((not available) (list (cons "content_available" (json-false)))))))))
+                                    after-content))))
+    (multiple-value-bind (diff masks) (and result (change-diff result))
+      (multiple-value-bind (shown masked) (mask-pem-diff diff masks)
+        (note-premasked
+         (json-object-from-pairs
+          (append
+           (list (cons "path" (change-result-path change))
+                 (cons "action" (action-name (change-result-action change))))
+           (when (change-result-from change)
+             (list (cons "from" (change-result-from change))))
+           (cond
+             (diff (list (cons "diff" shown)))
+             ((not available) (list (cons "content_available" (json-false)))))))
+         masked)))))
 
 (aitools.kernel.domain:define-flow
  (%op-diff context op limit &key on-ok on-partial on-error)

@@ -76,5 +76,6 @@
    #:+default-skip-larger-than+
    #:call-with-scan-options/k
    #:scan-filter-reason
+   #:workspace-named-entry
    #:call-with-workspace-scan/k
    #:workspace-path-ignored-p))

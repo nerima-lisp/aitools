@@ -23,4 +23,5 @@
         (test-source (truename (asdf:system-source-directory "aitools/test"))))
     (unless (and (equal workspace source) (equal workspace test-source))
       (error "The allocation tests did not load the current workspace source.")))
-  (load "t/perf/search-allocation-timing-runner.lisp"))
+  (load "t/perf/search-allocation-timing-runner.lisp")
+  (load "t/perf/core-hotpath-allocation-test.lisp"))

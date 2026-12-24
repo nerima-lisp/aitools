@@ -35,6 +35,23 @@
         (expect (aitools.test.support:json-alist-value change "diff")
                 :to-equal (format nil "@@ -1,2 +1,2 @@~% one~%-two~%+2~%"))))
 
+    (it "masks a private key in the diff and counts only the regions that are shown"
+      ;; A made-up block, not a key.
+      (flet ((shown (limit)
+               (let ((change (first (changes->json
+                                     (list (%store-render-result
+                                            "k.pem" :modified
+                                            (format nil "-----BEGIN PRIVATE KEY-----~%AAAA~%")
+                                            (format nil "-----BEGIN PRIVATE KEY-----~%BBBB~%")))
+                                     :max-diff-lines limit))))
+                 (list (aitools.test.support:json-alist-value change "diff")
+                       (aitools.protocol.domain:premasked-count change)))))
+        (expect (shown 4)
+                :to-equal (list (format nil "@@ -1,2 +1,2 @@~% [REDACTED_SECRET]~%-[REDACTED_SECRET]~%+[REDACTED_SECRET]~%") 2))
+        (expect (shown 3)
+                :to-equal (list (format nil "@@ -1,2 +1,2 @@~% [REDACTED_SECRET]~%-[REDACTED_SECRET]~%") 1))
+        (expect (shown 1) :to-equal (list (format nil "@@ -1,2 +1,2 @@~%") 0))))
+
     (it "renders created and deleted text, including missing-side hashes"
       (let ((created (first (changes->json
                              (list (%store-render-result "new.txt" :created nil "x")))))

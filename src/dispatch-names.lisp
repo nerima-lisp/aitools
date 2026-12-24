@@ -11,6 +11,7 @@ or NIL when no command was dispatched (bare `--help`/`--version`)."
   (loop for (group name keys) in '((nil "batch" (:stdin))
                                    ("org" "query" (:match :at :tz))
                                    ("org" "export" (:backend))
+                                   ("md" "replace" (:expect-hash))
                                    ("similar" "eval" (:labels)))
         for root = (find (or group name) (cl-cli:app-commands app)
                          :key #'cl-cli:command-name :test #'string=)

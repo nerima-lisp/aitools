@@ -32,7 +32,7 @@ overlay applied."
          (view (inspect-context-view context))
          (kind (cond ((null real) :absent)
                      ((and view relative (plusp (length relative)))
-                      (ecase (entry-state-kind (view-path-state view relative))
+                      (ecase (entry-state-kind (view-path-kind view relative))
                         (:absent :absent) (:file :file) (:directory :directory) (:symlink :absent)))
                      (t (let ((entry (host-stat host real)))
                           (if entry

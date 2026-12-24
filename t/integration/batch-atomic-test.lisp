@@ -133,8 +133,11 @@
   (:action atomic-commit
     (:guard (eq phase :idle))
     (:next (phase :committed) (content "three")))
+  (:action atomic-conflict
+    (:guard (eq phase :idle))
+    (:next (phase :conflicted) (content "external")))
   (:action retry-after-abort (:guard (eq phase :aborted)) (:next (phase :committed) (content "three")))
-  (:invariant content-follows-outcome (equal content (case phase ((:idle :aborted) "one") (:normal "two") ((:continued :committed) "three"))))
+  (:invariant content-follows-outcome (equal content (case phase ((:idle :aborted) "one") (:normal "two") ((:continued :committed) "three") (:conflicted "external"))))
   (:deadlock-check nil))
 
 (defun check-cli-batch-model (broken hits)
@@ -149,7 +152,7 @@
                       (flags (case mode
                                (continue-on-error '("--continue-on-error"))
                                (atomic-commit '("--atomic"))
-                               (atomic-abort (unless broken '("--atomic"))))))
+                               (atomic-abort (unless (eq broken :rollback-missed) '("--atomic"))))))
                  (multiple-value-bind (code envelope) (apply #'run-batch commands flags)
                    (assert (= code (if successful 0 2)))
                    (assert (equal (statuses (if successful (value envelope "results")
@@ -159,7 +162,23 @@
                                         (t '("ok" "error" "skipped")))))
                    (assert (zerop (open-tx-count)))
                    (setf phase (case mode (normal :normal) (continue-on-error :continued)
-                                     (atomic-abort :aborted) (atomic-commit :committed)))))))
+                                     (atomic-abort :aborted) (atomic-commit :committed))))))
+             (run-conflict ()
+               (incf (gethash 'atomic-conflict hits 0))
+               (let ((aitools.store.application::*fault-hook*
+                       (lambda (point &rest details)
+                         (when (and (eq point :tx-after-index) (eql (second details) 2)
+                                    (not (eq broken :conflict-missed)))
+                           (put path "external")))))
+                 (multiple-value-bind (code envelope)
+                     (run-batch (list (list "edit" path "--old" "one" "--new" "two")
+                                      (list "edit" path "--old" "two" "--new" "three"))
+                                "--atomic")
+                   (assert (= code 2))
+                   (assert (equal (value envelope "error" "code") "refusal.target-changed"))
+                   (assert (equal (value envelope "error" "conflicts" 0 "path") path))
+                   (assert (zerop (open-tx-count)))
+                   (setf phase :conflicted)))))
       (cl-weave/spec:check-sequential-conformance
        (cli-batch-model)
        :mode :tree :depth 2
@@ -172,10 +191,11 @@
                      (cons mode
                            (lambda (sut)
                              (declare (ignore sut))
-                             (if (eq mode 'retry-after-abort)
-                                 (progn (incf (gethash mode hits 0)) (run-case 'atomic-commit))
-                                 (run-case mode)))))
-                   '(normal continue-on-error atomic-abort atomic-commit retry-after-abort))))))
+                             (case mode
+                               (retry-after-abort (incf (gethash mode hits 0)) (run-case 'atomic-commit))
+                               (atomic-conflict (run-conflict))
+                               (t (run-case mode))))))
+                   '(normal continue-on-error atomic-abort atomic-commit atomic-conflict retry-after-abort))))))
 
 (describe "cli batch model"
   (cl-weave/spec:it-spec "batch atomic lifecycle conforms"
@@ -183,12 +203,14 @@
       (declare (ignore state-home))
       (let ((hits (make-hash-table)))
         (prog1 (check-cli-batch-model nil hits)
-          (dolist (action '(normal continue-on-error atomic-abort atomic-commit retry-after-abort))
+          (dolist (action '(normal continue-on-error atomic-abort atomic-commit atomic-conflict retry-after-abort))
             (assert (plusp (gethash action hits 0)) () "unreached transition ~S" action)))))))
     (assert (cl-weave/spec:spec-result-passed-p conformance))
     (cl-weave/spec:explore-spec (cli-batch-model) :max-depth 2)))
-  (it "batch atomic lifecycle conforms broken rollback is detected"
+  (it-each ((:rollback-missed) (:conflict-missed))
+      "batch atomic lifecycle conforms broken ~S is detected"
+      (defect)
     (aitools.test.support:with-workspace (*root* state-home :chdir t)
       (declare (ignore state-home))
-      (let ((broken (check-cli-batch-model t (make-hash-table))))
+      (let ((broken (check-cli-batch-model defect (make-hash-table))))
         (expect (cl-weave/spec:spec-result-passed-p broken) :to-be-falsy)))))

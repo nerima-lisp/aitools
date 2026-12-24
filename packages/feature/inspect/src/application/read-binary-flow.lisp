@@ -79,6 +79,21 @@ clamped to SIZE, or NIL when TEXT is malformed."
           (when (and start end (<= start end))
             (values (min start size) (min end size))))))))
 
+(defun %read-hex-window (context target start end)
+  "(VALUES OCTETS SIZE-OR-PROBLEM LOW): bytes [START,END) of TARGET with
++HEX-REDACTION-MARGIN+ bytes on each side, OCTETS[0] being byte LOW. When they
+hold what can be key text, whose marker lines may be further away, the margin
+is +HEX-KEY-CONTEXT+."
+  (flet ((window (margin)
+           (let ((low (max 0 (- start margin))))
+             (multiple-value-bind (octets size-or-problem)
+                 (read-target-range context target low (+ end margin))
+               (values octets size-or-problem low)))))
+    (multiple-value-bind (octets size-or-problem low) (window +hex-redaction-margin+)
+      (if (and octets (key-text-in-p octets))
+          (window +hex-key-context+)
+          (values octets size-or-problem low)))))
+
 (aitools.kernel.domain:define-flow
  (%hex-view context target bytes max-lines &key on-ok on-partial on-error)
  (declare (type function on-ok on-partial on-error))
@@ -104,13 +119,8 @@ clamped to SIZE, or NIL when TEXT is malformed."
                                      "hex"
                                      "--bytes"
                                      "0:256")))))
-       (let ((low (max 0 (- start +hex-redaction-margin+))))
-         (multiple-value-bind (octets size-or-problem)
-             (read-target-range context
-                                target
-                                low
-                                (+ (min end (+ start (* 16 max-lines)))
-                                   +hex-redaction-margin+))
+         (multiple-value-bind (octets size-or-problem low)
+             (%read-hex-window context target start (min end (+ start (* 16 max-lines))))
            (if (null octets)
                (aitools.kernel.domain:flow-call
                 (%read-target-error/k context target size-or-problem)
@@ -158,4 +168,4 @@ clamped to SIZE, or NIL when TEXT is malformed."
                           (list (cons "next_commands" next))))))
                  (if truncated
                      (aitools.kernel.domain:flow-continue :on-partial fields)
-                     (aitools.kernel.domain:flow-continue :on-ok fields)))))))))
+                     (aitools.kernel.domain:flow-continue :on-ok fields))))))))

@@ -93,15 +93,21 @@
                                                                              :repairs
                                                                              (%md-schema-repair "md replace"
                                                                                                 "Pass --stdin with a complete replacement section.")))
-                                       ((or (null number) (not (stringp expect-hash)) (zerop (length expect-hash)))
+                                       ((null number)
                                         (aitools.kernel.domain:flow-continue :on-error
                                                                              "argument.invalid"
-                                                                             (if number
-                                                                                 "md replace needs --expect-hash"
-                                                                                 "section must be a positive heading ordinal")
+                                                                             "section must be a positive heading ordinal"
                                                                              :repairs
                                                                              (%md-schema-repair "md replace"
                                                                                                 "Pass a positive section ordinal and --expect-hash HASH.")))
+                                       ((or (not (stringp expect-hash)) (zerop (length expect-hash)))
+                                        (aitools.kernel.domain:flow-continue :on-error
+                                                                             "argument.invalid"
+                                                                             "md replace needs --expect-hash"
+                                                                             :repairs
+                                                                             (list (repair "get-hash"
+                                                                                           "Read the current hash, then pass that as --expect-hash."
+                                                                                           (aitools.protocol.domain:command-line (list "aitools" "info" path "--fields" "hash"))))))
                                        ((or (null (cl-boundary-kit:boundary-context-require boundaries :workspace-host)) (null (cl-boundary-kit:boundary-context-require boundaries :open-store)))
                                         (aitools.kernel.domain:flow-continue :on-error
                                                                              "internal.unexpected"

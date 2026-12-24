@@ -7,7 +7,8 @@
 (defpackage #:aitools.inspect.application
   (:use #:cl #:aitools.inspect.domain)
   (:import-from #:aitools.protocol.domain
-                #:json-object #:json-null #:repair)
+                #:json-object #:json-null #:repair #:json-object-members #:json-object-from-alist
+                #:note-premasked #:pem-line-masks #:mask-pem-lines #:mask-pem-diff)
   (:import-from #:aitools.kernel.domain
                 #:make-range-selector #:make-symbol-selector #:make-between-selector #:make-match-selector
                 #:selector-kind #:selector-range-start #:selector-range-end #:selector-match-pattern
@@ -33,7 +34,7 @@
                 #:change-result-path #:change-result-action #:change-result-from
                 #:change-result-before #:change-result-after #:make-change-result #:action-name
                 #:change-diff)
-  (:import-from #:aitools.store.application #:+default-lock-timeout-ms+ #:call-with-tx-view/k #:tx-record-read/k #:path-hash #:view-path-state #:view-read-file #:find-journal-entry #:read-blob #:workspace-state #:store-boundaries #:store-clock)
+  (:import-from #:aitools.store.application #:+default-lock-timeout-ms+ #:call-with-tx-view/k #:tx-record-read/k #:path-hash #:view-path-state #:view-path-kind #:view-read-file #:store-byte-limit-error #:find-journal-entry #:read-blob #:workspace-state #:store-boundaries #:store-clock)
   ;; snapshot-flows.lisp
   (:import-from #:aitools.store.application #:store-state-directory)
   (:import-from #:aitools.kernel.domain #:parse-size #:size-bytes)

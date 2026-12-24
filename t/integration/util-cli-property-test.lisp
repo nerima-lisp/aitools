@@ -156,3 +156,15 @@
          :on-error (lambda (&rest arguments) (declare (ignore arguments)))))
       (expect (first seen) :to-be host)
       (expect (second seen) :to-be store))))
+
+(describe "aitools util decode text redaction"
+  (it "masks a secret in decoded text and keeps other decoded text"
+    (flet ((decoded (text)
+             (multiple-value-bind (code envelope)
+                 (run-util-command "util" "decode" "hex" "--content"
+                                   (format nil "~(~{~2,'0X~}~)" (coerce (aitools.test.support:string-bytes text) 'list)))
+               (expect code :to-be 0)
+               (list (aitools.test.support:envelope-value envelope "output")
+                     (aitools.test.support:envelope-value envelope "redactions")))))
+      (expect (decoded (format nil "a npm_~A z" "0Canary1Canary2Canary3")) :to-equal '("a [REDACTED_SECRET] z" 1))
+      (expect (decoded "plain text") :to-equal '("plain text" nil)))))

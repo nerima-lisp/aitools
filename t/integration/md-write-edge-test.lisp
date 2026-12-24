@@ -32,6 +32,20 @@
                      (%md-flow-result #'aitools.md.application:md-replace/k (%md-write-boundaries "") nil 1 :expect-hash "test" :stdin t)) :code)
               :to-equal "argument.invalid"))))
 
+(describe "Markdown replacement hash repair"
+  (cl-weave:it-each (("a missing hash" "my notes.md" 1 nil "aitools info 'my notes.md' --fields hash")
+                     ("an empty hash" "notes.md" 1 "" "aitools info notes.md --fields hash")
+                     ("a bad section" "notes.md" 0 nil "aitools schema md replace"))
+      "shows the next command for ~A"
+      (name path section hash command)
+    (declare (ignore name))
+    (let ((fields (aitools.protocol.application:command-result-fields
+                   (%md-flow-result #'aitools.md.application:md-replace/k (%md-write-boundaries "")
+                                    path section :expect-hash hash :stdin t))))
+      (expect (getf fields :code) :to-equal "argument.invalid")
+      (expect (mapcar (lambda (repair) (getf repair :command)) (getf fields :repairs))
+              :to-equal (list command)))))
+
 (defun %md-read-replacement-outcome (boundaries)
   (let ((outcome nil))
     (aitools.md.application::%md-read-replacement/k boundaries "md replace"

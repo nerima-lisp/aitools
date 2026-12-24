@@ -64,28 +64,70 @@ span, which over-masks the literal text between them (safe for a hex dump)."
                          finally (return index))))
       (values prefix (- olen suffix)))))
 
+(defconstant +hex-key-context+ 65536
+  "Bytes looked at on each side of the shown ones for the marker lines of a PEM
+private key, well past the longest key in use.")
+
+(defun %line-ranges (octets start end)
+  "The (START . END) bounds of the lines of OCTETS[START,END), without the LF."
+  (loop with from = start
+        while (< from end)
+        collect (let ((line-end (or (position 10 octets :start from :end end) end)))
+                  (prog1 (cons from line-end)
+                    (setf from (1+ line-end))))))
+
+(defun %base64-run-p (line length)
+  "True when LINE holds LENGTH base64 letters or digits in a row."
+  (loop with run = 0
+        for char across line
+          thereis (= run length)
+        do (setf run (if (or (and (char< char (code-char 128)) (alphanumericp char)) (find char "+/"))
+                         (1+ run)
+                         0))
+        finally (return (= run length))))
+
+(defun key-text-in-p (octets)
+  "True when a line of OCTETS can be, or hold, body text of a PEM private key.
+Octets cut out of a file may start inside a quoted string, so a long run of
+base64 is enough."
+  (loop for (start . end) in (%line-ranges octets 0 (length octets))
+        for line = (%latin1-line octets start end)
+          thereis (or (aitools.protocol.domain:pem-body-line-p line)
+                      (%base64-run-p line 40))))
+
 (defun redact-hex-octets (octets start end)
-  "A copy of OCTETS with the bytes of any redactable secret overlapping the lines
-of [START,END) overwritten with +HEX-MASK-BYTE+, or OCTETS unchanged when
-there is none. `read --as hex` shows raw bytes the per-string envelope
-redaction never sees, so it masks them here; lines are redacted as one
-sequence so a PEM key spanning them is caught."
+  "(VALUES MASKED COUNT). MASKED is a copy of OCTETS with the bytes of any
+redactable secret overlapping the lines of [START,END) overwritten with
++HEX-MASK-BYTE+, or OCTETS unchanged when there is none; COUNT is the number of
+those secrets. `read --as hex` shows raw bytes the per-string envelope
+redaction never sees, so it masks them here. Lines up to +HEX-KEY-CONTEXT+
+bytes away are read with them as one sequence, so the body of a PEM key is
+masked although its marker lines are not shown."
   (multiple-value-bind (wide-start wide-end) (%line-widen octets start end)
-    (let ((ranges '()) (pos wide-start))
-      (loop while (< pos wide-end)
-            do (let ((newline (position 10 octets :start pos :end wide-end)))
-                 (push (cons pos (or newline wide-end)) ranges)
-                 (setf pos (if newline (1+ newline) wide-end))))
-      (setf ranges (nreverse ranges))
-      (let* ((strings (mapcar (lambda (range) (%latin1-line octets (car range) (cdr range))) ranges)) (result (multiple-value-list (aitools.protocol.domain:redact-secret-sequence strings))) (redacted (first result)) (copy nil)) (loop for (line-start . nil) in ranges
-              for original in strings
+    (let* ((ranges (multiple-value-call #'%line-ranges octets
+                     (%line-widen octets
+                                  (max 0 (- wide-start +hex-key-context+))
+                                  (min (length octets) (+ wide-end +hex-key-context+)))))
+           (originals (loop for (from . to) in ranges collect (%latin1-line octets from to)))
+           (copy nil)
+           (total 0)
+           (blocks '()))
+      (multiple-value-bind (redacted counts line-blocks)
+          (aitools.protocol.domain:redact-secret-lines originals)
+        (loop for (line-start . nil) in ranges
+              for original in originals
               for masked in redacted
-              do (multiple-value-bind (span-start span-end) (%redacted-span original masked)
-                   (when span-start
-                     (unless copy (setf copy (copy-seq octets)))
-                     (loop for index from (+ line-start span-start) below (+ line-start span-end)
-                           do (setf (aref copy index) +hex-mask-byte+)))))
-        (values (or copy octets) (second result))))))
+              for count across counts
+              for numbers across line-blocks
+              when (and (<= wide-start line-start) (< line-start wide-end))
+                do (incf total count)
+                   (setf blocks (union numbers blocks))
+                   (multiple-value-bind (span-start span-end) (%redacted-span original masked)
+                     (when span-start
+                       (unless copy (setf copy (copy-seq octets)))
+                       (fill copy +hex-mask-byte+
+                             :start (+ line-start span-start) :end (+ line-start span-end))))))
+      (values (or copy octets) (+ total (length blocks))))))
 
 (defun hex-rows (octets start end &key (base 0))
   "OCTETS[START,END) as {offset,hex} objects of 16 bytes each, HEX being

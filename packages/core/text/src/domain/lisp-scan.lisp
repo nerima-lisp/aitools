@@ -4,7 +4,8 @@
 ;;;; taken into account) and by `--symbol`'s :SEXP extent estimate. It is a
 ;;;; lexer for delimiters only; it does not read forms.
 ;;;;
-;;;; Dialect differences it knows about:
+;;;; Outside strings and comments a backslash quotes the next character in
+;;;; every dialect. Dialect differences it knows about:
 ;;;;   common-lisp  `#\x` characters, `|...|` symbols, `#|...|#` nested
 ;;;;                comments; only ( ) delimit.
 ;;;;   scheme       as common-lisp, plus [ ] and { }.
@@ -64,7 +65,7 @@ when NAME is not a Lisp family language."
             (char= char #\#) (< (1+ col) length)
             (char= (char line (1+ col)) #\\))
        (+ col 3))
-      ((and (member dialect (quote (:common-lisp :scheme :clojure))) (char= char #\\))
+      ((char= char #\\)
        (+ col 2))
       ((and (eq dialect :emacs-lisp) (char= char #\?)
             (%token-start-p line col))

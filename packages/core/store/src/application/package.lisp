@@ -92,4 +92,5 @@
    #:tx-diff/k
    #:make-archive-symlink-prefix-checker
    #:recheck-archive-symlink-targets
+   #:symlink-target-escapes-p
    #:tx-commit/k))

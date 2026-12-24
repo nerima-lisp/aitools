@@ -41,7 +41,7 @@ File contents live in the workspace's shared =blobs/= directory, the same one th
 A tx provides a staged view with optimistic checks on its write set and an explicit read set. It does not isolate the working tree from external writers.
 
 - *Write set.* Every path the tx wrote. At commit, a path whose file on disk no longer matches =base= is a write conflict.
-- *Read set.* A single-file read with =--tx= (=read=, =info=, =check=, =doc get=, =doc select=, =table read=, =archive read=) records the file's disk hash. At commit, a recorded file that has changed since is a stale read. Reading the file again with =--tx= refreshes the record. Scans are not recorded.
+- *Read set.* A single-file read with =--tx= (=read=, =info=, =check=, =doc get=, =doc select=, =table read=, =archive read=) records the file's disk hash. At commit, a recorded file that has changed since is a stale read. Reading the file again with =--tx= refreshes the record. Scans are not recorded. =archive read= of a staged path whose file on disk is over the archive input limit records nothing, because the write set already covers that file.
 
 =tx status <tx>= reports both before you commit: =drift= lists written paths that changed on disk, and =stale_reads= lists read paths that changed.
 

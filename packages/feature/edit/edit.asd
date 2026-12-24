@@ -128,6 +128,7 @@
   ((:module "t" :pathname "t/" :serial t
     :components
     ((:file "unit/edit/domain-test")
+     (:file "unit/edit/old-edit-input-classes-test")
      (:file "unit/edit/command-spec-test")
      (:file "unit/edit/domain-edge-test")
      (:file "unit/edit/pipeline-edge-test")
@@ -175,13 +176,15 @@
                    (:file "edit-archive-tx-parent-swap-test")
                    (:file "edit-archive-symlink-commit-recheck-test")
                    (:file "edit-file-metadata-test")
+                   (:file "edit-link-parity-test")
                    (:file "edit-rm-safety-test")
                    (:file "edit-mktemp-race-test")
                    (:file "edit-files-refusals-more-test")
                    (:file "edit-data-refusals-test")
                    (:file "edit-cli-expect-count-test")
                    (:file "edit-cli-paths-test")
-                   (:file "edit-review-regressions-test")))
+                   (:file "edit-review-regressions-test")
+                   (:file "edit-pem-leak-test")))
      (:module "e2e" :pathname "e2e/" :serial t
       :components ((:file "edit-cases")
                    (:file "edit-envelope-compatibility")

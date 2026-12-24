@@ -57,3 +57,16 @@
                   nil)
               (error (condition) (princ-to-string condition)))))
       (expect message :to-equal "Unknown standard-input result :UNEXPECTED."))))
+
+(describe "aitools.util.application util-decode-flow redaction"
+  (it-each (("base64") ("url") ("hex"))
+      "masks a secret in binary ~A output and keeps other binary output"
+      (scheme)
+    (flet ((decoded (text)
+             (let ((bytes (concatenate '(simple-array (unsigned-byte 8) (*)) (vector 255) (string-bytes text))))
+               (multiple-value-bind (kind fields)
+                   (run-flow #'util-decode-flow (test-boundaries) scheme (request :content (encode-octets scheme bytes)))
+                 (expect kind :to-be :ok)
+                 (list (field fields "output_hex") (field fields "redactions"))))))
+      (expect (decoded (format nil " npm_~A" "0Canary1Canary2Canary3")) :to-equal '("[REDACTED_SECRET]" 1))
+      (expect (decoded "AB") :to-equal '("ff4142" nil)))))

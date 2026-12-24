@@ -113,6 +113,20 @@ NIL means the flag is absent."
                                                                       :invert
                                                                       invert))))))))
 
+(defun %mask-pem-candidates (candidates lines)
+  "CANDIDATES with the `text` of every line of a PEM private key in LINES, the
+whole file, masked."
+  (let ((masks (pem-line-masks lines)))
+    (flet ((mask (candidate)
+             (let* ((members (json-object-members candidate))
+                    (text (assoc "text" members :test #'equal))
+                    (masked (and text (gethash (cdr text) masks))))
+               (if masked
+                   (note-premasked
+                    (json-object-from-alist (substitute (cons "text" masked) text members)) 1)
+                   candidate))))
+      (if masks (mapcar #'mask candidates) candidates))))
+
 (aitools.kernel.domain:define-flow
  (resolve-selector/k lines
                      selector
@@ -135,9 +149,9 @@ ON-AMBIGUOUS with candidates, or ON-INVALID with a code and message."
   (:on-selected (ranges)
                 (aitools.kernel.domain:flow-continue :on-selected ranges))
   (:on-no-match (candidates)
-                (aitools.kernel.domain:flow-continue :on-no-match candidates))
+                (aitools.kernel.domain:flow-continue :on-no-match (%mask-pem-candidates candidates lines)))
   (:on-ambiguous (candidates)
-                 (aitools.kernel.domain:flow-continue :on-ambiguous candidates))
+                 (aitools.kernel.domain:flow-continue :on-ambiguous (%mask-pem-candidates candidates lines)))
   (:on-invalid (code message)
                (aitools.kernel.domain:flow-continue :on-invalid code message))))
 

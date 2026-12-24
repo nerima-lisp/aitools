@@ -85,3 +85,96 @@
     (call-with-edit-workspace (lambda () (put "x.gz" (apply #'octet-vector octets))
       (with-error (actual) (run "archive.extract" '("x.gz") :to "out") (expect actual :to-equal code))
       (expect (kind "out") :to-be :absent)))))
+
+(describe "aitools table set and table read agree on CSV records"
+  (it-each (("an emptied only column" "h~%x~%y~%" "" ("" "y"))
+            ("a mid-cell quote elsewhere in the row" "h,i~%x,5\" pipe~%y,2~%" "z" ("z" "y")))
+      "keeps every row after setting ~A"
+      (name source value expected)
+    (declare (ignore name))
+    (call-with-cli-workspace
+     (lambda ()
+       (put "t.csv" (format nil source))
+       (expect (run-aitools "table" "set" "t.csv" "--row" "1" "--column" "h" "--value" value
+                            "--expect-hash" (hash "t.csv"))
+               :to-be 0)
+       (multiple-value-bind (code envelope) (run-aitools "table" "read" "t.csv")
+         (expect code :to-be 0)
+         (expect (map 'list (lambda (row) (elt row 0)) (envelope-value envelope "rows"))
+                 :to-equal expected))))))
+
+(describe "aitools replace scan limits on explicitly named files"
+  (it "leaves out a named file over --skip-larger-than and reports it"
+    (call-with-edit-workspace
+     (lambda ()
+       (put "small.txt" "a")
+       (put "big.txt" (make-string 20 :initial-element #\a))
+       (multiple-value-bind (kind fields)
+           (run "replace" '("a" "b" "small.txt" "big.txt") :skip-larger-than "10" :expect-count "1")
+         (expect kind :to-be :ok)
+         (expect (changes fields) :to-equal '(("small.txt" "modified")))
+         (expect (mapcar (lambda (entry) (json-field entry "path")) (field fields "skipped"))
+                 :to-equal '("big.txt")))
+       (expect (text "big.txt") :to-equal (make-string 20 :initial-element #\a)))))
+
+  (it "leaves out a named file older than --newer"
+    (call-with-edit-workspace
+     (lambda ()
+       (put "old.txt" "a")
+       (put "new.txt" "a")
+       (sb-posix:utimes (disk "old.txt") 1 1)
+       (expect (run "replace" '("a" "b" "old.txt" "new.txt") :newer "1h" :expect-count "1") :to-be :ok)
+       (expect (text "old.txt") :to-equal "a")
+       (expect (text "new.txt") :to-equal "b"))))
+
+  (it "applies --skip-larger-than to the staged size under --tx"
+    (call-with-edit-workspace
+     (lambda ()
+       (put "a.txt" "a")
+       (let ((tx (begin-tx))
+             (grown (make-string 20 :initial-element #\a)))
+         (expect (run-in tx "write" '("a.txt") :content (list grown) :overwrite t
+                         :expect-hash (list (hash "a.txt")))
+                 :to-be :ok)
+         (with-error (code) (run-in tx "replace" '("a" "b" "a.txt") :skip-larger-than "10" :expect-count "20")
+           (expect code :to-equal "selection.no-match"))
+         (expect (commit-tx tx) :to-be :committed)
+         (expect (text "a.txt") :to-equal grown)))))
+
+  (it "does not apply the default size limit to a named file"
+    (call-with-cli-workspace
+     (lambda ()
+       (put "big.txt" (concatenate 'string "b" (make-string (* 10 1024 1024) :initial-element #\x)))
+       (expect (run-aitools "replace" "b" "c" "big.txt" "--expect-count" "1" "--no-diff") :to-be 0)
+       (expect (char (text "big.txt") 0) :to-be #\c)
+       (expect (run-aitools "replace" "c" "d" "big.txt" "--newer" "1h" "--expect-count" "1" "--no-diff") :to-be 0)
+       (expect (char (text "big.txt") 0) :to-be #\d)))))
+
+(describe "aitools replace scan limits outside the workspace walk"
+  (it "rewrites an mktemp file through --skip-larger-than and --newer"
+    (call-with-cli-workspace
+     (lambda ()
+       (multiple-value-bind (code created) (run-aitools "mktemp")
+         (expect code :to-be 0)
+         (let ((path (envelope-value created "path")))
+           (expect (run-aitools "write" path "--content" "a" "--overwrite"
+                                "--expect-hash" (envelope-value created "hash"))
+                   :to-be 0)
+           (expect (run-aitools "replace" "a" "b" path "--skip-larger-than" "10" "--expect-count" "1")
+                   :to-be 0)
+           (expect (run-aitools "replace" "b" "c" path "--newer" "1h" "--expect-count" "1")
+                   :to-be 0)
+           (multiple-value-bind (code envelope)
+               (run-aitools "replace" "c" "d" path "--skip-larger-than" "0" "--expect-count" "1")
+             (expect code :to-be 2)
+             (expect (envelope-value envelope "error" "code") :to-equal "selection.no-match"))
+           (expect (uiop:read-file-string path) :to-equal "c"))))))
+
+  (it "finds a file named in another case on a case-insensitive volume"
+    (call-with-cli-workspace
+     (lambda ()
+       (put "readme.txt" "a")
+       (when (probe-file (disk "README.TXT"))
+         (expect (run-aitools "replace" "a" "b" "README.TXT" "--newer" "1h" "--expect-count" "1")
+                 :to-be 0)
+         (expect (text "readme.txt") :to-equal "b"))))))

@@ -23,6 +23,7 @@
                                                        :components ((:file "package")
                                                                     (:file "json-assertions")
                                                                     (:file "files")
+                                                                    (:file "input-classes")
                                                                     (:file "tools")
                                                                     (:file "workspace")
                                                                     (:file "cli")

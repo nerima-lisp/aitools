@@ -59,6 +59,7 @@
     :components
     ((:file "unit/org/package")
      (:file "unit/org/parser-property-test")
+     (:file "unit/org/parser-input-classes-test")
      (:module "integration" :pathname "integration/" :serial t
       :components
       ((:file "org-write-flow-test")

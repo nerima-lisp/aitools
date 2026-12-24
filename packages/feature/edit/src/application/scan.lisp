@@ -45,6 +45,46 @@
       (lambda (keywords)
         (aitools.kernel.domain:flow-continue :on-options keywords)))))
 
+(defun %tx-overlay (env tx)
+  "The staged view of TX as a scan overlay, or NIL when there is no such tx."
+  (aitools.kernel.domain:flow-call
+    (aitools.store.application:call-with-tx-scan-view/k
+     (funcall (cl-boundary-kit:boundary-context-require
+               (command-env-boundaries env) :open-store)
+              (aitools.workspace.application:workspace-root-real (command-env-root env)))
+     tx)
+    (:on-not-found () nil)
+    (:on-view (view overlay staged) (declare (ignore view staged)) overlay)))
+
+(aitools.kernel.domain:define-flow
+  (filter-named-files/k env absolute relative options &key skip-handler on-error on-files)
+  "Apply the scan's size and mtime limits to the named files without walking
+the workspace, so a mktemp file or a name in another case stays selectable.
+ABSOLUTE and RELATIVE name the same files. ON-FILES receives the accepted
+RELATIVE paths in path order; SKIP-HANDLER receives each one that is too large.
+There is no size limit unless OPTIONS gives one."
+  (aitools.kernel.domain:flow-call
+    (%scan-options/k env options)
+    (:on-error (code message)
+      (aitools.kernel.domain:flow-continue :on-error code message))
+    (:on-options (keywords)
+      (let ((overlay (and (getf options :tx) (%tx-overlay env (getf options :tx))))
+            (limit (and (getf options :skip-larger-than) (getf keywords :skip-larger-than)))
+            (files (list)))
+        (loop for (path . start)
+                in (sort (remove-duplicates (mapcar #'cons relative absolute)
+                                            :key #'car :test #'string=)
+                         #'string< :key #'car)
+              for entry = (aitools.workspace.application:workspace-named-entry
+                           (command-env-host env) overlay start path)
+              for reason = (and entry
+                                (aitools.workspace.application:scan-filter-reason
+                                 entry path t nil nil limit (getf keywords :newer)))
+              do (case reason
+                   (:too-large (funcall skip-handler path))
+                   ((nil) (push path files))))
+        (aitools.kernel.domain:flow-continue :on-files (nreverse files))))))
+
 (aitools.kernel.domain:define-flow
   (scan-files/k env paths options &key (kinds (list :file)) skip-handler on-error on-files)
   "Return workspace-relative entries of KINDS below PATHS in path order."
@@ -55,16 +95,7 @@
     (:on-options (keywords)
       (when (getf options :tx)
         (setf keywords
-              (list* :overlay
-                     (aitools.kernel.domain:flow-call
-                         (aitools.store.application:call-with-tx-scan-view/k
-                          (funcall (cl-boundary-kit:boundary-context-require
-                                    (command-env-boundaries env) :open-store)
-                                   (aitools.workspace.application:workspace-root-real (command-env-root env)))
-                          (getf options :tx))
-                       (:on-not-found () nil)
-                       (:on-view (view overlay staged) (declare (ignore view staged)) overlay))
-                     keywords)))
+              (list* :overlay (%tx-overlay env (getf options :tx)) keywords)))
       (let ((found (list)))
         (apply #'aitools.workspace.application:call-with-workspace-scan/k
                (command-env-host env)

@@ -86,21 +86,24 @@ the arguments as typed, kept as the unified-diff header labels."
                            nil))
                         (multiple-value-bind (shown truncated)
                             (%limited hunks limit)
-                          (values
-                           (append mode
-                                   (list
-                                    (cons "identical" (json-bool identical))
-                                    (cons "hunks" (length hunks))
-                                    (cons "diff"
-                                          (if shown
-                                              (aitools.kernel.domain:render-hunks
-                                               shown
-                                               :path-a
-                                               a
-                                               :path-b
-                                               b)
-                                              ""))))
-                           truncated)))))))))))
+                          (multiple-value-bind (diff masked)
+                              (mask-pem-diff
+                               (if shown
+                                   (aitools.kernel.domain:render-hunks shown :path-a a :path-b b)
+                                   "")
+                               (pem-line-masks lines-a lines-b))
+                            (values
+                             (append mode
+                                     (list
+                                      (cons "identical" (json-bool identical))
+                                      (cons "hunks" (length hunks))
+                                      (cons "diff" diff))
+                                     (%redaction-field masked))
+                             truncated))))))))))))
+
+(defun %redaction-field (count)
+  (when (plusp count)
+    (list (cons "redactions" count))))
 
 (defun %set-fields (mode lines-a lines-b ignore-whitespace ignore-eol limit)
   (multiple-value-bind (only-a only-b both)
@@ -112,23 +115,21 @@ the arguments as typed, kept as the unified-diff header labels."
                          ignore-eol)
     (multiple-value-bind (shown-a truncated-a) (%limited only-a limit)
       (multiple-value-bind (shown-b truncated-b) (%limited only-b limit)
-        (values
-         (append mode
-                 (list
-                  (cons "only_a"
-                        (mapcar
-                         (lambda (line)
-                           (string-right-trim '(#\Return) line))
-                         shown-a))
-                  (cons "only_b"
-                        (mapcar
-                         (lambda (line)
-                           (string-right-trim '(#\Return) line))
-                         shown-b))
-                  (cons "only_a_count" (length only-a))
-                  (cons "only_b_count" (length only-b))
-                  (cons "both_count" both)))
-         (or truncated-a truncated-b))))))
+        (let ((masks (pem-line-masks lines-a lines-b)))
+          (multiple-value-bind (masked-a count-a) (mask-pem-lines shown-a masks)
+            (multiple-value-bind (masked-b count-b) (mask-pem-lines shown-b masks)
+              (flet ((without-cr (lines)
+                       (mapcar (lambda (line) (string-right-trim '(#\Return) line)) lines)))
+                (values
+                 (append mode
+                         (list
+                          (cons "only_a" (without-cr masked-a))
+                          (cons "only_b" (without-cr masked-b))
+                          (cons "only_a_count" (length only-a))
+                          (cons "only_b_count" (length only-b))
+                          (cons "both_count" both))
+                         (%redaction-field (+ count-a count-b)))
+                 (or truncated-a truncated-b))))))))))
 
 ;;; ------------------------------------------------------------ directories
 (defun %tree-files (host directory)

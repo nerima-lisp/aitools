@@ -14,6 +14,59 @@ tool creates would be a privilege-escalation surface)."
          (if (<= value #o777)
              value
              :high-bits))))
+;;; `link` decides where TARGET leads by one rule for a direct write and a tx:
+;;; SYMLINK-TARGET-ESCAPES-P over the write view. The disk boundary check only
+;;; words a refusal, except in the mktemp area, which that rule exempts.
+(defun %call-with-link-target (context path target on-accepted on-rejected)
+  (let* ((parent (aitools.workspace.domain:path-parent (concatenate 'string "/" path)))
+         (lexical (if (aitools.workspace.domain:absolute-path-p target)
+                      target
+                      (aitools.workspace.domain:normalize-path
+                       (aitools.workspace.domain:join-path (subseq (or parent "/") 1) target))))
+         (view (write-context-view context)))
+    (flet ((refuse (detail)
+             (funcall on-rejected "refusal.outside-workspace" (%link-message :outside detail))))
+      (multiple-value-bind (escapes failure)
+          (aitools.store.application:symlink-target-escapes-p view path target)
+        (if (or escapes failure
+                (aitools.store.application:store-temporary
+                 (aitools.store.application:store-view-store view)))
+            (aitools.kernel.domain:flow-call
+             (resolve-extra-path/k context lexical)
+             (:on-outside (message) (refuse message))
+             (:on-inside (resolved)
+              (declare (ignore resolved))
+              (if (or escapes failure)
+                  (refuse target)
+                  (funcall on-accepted))))
+            (funcall on-accepted))))))
+
+(defun %link-plan (context target overwrite &key on-committed on-rejected)
+  (let ((path (context-path context)))
+    (flet ((link ()
+             (funcall on-committed
+                      (list (aitools.store.domain:symlink-request path target)))))
+      (%call-with-link-target
+       context path target
+       (lambda ()
+         (case (%kind context path)
+           (:absent (link))
+           (:symlink
+            (if overwrite
+                (aitools.kernel.domain:flow-call
+                 (require-expect-hash/k context path)
+                 (:on-rejected (code message &key candidates diagnostics conflicts repairs path)
+                  (declare (ignore path))
+                  (funcall on-rejected code message
+                           :candidates candidates
+                           :diagnostics diagnostics
+                           :conflicts conflicts
+                           :repairs repairs))
+                 (:on-ok () (link)))
+                (funcall on-rejected "refusal.exists" (%link-message :symlink path))))
+           (t (funcall on-rejected "refusal.exists" (%link-message :not-symlink path)))))
+       on-rejected))))
+
 (define-write-command "chmod"
                       (boundaries env positionals options &key on-plan on-error)
                       (let ((given (remove nil (list (and (getf options :exec) :exec) (and
@@ -98,73 +151,9 @@ tool creates would be a privilege-escalation surface)."
                                                             (getf options :expect-hash)
                                                             :plan
                                                             (lambda (context &key on-committed on-rejected)
-                                                              (let* ((path (context-path context))
-                                                                     (parent
-                                                                      (aitools.workspace.domain:path-parent
-                                                                       (concatenate 'string "/" path)))
-                                                                     (lexical
-                                                                      (if (aitools.workspace.domain:absolute-path-p
-                                                                           target)
-                                                                          target
-                                                                          (aitools.workspace.domain:normalize-path
-                                                                           (aitools.workspace.domain:join-path
-                                                                            (subseq (or parent "/") 1)
-                                                                            target)))))
-                                                                (aitools.kernel.domain:flow-call
-                                                                  (resolve-extra-path/k context lexical)
-                                                                  (:on-outside (message)
-                                                                               (funcall on-rejected
-                                                                                        "refusal.outside-workspace"
-                                                                                        (%link-message
-                                                                                                 :outside
-                                                                                                 message)))
-                                                                  (:on-inside (resolved)
-                                                                              (declare (ignore resolved))
-                                                                              (flet ((link ()
-                                                                                       (funcall on-committed
-                                                                                (list
-                                                                                  (aitools.store.domain:symlink-request
-                                                                                   path
-                                                                                   target)))))
-                                                                                (case (%kind context path)
-                                                                                  (:absent (link))
-                                                                                  (:symlink
-                                                                                   (if (getf options :overwrite)
-                                                                                       (aitools.kernel.domain:flow-call
-                                                                                         (require-expect-hash/k context
-                                                                                                                path)
-                                                                                         (:on-rejected
-                                                                                          (code message
-                                                                                                &key
-                                                                                                candidates
-                                                                                                diagnostics
-                                                                                                conflicts
-                                                                                                repairs
-                                                                                                path)
-                                                                                          (declare (ignore path))
-                                                                                          (funcall on-rejected
-                                                                                                   code
-                                                                                                   message
-                                                                                                   :candidates
-                                                                                                   candidates
-                                                                                                   :diagnostics
-                                                                                                   diagnostics
-                                                                                                   :conflicts
-                                                                                                   conflicts
-                                                                                                   :repairs
-                                                                                                   repairs))
-                                                                                         (:on-ok () (funcall #'link)))
-                                                                                       (funcall on-rejected
-                                                                                                "refusal.exists"
-                                                                                                (%link-message
-                                                                                                        :symlink
-                                                                                                        path))))
-                                                                                  (t
-                                                                                   (funcall on-rejected
-                                                                                            "refusal.exists"
-                                                                                            (%link-message
-                                                                                                    :not-symlink
-                                                                                                    path)))))))))
+                                                              (%link-plan context target (getf options :overwrite)
+                                                                          :on-committed on-committed
+                                                                          :on-rejected on-rejected))
                                                             :record-options
                                                             options
                                                             :record-positionals
