@@ -17,7 +17,8 @@ tool creates would be a privilege-escalation surface)."
 ;;; `link` decides where TARGET leads by one rule for a direct write and a tx:
 ;;; SYMLINK-TARGET-ESCAPES-P over the write view. The disk boundary check only
 ;;; words a refusal, except in the mktemp area, which that rule exempts.
-(defun %call-with-link-target (context path target on-accepted on-rejected)
+(aitools.kernel.domain:define-flow
+  (%call-with-link-target/k context path target &key on-accepted on-rejected)
   (let* ((parent (aitools.workspace.domain:path-parent (concatenate 'string "/" path)))
          (lexical (if (aitools.workspace.domain:absolute-path-p target)
                       target
@@ -25,7 +26,8 @@ tool creates would be a privilege-escalation surface)."
                        (aitools.workspace.domain:join-path (subseq (or parent "/") 1) target))))
          (view (write-context-view context)))
     (flet ((refuse (detail)
-             (funcall on-rejected "refusal.outside-workspace" (%link-message :outside detail))))
+             (aitools.kernel.domain:flow-continue
+              :on-rejected "refusal.outside-workspace" (%link-message :outside detail))))
       (multiple-value-bind (escapes failure)
           (aitools.store.application:symlink-target-escapes-p
            view path target
@@ -41,34 +43,40 @@ tool creates would be a privilege-escalation surface)."
               (declare (ignore resolved))
               (if (or escapes failure)
                   (refuse target)
-                  (funcall on-accepted))))
-            (funcall on-accepted))))))
+                  (aitools.kernel.domain:flow-continue :on-accepted))))
+            (aitools.kernel.domain:flow-continue :on-accepted))))))
 
-(defun %link-plan (context target overwrite &key on-committed on-rejected)
+(aitools.kernel.domain:define-flow
+  (%link-plan/k context target overwrite &key on-committed on-rejected)
   (let ((path (context-path context)))
     (flet ((link ()
-             (funcall on-committed
-                      (list (aitools.store.domain:symlink-request path target)))))
-      (%call-with-link-target
-       context path target
-       (lambda ()
-         (case (%kind context path)
-           (:absent (link))
-           (:symlink
-            (if overwrite
-                (aitools.kernel.domain:flow-call
-                 (require-expect-hash/k context path)
-                 (:on-rejected (code message &key candidates diagnostics conflicts repairs path)
-                  (declare (ignore path))
-                  (funcall on-rejected code message
-                           :candidates candidates
-                           :diagnostics diagnostics
-                           :conflicts conflicts
-                           :repairs repairs))
-                 (:on-ok () (link)))
-                (funcall on-rejected "refusal.exists" (%link-message :symlink path))))
-           (t (funcall on-rejected "refusal.exists" (%link-message :not-symlink path)))))
-       on-rejected))))
+             (aitools.kernel.domain:flow-continue
+              :on-committed
+              (list (aitools.store.domain:symlink-request path target)))))
+      (aitools.kernel.domain:flow-call
+       (%call-with-link-target/k context path target)
+       (:on-accepted ()
+        (case (%kind context path)
+          (:absent (link))
+          (:symlink
+           (if overwrite
+               (aitools.kernel.domain:flow-call
+                (require-expect-hash/k context path)
+                (:on-rejected (code message &key candidates diagnostics conflicts repairs path)
+                 (declare (ignore path))
+                 (aitools.kernel.domain:flow-continue
+                  :on-rejected code message
+                  :candidates candidates
+                  :diagnostics diagnostics
+                  :conflicts conflicts
+                  :repairs repairs))
+                (:on-ok () (link)))
+               (aitools.kernel.domain:flow-continue
+                :on-rejected "refusal.exists" (%link-message :symlink path))))
+          (t (aitools.kernel.domain:flow-continue
+              :on-rejected "refusal.exists" (%link-message :not-symlink path)))))
+       (:on-rejected (code message)
+        (aitools.kernel.domain:flow-continue :on-rejected code message))))))
 
 (define-write-command "chmod"
                       (boundaries env positionals options &key on-plan on-error)
@@ -154,9 +162,15 @@ tool creates would be a privilege-escalation surface)."
                                                             (getf options :expect-hash)
                                                             :plan
                                                             (lambda (context &key on-committed on-rejected)
-                                                              (%link-plan context target (getf options :overwrite)
-                                                                          :on-committed on-committed
-                                                                          :on-rejected on-rejected))
+                                                              (aitools.kernel.domain:flow-call
+                                                               (%link-plan/k context target (getf options :overwrite))
+                                                               (:on-committed (requests) (funcall on-committed requests))
+                                                               (:on-rejected (code message &key candidates diagnostics conflicts repairs)
+                                                                (funcall on-rejected code message
+                                                                         :candidates candidates
+                                                                         :diagnostics diagnostics
+                                                                         :conflicts conflicts
+                                                                         :repairs repairs))))
                                                             :record-options
                                                             options
                                                             :record-positionals
