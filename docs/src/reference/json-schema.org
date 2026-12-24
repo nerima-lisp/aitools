@@ -61,7 +61,7 @@ Journaled file writes share the following shape. See the exceptions below for =m
 | =tx=, =tx_op=              | With =--tx=: the transaction and the staged operation's number, instead of =op_id=.                         |
 | =dry_run=                  | With =--dry-run=: =true=. There is no =op_id=, and nothing was written.                                     |
 
-Command-specific fields follow (=strategy= for =edit --old=, =inserted_at= for =insert=, =changes[].count= for =replace=).
+Command-specific fields follow (=strategy= for =edit --old=, =inserted_at= for =insert=, =changes[].count= for =replace=). With =--no-diff=, =diff= and =diff_truncated= are absent, and so is the command that shows a cut diff.
 
 A cut diff does not make the write partial. The write has completed, so the status stays ="ok"= and the exit code 0. A journaled write supplies =aitools diff --op <op_id>= to show the whole diff:
 
@@ -133,9 +133,15 @@ String values and object keys pass through the secret mask before JSON is writte
 
 - private-key blocks: a =-----BEGIN ...-----= or =-----END ...-----= block whose label ends in =PRIVATE KEY= (such as =RSA PRIVATE KEY= or =PRIVATE KEY=) or is OpenPGP's =PGP PRIVATE KEY BLOCK=. The mask covers recognized boundary lines and base64-like payload lines, not arbitrary intervening text. A block can occupy one string or consecutive strings in one JSON array. With a missing END line, payload detection continues to the end of that string or array, never into another array or field. A detected block counts once even when several output lines contain mask markers. Other PEM blocks, such as =CERTIFICATE= and =PUBLIC KEY=, are not secret formats. A line of only base64 characters is a payload line at any length inside a block. With an END line and no BEGIN line, the run of such lines before it is masked unless all of them are under 16 characters without =+=, =/=, or ===. A payload line is also recognized behind one =-= or =+= diff sign, and as a quoted string literal (~"MIIE...\n"~) in source code; such text needs 16 or more base64 characters and must not read as words joined by slashes (~"application/json"~), unless it follows another payload line. Command output and write diffs mask a header line such as =Proc-Type: ...= only when the line before it, not counting blank ones, is masked.
 - =Bearer <token>=
+- the credentials after =Authorization: Basic= and one space (matched case-insensitively)
+- the password in a URL such as =scheme://user:password@host=; the scheme, user, and host stay visible
 - AWS access key ids: =AKIA= or =ASIA= followed by exactly 16 uppercase letters or digits
-- tokens starting with =ghp_=, =gho_=, =github_pat_=, =sk-=, or =xoxb-=, =xoxp-=, =xoxa-=, =xoxr-=, =xoxs-=, =xoxo-=
-- the value assigned with ~=~ or =:= (spaces, tabs, or quotes may stand between the key and the sign) to a key named =password=, =passwd=, =secret=, =token=, =api_key=, =apikey=, =access_key=, =access_token=, =auth_token=, =client_secret=, =secret_key=, or =private_key= (the key name is matched case-insensitively)
+- tokens starting with one of these prefixes (matched case-sensitively):
+  - GitHub: =ghp_=, =gho_=, =ghs_=, =ghu_=, =ghr_=, =github_pat_=
+  - GitLab: =glpat-=, =glrt-=
+  - Slack: =xoxb-=, =xoxp-=, =xoxa-=, =xoxr-=, =xoxs-=, =xoxo-=, =xoxe-=, =xapp-=
+  - others: =sk-=, =sk_live_=, =rk_live_=, =whsec_=, =npm_=, =pypi-=, =hf_=, =AIza=, =AGE-SECRET-KEY-1=
+- the value assigned with ~=~ or =:= (spaces, tabs, or quotes may stand between the key and the sign) to a key named =password=, =passwd=, =secret=, =token=, =api_key=, =apikey=, =access_key=, =access_token=, =auth_token=, =client_secret=, =secret_key=, =private_key=, =api-key=, =access-key=, =auth-token=, =client-secret=, =secret-key=, or =private-key= (the key name is matched case-insensitively)
 
 Matched spans become =[REDACTED_SECRET]=. Touching or overlapping spans merge and count once; the same secret appearing in separate regions can count more than once. The envelope gains a top-level =redactions= count:
 
