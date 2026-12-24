@@ -76,3 +76,28 @@
         (lambda ()
           (let ((path (mktemp-path)))
             (expect (probe-file path) :to-be-truthy)))))))))
+
+(describe "aitools mktemp in a git repository with a new state directory"
+  (flet ((make-repository ()
+           (put ".git/HEAD" (format nil "ref: refs/heads/main~%"))
+           (put ".git/config" (format nil "[core]~%  excludesFile = /dev/null~%"))
+           (put ".git/objects/keep" "")
+           (put ".git/refs/keep" "")))
+    (it "creates the area on the first call"
+      (call-with-cli-workspace
+       (lambda ()
+         (make-repository)
+         (multiple-value-bind (code envelope) (run-aitools "mktemp")
+           (expect code :to-be 0)
+           (expect (probe-file (envelope-value envelope "path")) :to-be-truthy)))))
+
+    (it "still refuses a state directory inside .git"
+      (call-with-cli-workspace
+       (lambda ()
+         (make-repository)
+         (sb-posix:setenv "XDG_STATE_HOME" (disk ".git/objects/state") 1)
+         (multiple-value-bind (code envelope) (run-aitools "mktemp")
+           (expect code :to-be 1)
+           (expect (envelope-value envelope "error" "code")
+                   :to-equal "refusal.outside-workspace"))
+         (expect (probe-file (disk ".git/objects/state")) :to-be-falsy))))))

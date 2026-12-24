@@ -25,9 +25,9 @@
                real-target
                (path-inside-p temporary-real real-target)
                (or (%git-common-root-identity-hazard-p
-                    host common-directory temporary-root real-target)
+                    host common-directory temporary-root real-target t)
                    (%git-common-root-identity-hazard-p
-                    host common-directory temporary-real real-target))))
+                    host common-directory temporary-real real-target t))))
       :git-directory
     nil))
 
