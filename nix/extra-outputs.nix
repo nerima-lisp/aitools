@@ -7,6 +7,18 @@ let
     $CC -std=c11 -O2 -Wall -Wextra -Werror ${cl-process-kit}/native/spawn.c \
       -o $out/bin/cl-process-kit-spawn
   '';
+  sbcl = ctx.pkgs.lib.getExe ctx.pkgs.sbcl;
+  withCoverageHeap =
+    checkPhase:
+    let
+      patched =
+        builtins.replaceStrings [ "${sbcl} --script " ] [ "${sbcl} --dynamic-space-size 2048 --script " ]
+          checkPhase;
+    in
+    if patched == checkPhase then
+      throw "aitools coverage: checkPhase does not run ${sbcl} --script"
+    else
+      patched;
 in
 {
   checks = {
@@ -20,6 +32,7 @@ in
   // ctx.pkgs.lib.optionalAttrs (!ctx.pkgs.stdenv.hostPlatform.isDarwin) {
     coverage = ctx.generated.checks.default.overrideAttrs (old: {
       AITOOLS_COVERAGE = "1";
+      checkPhase = withCoverageHeap old.checkPhase;
       CL_PROCESS_KIT_SPAWN = "${spawnTrampoline}/bin/cl-process-kit-spawn";
       AITOOLS_E2E_BINARY = "${ctx.generated.packages.default}/bin/aitools";
       AITOOLS_DARWIN_PS = if ctx.system == "aarch64-darwin" then "${ctx.pkgs.darwin.ps}/bin/ps" else "";
