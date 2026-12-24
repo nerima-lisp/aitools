@@ -186,7 +186,8 @@
 
 (describe "aitools.process.application wait-request slot types"
   (it-each (((:file 1)) ((:pattern 1)) ((:port 0)) ((:port 65536))
-            ((:bg 1)) ((:exit 1)) ((:duration 1)) ((:timeout 1)))
+            ((:bg 1)) ((:exit 1)) ((:duration 1)) ((:timeout 1))
+            ((:root 1)))
       "rejects invalid wait-request fields ~S"
       (arguments)
     (signals type-error
