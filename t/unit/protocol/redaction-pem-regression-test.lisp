@@ -23,6 +23,9 @@
       (let ((shown (coerce (funcall entry (list *pem-begin* *made-up-body* (format nil "~A Zm9v=" *pem-begin*))) 'list)))
         (expect (nth 2 shown) :to-equal "[REDACTED_SECRET]"))))
 
+  (it "takes a signed line with an escape as evidence before an END line"
+    (expect-pem-masked (list "+Zm9vYmFyMTIzNDU\\n" *pem-end*) '(0)))
+
   (it "keeps the state of a block across an empty line"
     (expect-pem-masked (list *pem-begin* *made-up-body* "" "-Qx9=") '(3)))
 

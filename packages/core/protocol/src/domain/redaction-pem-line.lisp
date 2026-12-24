@@ -78,7 +78,8 @@ line."
           thereis (plusp (%pem-body-length text first last))))
 
 (defun %pem-body-line-p (text start end &key open after-body)
-  "(VALUES BODY-P STATE LENGTH). LENGTH is that of the longest accepted part. BODY-P is true when the line TEXT[START,END) can be a
+  "(VALUES BODY-P STATE LENGTH). LENGTH is that of the longest accepted part or
+plus line. BODY-P is true when the line TEXT[START,END) can be a
 body line of a key. After any body line, an unquoted line of base64 text can, and
 so can an undecorated line of an OPEN block; a `+` may belong to the key there.
 Elsewhere it takes 16 characters, and a signed line must not read as words.
@@ -100,10 +101,11 @@ end it, so STATE stays AFTER-BODY."
                                            (or after-body (not decorated)))
                                        (not (%pem-words-p text first last))))
                            maximize length))
-           (body-p (or (plusp length)
-                       (and plus-line
-                            (>= (%pem-body-length text (car plus-line) (cdr plus-line))
-                                (if (or open after-body) 1 16))))))
+           (plus (let ((count (if plus-line
+                                  (%pem-body-length text (car plus-line) (cdr plus-line))
+                                  0)))
+                   (if (>= count (if (or open after-body) 1 16)) count 0)))
+           (body-p (plusp (max length plus))))
       (values body-p
               (cond ((not body-p)
                      (and (%pem-quoted-literal-p text start end) after-body))
@@ -111,7 +113,7 @@ end it, so STATE stays AFTER-BODY."
                     ((< length 16) :short)
                     ((or (not decorated) (eq after-body :candidate)) :anchored)
                     (t :candidate))
-              length))))
+              (max length plus)))))
 
 (defun pem-body-line-p (line)
   "True when LINE alone, outside any key block, can be a body line of a key."

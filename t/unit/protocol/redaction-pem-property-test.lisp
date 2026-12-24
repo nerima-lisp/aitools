@@ -11,7 +11,8 @@
             "-Zm9vYmFyMTIzNDU2Nzg5" "\"utf8\"," "\"application/json\"," (format nil "\"~A\\n\"" body)
             "" "@@ -5 +5 @@" "Proc-Type: 4,ENCRYPTED" "x();"
             (format nil "~A Zm9v=" *pem-begin*) (format nil "~A Zm9v= ~A tail" *pem-begin* *pem-end*)
-            (format nil "x = \"AAAA\" + \"~A\"" *pem-begin*) "k: \"utf8\"")))
+            (format nil "x = \"AAAA\" + \"~A\"" *pem-begin*) "k: \"utf8\""
+            "+Zm9vYmFyMTIzNDU\\n")))
 
 (defun pem-entries ()
   (list (lambda (lines) (values (redact-secret-sequence lines)))
@@ -99,7 +100,7 @@ lines before an END line without a BEGIN line, and no line of the run is evidenc
                                           (format nil "x = \"AAAA\" + \"~A\"" *pem-begin*)))
                               lines)))
              (key-line (length)
-               (push (format nil (pick (list "~A" "    ~A" "-~A" "+~A" "\"~A\\n\"" (format nil "~~A~C" #\Return)))
+               (push (format nil (pick (list "~A" "    ~A" "-~A" "+~A" "\"~A\\n\"" "+~A\\n" "-~A\\n" (format nil "~~A~C" #\Return)))
                              (text length))
                      lines)))
       (let ((width (pick '(16 20 48 64 70 76))))
@@ -149,13 +150,13 @@ lines before an END line without a BEGIN line, and no line of the run is evidenc
     (values depths kinds)))
 
 (describe "aitools.protocol.domain PEM rules over every short sequence"
-  (it "reaches 9 states within 3 lines, and every kind of line"
+  (it "reaches 9 states within 2 lines, and every kind of line"
     (multiple-value-bind (depths kinds) (pem-reachable-states)
       (expect (hash-table-count depths) :to-be 9)
-      (expect (loop for depth being the hash-values of depths maximize depth) :to-satisfy (lambda (depth) (<= depth 3)))
+      (expect (loop for depth being the hash-values of depths maximize depth) :to-satisfy (lambda (depth) (<= depth 2)))
       (expect (length kinds) :to-be 6)))
 
-  (it-each ((0) (1) (2) (3) (4) (5) (6) (7) (8) (9) (10) (11) (12) (13) (14) (15) (16) (17) (18) (19))
+  (it-each ((0) (1) (2) (3) (4) (5) (6) (7) (8) (9) (10) (11) (12) (13) (14) (15) (16) (17) (18) (19) (20))
       "holds I1, I3 and I5 for every sequence that starts with line ~A"
       (first)
     (let ((found '()) (plain 0) (exceptions 0))
