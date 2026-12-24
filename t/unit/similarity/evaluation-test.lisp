@@ -149,25 +149,32 @@
                      :on-error (lambda (&rest args) (error "Unexpected error: ~S" args)))))
           (expect (> (length (cdr (assoc "pairs" pool :test #'equal))) 1) :to-be-truthy))))))
 
-(describe "similarity average precision bounds" (flet ((precision-bounded-p (operation) (let ((ap (funcall operation))) (and (realp ap) (<= 0 ap 1))))) (cl-weave:it-property "keeps generated relevance classes between zero and one"
-      ((size (cl-weave:gen-integer :min 2 :max 10)))
-    (let ((hits (make-array 3 :initial-element 0)))
-      (flet ((broken-unnormalized-precision (label-list)
-               (loop with relevant = 0
-                     for label in label-list
-                     for rank from 1
-                     sum (if (eq label :d) (/ (incf relevant) rank) 0))))
-        (loop for positives in (list 0 (floor size 2) size)
-              for class from 0
-              for label-list = (loop for i below size collect (if (< i positives) :d :r))
-              for table = (make-hash-table :test #'equal)
-              for rows = (loop for i below size collect (list (format nil "id-~D" i)))
-              do (incf (aref hits class))
-                 (loop for row in rows for label in label-list
-                       do (setf (gethash (first row) table) label))
-                 (let* ((rankings (list (cons :content rows)))
-                        (metrics (aitools.similarity.application::%evaluation rankings (list table) size :content))
-                        (ap (fifth (first metrics))))
-                   (progn (expect (and (realp ap) (<= 0 ap 1)) :to-be-truthy) (expect (precision-bounded-p (lambda () (fifth (first (aitools.similarity.application::%evaluation rankings (list table) size :content))))) :to-be-truthy)))
-                 (when (= class 2) (expect (<= 0 (broken-unnormalized-precision label-list) 1) :to-be-falsy) (let ((broken (lambda () (* size (fifth (first (aitools.similarity.application::%evaluation (list (cons :content rows)) (list table) size :content))))))) (expect (precision-bounded-p broken) :to-be-falsy))))
-        (expect (every #'plusp hits) :to-be-truthy))))))
+(describe "similarity average precision bounds" (flet ((precision-bounded-p (operation) (let ((ap (funcall operation))) (and (realp ap) (<= 0 ap 1))))) (aitools.test.support:it-property-reaching "keeps generated relevance classes between zero and one"
+      (reach :empty :boundary :multibyte :truncated)
+      ((size (cl-weave:gen-integer :min 2 :max 10))
+       (positive-share (cl-weave:gen-member (list :none :half :all)))
+       (prefix (cl-weave:gen-member (list "id" "日本")))
+       (cut (cl-weave:gen-member (list 0 1))))
+    (flet ((broken-unnormalized-precision (label-list)
+             (loop with relevant = 0
+                   for label in label-list
+                   for rank from 1
+                   sum (if (eq label :d) (/ (incf relevant) rank) 0))))
+      (let* ((positives (ecase positive-share (:none 0) (:half (floor size 2)) (:all size)))
+             (depth (- size cut))
+             (label-list (loop for i below size collect (if (< i positives) :d :r)))
+             (table (make-hash-table :test #'equal))
+             (rows (loop for i below size collect (list (format nil "~A-~D" prefix i))))
+             (rankings (list (cons :content rows))))
+        (loop for row in rows for label in label-list
+              do (setf (gethash (first row) table) label))
+        (when (eq positive-share :none) (reach '(:empty)))
+        (when (member size '(2 10)) (reach '(:boundary)))
+        (reach (aitools.test.support:text-classes prefix))
+        (when (plusp cut) (reach '(:truncated)))
+        (let ((ap (fifth (first (aitools.similarity.application::%evaluation rankings (list table) depth :content)))))
+          (expect (precision-bounded-p (lambda () ap)) :to-be-truthy)
+          (expect (<= 0 (broken-unnormalized-precision '(:d :d :d)) 1) :to-be-falsy)
+          (when (and (eq positive-share :all) (zerop cut))
+            (expect (<= 0 (broken-unnormalized-precision label-list) 1) :to-be-falsy)
+            (expect (precision-bounded-p (lambda () (* size ap))) :to-be-falsy))))))))
