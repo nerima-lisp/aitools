@@ -46,11 +46,11 @@
     (expect (multiple-value-list (mask-pem-lines '("a") nil)) :to-equal '(("a") 0))
     (expect (multiple-value-list (mask-pem-diff nil nil)) :to-equal '(nil 0)))
 
-  (it "leaves out short lines that no line of the key directly precedes"
+  (it "masks word lines of an open block for part of the file"
     (let ((masks (pem-line-masks '("x = '-----BEGIN PRIVATE KEY-----'" "f(1);" "else"
                                    "MIIEfakefakefake" "fake="))))
       (expect (mask-pem-lines '("else" "MIIEfakefakefake" "fake=") masks)
-              :to-equal '("else" "[REDACTED_SECRET]" "[REDACTED_SECRET]"))))
+              :to-equal '("[REDACTED_SECRET]" "[REDACTED_SECRET]" "[REDACTED_SECRET]"))))
 
   (it "masks shown lines and counts each run of them once"
     (let ((masks (pem-line-masks '("k = -----BEGIN PRIVATE KEY-----" "AAAA" "BBBB"

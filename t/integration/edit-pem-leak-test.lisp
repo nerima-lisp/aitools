@@ -144,5 +144,5 @@ line, and return the envelope."
                       "else" "old();")))
          (put "a.js" (lines-text lines))
          (expect (first-diff (nth-value 1 (run-aitools "edit" "a.js" "--old" "old();" "--new" "new();")))
-                 :to-equal (lines-text '("@@ -3,4 +3,4 @@" "   \"express\"," " - item" " else"
+                 :to-equal (lines-text '("@@ -3,4 +3,4 @@" "   \"express\"," " - item" " [REDACTED_SECRET]"
                                          "-old();" "+new();"))))))))
