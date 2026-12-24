@@ -32,6 +32,7 @@
                         (:file "unit/text/guess-test")
                         (:file "unit/text/language-test")
                         (:file "unit/text/gap-b-text-test")
+                        (:file "unit/text/shell-scan-test")
                         (:file "unit/text/codec-test-support")
                         (:file "unit/text/codec-test")
                         (:file "unit/text/codec-deflate-crafted-test")
