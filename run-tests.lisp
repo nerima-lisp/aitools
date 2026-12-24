@@ -105,19 +105,51 @@
                    pathnames (getf baseline :coverage-exclusions))
                 (list context (length pathnames) statistics baseline applied))))
           groups))
+(defmethod asdf:perform :before ((operation asdf:compile-op)
+                                (component asdf:cl-source-file))
+  (when (and *harvest-sb-cover-marks-after-source-load*
+             (uiop:string-prefix-p
+              "aitools" (asdf:component-name (asdf:component-system component))))
+    (error "~A was compiled in the process that measures coverage"
+           (asdf:component-pathname component))))
+(defun prepare-coverage-instrumentation ()
+  (asdf:load-system "cl-weave")
+  (uiop:symbol-call "CL-WEAVE" "REQUIRE-COVERAGE-SUPPORT")
+  (proclaim (list 'optimize
+                  (list (find-symbol "STORE-COVERAGE-DATA" "SB-COVER") 3))))
 (defun load-coverage-systems ()
   "Load every measured and test system in one ASDF plan. A second LOAD-SYSTEM
 call would load files again and clear their coverage marks."
   (asdf:find-system "aitools")
-  (eval `(asdf:defsystem "aitools/coverage-load"
-           :depends-on ("aitools" "aitools/cli" "aitools/test"
-                        ,@(uiop:symbol-call :asdf-user :%registered-aitools-test-systems))))
-  (asdf:load-system "aitools/coverage-load" :force t))
+  (let ((shared "aitools/test/shared")
+        (tests (uiop:symbol-call :asdf-user :%registered-aitools-test-systems)))
+    (eval `(asdf:defsystem "aitools/coverage-load"
+             :depends-on ("aitools" "aitools/cli" "aitools/test"
+                          ,@(remove shared tests :test (function string=))
+                          ,shared))))
+  (asdf:load-system "aitools/coverage-load"))
+(defun compile-coverage-systems (root)
+  "Compile the coverage systems in another process: macro functions that run
+during compilation would otherwise leave coverage marks in this one."
+  (let* ((variable "AITOOLS_COVERAGE=")
+         (process
+           (sb-ext:run-program
+            sb-ext:*runtime-pathname*
+            (list "--core" (namestring sb-ext:*core-pathname*)
+                  "--dynamic-space-size"
+                  (princ-to-string (floor (sb-ext:dynamic-space-size) (expt 2 20)))
+                  "--script" (namestring (merge-pathnames "run-tests.lisp" root)))
+            :environment (cons (concatenate 'string variable "compile")
+                               (remove-if (lambda (entry)
+                                            (uiop:string-prefix-p variable entry))
+                                          (sb-ext:posix-environ)))
+            :output t :error t)))
+    (unless (eql 0 (sb-ext:process-exit-code process))
+      (error "Compiling the coverage systems failed with exit code ~A"
+             (sb-ext:process-exit-code process)))))
 (defun run-coverage (root)
-  (asdf:load-system "cl-weave")
-  (uiop:symbol-call "CL-WEAVE" "REQUIRE-COVERAGE-SUPPORT")
-  (proclaim (list 'optimize
-                  (list (find-symbol "STORE-COVERAGE-DATA" "SB-COVER") 3)))
+  (compile-coverage-systems root)
+  (prepare-coverage-instrumentation)
   (when (find-package "AITOOLS.DATA")
     (delete-package "AITOOLS.DATA"))
   (uiop:symbol-call "CL-WEAVE" "RESET-COVERAGE")
@@ -214,11 +246,15 @@ call would load files again and clear their coverage marks."
             (context (uiop:getenv "AITOOLS_TEST_CONTEXT")))
         (when (and coverage context)
           (error "AITOOLS_TEST_CONTEXT cannot be combined with AITOOLS_COVERAGE."))
-        (if coverage
-            (run-coverage root)
-          (progn
-            (asdf:load-system "aitools")
-            (asdf:test-system "aitools/test"))))
+        (cond
+          ((equal coverage "compile")
+           (prepare-coverage-instrumentation)
+           (load-coverage-systems))
+          (coverage
+           (run-coverage root))
+          (t
+           (asdf:load-system "aitools")
+           (asdf:test-system "aitools/test"))))
       (uiop:quit 0))
   (error (condition)
          (let* ((test-package (find-package "AITOOLS/TEST"))
