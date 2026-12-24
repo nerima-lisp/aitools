@@ -6,7 +6,7 @@ Start the development shell:
 nix develop
 #+end_src
 
-Inside that shell, run the full suite, one context, or full coverage:
+The shell sets =CL_PROCESS_KIT_SPAWN= to the pinned spawn helper, so the =bg= specs run. Inside that shell, run the full suite, one context, or full coverage:
 
 #+begin_src sh
 sbcl --script run-tests.lisp
