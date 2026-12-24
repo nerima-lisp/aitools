@@ -49,7 +49,9 @@
                             (store-boundaries store) :lstat
                             (lambda (path)
                               (let ((values (multiple-value-list (funcall native path))))
-                                (values-list (append (subseq values 0 5) (list (incf serial)))))))
+                                (values-list
+                                 (loop for index below 6
+                                       collect (if (= index 5) (incf serial) (nth index values)))))))
                            (store-root store) (store-state-directory store))))
            (expect (escapes-p distinct (list (list "new" (symlink-state "."))) "l" "NEW/../secret")
                    :to-be nil)))))
@@ -60,17 +62,22 @@
          (expect (escapes-p store '() "l" "") :to-be nil)
          (expect (escapes-p store '() "l" (disk-path store "file")) :to-be nil)
          (expect (escapes-p store '() "l" "/") :to-be t))))
-    (it "falls back to the given root when it cannot be resolved"
+    (it "falls back to the given root when its first lookup fails"
       (call-with-temp-store
        (lambda (store)
-         (let ((native #'aitools.store.application::%real-path)
-               (root (store-root store)))
+         (put-file store "file" "data")
+         (let* ((native #'aitools.store.application::%real-path)
+                (root (funcall native store (store-root store)))
+                (resolved (make-store (store-boundaries store) root (store-state-directory store)))
+                (failing nil))
            (cl-weave:with-mocked-functions
                (((symbol-function 'aitools.store.application::%real-path)
                  (lambda (store path &rest options)
-                   (if options
-                       (apply native store path options)
-                       (values nil "unresolved")))))
-             (expect (escapes-p store '() "l" "file") :to-be nil)
-             (expect (escapes-p store '() "l" (concatenate 'string root "/../outside"))
-                     :to-be t))))))))
+                   (if (shiftf failing nil)
+                       (values nil :symlink-loop)
+                       (apply native store path options)))))
+             (dolist (example (list (list "file" nil)
+                                    (list (concatenate 'string root "/../outside") t)))
+               (setf failing t)
+               (expect (escapes-p resolved '() "l" (first example)) :to-be (second example))
+               (expect failing :to-be nil)))))))))
