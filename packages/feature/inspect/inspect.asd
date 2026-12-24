@@ -99,6 +99,7 @@
      (:file "unit/inspect/read-test")
      (:file "unit/inspect/read-missing-path-test")
      (:file "unit/inspect/read-more-test")
+     (:file "unit/inspect/keep-marker-test")
      (:module "yaml-toml-read-tests" :pathname "unit/inspect/" :serial t
       :components ((:file "yaml-values-test")
                    (:file "toml-values-test")
