@@ -58,7 +58,7 @@ $ aitools read nums.txt --max-lines 3
 A write states what it expects the file to look like, and fails without writing when the file differs.
 
 1. Select by content where you can. =edit --old= first searches for an exact match. Only if none exists does it compare whole lines, ignoring leading and trailing whitespace on each line. The selected strategy must find exactly one place; zero or several matches fail with exit code 2 and =candidates=. Check the returned =strategy= (=exact= or =whitespace=); the whitespace strategy also adjusts the replacement's indentation.
-2. When you select by position (=--range=, =--symbol=), pass the file's current hash: =aitools info <path>= returns it as =hash=, and so does =aitools read=. Without =--expect-hash=, the write fails with =argument.invalid= and a repair that runs =aitools info <path>=.
+2. When you select by position (=--range=, =--symbol=), pass the file's current hash: =aitools info <path> --fields hash= returns only =path= and =hash=, and =aitools read= also returns =hash=. Without =--expect-hash=, the write fails with =argument.invalid= and a repair that runs =aitools info <path> --fields hash=.
 3. When a selection can match many lines (=--match=, =replace=), pass =--expect-count=. Run the command with =--dry-run= first: a dry run needs no =--expect-count=, writes nothing, and reports the count as =expect_count= next to the diff. Then run it without =--dry-run= and with =--expect-count <that count>=. A write without =--expect-count= fails with =argument.invalid= and a repair that is that =--dry-run=.
 4. Keep the =op_id= from the output. =aitools undo <op_id>= reverts that operation, and refuses with exit code 2 if a later change touched the same paths.
 
@@ -68,6 +68,8 @@ $ aitools edit hello.lisp --old 'Hello' --new 'Hi'
 #+end_src
 
 Hashes above are shortened for the page; real output carries the full SHA-256 hex digest.
+
+A change with a text diff shows at most 200 lines of it. For file and Org edits, =md replace=, and =batch=, =--max-diff-lines N= changes that cap, and =--no-diff= omits the diffs when you do not need to read them. =aitools diff --op <op_id>= still shows the diff of a journaled write.
 
 Never write text copied from output that contains =[REDACTED_SECRET]=. aitools masks known secret formats in JSON output, and a guarded write whose input contains the mask text fails with =refusal.redacted-input=. To change nearby nonsecret text, use =edit --old= and =--new= that exclude the secret, leaving the existing secret untouched. If the requested change requires the secret itself, stop and ask for an authorized way to supply it; rereading masked output does not recover the value.
 
