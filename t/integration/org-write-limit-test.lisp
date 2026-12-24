@@ -38,7 +38,7 @@
 
 (defun call-with-org-limit (limit function)
   "Call FUNCTION with Org boundaries limited to LIMIT input bytes and a function
-that returns the .org paths read so far without a byte limit."
+that returns the .org and staged blob paths read so far without a byte limit."
   (let ((unbounded '()))
     (flet ((open-recording-store (root)
              (let* ((io (aitools.store.application:store-boundaries (open-store root)))
@@ -47,7 +47,7 @@ that returns the .org paths read so far without a byte limit."
                 (cl-boundary-kit:boundary-context-with
                  io :read-file
                  (lambda (path &rest options)
-                   (when (and (uiop:string-suffix-p path ".org")
+                   (when (and (or (uiop:string-suffix-p path ".org") (search "/blobs/" path))
                               (null (getf options :max-bytes)))
                      (push path unbounded))
                    (apply read-file path options)))
@@ -126,5 +126,30 @@ that returns the .org paths read so far without a byte limit."
                      :expect-hash (list (format nil "target.org=~A" (hash "target.org")))
                      :root *root*)
                     :to-equal "refusal.too-large")
+            (expect (funcall unbounded-reads) :to-equal '())))
+         (expect (snapshot) :to-equal before)))))
+  (it "refuses an archive whose destination is over the limit only in the tx"
+    (call-with-edit-workspace
+     (lambda ()
+       (put "source.org" (format nil "* S~%"))
+       (put "target.org" (format nil "* T~%"))
+       (let ((tx (begin-tx))
+             (staged (format nil "* Long~%"))
+             (before (snapshot)))
+         (expect (run-in tx "edit" '("target.org") :old "* T" :new "* Long") :to-be :ok)
+         (call-with-org-limit
+          4
+          (lambda (boundaries unbounded-reads)
+            (multiple-value-bind (kind fields)
+                (run-org-flow
+                 #'aitools.org.application:org-archive/k boundaries
+                 :path "source.org" :to "target.org" :target-heading "T" :match "LEVEL=1"
+                 :expect-hash (list (format nil "target.org=~A"
+                                            (aitools.kernel.domain:content-hash (bytes staged))))
+                 :tx tx :root *root*)
+              (expect kind :to-be :error)
+              (expect (getf fields :code) :to-equal "refusal.too-large")
+              (expect (getf fields :message)
+                      :to-equal "target.org exceeds the Org input limit of 4 bytes"))
             (expect (funcall unbounded-reads) :to-equal '())))
          (expect (snapshot) :to-equal before))))))
