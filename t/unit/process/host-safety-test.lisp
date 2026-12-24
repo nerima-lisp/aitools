@@ -162,7 +162,12 @@
          (expect (zombie-only-p) :to-be nil)
          (put 502 "Z" 500 2)
          (expect (zombie-only-p) :to-be nil)))
-     :prefix "aitools-process")))
+     :prefix "aitools-process"))
+  (it "counts the group as alive when the process table cannot be listed"
+    (cl-weave:with-mocked-functions
+        (((symbol-function 'uiop:subdirectories)
+          (lambda (directory) (error 'file-error :pathname directory))))
+      (expect (aitools.process.infrastructure::%group-zombie-only-p 500) :to-be nil))))
 
 (describe "aitools.process.infrastructure remaining-group signals"
   (flet ((remaining (errno &key linux zombies (signal 0))
@@ -181,6 +186,14 @@
       (expect (remaining nil) :to-be t)
       (expect (remaining nil :zombies t) :to-be nil)
       (expect (remaining nil :zombies t :signal 9) :to-be t))
+    (it-each ((nil) (0) (1)) "signals nothing for the group id ~S"
+        (pid)
+      (let ((signalled '()))
+        (cl-weave:with-mocked-functions
+            (((symbol-function 'aitools.process.infrastructure::%kill-group-errno)
+              (lambda (pid number) (push (list pid number) signalled) nil)))
+          (expect (aitools.process.infrastructure::%signal-remaining-group pid 9) :to-be nil)
+          (expect signalled :to-equal '()))))
     (it "reports any other failure as a port error"
       (signals aitools.process.application:process-port-error
         (remaining sb-posix:einval)))))

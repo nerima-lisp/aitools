@@ -42,6 +42,7 @@
                         (:file "unit/store/domain-final-coverage-test")
                         (:file "unit/store/serialization-test")
                         (:file "unit/store/domain-record-test")
+                        (:file "unit/store/slot-type-test")
                         (:file "unit/store/record-codec-test")
                         (:file "unit/store/tx-model-test")
                         (:file "unit/store/store-port-coverage-test")
@@ -53,6 +54,7 @@
                                       (:file "archive-prefix-added-branches-test")
                                       (:file "archive-prefix-platform-branches-test")))
                         (:file "unit/store/posix-syscall-coverage-test")
+                        (:file "unit/store/root-device-test")
                         (:module "tx-commit-tests"
                          :pathname "unit/store/"
                          :serial t
@@ -90,6 +92,7 @@
                         (:file "integration/store-posix-final-coverage-test")
                         (:file "integration/store-gap-b-test")
                         (:file "unit/store/gap-b-store-test")
+                        (:file "unit/store/symlink-target-edge-test")
                         (:module "e2e"
                          :pathname "e2e/"
                          :serial t

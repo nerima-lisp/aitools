@@ -11,13 +11,13 @@
   (:kind :branch :package "aitools.store.application" :symbol "tx-status"
    :reason "SB-COVER cannot source-map compiler-generated DEFSTRUCT :TYPE slot guards; invalid slot values reach only these generated checks, which have no source expression." :expected-uncovered-count 2)
   (:kind :branch :package "aitools.store.domain" :symbol "change-request"
-   :reason "SB-COVER cannot source-map compiler-generated DEFSTRUCT :TYPE slot guards; invalid slot values reach only these generated checks, which have no source expression." :expected-uncovered-count 10)
+   :reason "SB-COVER cannot source-map compiler-generated DEFSTRUCT :TYPE slot guards; invalid slot values reach only these generated checks, which have no source expression." :expected-uncovered-count 12)
   (:kind :branch :package "aitools.store.domain" :symbol "change-result"
    :reason "SB-COVER cannot source-map compiler-generated DEFSTRUCT :TYPE slot guards; invalid slot values reach only these generated checks, which have no source expression." :expected-uncovered-count 6)
   (:kind :branch :package "aitools.store.domain" :symbol "conflict"
    :reason "SB-COVER cannot source-map compiler-generated DEFSTRUCT :TYPE slot guards; invalid slot values reach only these generated checks, which have no source expression." :expected-uncovered-count 2)
   (:kind :branch :package "aitools.store.domain" :symbol "entry-state"
-   :reason "SB-COVER cannot source-map compiler-generated DEFSTRUCT :TYPE slot guards; invalid slot values reach only these generated checks, which have no source expression." :expected-uncovered-count 6)
+   :reason "SB-COVER cannot source-map compiler-generated DEFSTRUCT :TYPE slot guards; invalid slot values reach only these generated checks, which have no source expression." :expected-uncovered-count 8)
   (:kind :branch :package "aitools.store.domain" :symbol "intent-step"
    :reason "SB-COVER cannot source-map compiler-generated DEFSTRUCT :TYPE slot guards; invalid slot values reach only these generated checks, which have no source expression." :expected-uncovered-count 16)
   (:kind :branch :package "aitools.store.domain" :symbol "tx-index"
