@@ -41,6 +41,7 @@
                         (:file "unit/protocol/redaction-url-port-test")
                         (:file "unit/protocol/redaction-partial-test")
                         (:file "unit/protocol/redaction-pem-words-test")
+                        (:file "unit/protocol/redaction-pem-line-test")
                         (:file "support/pem-oracle")
                         (:file "unit/protocol/redaction-pem-property-test")
                         (:file "unit/protocol/redaction-pem-regression-test")
