@@ -22,6 +22,10 @@
    :reason "SB-COVER does not instrument DEFSTRUCT-generated slot type checks; report tests exercise valid and invalid line-count and redaction values." :expected-uncovered-count 4)
   (:kind :branch :package "AITOOLS.PROCESS.DOMAIN" :symbol "PROCESS-OUTCOME"
    :reason "SB-COVER does not instrument DEFSTRUCT-generated slot type checks; outcome tests exercise valid and invalid exit-code, signal, and duration values." :expected-uncovered-count 6)
+  (:kind :expression :package "AITOOLS.PROCESS.DOMAIN" :symbol "%LINE-SPANS"
+   :reason "SB-COVER does not mark the constant 0 that is the default of the START keyword, even when a call omits START; log slice tests reach such a call through the lines before the reported context." :expected-uncovered-count 1)
+  (:kind :expression :package "AITOOLS.PROCESS.DOMAIN" :symbol "SLICE-LOG"
+   :reason "SB-COVER does not mark the constant 0 that is the default of the CONTEXT keyword, even when a call omits CONTEXT; log slice tests omit it in tail and paging mode." :expected-uncovered-count 1)
   (:kind :expression :package "AITOOLS.PROCESS.DOMAIN" :symbol "DECODE-OUTPUT-OCTETS"
    :reason "SB-COVER does not mark the omitted end default in the keyword lambda list; decoder tests omit the range and verify the whole octet vector is decoded." :expected-uncovered-count 1)
   (:kind :branch :package "AITOOLS.PROCESS.DOMAIN" :symbol "WAIT-CONDITION"
