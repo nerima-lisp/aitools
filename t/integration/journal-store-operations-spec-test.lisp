@@ -24,7 +24,7 @@
   (:invariant mode-follows-file (eq (null file) (null mode)))
   (:deadlock-check nil))
 
-(defstruct operations-model-sut file dir link op prior)
+(defstruct operations-model-sut file dir link op prior refused)
 
 (defun present-text (store path)
   (let ((text (disk-text store path))) (and (stringp text) text)))
@@ -76,29 +76,29 @@
                            (setf (operations-model-sut-prior sut) nil))))))))
 
 (cl-weave/spec:defspec journal-guard-model ()
-  (:variables file target prior)
-  (:init (file "one") (target nil) (prior nil))
+  (:variables file target prior refused)
+  (:init (file "one") (target nil) (prior nil) (refused nil))
   (:action edit
     (:guard (null target))
-    (:next (file (concatenate 'string file "+")) (prior file)))
+    (:next (file (concatenate 'string file "+")) (prior file) (refused nil)))
   (:action refuse
     (:guard (null target))
-    (:next (file file)))
+    (:next (file file) (refused t)))
   (:action external
     (:guard (and (null target) (not (equal file "external"))))
     (:next (file "external") (prior nil)))
   (:action crash
     (:guard (null target))
-    (:next (target (concatenate 'string file "!"))))
+    (:next (target (concatenate 'string file "!")) (refused nil)))
   (:action recover
     (:guard (stringp target))
-    (:next (file target) (target nil) (prior file)))
+    (:next (file target) (target nil) (prior file) (refused nil)))
   (:action edit-after-crash
     (:guard (stringp target))
-    (:next (file (concatenate 'string target "+")) (target nil) (prior target)))
+    (:next (file (concatenate 'string target "+")) (target nil) (prior target) (refused nil)))
   (:action undo
     (:guard (and (stringp prior) (null target)))
-    (:next (file prior) (prior nil)))
+    (:next (file prior) (prior nil) (refused nil)))
   (:invariant intent-is-one-edit-ahead-of-disk
     (or (null target) (equal target (concatenate 'string file "!"))))
   (:deadlock-check nil))
@@ -144,6 +144,8 @@ refuse after that read. Return the op id, or :REJECTED."
              (operation (name function)
                (cons name (lambda (sut)
                             (incf (gethash name hits 0))
+                            (unless (eq name 'external)
+                              (setf (operations-model-sut-refused sut) (eq name 'refuse)))
                             (funcall function sut (disk-text store (path sut)))))))
       (cl-weave/spec:check-sequential-conformance
        (journal-guard-model)
@@ -157,7 +159,7 @@ refuse after that read. Return the op id, or :REJECTED."
                       (when cache-scoped
                         (assert (null aitools.store.application::*disk-view-caches*)))
                       (list 'file (disk-text store (path sut)) 'target (pending-target store)
-                            'prior (operations-model-sut-prior sut)))
+                            'prior (operations-model-sut-prior sut) 'refused (operations-model-sut-refused sut)))
        :operations
        (list (operation 'edit (lambda (sut text) (committed sut text (append-under-lock store (path sut) "+"))))
              (operation 'refuse (lambda (sut text)
