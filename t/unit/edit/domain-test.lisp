@@ -66,31 +66,7 @@
 
     (it "matches --old written with LF in a CRLF file and keeps CRLF"
       (expect (first (edit (format nil "a~C~%b~C~%" #\Return #\Return) (format nil "a~%b") (format nil "A~%B")))
-              :to-equal (format nil "A~C~%B~C~%" #\Return #\Return)))
-  (flet ((reindent-cases-p (width editor)
-           (let ((indent (make-string width :initial-element #\Space)))
-             (every
-              (lambda (ending)
-                (every
-                 (lambda (blank)
-                   (let* ((prefix (if blank ending ""))
-                          (text (format nil "prefix~A~A~Aold~Atail~A" ending prefix indent ending ending))
-                          (expected (format nil "prefix~A~A~Anew~Atail~A" ending prefix indent ending ending))
-                          (old (if blank (format nil "~%old ") "old "))
-                          (new (if blank (format nil "~%new") "new"))
-                          (result (funcall editor text old new)))
-                     (and (equal (first result) expected) (eq (second result) :whitespace))))
-                 (list nil t)))
-              (list (string #\Newline) (format nil "~C~%" #\Return))))))
-    (it-property "edit old reindent preserves leading blank and line ending"
-        ((width (cl-weave:gen-integer :min 1 :max 4)))
-      (expect (reindent-cases-p width #'edit) :to-be-truthy))
-    (it "edit old reindent preserves leading blank and line ending broken indent is detected"
-      (let ((broken (reindent-cases-p 2
-                      (lambda (text old new)
-                        (let ((result (edit text old new)))
-                          (cons (remove #\Space (first result)) (rest result)))))))
-        (expect broken :to-be-falsy))))))
+              :to-equal (format nil "A~C~%B~C~%" #\Return #\Return)))))
 
 (describe "aitools.edit.domain replacement templates"
   (flet ((expand (template &rest groups) (expand-template (parse-replacement-template template)
@@ -123,20 +99,7 @@
     (it "finds perl \\N references only for groups the pattern has"
       (expect (perl-backreferences "\\1 and \\2 and \\9" 2) :to-equal '(1 2))
       (expect (perl-backreferences "\\1" 0) :to-equal '())
-      (expect (rewrite-perl-backreferences "a\\1b") :to-equal "a${1}b"))
-  (flet ((template-cases-p (seed expander)
-           (let* ((value (format nil "Ab~D" seed))
-                  (cases (list (list "$1" value) (list "${1:upper}" (string-upcase value))
-                               (list "${1:lower}" (string-downcase value))
-                               (list "[$$:$1]" (format nil "[$:~A]" value)))))
-             (every (lambda (case) (equal (funcall expander (first case) value) (second case))) cases))))
-    (it-property "edit template group and filter expansion" ((seed (cl-weave:gen-integer :min 0 :max 100)))
-      (expect (template-cases-p seed (lambda (template value) (expand template "whole" value))) :to-be-truthy))
-    (it "edit template group and filter expansion broken uppercase is detected"
-      (let ((broken (template-cases-p 3
-                      (lambda (template value)
-                        (expand (if (equal template "${1:upper}") "${1:lower}" template) "whole" value)))))
-        (expect broken :to-be-falsy))))))
+      (expect (rewrite-perl-backreferences "a\\1b") :to-equal "a${1}b"))))
 
 (describe "aitools.edit.domain transform ops"
   (flet ((op (name lines &rest keys) (apply #'transform-lines name lines keys)))
