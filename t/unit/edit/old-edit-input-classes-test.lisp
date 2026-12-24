@@ -24,9 +24,9 @@
                     (funcall reach (append (when (= (length text) (length old)) (list :boundary))
                                            (when (eq (first actual) :ambiguous) (list :error))
                                            (aitools.test.support:text-classes text)))))
-         (let ((candidates (aitools.edit.application::lines-candidates
-                            (loop for line from 1 to 9
-                                  collect (cons line (make-string 401 :initial-element #\a))))))
+         (let* ((pairs (loop for line from 1 to 9
+                             collect (cons line (make-string 401 :initial-element #\a))))
+                (candidates (aitools.edit.application::lines-candidates pairs (mapcar #'cdr pairs))))
            (expect (length candidates) :to-be 8)
            (expect (length (aitools.test.support:json-alist-value (first candidates) "text")) :to-be 400)
            (funcall reach (list :truncated))))))))
@@ -47,8 +47,9 @@
                   (result (funcall editor text old new)))
              (and (equal (first result) expected) (eq (second result) :whitespace))))
          (candidates-case-p (count width character builder)
-           (let ((candidates (funcall builder (loop for line from 1 to count
-                                                    collect (cons line (make-string width :initial-element character))))))
+           (let* ((pairs (loop for line from 1 to count
+                               collect (cons line (make-string width :initial-element character))))
+                  (candidates (funcall builder pairs (mapcar #'cdr pairs))))
              (and (= (length candidates) (min count 8))
                   (every (lambda (candidate)
                            (= (length (aitools.test.support:json-alist-value candidate "text")) (min width 400)))
@@ -83,9 +84,9 @@
       (when (and (plusp count) (plusp width) (> (char-code character) 127)) (reach '(:multibyte)))
       (when (or (> count 8) (and (plusp count) (> width 400))) (reach '(:truncated))))
     (it "edit old candidates stay within the count and length limits broken unbounded list is detected"
-      (expect (candidates-case-p 9 401 #\a (lambda (pairs)
+      (expect (candidates-case-p 9 401 #\a (lambda (pairs lines)
                                             (loop for pair in pairs
-                                                  append (aitools.edit.application::lines-candidates (list pair)))))
+                                                  append (aitools.edit.application::lines-candidates (list pair) lines))))
               :to-be-falsy))))
 
 (describe "aitools.edit.domain replacement templates"
