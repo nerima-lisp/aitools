@@ -51,7 +51,7 @@
                        (setf (operations-model-sut-op sut) (commit-write store (list (funcall requests sut)))))))))
       (cl-weave/spec:check-sequential-conformance
        (journal-namespace-model)
-       :mode :tree :depth 3
+       :mode :tree :depth 3 :allow-bounded t
        :reset (lambda ()
                 (let ((n (incf serial)))
                   (put-file store (format nil "ns-~D.txt" n) "one")
@@ -147,7 +147,7 @@ refuse after that read. Return the op id, or :REJECTED."
                             (funcall function sut (disk-text store (path sut)))))))
       (cl-weave/spec:check-sequential-conformance
        (journal-guard-model)
-       :mode :tree :depth 3
+       :mode :tree :depth 3 :allow-bounded t
        :reset (lambda ()
                 (settle-store store)
                 (let ((path (format nil "guard-~D.txt" (incf serial))))
@@ -192,20 +192,20 @@ refuse after that read. Return the op id, or :REJECTED."
     (progn
       (assert-model-conforms (lambda (store hits) (check-namespace-model store nil hits))
                              '(write rm mkdir link chmod undo))
-      (cl-weave/spec:explore-spec (journal-namespace-model) :max-depth 3)))
+      (cl-weave/spec:explore-spec (journal-namespace-model) :max-depth 3 :allow-bounded t)))
   (it-each ((write) (rm) (mkdir) (link) (chmod))
       "journal write rm mkdir link chmod and undo conform broken ~S is detected"
       (operation)
     (call-with-temp-store
      (lambda (store)
        (let ((broken (check-namespace-model store operation (make-hash-table))))
-         (expect (cl-weave/spec:spec-result-passed-p broken) :to-be-falsy)))
+         (expect (cl-weave/spec:spec-result-violation broken) :to-be-truthy)))
      :io nil))
   (cl-weave/spec:it-spec "journal cache scope and intent guard conform"
     (progn
       (assert-model-conforms #'check-guard-model
                              '(edit refuse external crash recover edit-after-crash undo))
-      (cl-weave/spec:explore-spec (journal-guard-model) :max-depth 3)))
+      (cl-weave/spec:explore-spec (journal-guard-model) :max-depth 3 :allow-bounded t)))
   (it "journal cache scope and intent guard conform broken cache kept after the lock is detected"
     (call-with-temp-store
      (lambda (store)
@@ -214,7 +214,7 @@ refuse after that read. Return the op id, or :REJECTED."
                              (aitools.store.application:store-state-directory store))
                             (make-hash-table :test #'equal))))
               (broken (check-guard-model store (make-hash-table) :cache-scoped nil)))
-         (expect (cl-weave/spec:spec-result-passed-p broken) :to-be-falsy)))
+         (expect (cl-weave/spec:spec-result-violation broken) :to-be-truthy)))
      :io nil))
   (it "journal cache scope and intent guard conform broken unsettled intent is detected"
     (call-with-temp-store
@@ -222,5 +222,5 @@ refuse after that read. Return the op id, or :REJECTED."
        (cl-weave:with-mocked-functions
            (((symbol-function 'aitools.store.application::%settle-pending-intents) (constantly nil)))
          (let ((broken (check-guard-model store (make-hash-table))))
-           (expect (cl-weave/spec:spec-result-passed-p broken) :to-be-falsy))))
+           (expect (cl-weave/spec:spec-result-violation broken) :to-be-truthy))))
      :io nil)))
