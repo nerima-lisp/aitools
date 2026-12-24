@@ -51,8 +51,8 @@
         (redact-pem-lines (list "-----BEGIN PRIVATE KEY-----" "AAAA" "-----END PRIVATE KEY-----" "ok"
                                 "-----BEGIN PRIVATE KEY-----" *made-up-body* "two words" "done"))
       (expect lines :to-equal '("[REDACTED_SECRET]" "[REDACTED_SECRET]" "[REDACTED_SECRET]" "ok"
-                                "[REDACTED_SECRET]" "[REDACTED_SECRET]" "two words" "done"))
-      (expect blocks :to-equal '((1) (1) (1) nil (2) (2) nil nil))
+                                "[REDACTED_SECRET]" "[REDACTED_SECRET]" "two words" "[REDACTED_SECRET]"))
+      (expect blocks :to-equal '((1) (1) (1) nil (2) (2) nil (2)))
       (expect (count-pem-blocks blocks) :to-be 2)
       (expect (count-pem-blocks (nthcdr 5 blocks)) :to-be 1)
       (expect (count-pem-blocks '()) :to-be 0))))
@@ -65,17 +65,17 @@
                                      ,@(and end '("-----END PRIVATE KEY-----"))))))
       (expect (nth 3 lines) :to-equal "[REDACTED_SECRET]")))
 
-  (it "keeps words between marker constants without a long body line"
+  (it "masks words between marker constants, but not code or blank lines"
     (let ((lines '("" "else" "f(1);" "else")))
       (expect (subseq (redact-pem-lines `("a = '-----BEGIN PRIVATE KEY-----'" "f(1);" ,@lines
                                           "b = '-----END PRIVATE KEY-----'"))
                       2 6)
-              :to-equal lines)))
+              :to-equal '("" "[REDACTED_SECRET]" "f(1);" "[REDACTED_SECRET]"))))
 
-  (it "does not carry a long line of one key over to the next"
+  (it "masks a word line of a second block without a long line"
     (expect (nth 5 (redact-pem-lines (list "-----BEGIN PRIVATE KEY-----" *made-up-body* "-----END PRIVATE KEY-----"
                                            "a = '-----BEGIN PRIVATE KEY-----'" "" "else")))
-            :to-equal "else")))
+            :to-equal "[REDACTED_SECRET]")))
 
 (defparameter *begin-constant* "const b = \"-----BEGIN PRIVATE KEY-----\";")
 (defparameter *end-constant* "const e = \"-----END PRIVATE KEY-----\";")

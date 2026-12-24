@@ -41,47 +41,21 @@ envelope writer saw them, which the writer cannot count again.")
 (defun premasked-count (object)
   (values (gethash object *premasked-counts* 0)))
 
-(defun %short-pem-line-p (text)
-  "True when the mask of TEXT needs a line of the key before it. A line that
-starts with `+` never does: the `+` may be base64."
-  (let ((first (position-if-not #'%pem-blank-p text)))
-    (not (or (search "-----" text)
-             (and first (char= (char text first) #\+))
-             (pem-body-line-p text)))))
-
-(defun %closed-pem-blocks (vector line-blocks)
-  "The numbers of the blocks whose END line is in VECTOR, as the keys of a table."
-  (let ((closed (make-hash-table)))
-    (loop for text across vector
-          for numbers across line-blocks
-          when (and numbers (%find-pem-private-key-marker "END" text 0 (length text)))
-            do (dolist (number numbers) (setf (gethash number closed) t)))
-    closed))
-
 (defun redact-pem-lines (lines)
   "(VALUES MASKED-LINES LINE-BLOCKS) of LINES, all lines of one text in order.
 MASKED-LINES is a list, and LINE-BLOCKS lists for each line the numbers of the
-PEM private keys masked in it. A marker constant in source code must not mask
-every later `else`, so a line of under 16 base64 characters needs a line of the
-key before it: directly, or after a longer body line with only blank lines
-between them or in a block that has an END line."
-  (let ((vector (coerce lines 'simple-vector)) (kept nil) (long-block nil))
-    (multiple-value-bind (spans blocks line-blocks) (%pem-private-key-spans vector)
+PEM private keys masked in it. Lines are masked as by REDACT-SECRET-SEQUENCE,
+except that a header line such as `error: ...` is masked only when the line
+before it, not counting blank ones, is."
+  (let ((vector (coerce lines 'simple-vector)) (kept nil))
+    (multiple-value-bind (spans blocks line-blocks key-texts) (%pem-private-key-spans vector)
       (declare (ignore blocks))
-      (loop with closed = (%closed-pem-blocks vector line-blocks)
-            for text across vector
+      (loop for text across vector
             for line-spans across spans
             for numbers across line-blocks
-            for number = (first numbers)
-            for keep = (and line-spans
-                            (or kept
-                                (not (%short-pem-line-p text))
-                                (and (eql number long-block) (gethash number closed))))
-            do (cond ((and line-spans (pem-body-line-p text)) (setf long-block number))
-                     ((and number (not (eql number long-block))) (setf long-block nil)))
-               (setf kept (or keep
-                              (and kept long-block (every #'%pem-blank-p text))
-                              (and kept (not line-spans) (%pem-quoted-literal-p text 0 (length text)))))
+            for key-text across key-texts
+            for keep = (and line-spans (or kept key-text))
+            do (setf kept (or keep (and kept (every #'%pem-blank-p text))))
             collect (if keep
                         (%replace-spans text (%merge-pem-spans text line-spans))
                         text)
