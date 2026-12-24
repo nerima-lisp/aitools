@@ -22,3 +22,8 @@
       (text expected)
     (expect (and (aitools.protocol.domain::%pem-words-p text 0 (length text)) t)
             :to-be expected)))
+
+(describe "aitools.protocol.domain step of the PEM scan"
+  (it "refuses a state of another type"
+    (signals type-error
+      (aitools.protocol.domain::%pem-step :unknown 0 "" 0 0))))
