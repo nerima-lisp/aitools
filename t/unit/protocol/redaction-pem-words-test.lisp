@@ -92,7 +92,7 @@
 
   (it "keeps the quoted lines between a quoted line and an END constant"
     (let ((text (redact-secrets (%lines *digest-literal* "  \"utf8\"," "  \"a\"," *end-constant*))))
-      (expect text :to-contain (%lines *digest-literal* "  \"utf8\"," "  \"a\",")))))
+      (expect text :to-contain (%lines "  \"utf8\"," "  \"a\",")))))
 
 (describe "aitools.protocol.domain short key lines that start with a plus"
   (it-each (("+") ("+Qx9=") ("+/8=") ("+Qx9aZk3Lm2Np4=") ("    +Qx9="))
@@ -144,3 +144,36 @@
     (let ((text (redact-secrets (%lines "-----BEGIN PRIVATE KEY-----" *made-up-body* "-----END PRIVATE KEY-----"
                                         "else" "  \"utf8\"," *end-constant*))))
       (expect text :to-contain (%lines "else" "  \"utf8\",")))))
+
+(describe "aitools.protocol.domain a word-like last line before an END line"
+  (it-each ((("+Zm9vYmFyMTIzNDU2Nzg5MDEyMzQ1Njc4" " abcd"))
+            (("+Zm9vYmFyMTIzNDU" " abcd"))
+            (("+Zm9vYmFyMTIzNDU2Nzg5MDEyMzQ1Njc4" "+abcd"))
+            (("Zm9vYmFyMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0" "abcd")))
+      "masks every line of ~S without the BEGIN line"
+      (body)
+    (let ((lines (append body (list "-----END PRIVATE KEY-----")))
+          (marks (make-list (1+ (length body)) :initial-element "[REDACTED_SECRET]")))
+      (expect (redact-secret-sequence lines) :to-equal marks)
+      (expect (redact-pem-lines lines) :to-equal marks))))
+
+(describe "aitools.protocol.domain short plus lines inside a block"
+  (it "masks a plus line after a path between two body lines"
+    (expect (nth 3 (redact-pem-lines (list "-----BEGIN PRIVATE KEY-----"
+                                           "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIB" "src/a.pem" "+7z")))
+            :to-equal "[REDACTED_SECRET]"))
+
+  (it "masks a plus line after short lines of a diff"
+    (expect (redact-pem-lines (list "-----BEGIN PRIVATE KEY-----" "YNld" "-qGht" "+vVpv"))
+            :to-equal (make-list 4 :initial-element "[REDACTED_SECRET]"))))
+
+(describe "aitools.protocol.domain a quoted word line between key lines"
+  (it "does not end an open block"
+    (expect (redact-pem-lines (list "-----BEGIN PRIVATE KEY-----" "nrwG" "  \"utf8\"," "LI"))
+            :to-equal (list "[REDACTED_SECRET]" "[REDACTED_SECRET]" "  \"utf8\"," "[REDACTED_SECRET]")))
+
+  (it "does not end the lines before an END line"
+    (let ((lines (list "+QE6cNV9TMR1CQlHT" "  \"utf8\"," "++" "-----END PRIVATE KEY-----"))
+          (masked (list "[REDACTED_SECRET]" "  \"utf8\"," "[REDACTED_SECRET]" "[REDACTED_SECRET]")))
+      (expect (redact-secret-sequence lines) :to-equal masked)
+      (expect (redact-pem-lines lines) :to-equal masked))))

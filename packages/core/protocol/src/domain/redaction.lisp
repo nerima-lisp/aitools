@@ -42,7 +42,12 @@ envelope writer saw them, which the writer cannot count again.")
   (values (gethash object *premasked-counts* 0)))
 
 (defun %short-pem-line-p (text)
-  (not (or (search "-----" text) (pem-body-line-p text))))
+  "True when the mask of TEXT needs a line of the key before it. A line that
+starts with `+` never does: the `+` may be base64."
+  (let ((first (position-if-not #'%pem-blank-p text)))
+    (not (or (search "-----" text)
+             (and first (char= (char text first) #\+))
+             (pem-body-line-p text)))))
 
 (defun %closed-pem-blocks (vector line-blocks)
   "The numbers of the blocks whose END line is in VECTOR, as the keys of a table."
@@ -74,7 +79,9 @@ between them or in a block that has an END line."
                                 (and (eql number long-block) (gethash number closed))))
             do (cond ((and line-spans (pem-body-line-p text)) (setf long-block number))
                      ((and number (not (eql number long-block))) (setf long-block nil)))
-               (setf kept (or keep (and kept long-block (every #'%pem-blank-p text))))
+               (setf kept (or keep
+                              (and kept long-block (every #'%pem-blank-p text))
+                              (and kept (not line-spans) (%pem-quoted-literal-p text 0 (length text)))))
             collect (if keep
                         (%replace-spans text (%merge-pem-spans text line-spans))
                         text)

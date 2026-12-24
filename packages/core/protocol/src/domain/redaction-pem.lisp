@@ -23,7 +23,7 @@
   "(VALUES PARTS DECORATED PLUS-LINE). PARTS holds the (FIRST . LAST) bounds of
 what can be key text in the line TEXT[START,END): its quoted literals, as in a
 key embedded in source code, or else the line without indentation and one diff
-sign. DECORATED is true when a quote or a sign was left out. PLUS-LINE holds the
+sign. DECORATED is :QUOTED, the sign left out, or NIL. PLUS-LINE holds the
 bounds with the sign kept when a `+` has text right after it, or nothing at all:
 base64 can start with `+`."
   (flet ((skip-blanks (from)
@@ -31,7 +31,7 @@ base64 can start with `+`."
     (let ((quoted (%pem-quoted-parts text start end))
           (first (skip-blanks start)))
       (if quoted
-          (values quoted t nil)
+          (values quoted :quoted nil)
           (let* ((sign (and (< first end) (find (char text first) "+-")))
                  (rest (if sign (skip-blanks (1+ first)) first))
                  (last (position-if-not #'%pem-blank-p text :start rest :end end :from-end t))
@@ -78,32 +78,41 @@ line."
                           (and (digit-char-p char) (not capitals))
                           (and (upper-case-p char) (lower-at-p (+ index 1)) (lower-at-p (+ index 2))))))))
 
+(defun %pem-quoted-literal-p (text start end)
+  "True when a quoted literal of the line TEXT[START,END) holds only base64 text."
+  (loop for (first . last) in (%pem-quoted-parts text start end)
+          thereis (plusp (%pem-body-length text first last))))
+
 (defun %pem-body-line-p (text start end &key open after-body)
   "(VALUES BODY-P STATE). BODY-P is true when the line TEXT[START,END) can be a
-body line of a key. Directly after an :ANCHORED body line any base64 text can,
-and so can an undecorated line of an OPEN block, where a `+` may belong to the
-key. After any other body line so can short text that does not read as words.
-Elsewhere it takes 16 characters, and text with a quote or a sign must not read
-as words: it may be ordinary source code after a marker constant.
+body line of a key. After any body line, an unquoted line of base64 text can, and
+so can an undecorated line of an OPEN block; a `+` may belong to the key there.
+Elsewhere it takes 16 characters, and a signed line must not read as words.
 
-AFTER-BODY is the STATE of the line before. STATE is :ANCHORED when any short
-end of the key may follow: after an undecorated line of 16 characters, any line
-of 40, or two lines of 16 in a row. Else it is :CANDIDATE for a quoted or signed
-literal of 16 to 39 characters and :SHORT for a shorter body line."
+Only quoted literals are held back further, as they may be ordinary source code
+after a marker constant: unless the line before is :ANCHORED they must not read
+as words. AFTER-BODY is the STATE of the line before. STATE is :ANCHORED after an
+undecorated line of 16 characters, any line of 40, or two lines of 16 in a row.
+Else it is :CANDIDATE for a line of 16 to 39 characters and :SHORT for a shorter
+one. It is NIL where the key ends; a quoted literal held back as words does not
+end it, so STATE stays AFTER-BODY."
   (multiple-value-bind (parts decorated plus-line) (%pem-line-parts text start end)
     (let* ((anchored (eq after-body :anchored))
            (length (loop for (first . last) in parts
                          for length = (%pem-body-length text first last)
                          when (and (>= length (if (or after-body (and open (not decorated))) 1 16))
-                                   (or anchored
-                                       (and (not decorated) (or open (>= length 16)))
+                                   (or (if (eq decorated :quoted)
+                                           anchored
+                                           (or after-body (not decorated)))
                                        (not (%pem-words-p text first last))))
                            maximize length))
            (body-p (or (plusp length)
-                       (and plus-line (or open anchored)
-                            (plusp (%pem-body-length text (car plus-line) (cdr plus-line)))))))
+                       (and plus-line
+                            (>= (%pem-body-length text (car plus-line) (cdr plus-line))
+                                (if (or open after-body) 1 16))))))
       (values body-p
-              (cond ((not body-p) nil)
+              (cond ((not body-p)
+                     (and (%pem-quoted-literal-p text start end) after-body))
                     ((or anchored (>= length 40)) :anchored)
                     ((< length 16) :short)
                     ((or (not decorated) (eq after-body :candidate)) :anchored)
@@ -175,9 +184,8 @@ return where to go on."
                         end-end)
                        (t (multiple-value-bind (body-p state)
                               (%pem-body-line-p text start end :after-body after-body)
-                            (if body-p
-                                (push (list index start end) pending)
-                                (setf pending '()))
+                            (cond (body-p (push (list index start end) pending))
+                                  ((not state) (setf pending '())))
                             (setf after-body state))
                           end)))))
            (visit-line (index text start end)
