@@ -101,11 +101,11 @@ that returns the .org and staged blob paths read so far without a byte limit."
         (max (length (format nil source)) (length (format nil target)))
         (lambda (boundaries unbounded-reads)
           (declare (ignore unbounded-reads))
-          (let ((fields (org-flow-ok
+          (let ((fields (apply #'org-flow-ok
                          #'aitools.org.application:org-archive/k boundaries
                          :path "source.org" :to "target.org" :target-heading "T" :match "LEVEL=1"
                          :expect-hash (list (format nil "target.org=~A" (hash "target.org")))
-                         :root *root*)))
+                         (org-write-time-arguments))))
             (expect (field fields "changed") :to-be t)))))))
   (it-each (("source" "* Long~%" "* T~%")
             ("destination" "* S~%" "* Long~%* T~%"))
