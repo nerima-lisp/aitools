@@ -136,7 +136,8 @@ else the parsed replacement template. `\\N` naming an existing group is refused
           (let* ((skipped nil)
                  (filtered (or (getf options :skip-larger-than) (getf options :newer)))
                  ;; Before the scan or the filter can drop the file unreported.
-                 (refusal (and filtered (%named-outside-refusal env paths absolute))))
+                 (refusal (and (or filtered (not all-named-p))
+                               (%named-outside-refusal env paths absolute))))
             (flet ((skip (path)
                      (push (aitools.protocol.domain:json-object-from-alist
                             (list (cons "path" path)

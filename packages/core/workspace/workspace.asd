@@ -14,7 +14,7 @@
                  (:file "repository") (:file "boundary")))
    (:module "application"
     :components ((:file "package") (:file "host") (:file "real-path")
-                 (:file "checkout-metadata") (:file "root") (:file "boundary")
+                 (:file "checkout-metadata") (:file "absent-path") (:file "root") (:file "boundary")
                  (:file "ignore-context") (:file "scan-model")
                  (:file "scan-helpers") (:file "scan-walk")
                  (:file "scan") (:file "scan-options")))
@@ -35,6 +35,7 @@
                (:file "unit/workspace/root-boundary-bare-checkout-test")
                (:file "unit/workspace/root-boundary-metadata-symlink-test")
                (:file "unit/workspace/boundary-verdict-coverage-test")
+               (:file "unit/workspace/boundary-temporary-area-test")
                (:file "unit/workspace/root-boundary-git-metadata-test")
                (:file "unit/workspace/root-boundary-casefold-test")
                (:file "unit/workspace/root-boundary-unresolvable-git-dir-test")
