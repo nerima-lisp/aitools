@@ -272,5 +272,5 @@ refuse after that read. Return the op id, or :REJECTED."
        (cl-weave:with-mocked-functions
            (((symbol-function 'aitools.store.application::%settle-pending-intents) (constantly nil)))
          (let ((broken (check-guard-model store (make-hash-table))))
-           (expect (cl-weave/spec:spec-result-violation broken) :to-be-truthy))))
+           (expect (violating-actions broken) :to-equal '(crash edit-after-crash)))))
      :io nil)))
