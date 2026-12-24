@@ -74,17 +74,6 @@ mktemp area is writable, so it is not refused."
       (lambda (keywords)
         (aitools.kernel.domain:flow-continue :on-options keywords)))))
 
-(defun %tx-overlay (env tx)
-  "The staged view of TX as a scan overlay, or NIL when there is no such tx."
-  (aitools.kernel.domain:flow-call
-    (aitools.store.application:call-with-tx-scan-view/k
-     (funcall (cl-boundary-kit:boundary-context-require
-               (command-env-boundaries env) :open-store)
-              (aitools.workspace.application:workspace-root-real (command-env-root env)))
-     tx)
-    (:on-not-found () nil)
-    (:on-view (view overlay staged) (declare (ignore view staged)) overlay)))
-
 (aitools.kernel.domain:define-flow
   (filter-named-files/k env absolute relative options &key skip-handler on-error on-files)
   "Apply the scan's size and mtime limits to the named files without walking
@@ -97,7 +86,16 @@ There is no size limit unless OPTIONS gives one."
     (:on-error (code message)
       (aitools.kernel.domain:flow-continue :on-error code message))
     (:on-options (keywords)
-      (let ((overlay (and (getf options :tx) (%tx-overlay env (getf options :tx))))
+      (let ((overlay
+              (and (getf options :tx)
+                   (aitools.kernel.domain:flow-call
+                     (aitools.store.application:call-with-tx-scan-view/k
+                      (funcall (cl-boundary-kit:boundary-context-require
+                                (command-env-boundaries env) :open-store)
+                               (aitools.workspace.application:workspace-root-real (command-env-root env)))
+                      (getf options :tx))
+                     (:on-not-found () nil)
+                     (:on-view (view overlay staged) (declare (ignore view staged)) overlay))))
             (limit (and (getf options :skip-larger-than) (getf keywords :skip-larger-than)))
             (files (list)))
         (loop for (path . start)
@@ -124,7 +122,16 @@ There is no size limit unless OPTIONS gives one."
     (:on-options (keywords)
       (when (getf options :tx)
         (setf keywords
-              (list* :overlay (%tx-overlay env (getf options :tx)) keywords)))
+              (list* :overlay
+                     (aitools.kernel.domain:flow-call
+                       (aitools.store.application:call-with-tx-scan-view/k
+                        (funcall (cl-boundary-kit:boundary-context-require
+                                  (command-env-boundaries env) :open-store)
+                                 (aitools.workspace.application:workspace-root-real (command-env-root env)))
+                        (getf options :tx))
+                       (:on-not-found () nil)
+                       (:on-view (view overlay staged) (declare (ignore view staged)) overlay))
+                     keywords)))
       (let ((found (list)))
         (apply #'aitools.workspace.application:call-with-workspace-scan/k
                (command-env-host env)
