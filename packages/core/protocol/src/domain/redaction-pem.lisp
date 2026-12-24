@@ -12,7 +12,7 @@
 ;;; EVIDENCE is true when one of those lines is unlikely to be an identifier.
 (defstruct (%pem-closed (:copier nil) (:predicate nil))
   (after nil :type (member nil :short :candidate :anchored) :read-only t)
-  (pending '() :type list :read-only t)
+  (pending nil :type list :read-only t)
   (evidence nil :type boolean :read-only t))
 
 (defstruct (%pem-open (:copier nil) (:predicate nil))
