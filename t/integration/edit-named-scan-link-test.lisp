@@ -9,6 +9,15 @@
        (put "a.txt" "a")
        (with-error (code) (run "replace" '("a" "b" "a.txt") option value :expect-count "1")
          (expect code :to-equal "argument.invalid"))
+       (expect (text "a.txt") :to-equal "a"))))
+  (it "reports a missing tx after filtering a named file"
+    (call-with-edit-workspace
+     (lambda ()
+       (put "a.txt" "a")
+       (with-error (code message)
+           (run-in "no-such-tx" "replace" '("a" "b" "a.txt") :skip-larger-than "1MiB" :expect-count "1")
+         (expect code :to-equal "input.not-found")
+         (expect message :to-equal "no open tx no-such-tx"))
        (expect (text "a.txt") :to-equal "a")))))
 
 (describe "aitools link from the mktemp area"
