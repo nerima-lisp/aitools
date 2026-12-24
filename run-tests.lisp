@@ -105,6 +105,14 @@
                    pathnames (getf baseline :coverage-exclusions))
                 (list context (length pathnames) statistics baseline applied))))
           groups))
+(defun load-coverage-systems ()
+  "Load every measured and test system in one ASDF plan. A second LOAD-SYSTEM
+call would load files again and clear their coverage marks."
+  (asdf:find-system "aitools")
+  (eval `(asdf:defsystem "aitools/coverage-load"
+           :depends-on ("aitools" "aitools/cli" "aitools/test"
+                        ,@(uiop:symbol-call :asdf-user :%registered-aitools-test-systems))))
+  (asdf:load-system "aitools/coverage-load" :force t))
 (defun run-coverage (root)
   (asdf:load-system "cl-weave")
   (uiop:symbol-call "CL-WEAVE" "REQUIRE-COVERAGE-SUPPORT")
@@ -114,10 +122,8 @@
     (delete-package "AITOOLS.DATA"))
   (uiop:symbol-call "CL-WEAVE" "RESET-COVERAGE")
   (let ((*harvest-sb-cover-marks-after-source-load* t))
-    (asdf:load-system "aitools" :force t)
-    (asdf:load-system "aitools/cli")
-    (asdf:load-system "aitools/test")
-    (uiop:symbol-call :asdf-user :%load-aitools-test-systems))
+    (load-coverage-systems))
+  (uiop:symbol-call "AITOOLS/TEST" "%VALIDATE-TEST-FILE-REGISTRATION")
   (let* ((include (coverage-candidate-files))
          (aggregate-baseline (read-coverage-baseline root :aggregate))
          (json (make-string-output-stream)))

@@ -12,10 +12,6 @@
    :reason "SB-COVER reports the top-level DEFINE-FLOW declaration form; runtime specs exercise the generated history flow through history and dispatch." :expected-uncovered-count 2)
   (:kind :expression
    :package "AITOOLS.JOURNAL.APPLICATION"
-   :symbol "*TX-REPLAYERS*"
-   :reason "SB-COVER reports the one-time DEFVAR registry declaration; runtime registry specs exercise registration and lookup, and tx rebase specs exercise its consumers." :expected-uncovered-count 1)
-  (:kind :expression
-   :package "AITOOLS.JOURNAL.APPLICATION"
    :symbol "TX-COMMIT-FLOW"
    :reason "SB-COVER reports the top-level DEFINE-FLOW declaration form; runtime specs exercise the generated commit flow through tx commit and dispatch." :expected-uncovered-count 1)
   (:kind :expression

@@ -3,9 +3,7 @@
  :expression-covered 3084 :expression-total 3084
  :branch-covered 394 :branch-total 394
  :coverage-exclusions
- ((:kind :expression :package "AITOOLS.KERNEL.DOMAIN" :symbol "*FLOW-SIGNATURES*"
-   :reason "The DEFVAR initializer runs during initial system loading before counters reset; flow registration behavior is covered by flow specs." :expected-uncovered-count 1)
-  (:kind :expression :package "AITOOLS.KERNEL.DOMAIN" :symbol "JSON-MODEL-ADD"
+ ((:kind :expression :package "AITOOLS.KERNEL.DOMAIN" :symbol "JSON-MODEL-ADD"
    :reason "The ARRAY-MODE keyword initializer is exercised by calls that omit the keyword; SB-COVER does not attribute lambda-list initialization forms." :expected-uncovered-count 1)
   (:kind :expression :package "AITOOLS.KERNEL.DOMAIN" :symbol "GENERATE-DIFF-HUNKS"
    :reason "The CONTEXT and FINAL-NEWLINE-A/B defaults are exercised by default-option specs; SB-COVER does not attribute lambda-list initialization forms." :expected-uncovered-count 3)

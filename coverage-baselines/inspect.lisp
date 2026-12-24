@@ -29,7 +29,6 @@
            (:kind :expression :package "AITOOLS.INSPECT.APPLICATION" :symbol "TABLE-READ-FLOW" :reason "SB-COVER cannot mark the omitted keyword default." :expected-uncovered-count 1)
            (:kind :expression :package "AITOOLS.INSPECT.DOMAIN" :symbol "OPEN-ARCHIVE/K" :reason "SB-COVER cannot mark the omitted keyword default." :expected-uncovered-count 1)
            (:kind :expression :package "AITOOLS.INSPECT.DOMAIN" :symbol "COMPARE-LINES" :reason "SB-COVER cannot mark the omitted keyword defaults." :expected-uncovered-count 3)
-           (:kind :expression :package "AITOOLS.INSPECT.DOMAIN" :symbol "*COMPILED-DEFINITIONS*" :reason "SB-COVER cannot mark the one-time DEFVAR initializer." :expected-uncovered-count 1)
            (:kind :expression :package "AITOOLS.INSPECT.DOMAIN" :symbol "HEX-ROWS" :reason "SB-COVER cannot mark the omitted keyword default." :expected-uncovered-count 1)
            (:kind :expression :package "AITOOLS.INSPECT.DOMAIN" :symbol "STRINGS-SCAN" :reason "SB-COVER cannot mark the generated constructor default." :expected-uncovered-count 1)
            (:kind :expression :package "AITOOLS.INSPECT.DOMAIN" :symbol "SCAN-STRINGS-CHUNK" :reason "SB-COVER cannot mark the omitted keyword default." :expected-uncovered-count 1)
@@ -41,5 +40,4 @@
            (:kind :branch :package "AITOOLS.INSPECT.DOMAIN" :symbol "ARCHIVE-ITEM" :reason "SB-COVER cannot mark the generated DEFSTRUCT type guard." :expected-uncovered-count 2)
            (:kind :branch :package "AITOOLS.INSPECT.DOMAIN" :symbol "DEFINITION" :reason "SB-COVER cannot mark the generated DEFSTRUCT type guard." :expected-uncovered-count 4)
            (:kind :branch :package "AITOOLS.INSPECT.DOMAIN" :symbol "SNAPSHOT-FILE" :reason "SB-COVER cannot mark the generated DEFSTRUCT type guard." :expected-uncovered-count 2)
-           (:kind :expression :package "AITOOLS.INSPECT.PRESENTATION" :symbol "*INSPECT-COMMANDS*" :reason "SB-COVER cannot mark the one-time DEFVAR initializer." :expected-uncovered-count 1)
            (:kind :expression :package "AITOOLS.INSPECT.PRESENTATION" :symbol "INTEGER-OPTION" :reason "SB-COVER cannot mark the omitted keyword default." :expected-uncovered-count 1)))

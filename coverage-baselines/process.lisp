@@ -29,8 +29,4 @@
   (:kind :expression :package "AITOOLS.PROCESS.DOMAIN" :symbol "DECODE-OUTPUT-OCTETS"
    :reason "SB-COVER does not mark the omitted end default in the keyword lambda list; decoder tests omit the range and verify the whole octet vector is decoded." :expected-uncovered-count 1)
   (:kind :branch :package "AITOOLS.PROCESS.DOMAIN" :symbol "WAIT-CONDITION"
-   :reason "SB-COVER does not instrument DEFSTRUCT-generated slot type checks; wait-condition tests exercise valid and invalid values for every declared slot type." :expected-uncovered-count 10)
-  (:kind :expression :package "AITOOLS.PROCESS.INFRASTRUCTURE" :symbol "*LAUNCHED-SUPERVISORS*"
-   :reason "The hash table initializer runs once while loading the source, before coverage instrumentation begins; supervisor tracking tests exercise the initialized table." :expected-uncovered-count 1)
-  (:kind :expression :package "AITOOLS.PROCESS.INFRASTRUCTURE" :symbol "*LAUNCHED-SUPERVISORS-LOCK*"
-   :reason "The lock initializer runs once while loading the source, before coverage instrumentation begins; supervisor tracking tests exercise the initialized lock." :expected-uncovered-count 3)))
+   :reason "SB-COVER does not instrument DEFSTRUCT-generated slot type checks; wait-condition tests exercise valid and invalid values for every declared slot type." :expected-uncovered-count 10)))
