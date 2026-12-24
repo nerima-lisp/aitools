@@ -44,7 +44,7 @@ input limit."
 (defun %org-plan-write (boundaries context operation options command prepare-options)
   (let* ((view (aitools.edit.application:write-context-view context))
          (path (aitools.edit.application:context-path context))
-         (state (aitools.store.application:view-path-state view path)))
+         (state (aitools.store.application:view-path-kind view path)))
     (cond
       ((aitools.store.domain:entry-state-absent-p state)
        (list :rejected "input.not-found" "Org file does not exist"

@@ -19,8 +19,8 @@
          (source (aitools.edit.application:context-path context 0))
          (target (aitools.edit.application:context-path context 1))
          (same (string= source target))
-         (source-state (aitools.store.application:view-path-state view source))
-         (target-state (aitools.store.application:view-path-state view target)))
+         (source-state (aitools.store.application:view-path-kind view source))
+         (target-state (aitools.store.application:view-path-kind view target)))
     (cond
       ((aitools.store.domain:entry-state-absent-p source-state)
        (list :rejected "input.not-found" "Org source does not exist" nil nil source))
@@ -70,7 +70,7 @@
   (%guarded-archive-plan/k boundaries context options &key on-committed on-rejected)
   (let* ((source (aitools.edit.application:context-path context 0))
          (destination (aitools.edit.application:context-path context 1))
-         (state (aitools.store.application:view-path-state
+         (state (aitools.store.application:view-path-kind
                  (aitools.edit.application:write-context-view context) destination)))
     (flet ((run ()
              (let ((result (%archive-plan boundaries context options)))
@@ -98,7 +98,9 @@
       :on-error "argument.invalid" "--target-heading must be a nonempty single-line title"
       :repairs (%schema-repair "org archive" "Pass a nonempty single-line heading title."))
      (let* ((options (list :to to :target-heading target-heading :match match :heading-path heading-path :at at :tz tz :dst-policy dst-policy))
-            (plan (aitools.edit.application:make-write-plan :command "org.archive" :expect-hashes expect-hash :targets (list (aitools.edit.application:make-write-target path) (aitools.edit.application:make-write-target to))
+            (plan (aitools.edit.application:make-write-plan :command "org.archive" :expect-hashes expect-hash
+                   :max-target-bytes (cl-boundary-kit:boundary-context-require boundaries :org-max-input-bytes)
+                   :targets (list (aitools.edit.application:make-write-target path) (aitools.edit.application:make-write-target to))
                    :inputs (%org-write-inputs options) :replayable nil
                    :record-options (lambda (paths) (let ((copy (copy-list options))) (setf (getf copy :to) (second paths)) copy))
                    :record-positionals (lambda (paths) (list (first paths)))
