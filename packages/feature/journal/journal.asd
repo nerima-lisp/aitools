@@ -45,4 +45,5 @@
                    (:file "journal-state-machine-spec-test")
                    (:file "journal-cli-test")
                    (:file "journal-cli-redaction-test")
+                   (:file "journal-cli-git-directory-test")
                    (:file "journal-boundary-contract-test")))))))

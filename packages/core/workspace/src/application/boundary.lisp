@@ -225,3 +225,17 @@ directory or a symlink, whether or not its `.jj/repo` leads anywhere."
         (t
          (aitools.kernel.domain:flow-continue
           :on-outside verdict lexical real)))))
+
+(defun git-metadata-target-predicate (host root)
+  "A predicate over absolute paths, true when the write boundary of ROOT
+refuses the path as Git metadata, including a git directory known only from a
+`gitdir:` file."
+  (lambda (path)
+    (call-with-workspace-boundary/k
+     host root path
+     :on-inside (lambda (workspace-path verdict)
+                  (declare (ignore workspace-path verdict))
+                  nil)
+     :on-outside (lambda (verdict lexical real)
+                   (declare (ignore lexical real))
+                   (eq verdict :git-directory)))))

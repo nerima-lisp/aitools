@@ -47,7 +47,7 @@
    :key
    #'tx-path-path))
 
-(defun %recheck-tx-symlink-targets (store index)
+(defun %recheck-tx-symlink-targets (store index protected-p)
   "Refuse INDEX's staged symlinks whose parent is reached through a symlink or
 whose target SYMLINK-TARGET-ESCAPES-P refuses in the state being committed."
   (let* ((view (%make-store-view store index))
@@ -62,7 +62,7 @@ whose target SYMLINK-TARGET-ESCAPES-P refuses in the state being committed."
             (when (or (not (stringp target))
                       (zerop (length target))
                       (find (code-char 0) target)
-                      (symlink-target-escapes-p view path target :aliases aliases))
+                      (symlink-target-escapes-p view path target protected-p :aliases aliases))
               (%tx-commit-symlink-refuse path))))
       (funcall checker :finish))))
 
@@ -130,6 +130,7 @@ reverse path order (contents before their directory)."
  (tx-commit/k store
               tx-id
               argv
+              protected-p
               &key
               ignore-stale-reads
               (lock-timeout-ms +default-lock-timeout-ms+)
@@ -137,7 +138,8 @@ reverse path order (contents before their directory)."
               on-rejected
               on-not-found
               on-busy)
- "Commit the tx. Continuations, after the locks are released:
+ "Commit the tx. PROTECTED-P is as for SYMLINK-TARGET-ESCAPES-P.
+Continuations, after the locks are released:
   ON-COMMITTED (op-id results)  as for COMMIT-CHANGES/K; all changes in the
                                 tx are recorded as one journal operation with
                                 OP-ID (NIL for an empty tx, which is removed)
@@ -197,12 +199,14 @@ reverse path order (contents before their directory)."
                                                             (lambda ()
                                                               (%recheck-tx-symlink-targets
                                                                store
-                                                               index))
+                                                               index
+                                                               protected-p))
                                                             :precommit-check
                                                             (lambda ()
                                                               (%recheck-tx-symlink-targets
                                                                store
-                                                               index)))
+                                                               index
+                                                               protected-p)))
                                         (:on-committed (op-id results)
                                                        (lambda ()
                                                          (aitools.kernel.domain:flow-continue

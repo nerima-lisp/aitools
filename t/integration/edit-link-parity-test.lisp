@@ -74,6 +74,33 @@
          (expect (sb-posix:readlink (disk "l2")) :to-equal "l1")
          (expect (kind "l3") :to-be :absent))))))
 
+(defun put-separate-git-directory ()
+  (put "meta/HEAD" "ref: refs/heads/main")
+  (put "meta/config" "c")
+  (put ".git" (format nil "gitdir: meta~%")))
+
+(describe "aitools link into a git directory named by a gitdir file"
+  (it-each (("the path itself" nil nil "meta/config")
+            ("a symlink that leads there" "meta" "g" "g/config"))
+      "refuses ~A by both routes"
+      (label first-target first-link target)
+    (declare (ignore label))
+    (expect-link-parity (lambda ()
+                          (put-separate-git-directory)
+                          (when first-link
+                            (sb-posix:symlink first-target (disk first-link))))
+                        target "l2" "refusal.outside-workspace"))
+
+  (it "refuses at commit when the git directory appeared after staging"
+    (call-with-edit-workspace
+     (lambda ()
+       (put "meta/config" "c")
+       (let ((tx (begin-tx)))
+         (expect (run-in tx "link" '("meta/config" "l2")) :to-be :ok)
+         (put-separate-git-directory)
+         (expect (commit-tx tx) :to-equal "refusal.outside-workspace")
+         (expect (kind "l2") :to-be :absent))))))
+
 (defun absolute-mode (path)
   (logand (sb-posix:stat-mode (sb-posix:lstat path)) #o7777))
 

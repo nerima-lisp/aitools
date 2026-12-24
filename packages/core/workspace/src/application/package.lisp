@@ -54,6 +54,7 @@
    #:protected-directory-contains-p
    ;; boundary.lisp
    #:call-with-workspace-boundary/k
+   #:git-metadata-target-predicate
    ;; ignore-context.lisp
    #:ignore-context
    #:ignore-context-p

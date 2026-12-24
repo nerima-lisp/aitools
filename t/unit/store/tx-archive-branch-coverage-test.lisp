@@ -17,7 +17,7 @@
                        (absent-state)
                        (symlink-state "target"))
          (handler-case
-             (aitools.store.application::%recheck-tx-symlink-targets store index)
+             (aitools.store.application::%recheck-tx-symlink-targets store index (constantly nil))
            (aitools.store.application::store-refusal (condition)
              (setf refusal condition)))
          (expect refusal :to-be-truthy)

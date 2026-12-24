@@ -42,7 +42,7 @@
     (tx-index-put index path (absent-state) (symlink-state target))
     (gap-b-refusal-code
      (lambda ()
-       (aitools.store.application::%recheck-tx-symlink-targets store index)))))
+       (aitools.store.application::%recheck-tx-symlink-targets store index (constantly nil))))))
 
 (describe "coverage gap b store absolute tx symlink targets"
   (it "accepts absolute and relative targets inside the workspace"
@@ -76,7 +76,7 @@
                   (loop for (staged-path state) in staged
                         do (tx-index-put index staged-path (absent-state) state))
                   (aitools.store.application:symlink-target-escapes-p
-                   (aitools.store.application::%make-store-view store index) path target))))
+                   (aitools.store.application::%make-store-view store index) path target (constantly nil)))))
          (put-file store "a/b/file" "x")
          (sb-posix:symlink "." (disk-path store "up"))
          (expect (escapes-p '() "l" "up/../secret") :to-be t)

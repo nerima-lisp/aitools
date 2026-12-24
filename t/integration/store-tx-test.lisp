@@ -47,7 +47,7 @@ append TEXT to PATH as the view shows it."
   (tx-status/k store tx-id :on-status #'identity :on-not-found (lambda () :not-found)))
 
 (defun commit-tx (store tx-id &key ignore-stale-reads)
-  (tx-commit/k store tx-id '("tx" "commit")
+  (tx-commit/k store tx-id '("tx" "commit") (constantly nil)
                :ignore-stale-reads ignore-stale-reads
                :on-committed (lambda (op-id results) (values :committed op-id results))
                :on-rejected (lambda (code message &rest keys) (values :rejected code message keys))

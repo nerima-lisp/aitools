@@ -201,8 +201,18 @@ rejection code."
                                         :on-begun (lambda (tx-id name created) (declare (ignore name created)) tx-id)
                                         :on-busy (lambda () (error "tx begin: busy"))))
 
+(defun tx-protected-p ()
+  (let ((host (cl-boundary-kit:boundary-context-require *boundaries* :workspace-host)))
+    (aitools.workspace.application:call-with-current-root/k
+     host
+     :root *root*
+     :on-resolved (lambda (root)
+                    (aitools.workspace.application:git-metadata-target-predicate host root))
+     :on-error (lambda (reason path) (error "tx root ~A: ~A" path reason)))))
+
 (defun commit-tx (tx)
   (aitools.store.application:tx-commit/k (open-store *root*) tx (list "tx" "commit" tx)
+                                         (tx-protected-p)
                                          :on-committed (lambda (&rest values) (declare (ignore values)) :committed)
                                          :on-rejected (lambda (code &rest values) (declare (ignore values)) code)
                                          :on-not-found (lambda () :not-found)
