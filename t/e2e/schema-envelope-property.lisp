@@ -104,44 +104,97 @@
      (lambda (ws)
        (expect-envelope-schema ws (list "info") (aitools ws (list "info" name)) "error")))))
 
+(defun envelope-text-generator (&rest extra)
+  "Names and contents for the compact-output properties: the EXTRA values, one
+character, the 32-character bound, multibyte text, and arbitrary ASCII."
+  (cl-weave:gen-one-of
+   (cl-weave:gen-member (append extra (list "a" (make-string 32 :initial-element #\a) "日本")))
+   (cl-weave:gen-string :min-length 1 :max-length 32 :alphabet "abcXYZ012")))
+
 (describe "generated envelopes match command schemas with compact output options"
-  (cl-weave:around-each (next)
-    ;; Each trial runs up to three processes under the 20-second per-spec limit.
-    (let ((cl-weave:*property-test-count* 15))
-      (funcall next)))
-  (cl-weave:it-property "checks write and edit with --no-diff"
-      ((content (cl-weave:gen-string :min-length 1 :max-length 32 :alphabet "abcXYZ012")))
+  ;; Each trial runs up to three processes under the 20-second per-spec limit.
+  (aitools.test.support:it-property-reaching
+      ("checks write and edit with --no-diff" :trials 15)
+      (reach :empty :boundary :multibyte :crlf :error :truncated)
+      ((content (envelope-text-generator "" (format nil "a~C~%b" #\Return)))
+       (truncate (cl-weave:gen-member (list t nil))))
+    (reach (aitools.test.support:text-classes content))
+    (when (= 32 (length content)) (reach '(:boundary)))
     (call-with-workspace
      (lambda (ws)
-       (loop for (command . arguments)
-               in (list (list (list "write") "a.txt" "--content" content)
-                        (list (list "edit") "a.txt" "--old" content "--new" "replaced")
-                        (list (list "edit") "a.txt" "--old" "replaced" "--new" content))
-             for compact in '(t t nil)
-             for result = (aitools ws (append command arguments (when compact (list "--no-diff"))))
-             do (expect-envelope-schema ws command result "ok")
-                (expect (nth-value 1 (gethash "diff" (jget (aitools-envelope result) "changes" 0)))
-                        :to-be (not compact))))))
-  (cl-weave:it-property "checks info --fields and find --output paths"
-      ((name (cl-weave:gen-string :min-length 1 :max-length 32 :alphabet "abcXYZ012")))
+       (expect-envelope-schema ws (list "write") (aitools ws (list "write" "a.txt" "--content" content "--no-diff")) "ok")
+       (if (string= content "")
+           (progn (expect-envelope-schema ws (list "edit")
+                                          (aitools ws (list "edit" "a.txt" "--old" content "--new" "replaced")) "error")
+                  (reach '(:error)))
+           (let ((compact (aitools ws (list "edit" "a.txt" "--old" content "--new" "replaced" "--no-diff")))
+                 (full (aitools ws (append (list "edit" "a.txt" "--old" "replaced" "--new" content)
+                                           (when truncate (list "--max-diff-lines" "0"))))))
+             (expect-envelope-schema ws (list "edit") compact "ok")
+             (expect (nth-value 1 (gethash "diff" (jget (aitools-envelope compact) "changes" 0))) :to-be nil)
+             (expect-envelope-schema ws (list "edit") full "ok")
+             (if truncate
+                 (progn (expect (jget (aitools-envelope full) "changes" 0 "diff_truncated") :to-be t)
+                        (reach '(:truncated)))
+                 (expect (nth-value 1 (gethash "diff" (jget (aitools-envelope full) "changes" 0))) :to-be t))))))))
+  (aitools.test.support:it-property-reaching
+      ("checks info --fields and find --output paths" :trials 15)
+      (reach :empty :boundary :multibyte :error :truncated)
+      ((name (envelope-text-generator))
+       (empty-file (cl-weave:gen-member (list t nil)))
+       (missing (cl-weave:gen-member (list t nil)))
+       (limited (cl-weave:gen-member (list t nil))))
+    (reach (remove :crlf (aitools.test.support:text-classes name)))
+    (when (member (length name) '(1 32)) (reach '(:boundary)))
     (call-with-workspace
      (lambda (ws)
-       (put ws name name)
-       (let ((info (aitools ws (list "info" name "--fields" "hash")))
-             (find (aitools ws (list "find" "--type" "file" "--output" "paths"))))
-         (expect-envelope-schema ws (list "info") info "ok")
-         (expect (stringp (jget (aitools-envelope info) "hash")) :to-be t)
-         (expect (jget (aitools-envelope info) "size") :to-be nil)
-         (expect-envelope-schema ws (list "find") find "ok")
-         (expect (jlist (jget (aitools-envelope find) "paths")) :to-equal (list name))))))
-  (cl-weave:it-property "checks run --matches-only"
-      ((content (cl-weave:gen-string :min-length 1 :max-length 32 :alphabet "abcXYZ012")))
+       (put ws name (if empty-file "" name))
+       (when empty-file (reach '(:empty)))
+       (if missing
+           (progn (expect-envelope-schema ws (list "info") (aitools ws (list "info" (format nil "~A-absent" name) "--fields" "hash")) "error")
+                  (reach '(:error)))
+           (let ((info (aitools ws (list "info" name "--fields" "hash"))))
+             (expect-envelope-schema ws (list "info") info "ok")
+             (expect (stringp (jget (aitools-envelope info) "hash")) :to-be t)
+             (expect (jget (aitools-envelope info) "size") :to-be nil)))
+       (when limited (put ws "zz-second" "x"))
+       (let ((find (aitools ws (append (list "find" "--type" "file" "--output" "paths")
+                                       (when limited (list "--limit" "1"))))))
+         (expect-envelope-schema ws (list "find") find (if limited "partial" "ok"))
+         (if limited
+             (let ((paths (jlist (jget (aitools-envelope find) "paths"))))
+                    (expect (length paths) :to-be 1)
+                    (expect (member (first paths) (list name "zz-second") :test (function string=)) :to-be-truthy)
+                    (reach '(:truncated)))
+             (expect (jlist (jget (aitools-envelope find) "paths")) :to-equal (list name)))))))
+  (aitools.test.support:it-property-reaching
+      ("checks run --matches-only" :trials 15)
+      (reach :empty :boundary :multibyte :crlf :error :truncated)
+      ((content (envelope-text-generator))
+       (ending (cl-weave:gen-member (list "" (format nil "~C~%" #\Return))))
+       (shape (cl-weave:gen-member (list :one :none :many :bad-pattern))))
+    (when (member (length content) '(1 32)) (reach '(:boundary)))
     (call-with-workspace
      (lambda (ws)
-       (let ((result (aitools ws (list "run" "--grep" content "--matches-only" "--" "printf" content))))
-         (expect-envelope-schema ws (list "run") result "ok")
-         (expect (length (jget (aitools-envelope result) "stdout" "matches")) :to-be 1)
-         (expect (jget (aitools-envelope result) "stdout" "head") :to-be nil)))))
+       (let* ((line (concatenate 'string content ending))
+              (output (ecase shape
+                        ((:one :bad-pattern) line)
+                        (:none "")
+                        (:many (format nil "~{~A~%~}" (make-list 51 :initial-element content)))))
+              (result (aitools ws (list "run" "--grep" (if (eq shape :bad-pattern) "(" content)
+                                        "--matches-only" "--" "printf" "%s" output))))
+         (reach (aitools.test.support:text-classes output))
+         (if (eq shape :bad-pattern)
+             (progn (expect-envelope-schema ws (list "run") result "error")
+                    (reach '(:error)))
+             (let ((stdout (jget (aitools-envelope result) "stdout")))
+               (expect-envelope-schema ws (list "run") result (if (eq shape :many) "partial" "ok"))
+               (expect (length (jlist (jget stdout "matches"))) :to-be (ecase shape (:one 1) (:none 0) (:many 50)))
+               (expect (jget stdout "head") :to-be nil)
+               (case shape
+                 (:none (reach '(:empty)))
+                 (:many (expect (jget stdout "total_matches") :to-be 51)
+                        (reach '(:truncated)))))))))
   (it "checks generated envelopes broken unknown key is detected"
     (call-with-workspace
      (lambda (ws)
