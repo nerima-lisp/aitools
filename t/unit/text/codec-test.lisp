@@ -83,10 +83,18 @@
       (signals archive-error
         (inflate stream :start (length prefix) :end (1- end)))))
   (flet ((deflate-roundtrip-p (input decoder) (equalp (funcall decoder (deflate input)) input)))
-    (it-property "round-trips generated octet vectors through raw DEFLATE"
+    (aitools.test.support:it-property-reaching
+        "round-trips generated octet vectors through raw DEFLATE"
+        (reach :empty :boundary :error :truncated)
         ((input (gen-map (lambda (bytes) (map '(simple-array (unsigned-byte 8) (*)) #'identity bytes))
-                         (gen-vector (gen-integer :min 0 :max 255) :min-length 0 :max-length 4096))))
-      (expect (deflate-roundtrip-p input #'inflate) :to-be-truthy))
+                         (cl-weave:gen-one-of
+                          (cl-weave:gen-member (list #() (make-array 4096 :initial-element 7)))
+                          (gen-vector (gen-integer :min 0 :max 255) :min-length 0 :max-length 4096)))))
+      (case (length input) (0 (reach '(:empty))) (4096 (reach '(:boundary))))
+      (expect (deflate-roundtrip-p input #'inflate) :to-be-truthy)
+      (let ((compressed (deflate input)))
+        (signals archive-error (inflate (subseq compressed 0 (1- (length compressed)))))
+        (reach '(:truncated :error))))
     (it "round-trips generated octet vectors through raw DEFLATE broken truncates output"
       (let ((broken (deflate-roundtrip-p (octets 1 2 3)
                       (lambda (compressed) (let ((decoded (inflate compressed)))
