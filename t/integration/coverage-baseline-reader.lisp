@@ -107,3 +107,43 @@
           (write record :stream *standard-output* :readably t)
           (terpri)
           path)))))
+
+(defun assert-coverage-baseline (statistics baseline context)
+  (dolist (metric '(:expression :branch))
+    (multiple-value-bind (covered total)
+        (require-positive-coverage-counts statistics context metric)
+      (multiple-value-bind (base-covered base-total)
+          (require-positive-coverage-counts baseline context metric)
+        (unless (>= (* covered base-total) (* base-covered total))
+          (error "~A ~A coverage ~D/~D fell below baseline ~D/~D"
+                 context metric covered total base-covered base-total))
+        (format t
+                "~&coverage comparison ~A ~A: measured ~D/~D, baseline ~D/~D (pass)~%"
+                context metric covered total base-covered base-total))))
+  t)
+
+(defun coverage-uncovered-form-locations-for (pathnames)
+  (loop for file in (uiop:symbol-call "CL-WEAVE" "COVERAGE-FILE-STATISTICS"
+                                      :include-pathnames pathnames)
+        for source = (namestring (getf file :pathname))
+        append (coverage-uncovered-form-locations-for-file source)))
+
+(defun coverage-statistics-for (pathnames &optional exclusions)
+  (assert-coverage-package-forms-covered pathnames)
+  (let ((statistics
+         (uiop:symbol-call "CL-WEAVE" "COVERAGE-STATISTICS"
+                           :include-pathnames pathnames)))
+    (if exclusions
+        (coverage-statistics-with-exclusions statistics exclusions (coverage-uncovered-form-locations-for pathnames))
+      (values statistics nil))))
+
+(defun measure-context-coverage (root groups)
+  (mapcar (lambda (group)
+            (let* ((context (car group))
+                   (pathnames (cdr group))
+                   (baseline (read-coverage-baseline-if-present root context)))
+              (multiple-value-bind (statistics applied)
+                  (coverage-statistics-for
+                   pathnames (getf baseline :coverage-exclusions))
+                (list context (length pathnames) statistics baseline applied))))
+          groups))
