@@ -15,22 +15,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  measure-linux:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/nix-setup
-        with:
-          cachix-cache: ${{ vars.CACHIX_CACHE }}
-          cachix-auth-token: ''
-
-      - name: Measure coverage exclusions
-        run: nix build .#checks.x86_64-linux.coverage --max-jobs 1 --no-link --print-build-logs
-
   measure-darwin:
     runs-on: macos-latest
     timeout-minutes: 60
@@ -45,4 +29,6 @@ jobs:
           cachix-auth-token: ''
 
       - name: Measure coverage exclusions
-        run: nix build .#checks.aarch64-darwin.coverage --max-jobs 1 --no-link --print-build-logs
+        run: |
+          binary="$(nix build .#default --no-link --print-out-paths)/bin/aitools"
+          AITOOLS_COVERAGE=1 AITOOLS_E2E_BINARY="$binary" nix develop --command sbcl --script run-tests.lisp
