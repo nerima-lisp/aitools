@@ -17,7 +17,7 @@ in
       name = "aitools-paredit-lint";
     };
   }
-  // ctx.pkgs.lib.optionalAttrs (!ctx.pkgs.stdenv.hostPlatform.isDarwin) {
+  // {
     coverage = ctx.generated.checks.default.overrideAttrs (old: {
       AITOOLS_COVERAGE = "1";
       CL_PROCESS_KIT_SPAWN = "${spawnTrampoline}/bin/cl-process-kit-spawn";

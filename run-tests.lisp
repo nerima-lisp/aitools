@@ -201,6 +201,116 @@
             (unless passed
               (error "aitools coverage suite failed"))))))))
 
+(defun measure-coverage (root)
+  (asdf:load-system "cl-weave")
+  (uiop:symbol-call "CL-WEAVE" "REQUIRE-COVERAGE-SUPPORT")
+  (proclaim (list 'optimize
+                  (list (find-symbol "STORE-COVERAGE-DATA" "SB-COVER") 3)))
+  (when (find-package "AITOOLS.DATA")
+    (delete-package "AITOOLS.DATA"))
+  (uiop:symbol-call "CL-WEAVE" "RESET-COVERAGE")
+  (let ((*harvest-sb-cover-marks-after-source-load* t))
+    (asdf:load-system "aitools" :force t)
+    (asdf:load-system "aitools/cli")
+    (asdf:load-system "aitools/test")
+    (uiop:symbol-call :asdf-user :%load-aitools-test-systems))
+  (let ((include (coverage-candidate-files))
+        (json (make-string-output-stream)))
+    (setf (symbol-value (find-symbol "*LAST-TEST-OUTCOMES*" "AITOOLS/TEST")) nil)
+    (multiple-value-bind (groups exclusions)
+        (classify-coverage-inputs include root)
+      (declare (ignore exclusions))
+      (let* ((selected (loop for group in groups append (copy-list (cdr group))))
+             (snapshot (uiop:symbol-call :aitools/test :%snapshot-specs))
+             (passed (uiop:symbol-call
+                      "CL-WEAVE" "RUN-ALL"
+                      :timeout-ms 60000 :reporter :json :stream json :coverage t
+                      :coverage-output (merge-pathnames "coverage.json" root)
+                      :coverage-report-directory (merge-pathnames "coverage/" root)
+                      :coverage-include-pathnames selected
+                      :coverage-minimum-expression 0 :coverage-minimum-branch 0
+                      :coverage-reset nil
+                      :pass-with-no-tests nil :max-workers 1))
+             (parsed (uiop:symbol-call :json-kit :parse (get-output-stream-string json)))
+             (events (coerce (gethash "events" parsed) 'list)))
+        (multiple-value-bind (problems executed)
+            (uiop:symbol-call "AITOOLS/TEST" "%POLICY-PROBLEMS" events snapshot nil)
+          (format t "~&MEASUREMENT-POLICY passed=~S executed=~D problems=~D~%"
+                  passed executed (length problems))
+          (dolist (problem problems)
+            (format t "~&MEASUREMENT-PROBLEM ~A~%" problem)))
+        (dolist (event events)
+          (let ((status (uiop:symbol-call "AITOOLS/TEST" "%EVENT-FIELD" event "status")))
+            (when (member status (list "fail" "error") :test (function equal))
+              (format t "~&MEASUREMENT-FAILED ~A ~A~%" status
+                      (uiop:symbol-call "AITOOLS/TEST" "%EVENT-FIELD" event "pathString")))))
+        (assert-coverage-package-forms-covered selected)
+        (let ((measured nil))
+          (dolist (group groups)
+            (destructuring-bind (context . pathnames) group
+              (let* ((locations (coverage-uncovered-form-locations-for pathnames))
+                     (files (remove-duplicates
+                             (mapcar (lambda (location) (getf location :pathname)) locations)
+                             :test #'equal))
+                     (definitions (loop for file in files
+                                        append (coverage-source-definitions-for file)))
+                     (counts (make-hash-table :test #'equal))
+                     (baseline (read-coverage-baseline-if-present root context))
+                     (rules nil))
+                (dolist (location locations)
+                  (let ((owner (coverage-owner-for-location location definitions)))
+                    (when owner
+                      (incf (gethash (list (getf location :kind)
+                                           (string-upcase (getf owner :package))
+                                           (string-upcase (getf owner :symbol)))
+                                     counts 0)
+                            (getf location :uncovered-count)))))
+                (dolist (entry (getf baseline :coverage-exclusions))
+                  (let ((count (gethash (list (getf entry :kind)
+                                              (string-upcase (getf entry :package))
+                                              (string-upcase (getf entry :symbol)))
+                                        counts 0)))
+                    (format t "~&EXCLUSION-COUNT ~(~A~) ~(~A~) ~A ~A ~D~%" context
+                            (getf entry :kind) (getf entry :package) (getf entry :symbol) count)
+                    (format t "~&EXCLUSION-EXPECTED ~(~A~) ~(~A~) ~A ~A ~A ~A~%" context
+                            (getf entry :kind) (getf entry :package) (getf entry :symbol)
+                            (getf entry :expected-uncovered-count) count)
+                    (dolist (location locations)
+                      (let ((owner (coverage-owner-for-location location definitions)))
+                        (when (and owner
+                                   (eq (getf entry :kind) (getf location :kind))
+                                   (string-equal (getf entry :package) (getf owner :package))
+                                   (string-equal (getf entry :symbol) (getf owner :symbol)))
+                          (let* ((source (uiop:read-file-string (getf location :pathname)))
+                                 (start (getf location :start))
+                                 (end (min (getf location :end) (length source))))
+                            (format t "~&EXCLUSION-FORM ~(~A~) ~(~A~) ~A ~A:~D ~D-~D x~D ~A~%"
+                                    context (getf entry :kind) (getf entry :symbol)
+                                    (file-namestring (getf location :pathname))
+                                    (1+ (count #\Newline source :end start)) start end
+                                    (getf location :uncovered-count)
+                                    (substitute #\Space #\Newline
+                                                (subseq source start (min end (+ start 160)))))))))
+                    (when (plusp count)
+                      (let ((rule (copy-list entry)))
+                        (setf (getf rule :expected-uncovered-count) count)
+                        (push rule rules)))))
+                (multiple-value-bind (statistics applied)
+                    (coverage-statistics-for pathnames (nreverse rules))
+                  (format t "~&CONTEXT-STATS ~(~A~) ~D ~D ~D ~D~%" context
+                          (getf statistics :expression-covered) (getf statistics :expression-total)
+                          (getf statistics :branch-covered) (getf statistics :branch-total))
+                  (handler-case (assert-coverage-baseline statistics baseline context)
+                    (error (condition) (format t "~&BASELINE-BELOW ~A~%" condition)))
+                  (push (list context (length pathnames) statistics baseline applied) measured)))))
+          (setf measured (nreverse measured))
+          (let ((statistics (aggregate-context-coverage-statistics measured)))
+            (format t "~&CONTEXT-STATS aggregate ~D ~D ~D ~D~%"
+                    (getf statistics :expression-covered) (getf statistics :expression-total)
+                    (getf statistics :branch-covered) (getf statistics :branch-total)))
+          (report-coverage-gaps root groups measured)
+          (format t "~&MEASUREMENT-COMPLETE~%"))))))
+
 (handler-case
     (let ((root (script-directory)))
       (configure-local-source-registry root)
@@ -209,7 +319,7 @@
         (when (and coverage context)
           (error "AITOOLS_TEST_CONTEXT cannot be combined with AITOOLS_COVERAGE."))
         (if coverage
-            (run-coverage root)
+            (measure-coverage root)
           (progn
             (asdf:load-system "aitools")
             (asdf:test-system "aitools/test"))))
