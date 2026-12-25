@@ -108,7 +108,31 @@
         (expect
          (aitools.org.infrastructure::%planning-marker-count
           engine heading "SCHEDULED:")
-         :to-be (second case))))))
+         :to-be (second case)))))
+  (it "locates the second marker of a repeated planning keyword"
+    (dolist (case '(("DEADLINE: <2026-10-20> SCHEDULED: <2026-10-21> SCHEDULED: <2026-10-22>"
+                     "scheduled" "SCHEDULED:")
+                    ("  CLOSED: [2026-10-20] DEADLINE: <2026-10-21> deadline: <2026-10-22>"
+                     "deadline" "DEADLINE:")
+                    ("SCHEDULED: <2026-10-20> CLOSED: [2026-10-21] CLOSED: [2026-10-22]"
+                     "closed" "CLOSED:")))
+      (destructuring-bind (planning kind marker) case
+        (let* ((document (%org-coverage-document (format nil "* TODO Entry~%~A~%" planning)))
+               (engine (aitools.org.domain:org-document-engine-value document))
+               (second-marker (search marker planning :from-end t :test #'char-equal)))
+          (multiple-value-bind (updated fields failure)
+              (aitools.org.infrastructure::%org-planning-edit
+               engine (list :match "/TODO" :kind kind :at "2026-10-19T09:00:00"
+                            :tz "UTC" :dst-policy "compatible")
+               t)
+            (expect updated :to-be nil)
+            (expect fields :to-be nil)
+            (expect (aitools.org.domain:org-failure-kind failure) :to-be :syntax)
+            (expect (search marker (aitools.org.domain:org-failure-message failure))
+                    :to-be-truthy)
+            (expect (aitools.org.domain:org-failure-line failure) :to-be 2)
+            (expect (aitools.org.domain:org-failure-column failure)
+                    :to-be (1+ second-marker))))))))
 (describe "Org planning timestamp endpoint kind validation"
   (it "rejects non-string kinds with a valid timestamp"
     (multiple-value-bind (view failure)

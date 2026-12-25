@@ -53,13 +53,45 @@
       (org-error ws
                  (org-write-time-args
                   '("org" "planning" "set" "duplicate-planning.org" "--match" "/TODO"
-                    "--kind" "scheduled" "--timestamp" "<2026-10-23>")) "org planning set" "selection.ambiguous")
+                    "--kind" "scheduled" "--timestamp" "<2026-10-23>")) "org planning set" "input.syntax-error")
       (expect (file-octets ws "duplicate-planning.org") :to-equalp before)
       (org-error ws
                  (org-write-time-args
                   '("org" "planning" "delete" "duplicate-planning.org" "--match" "/TODO"
-                    "--kind" "scheduled")) "org planning delete" "selection.ambiguous")
-      (expect (file-octets ws "duplicate-planning.org") :to-equalp before))))
+                    "--kind" "scheduled")) "org planning delete" "input.syntax-error")
+      (expect (file-octets ws "duplicate-planning.org") :to-equalp before)))
+
+  (define-org-case ("org planning reports a repeated keyword after another keyword as malformed input" ws)
+    (dolist (case '(("DEADLINE: <2026-10-20> SCHEDULED: <2026-10-21> SCHEDULED: <2026-10-22>"
+                     "org planning set" 48 ("--kind" "scheduled" "--timestamp" "<2026-10-23>"))
+                    ("CLOSED: [2026-10-20] DEADLINE: <2026-10-21> DEADLINE: <2026-10-22>"
+                     "org planning delete" 45 ("--kind" "deadline"))))
+      (destructuring-bind (planning command column options) case
+        (put ws "repeated.org" (format nil "* TODO Release~%~A~%" planning))
+        (let* ((before (file-octets ws "repeated.org"))
+               (words (uiop:split-string command))
+               (envelope (org-error ws
+                                    (org-write-time-args
+                                     (append words '("repeated.org" "--match" "/TODO") options))
+                                    command "input.syntax-error")))
+          (expect (jget envelope "error" "exit_code") :to-be 1)
+          (expect (jget envelope "error" "diagnostics" 0 "line") :to-be 2)
+          (expect (jget envelope "error" "diagnostics" 0 "col") :to-be column)
+          (dolist (repair (jlist (jget envelope "error" "repairs")))
+            (run-ok ws (rest (uiop:split-string (jget repair "command")))))
+          (expect (file-octets ws "repeated.org") :to-equalp before)))))
+
+  (define-org-case ("org planning keeps an ambiguous heading selection at exit 2" ws)
+    (put ws "two-headings.org" (format nil "* TODO First~%* TODO Second~%"))
+    (dolist (case '(("org planning set" ("--kind" "scheduled" "--timestamp" "<2026-10-23>"))
+                    ("org planning delete" ("--kind" "scheduled"))))
+      (destructuring-bind (command options) case
+        (let ((envelope (org-error ws
+                                   (org-write-time-args
+                                    (append (uiop:split-string command)
+                                            '("two-headings.org" "--match" "/TODO") options))
+                                   command "selection.ambiguous")))
+          (expect (jget envelope "error" "exit_code") :to-be 2))))))
 
 (defun archive-args (source destination selector)
   (org-write-time-args (append (list "org" "archive" source "--to" destination "--target-heading" "Archived") selector)))
