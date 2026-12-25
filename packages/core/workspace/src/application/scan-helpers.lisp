@@ -44,7 +44,7 @@ NIL). A symlinked .gitignore is not read, as git refuses to follow it."
           :key #'workspace-entry-name :test #'string=)))
 
 (defun %tracked-p (context top-relative directory-p)
-  (let ((tracked (ignore-context-tracked context)))
+  (let ((tracked (funcall (ignore-context-tracked-reader context))))
     (and tracked
          (if directory-p
              (sorted-paths-have-prefix-p tracked (concatenate 'string top-relative "/"))

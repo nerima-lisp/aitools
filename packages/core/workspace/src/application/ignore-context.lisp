@@ -2,8 +2,8 @@
 ;;;; Everything the ignore decision needs besides per-directory
 ;;;; .gitignore files, read once per scan: git config (system, global, local,
 ;;;; worktree, and GIT_CONFIG_COUNT pairs, with include.path), the global
-;;;; excludes file, $GIT_COMMON_DIR/info/exclude, core.ignoreCase, and the
-;;;; tracked paths of the index. Outside a git repository the context holds
+;;;; excludes file, $GIT_COMMON_DIR/info/exclude, core.ignoreCase, and, once a
+;;;; path matches an ignore rule, the tracked paths of the index. Outside a git repository the context holds
 ;;;; only the builtin exclude list.
 ;;;;
 ;;;; Known gaps against git, none of which the parity fixtures exercise:
@@ -18,15 +18,16 @@
 absolute directory ignore paths are relative to (the repository top, or the
 workspace root outside git); PREFIX is the workspace root relative to TOP.
 BASE-STACK holds the lists below every .gitignore in precedence order:
-info/exclude, then the global excludes file (or the builtin list). TRACKED is
-the index's sorted path vector, or NIL."
+info/exclude, then the global excludes file (or the builtin list).
+TRACKED-READER returns the index's sorted path vector, or NIL; it reads the
+index on its first call only."
   (source :none :type (member :gitignore :builtin :none) :read-only t)
   (casefold nil :type boolean :read-only t)
   (top "" :type string :read-only t)
   (prefix "" :type string :read-only t)
   (root-path "" :type string :read-only t)
   (base-stack '() :type list :read-only t)
-  (tracked nil :type (or null simple-vector) :read-only t))
+  (tracked-reader (constantly nil) :type function :read-only t))
 
 (defparameter *config-include-depth-limit* 10
   "git's MAX_INCLUDE_DEPTH.")
@@ -91,6 +92,14 @@ the index's sorted path vector, or NIL."
           (t (handler-case (parse-git-index-paths octets :hash-size hash-size)
                (git-index-error () nil))))))
 
+(defun %tracked-paths-reader (host repository config)
+  (let ((loaded nil) (paths nil))
+    (lambda ()
+      (unless loaded
+        (setf paths (%tracked-paths host repository config)
+              loaded t))
+      paths)))
+
 (defun load-ignore-context (host root &key no-ignore)
   "The IGNORE-CONTEXT for scanning below ROOT (a WORKSPACE-ROOT)."
   (let ((repository (workspace-root-repository root))
@@ -115,7 +124,7 @@ the index's sorted path vector, or NIL."
           :prefix (path-relative-to top root-path)
           :root-path root-path
           :base-stack (remove nil (list info global))
-          :tracked (%tracked-paths host repository config))))
+          :tracked-reader (%tracked-paths-reader host repository config))))
       (t
        (make-ignore-context :source :builtin :top root-path :root-path root-path
                             :base-stack (list (builtin-ignore-list)))))))

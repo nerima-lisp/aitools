@@ -51,6 +51,20 @@
         (expect (workspace-root-path (resolve nil)) :to-equal "/w")
         (expect (plusp stats) :to-be t)))))
 
+(describe "reading the git index during a scan"
+  (it-each ((0 ("a.log")) (1 ("a.gen" "b.gen"))) "reads it ~D time(s) for ~S" (reads names)
+    (let* ((count 0)
+           (inner (repo-host (list* '(".gitignore" . "*.gen")
+                                    (cons ".git/index" (index-octets names))
+                                    (mapcar (lambda (name) (cons name "")) names))))
+           (host (cl-boundary-kit:boundary-context-with
+                  inner :workspace-read-octets
+                  (lambda (path)
+                    (when (string= path "/r/.git/index") (incf count))
+                    (host-read-octets inner path)))))
+      (expect (scan-paths host (resolved-root host)) :to-equal (cons ".gitignore" names))
+      (expect count :to-be reads))))
+
 (describe "coverage gap b workspace .jj component below common directory"
   (it "retains the common directory when the real root contains a .jj component"
     (expect (aitools.workspace.application::%linked-worktree-exception-verdict
