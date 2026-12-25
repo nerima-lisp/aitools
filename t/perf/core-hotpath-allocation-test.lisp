@@ -24,6 +24,29 @@
   (format t "GATE_MEASUREMENT kind=~A size=~D value=~D limit=~D~%" kind size value limit)
   (assert (<= value limit)))
 
+(defvar *mean-allocations* '())
+
+(defun record-mean-allocation (kind size function)
+  "Average over 64 runs: SBCL counts consing by whole allocation regions, so one
+small run can read as zero."
+  (push (list kind size
+              (/ (measure-allocation (lambda () (loop repeat 64 do (funcall function)))) 64))
+        *mean-allocations*))
+
+(defun assert-linear-growth (kind sizes)
+  "Fail when KIND's allocation grows over 1.5 times as fast as the input between
+two adjacent SIZES. Quadratic growth multiplies it by the square of the size ratio."
+  (flet ((value (size)
+           (third (find-if (lambda (entry) (and (equal (first entry) kind) (= (second entry) size)))
+                           *mean-allocations*))))
+    (loop for (small large) on sizes
+          while large
+          for growth = (/ (value large) (value small))
+          for limit = (* 3/2 (/ large small))
+          do (format t "GROWTH_MEASUREMENT kind=~A from=~D to=~D bytes=~D value=~,3F limit=~,3F~%"
+                     kind small large (round (value large)) growth limit)
+             (assert (<= growth limit)))))
+
 (defun measure-lcs (size)
   (let* ((old (loop for i below size collect (format nil "line-~D" i)))
          (new (copy-list old)))
@@ -32,7 +55,8 @@
                  (let ((hunks (aitools.kernel.domain:generate-diff-hunks old new)))
                    (assert (= (length hunks) 1))
                    (assert (<= (length (aitools.kernel.domain:diff-hunk-lines (first hunks))) 10))))))
-      (progn (when (= size 2000) (let ((bytes (measure-allocation (lambda () (dotimes (i 16) (declare (ignore i)) (funcall run)))))) (format t "NFR_LCS_16_BYTES=~D LIMIT=~D~%" bytes (* 16 512 1024)) (assert (<= bytes (* 16 512 1024))))) (report-measurement "lcs" size (measure-allocation run) (if (= size 2000) (* 512 1024) (+ 2000000 (* 128 size))))))))
+      (progn (when (= size 2000) (let ((bytes (measure-allocation (lambda () (dotimes (i 16) (declare (ignore i)) (funcall run)))))) (format t "NFR_LCS_16_BYTES=~D LIMIT=~D~%" bytes (* 16 512 1024)) (assert (<= bytes (* 16 512 1024))))) (report-measurement "lcs" size (measure-allocation run) (if (= size 2000) (* 512 1024) (+ 2000000 (* 128 size)))))
+      (record-mean-allocation "lcs" size run))))
 
 (defun measure-envelope (size)
   (let* ((value (aitools.protocol.domain:json-object "data" (make-string size :initial-element #\a)))
@@ -49,7 +73,8 @@
                       (assert (= writes 1))
                       (assert (plusp (length (get-output-stream-string stream)))))
                  (setf (symbol-function 'json-kit:write-json) writer)))))
-      (let ((bytes (measure-allocation #'run))) (if (= size 200000) (progn (format t "NFR_ENVELOPE_BYTES=~D LIMIT=~D~%" bytes (* 5 1024 1024)) (assert (<= bytes (* 5 1024 1024)))) (report-measurement "envelope" size bytes (+ 3000000 (* 160 size))))))))
+      (let ((bytes (measure-allocation #'run))) (if (= size 200000) (progn (format t "NFR_ENVELOPE_BYTES=~D LIMIT=~D~%" bytes (* 5 1024 1024)) (assert (<= bytes (* 5 1024 1024)))) (report-measurement "envelope" size bytes (+ 3000000 (* 160 size)))))
+      (record-mean-allocation "envelope" size #'run))))
 
 (defun measure-find (size)
   (let* ((files (loop for i below size collect (cons (format nil "deep/f~D" i) "")))
@@ -69,6 +94,16 @@
          (run (lambda ()
                 (let ((fields (aitools.inspect.application::%content-fields octets target nil)))
                   (assert (= (cdr (assoc "size" fields :test #'string=)) size))))))
-    (report-measurement "info" size (measure-allocation run) (+ 6500000 (* 32 size)))))
+    (report-measurement "info" size (measure-allocation run) (+ 262144 (* 32 size)))
+    (record-mean-allocation "info" size run)))
 
-(progn (measure-envelope 200000) (dolist (size (quote (500 2000 8000))) (measure-lcs size) (measure-envelope size) (measure-find size) (measure-info size)))
+(let ((sizes '(500 2000 8000)))
+  (measure-envelope 200000)
+  (dolist (size sizes)
+    (measure-lcs size)
+    (measure-envelope size)
+    (measure-find size)
+    (measure-info size))
+  (assert-linear-growth "lcs" sizes)
+  (assert-linear-growth "envelope" (append sizes '(200000)))
+  (assert-linear-growth "info" sizes))
