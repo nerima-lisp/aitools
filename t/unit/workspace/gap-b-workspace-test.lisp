@@ -21,48 +21,35 @@
         (expect (aitools.workspace.infrastructure:workspace-marker-root)
                 :to-equal "/")))))
 
-(describe "coverage gap b workspace root current checks"
-  (it "accepts the cwd fallback when no repository marker exists"
-    (let* ((host (make-fake-workspace-boundaries :cwd "/w" :directories '("/w")))
-           (root (make-workspace-root :path "/w" :real "/w" :source :cwd)))
-      (expect (aitools.workspace.application::workspace-root-current-p
-               host root nil)
-              :to-be-truthy)))
-  (it "accepts a jj workspace found by walking up"
-    (let* ((host (make-fake-workspace-boundaries
-                  :cwd "/w"
-                  :directories '("/w/.jj/repo/store" "/w/.jj/repo/op_store"
-                                 "/w/.jj/repo/op_heads")))
-           (root (make-workspace-root :path "/w" :real "/w" :source :jj)))
-      (expect (aitools.workspace.application::workspace-root-current-p
-               host root nil)
-              :to-be-truthy)))
-  (it "accepts a git repository found by walking up"
-    (let* ((host (make-fake-workspace-boundaries
-                  :cwd "/w"
-                  :files '(("/w/.git/HEAD" . "ref: refs/heads/main"))))
-           (repository (aitools.workspace.application::find-git-repository host "/w"))
-           (root (make-workspace-root :path "/w" :real "/w" :source :git
-                                      :repository repository)))
-      (expect (aitools.workspace.application::workspace-root-current-p
-               host root nil)
-              :to-be-truthy)))
-  (it "rejects a root path that differs and a lost repository"
-    (let* ((host (make-fake-workspace-boundaries
-                  :cwd "/w"
-                  :files '(("/w/.git/HEAD" . "ref: refs/heads/main"))))
-           (repository (aitools.workspace.application::find-git-repository host "/w"))
-           (wrong-path (make-workspace-root :path "/other" :real "/other" :source :git
-                                           :repository repository))
-           (lost-host (make-fake-workspace-boundaries :cwd "/w" :directories '("/w")))
-           (lost (make-workspace-root :path "/w" :real "/w" :source :git
-                                      :repository repository)))
-      (expect (aitools.workspace.application::workspace-root-current-p
-               host wrong-path nil)
-              :to-be-falsy)
-      (expect (aitools.workspace.application::workspace-root-current-p
-               lost-host lost nil)
-              :to-be-falsy))))
+(describe "the workspace root held for an invocation"
+  (it "is used without searching for a repository again"
+    (let* ((stats 0)
+           (inner (make-fake-workspace-boundaries
+                   :cwd "/w" :files '(("/w/.git/HEAD" . "ref: refs/heads/main"))))
+           (host (make-workspace-boundaries
+                  :list-directory (lambda (path) (host-list-directory inner path))
+                  :stat (lambda (path) (incf stats) (host-stat inner path))
+                  :read-link (lambda (path) (host-read-link inner path))
+                  :read-octets (lambda (path) (host-read-octets inner path))
+                  :environment (cl-boundary-kit:boundary-context-require inner :environment)
+                  :working-directory (cl-boundary-kit:boundary-context-require inner :working-directory)
+                  :home-directory (lambda () "/home/user")))
+           (held (resolved-root host))
+           (requested '()))
+      (flet ((resolve (held)
+               (setf stats 0)
+               (aitools.workspace.application:call-with-current-root/k
+                (cl-boundary-kit:boundary-context-with
+                 host :workspace-current-root
+                 (lambda (root) (push root requested) held))
+                :root nil
+                :on-resolved #'identity
+                :on-error (lambda (reason path) (list reason path)))))
+        (expect (eq (resolve held) held) :to-be t)
+        (expect stats :to-be 0)
+        (expect requested :to-equal '(nil))
+        (expect (workspace-root-path (resolve nil)) :to-equal "/w")
+        (expect (plusp stats) :to-be t)))))
 
 (describe "coverage gap b workspace .jj component below common directory"
   (it "retains the common directory when the real root contains a .jj component"
