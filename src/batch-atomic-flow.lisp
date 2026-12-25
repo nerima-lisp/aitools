@@ -22,7 +22,32 @@ or NIL; after it every element is skipped unless CONTINUE-ON-ERROR."
 (defun %batch-without-diff (change) (aitools.protocol.domain:json-object-from-alist (remove-if (lambda (member) (member (car member) (list "diff" "diff_truncated") :test (function string=))) (json-kit:json-object-members change))))
 (defun %batch-output-args (invocation options) (let ((available (cl-cli:command-options (invocation-command invocation)))) (flet ((supports (name) (some (lambda (option) (member name (cl-cli:option-names option) :test (function string=))) available))) (append (when (and (getf options :no-diff) (supports "no-diff") (not (option-value invocation :no-diff))) (list "--no-diff")) (when (and (getf options :limit-explicit) (supports "max-diff-lines") (member (cl-cli:option-value-source invocation :max-diff-lines) (list nil :default))) (list "--max-diff-lines" (princ-to-string (getf options :limit))))))))
 (defun %batch-insert-output-args (app argv options) (let* ((invocation (%element-invocation app argv)) (args (and invocation (%batch-output-args invocation options))) (commands (and invocation (invocation-command-path invocation)))) (if (or (null commands) (null args)) argv (loop with remaining = commands for tail on argv for position from 0 for token = (car tail) do (cond ((and (plusp (length token)) (char= (char token 0) #\-)) (when (and (not (find #\= token)) (find-if (lambda (option) (and (eq (cl-cli:option-kind option) :value) (member (string-left-trim "-" token) (cl-cli:option-names option) :test (function string=)))) (cl-cli:app-global-options app))) (setf tail (cdr tail)) (incf position))) ((member token (cons (command-name (first remaining)) (cl-cli:command-aliases (first remaining))) :test (function string=)) (pop remaining) (when (null remaining) (return (append (subseq argv 0 (1+ position)) args (cdr tail))))))))))
-(defun %batch-strip-child-diff (result) (let ((changes (%member result "changes"))) (if (or (null changes) (%member result "dry_run")) result (aitools.protocol.domain:json-object-from-alist (loop for member in (json-kit:json-object-members result) for key = (car member) unless (string= key "next_commands") collect (if (string= key "changes") (cons key (map (quote vector) (function %batch-without-diff) changes)) member))))))
+(defun %batch-strip-child-diff (result)
+  (let ((changes (%member result "changes")))
+    (if (or (null changes) (%member result "dry_run"))
+        result
+        (aitools.protocol.application:inherit-redaction
+         result
+         (aitools.protocol.domain:json-object-from-alist
+          (loop for member in (json-kit:json-object-members result)
+                for key = (car member)
+                unless (string= key "next_commands")
+                  collect (if (string= key "changes")
+                              (cons key (map 'vector #'%batch-without-diff changes))
+                              member)))))))
+
+(defun %batch-committed-fields (committed)
+  "The members of the `tx commit` envelope COMMITTED that the batch reports."
+  (loop with no-diff = (getf *batch-output-options* :no-diff)
+        for key in '("changes" "op_id" "next_commands")
+        for value = (%member committed key)
+        when (and value (not (and no-diff (string= key "next_commands"))))
+          collect (cons key
+                        (aitools.protocol.application:inherit-redaction
+                         committed
+                         (if (and no-diff (string= key "changes"))
+                             (map 'vector #'%batch-without-diff value)
+                             value)))))
 
 (defun %dispatch-tx-step (app registry globals &rest argv)
   "%DISPATCH-CAPTURED for a tx command that batch runs itself. Its envelope is
@@ -117,9 +142,10 @@ the commit point, rather than a failure that left the tx uncommitted."
         (let ((tx (%member begun "tx")))
           (flet ((abort-tx ()
                    (%dispatch-tx-step app registry globals "tx" "abort" tx))
-              (success-fields (results committed) (append
-                          (list (cons "results" (if results (mapcar (function %batch-strip-child-diff) results) #())) (cons "tx" tx))
-                          (loop for key in (list "changes" "op_id" "next_commands") for value = (%member committed key) when (and value (not (and (getf *batch-output-options* :no-diff) (string= key "next_commands")))) collect (cons key (if (and (getf *batch-output-options* :no-diff) (string= key "changes")) (map (quote vector) (function %batch-without-diff) value) value))))))
+               (success-fields (results committed)
+                 (list* (cons "results" (if results (mapcar #'%batch-strip-child-diff results) #()))
+                        (cons "tx" tx)
+                        (%batch-committed-fields committed))))
             (multiple-value-bind (results failure)
                 (%run-elements app registry argvs globals tx nil)
               (if failure

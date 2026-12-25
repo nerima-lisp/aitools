@@ -34,6 +34,27 @@
         (expect (text "c.txt") :to-be :absent))))
   (it "keeps dry-run diffs and removes closed transaction continuations" (aitools.test.support:with-workspace (*root* state-home :chdir t) (declare (ignore state-home)) (put "a.txt" (format nil "one~%")) (multiple-value-bind (code envelope) (run-batch (list (list "edit" "a.txt" "--old" "one" "--new" "dry" "--dry-run") (list "edit" "a.txt" "--old" "one" "--new" "two")) "--atomic" "--max-diff-lines" "1") (expect code :to-be 0) (let ((results (value envelope "results"))) (expect (value results 0 "dry_run") :to-be-truthy) (expect (value results 0 "changes" 0 "diff") :to-be-truthy) (expect (value results 1 "changes" 0 "diff") :to-be nil) (expect (value results 1 "next_commands") :to-be nil)) (expect (text "a.txt") :to-equal (format nil "two~%")) (expect (open-tx-count) :to-be 0))))
 
+  (it-each ((()) (("--no-diff"))) "masks the diff of a staged write and of its commit once each with ~S" (flags)
+    (aitools.test.support:with-workspace
+      (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (put "a.txt" (format nil "one~%"))
+      (let ((mask #'aitools.protocol.domain:redact-secret-sequence)
+            (masked 0)
+            (envelope nil))
+        (cl-weave:with-mocked-functions
+            (((symbol-function 'aitools.protocol.domain:redact-secret-sequence)
+              (lambda (strings)
+                (incf masked (count-if (lambda (text) (search "+atomic-marker" text)) strings))
+                (funcall mask strings))))
+          (setf envelope
+                (nth-value 1 (apply #'run-batch
+                                    (list (list "edit" "a.txt" "--old" "one" "--new" "atomic-marker"))
+                                    "--atomic" flags))))
+        (expect (value envelope "status") :to-equal "ok")
+        (expect (not (value envelope "changes" 0 "diff")) :to-be (not (null flags)))
+        (expect masked :to-be (if flags 1 2)))))
+
   (it "writes nothing and leaves no tx when an element fails"
     (aitools.test.support:with-workspace
       (*root* state-home :chdir t)

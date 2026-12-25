@@ -162,3 +162,19 @@
                     (capability #'aitools.env.composition::make-env-dependencies :env-clock))
                    (* 1000 1000000000))
                 :to-be t)))))
+
+(describe "aitools batch child result masking"
+  (it "does not mask a child result again after removing its diff"
+    (aitools.protocol.application:call-with-redaction-scope
+     (lambda ()
+       (flet ((object (&rest members) (aitools.protocol.domain:json-object-from-alist members)))
+         (let* ((child (aitools.protocol.application:redact-envelope-value
+                        (object (cons "changes" (vector (object (cons "path" "a.txt") (cons "diff" "+one")))))))
+                (stripped (aitools/cli::%batch-strip-child-diff child))
+                (calls 0))
+           (expect (eq stripped child) :to-be nil)
+           (cl-weave:with-mocked-functions
+               (((symbol-function 'aitools.protocol.domain:redact-secret-sequence)
+                 (lambda (strings) (incf calls) (values strings 0))))
+             (aitools.protocol.application:redact-envelope-value stripped))
+           (expect calls :to-be 0)))))))

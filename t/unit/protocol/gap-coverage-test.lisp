@@ -88,6 +88,24 @@
            (expect count :to-be 0)
            (expect (eq again first) :to-be t))))))
 
+  (it "masks a value derived from a masked one only when the source was not masked"
+    (let ((secret "AKIAIOSFODNN7EXAMPLE"))
+      (flet ((object (text) (json-object-from-alist (list (cons "token" text))))
+             (mask (value) (nth-value 1 (aitools.protocol.application:redact-envelope-value value))))
+        (aitools.protocol.application:call-with-redaction-scope
+         (lambda ()
+           (let ((source (aitools.protocol.application:redact-envelope-value (object secret)))
+                 (derived (object secret)))
+             (expect (eq (aitools.protocol.application:inherit-redaction source derived) derived)
+                     :to-be t)
+             (expect (mask derived) :to-be 0)
+             (expect (mask (aitools.protocol.application:inherit-redaction
+                            (object secret) (object secret)))
+                     :to-be 1))))
+        (expect (mask (aitools.protocol.application:inherit-redaction
+                       (object secret) (object secret)))
+                :to-be 1))))
+
   (it "nests redaction scopes"
     (let ((called nil))
       (aitools.protocol.application:call-with-redaction-scope

@@ -29,6 +29,12 @@
                 redacted)))
       (when *redacted-subtrees* (setf (gethash envelope *redacted-subtrees*) t))
       (values envelope count))))
+(defun inherit-redaction (source derived)
+  "Return DERIVED, a value built only from parts of SOURCE. When SOURCE is
+already masked in the current redaction scope, DERIVED is not masked again."
+  (when (and *redacted-subtrees* (gethash source *redacted-subtrees*))
+    (setf (gethash derived *redacted-subtrees*) t))
+  derived)
 (defun redact-json-value (value)
   "Return (VALUES REDACTED-VALUE TOTAL-COUNT). REDACTED-VALUE is VALUE with
 string values masked by AITOOLS.PROTOCOL.DOMAIN:REDACT-SECRET-SEQUENCE and

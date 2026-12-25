@@ -31,6 +31,8 @@
    #:call-with-redaction-scope
    ;; redaction-flow.lisp
    #:redact-envelope-value
+   ;; redaction-flow.lisp
+   #:inherit-redaction
    ;; schema-flow.lisp
    #:render-command-summary
    #:render-command-detail))
