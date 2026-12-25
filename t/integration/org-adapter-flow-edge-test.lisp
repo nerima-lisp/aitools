@@ -194,7 +194,7 @@
                               :path "duplicate-planning.org" :match "/TODO"
                               :kind "scheduled" :timestamp "<2026-10-21>"
                               :at "2026-10-19T09:00:00" :tz "UTC" :root *root*)
-         :to-equal "selection.ambiguous")))))
+         :to-equal "input.syntax-error")))))
   (it "preserves table bytes when the serialized output exceeds the kit limit"
     (call-with-edit-workspace (lambda () (put "limited-table.org" (format nil "| A | 1 |~%"))
       (let ((before (text "limited-table.org")))

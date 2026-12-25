@@ -122,12 +122,12 @@
        (aitools.org.domain:org-failure-kind
         (nth-value 2
          (aitools.org.infrastructure::%org-planning-edit engine options nil)))
-       :to-be :selection-ambiguous)
+       :to-be :syntax)
       (expect
        (aitools.org.domain:org-failure-kind
         (nth-value 2
          (aitools.org.infrastructure::%org-planning-edit engine options t)))
-       :to-be :selection-ambiguous))
+       :to-be :syntax))
     (let ((aitools.org.infrastructure::*org-kit-limits*
             (org-kit:make-limits :max-output-length 1)))
       (let* ((document (%org-coverage-document

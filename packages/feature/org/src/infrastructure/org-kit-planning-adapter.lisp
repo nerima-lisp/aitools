@@ -109,6 +109,8 @@ at REFERENCE time. Return (values heading nil), or (values nil failure)."
     (:closed "CLOSED:")))
 
 (defun %planning-marker-count (engine heading marker)
+  "Return how often MARKER occurs on the planning line of HEADING and, when it
+is repeated, the source offset of its second occurrence."
   (let* ((section
           (find :section
                 (org-kit:node-children heading)
@@ -127,17 +129,25 @@ at REFERENCE time. Return (values heading nil), or (values nil failure)."
                    (some (lambda (candidate) (and (<= (+ line-start (length candidate)) line-end) (string-equal candidate source :start2 line-start :end2 (+ line-start (length candidate))))) (list "SCHEDULED:" "DEADLINE:" "CLOSED:")))
         (return-from %planning-marker-count 0))
       (loop with position = line-start
+            with repeated = nil
             for found = (search marker source
                                 :start2 position
                                 :end2 line-end
                                 :test #'char-equal)
             while found
-            count t
-            do (setf position (+ found (length marker)))))))
+            count t into total
+            when (= total 2) do (setf repeated found)
+            do (setf position (+ found (length marker)))
+            finally (return (values total repeated))))))
 
 (defun %planning-duplicate-failure (engine heading kind)
-  (when (> (%planning-marker-count engine heading (%planning-markers kind)) 1)
-    (%failure :selection-ambiguous "the selected heading has multiple timestamps of this kind")))
+  (let* ((marker (%planning-markers kind))
+         (offset (nth-value 1 (%planning-marker-count engine heading marker))))
+    (when offset
+      (multiple-value-bind (line column) (org-kit:offset-line-column engine offset)
+        (%failure :syntax
+                  (format nil "the planning line of the selected heading repeats ~A" marker)
+                  :line line :column column :offset offset)))))
 
 (defun %org-todo-edit (engine options)
   (multiple-value-bind (heading at context failure) (%org-selected-heading engine options)
