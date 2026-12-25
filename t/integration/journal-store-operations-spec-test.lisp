@@ -103,12 +103,24 @@ the recovered op id."
     (dolist (action actions)
       (assert (plusp (gethash action hits 0)) () "unreached transition ~S" action))))
 
+(defun exploration-extent (model)
+  (let ((result (cl-weave/spec:explore-spec model :max-depth 10)))
+    (list :states (cl-weave/spec:spec-result-states-found result)
+          :depth (cl-weave/spec:spec-result-depth-reached result)
+          :transitions (getf (cl-weave/spec:spec-result-statistics result) :transitions)
+          :truncated (cl-weave/spec:spec-result-truncated result))))
+
 (describe "journal store operation models"
+  (it "journal models are explored to their last state"
+    (expect (exploration-extent (journal-namespace-model))
+            :to-equal '(:states 64 :depth 6 :transitions 208 :truncated nil))
+    (expect (exploration-extent (journal-guard-model))
+            :to-equal '(:states 110 :depth 8 :transitions 362 :truncated nil)))
   (cl-weave/spec:it-spec "journal write rm mkdir link chmod and undo conform"
     (progn
       (assert-model-conforms (lambda (store hits) (check-namespace-model store nil hits))
                              '(write rm crash-rm mkdir link chmod undo))
-      (cl-weave/spec:explore-spec (journal-namespace-model) :max-depth 3 :allow-bounded t)))
+      (cl-weave/spec:explore-spec (journal-namespace-model) :max-depth 8)))
   (it-each ((write (rm write)) (rm (rm)) (crash-rm (crash-rm)) (mkdir (mkdir)) (link (link))
             (chmod (chmod)) (undo (rm undo)))
       "journal write rm mkdir link chmod and undo conform broken ~S is detected at ~S"
@@ -122,7 +134,7 @@ the recovered op id."
     (progn
       (assert-model-conforms #'check-guard-model
                              '(edit refuse external crash recover edit-after-crash undo))
-      (cl-weave/spec:explore-spec (journal-guard-model) :max-depth 3 :allow-bounded t)))
+      (cl-weave/spec:explore-spec (journal-guard-model) :max-depth 10)))
   (it "journal cache scope and intent guard conform broken cache kept after the lock is detected"
     (call-with-temp-store
      (lambda (store)

@@ -1,10 +1,14 @@
 (in-package #:aitools.journal.test)
 
-(cl-weave/spec:defspec journal-guard-model ()
+(defun appended-marks (text)
+  "How many edits and crashed edits of the guard model TEXT carries."
+  (count-if (lambda (char) (find char "+!")) text))
+
+(cl-weave/spec:defspec journal-guard-model ((mark-limit 3))
   (:variables file target prior refused)
   (:init (file "one") (target nil) (prior nil) (refused nil))
   (:action edit
-    (:guard (null target))
+    (:guard (and (null target) (< (appended-marks file) mark-limit)))
     (:next (file (concatenate 'string file "+")) (prior file) (refused nil)))
   (:action refuse
     (:guard (null target))
@@ -13,13 +17,13 @@
     (:guard (and (null target) (not (equal file "external"))))
     (:next (file "external") (prior nil)))
   (:action crash
-    (:guard (null target))
+    (:guard (and (null target) (< (appended-marks file) mark-limit)))
     (:next (target (concatenate 'string file "!")) (refused nil)))
   (:action recover
     (:guard (stringp target))
     (:next (file target) (target nil) (prior file) (refused nil)))
   (:action edit-after-crash
-    (:guard (stringp target))
+    (:guard (and (stringp target) (< (appended-marks target) mark-limit)))
     (:next (file (concatenate 'string target "+")) (target nil) (prior target) (refused nil)))
   (:action undo
     (:guard (and (stringp prior) (null target)))

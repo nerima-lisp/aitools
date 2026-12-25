@@ -119,25 +119,25 @@
                (and outline
                   (equal ranges (list (cons (first outline)
                                             (+ (second outline) (if broken 1 0)))))))))
-    (aitools.test.support:it-property-reaching
-        "inspect symbol and code outline agree"
-        (reach :empty :multibyte :crlf :error)
-        ((seed (gen-integer :min 0 :max 100))
-         (stem (cl-weave:gen-member (list "probe" "調べ")))
-         (ending (cl-weave:gen-member (list (string #\Newline) (format nil "~C~%" #\Return))))
-         (body (cl-weave:gen-member (list "" "x" "日本"))))
-      (let ((name (format nil "~A~D" stem seed)))
-        (reach (aitools.test.support:text-classes (concatenate 'string name ending)))
-        (when (string= body "") (reach '(:empty)))
-        (loop for (path control) in '(("/w/probe.lisp" "(defun ~A ()~A  \"~A)\")~A")
-                                      ("/w/probe.rs" "fn ~A() {~A  let s = \"~A}\";~A}")
-                                      ("/w/probe.md" "# ~A~Abody ~A~A"))
-              for content = (format nil control name ending body ending)
-              ;; The Rust outline reads ASCII identifiers only.
-              unless (and (string= path "/w/probe.rs") (find :multibyte (aitools.test.support:text-classes name)))
-              do (expect (consistent path content name) :to-be-truthy)
-                 (expect (selected-ranges path content (concatenate 'string name "-absent")) :to-be nil)
-                 (reach '(:error)))))
+    (aitools.test.support:with-reached-classes ((reach :empty :multibyte :crlf :error))
+      (cl-weave:it-property
+          "inspect symbol and code outline agree"
+          ((seed (gen-integer :min 0 :max 100))
+           (stem (cl-weave:gen-member (list "probe" "調べ")))
+           (ending (cl-weave:gen-member (list (string #\Newline) (format nil "~C~%" #\Return))))
+           (body (cl-weave:gen-member (list "" "x" "日本"))))
+        (let ((name (format nil "~A~D" stem seed)))
+          (reach (aitools.test.support:text-classes (concatenate 'string name ending)))
+          (when (string= body "") (reach '(:empty)))
+          (loop for (path control) in '(("/w/probe.lisp" "(defun ~A ()~A  \"~A)\")~A")
+                                        ("/w/probe.rs" "fn ~A() {~A  let s = \"~A}\";~A}")
+                                        ("/w/probe.md" "# ~A~Abody ~A~A"))
+                for content = (format nil control name ending body ending)
+                ;; The Rust outline reads ASCII identifiers only.
+                unless (and (string= path "/w/probe.rs") (find :multibyte (aitools.test.support:text-classes name)))
+                do (expect (consistent path content name) :to-be-truthy)
+                   (expect (selected-ranges path content (concatenate 'string name "-absent")) :to-be nil)
+                   (reach '(:error))))))
     (it "inspect symbol and code outline agree broken end range is detected"
       (let ((broken (consistent "/w/probe.lisp" (lines "(defun probe ()" "  1)") "probe" t)))
         (expect broken :to-be-falsy)))))

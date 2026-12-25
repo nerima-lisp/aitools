@@ -40,18 +40,18 @@
                                (list (format nil "link/~A" suffix) :symlink-escape)
                                (list (format nil ".git/~A" suffix) :git-directory)))
                   (eq (verdict rules ignored) (and ignoring :ignored)) (eq (verdict rules allowed) (and ignoring :included))))))
-    (aitools.test.support:it-property-reaching
-        "workspace gitignore and boundary distinguish safe paths"
-        (reach :empty :boundary :multibyte :error)
-        ((suffix (cl-weave:gen-one-of (cl-weave:gen-member (list "a" "abcabcab" "日本"))
-                                      (gen-string :min-length 1 :max-length 8 :alphabet "abc")))
-         (ignoring (cl-weave:gen-member (list t nil))))
-      (unless ignoring (reach '(:empty)))
-      (when (member (length suffix) '(1 8)) (reach '(:boundary)))
-      (reach (aitools.test.support:text-classes suffix))
-      (expect (workspace-cases-p suffix #'boundary-verdict ignoring) :to-be-truthy)
-      ;; The cases above include refused paths, which is this property's error branch.
-      (reach '(:error)))
+    (aitools.test.support:with-reached-classes ((reach :empty :boundary :multibyte :error))
+      (cl-weave:it-property
+          "workspace gitignore and boundary distinguish safe paths"
+          ((suffix (cl-weave:gen-one-of (cl-weave:gen-member (list "a" "abcabcab" "日本"))
+                                        (gen-string :min-length 1 :max-length 8 :alphabet "abc")))
+           (ignoring (cl-weave:gen-member (list t nil))))
+        (unless ignoring (reach '(:empty)))
+        (when (member (length suffix) '(1 8)) (reach '(:boundary)))
+        (reach (aitools.test.support:text-classes suffix))
+        (expect (workspace-cases-p suffix #'boundary-verdict ignoring) :to-be-truthy)
+        ;; The cases above include refused paths, which is this property's error branch.
+        (reach '(:error))))
     (it "workspace gitignore and boundary distinguish safe paths broken symlink"
       (let ((broken (workspace-cases-p "a"
                       (lambda (host root path)

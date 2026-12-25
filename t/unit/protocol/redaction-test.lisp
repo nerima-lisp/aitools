@@ -159,13 +159,13 @@
              (multiple-value-bind (once count) (funcall redactor text)
                (multiple-value-bind (twice extra) (funcall redactor once)
                  (and (= count 1) (zerop extra) (equal twice once)))))))
-    (aitools.test.support:it-property-reaching
-        "masking a literal token is idempotent for generated token bodies"
-        (reach :boundary)
-        ((body (cl-weave:gen-one-of (cl-weave:gen-member (list "a" (make-string 30 :initial-element #\a)))
-                                    (gen-string :min-length 1 :max-length 30 :alphabet "abc123_-./+="))))
-      (when (member (length body) '(1 30)) (reach '(:boundary)))
-      (expect (literal-idempotent-p body #'redact-secrets) :to-be-truthy))
+    (aitools.test.support:with-reached-classes ((reach :boundary))
+      (cl-weave:it-property
+          "masking a literal token is idempotent for generated token bodies"
+          ((body (cl-weave:gen-one-of (cl-weave:gen-member (list "a" (make-string 30 :initial-element #\a)))
+                                      (gen-string :min-length 1 :max-length 30 :alphabet "abc123_-./+="))))
+        (when (member (length body) '(1 30)) (reach '(:boundary)))
+        (expect (literal-idempotent-p body #'redact-secrets) :to-be-truthy)))
     (it "masking a literal token is idempotent for generated token bodies broken re-redacts marker"
       (expect (let ((broken (lambda (text)
                                   (multiple-value-bind (result count) (redact-secrets text)
