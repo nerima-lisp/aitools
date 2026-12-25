@@ -3,7 +3,7 @@
 (defpackage #:aitools.test.support
   (:use #:cl)
   (:export #:call-with-temporary-directory
-   #:call-with-reached-classes #:it-property-reaching
+   #:call-with-reached-classes #:with-reached-classes
    #:call-with-workspace
    #:envelope-value
    #:json-alist

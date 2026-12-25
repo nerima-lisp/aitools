@@ -230,21 +230,21 @@
                     :on-applied (lambda (lines final-newline count) (declare (ignore final-newline count)) lines)
                     :on-conflict (lambda (index hunk nearby) (declare (ignore index hunk nearby)) :conflict))
                   new-lines))))
-  (aitools.test.support:it-property-reaching
-      "round-trips generated line vectors through unified diff"
-      (reach :empty :boundary :multibyte :crlf)
-      ((old-lines (gen-list (gen-string :min-length 0 :max-length 4 :alphabet (format nil "ab日~C" #\Return)) :min-length 0 :max-length 8))
-       (new-lines (gen-list (gen-string :min-length 0 :max-length 4 :alphabet (format nil "ab日~C" #\Return)) :min-length 0 :max-length 8))
-       (crlf (cl-weave:gen-member (list nil t))))
-    ;; The diff format reads CR before LF as a line terminator, so a line
-    ;; cannot end in CR; a CR inside a line stays content.
-    (flet ((content (lines) (mapcar (lambda (line) (string-right-trim '(#\Return) line)) lines)))
-      (let ((old (content old-lines)) (new (content new-lines)))
-        (dolist (lines (list old new))
-          (when (null lines) (reach '(:empty)))
-          (when (= 8 (length lines)) (reach '(:boundary))) (dolist (line lines) (reach (aitools.test.support:text-classes line))))
-        (when (and crlf (not (equal old new))) (reach '(:crlf)))
-        (expect (diff-roundtrip-p old new #'identity crlf) :to-be-truthy))))
+  (aitools.test.support:with-reached-classes ((reach :empty :boundary :multibyte :crlf))
+    (cl-weave:it-property
+        "round-trips generated line vectors through unified diff"
+        ((old-lines (gen-list (gen-string :min-length 0 :max-length 4 :alphabet (format nil "ab日~C" #\Return)) :min-length 0 :max-length 8))
+         (new-lines (gen-list (gen-string :min-length 0 :max-length 4 :alphabet (format nil "ab日~C" #\Return)) :min-length 0 :max-length 8))
+         (crlf (cl-weave:gen-member (list nil t))))
+      ;; The diff format reads CR before LF as a line terminator, so a line
+      ;; cannot end in CR; a CR inside a line stays content.
+      (flet ((content (lines) (mapcar (lambda (line) (string-right-trim '(#\Return) line)) lines)))
+        (let ((old (content old-lines)) (new (content new-lines)))
+          (dolist (lines (list old new))
+            (when (null lines) (reach '(:empty)))
+            (when (= 8 (length lines)) (reach '(:boundary))) (dolist (line lines) (reach (aitools.test.support:text-classes line))))
+          (when (and crlf (not (equal old new))) (reach '(:crlf)))
+          (expect (diff-roundtrip-p old new #'identity crlf) :to-be-truthy)))))
   (it "round-trips generated line vectors through unified diff broken omits hunks"
     (let ((broken (diff-roundtrip-p '("a") '("b") (lambda (hunks) (declare (ignore hunks)) nil))))
       (expect broken :to-be-falsy)))))

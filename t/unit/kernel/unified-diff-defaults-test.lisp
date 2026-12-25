@@ -75,43 +75,43 @@
 (describe "kernel diff context"
   (flet ((diff-roundtrip-p (old new context operation)
            (equal (funcall operation old new context) new)))
-    (aitools.test.support:it-property-reaching
-        "kernel diff context 0..4 round-trips multiple hunks up to 30 lines"
-        (reach :empty :boundary :multibyte :crlf :error :truncated)
-        ((pieces (gen-list (cl-weave:gen-member (list "plain" "" "日本" (format nil "c~Cr" #\Return)))
-                           :min-length 28 :max-length 30)))
-      (let* ((old (loop for piece in pieces for index from 0
-                        collect (if (string= piece "") "" (format nil "line-~D-~A" index piece))))
-             (size (length old))
-             (new (copy-list old)))
-        (setf (nth 2 new) "changed-first" (nth (- size 3) new) "changed-last")
-        (dolist (line old) (reach (aitools.test.support:text-classes line)))
-        (when (member size '(28 30)) (reach '(:boundary)))
-        (expect (loop for context from 0 to 4
-                      always (diff-roundtrip-p old new context
-                               (lambda (before after width) (kernel-diff-roundtrip before after width nil))))
-                :to-be-truthy)
-        (let* ((diff (generate-unified-diff old new :path-a "f" :path-b "f" :context 3))
-               (crlf (with-output-to-string (out)
-                       (loop for char across diff
-                             do (when (char= char #\Newline) (write-char #\Return out))
-                                (write-char char out))))
-               (hunks (file-patch-hunks (first (parse-unified-diff diff)))))
-          (expect (apply-hunks/k '("other") hunks :on-applied (constantly :applied)
-                                                  :on-conflict (constantly :conflict))
-                  :to-be :conflict)
-          (reach '(:error))
-          (expect (apply-hunks/k old (file-patch-hunks (first (parse-unified-diff crlf)))
-                                 :on-applied (lambda (lines final-newline count)
-                                               (declare (ignore final-newline count))
-                                               lines)
-                                 :on-conflict (constantly :conflict))
-                  :to-equal new)
-          (reach '(:crlf))
-          (signals error
-            (parse-unified-diff (subseq diff 0 (1+ (position #\Newline diff :from-end t
-                                                            :end (1- (length diff)))))))
-          (reach '(:truncated)))))
+    (aitools.test.support:with-reached-classes ((reach :empty :boundary :multibyte :crlf :error :truncated))
+      (cl-weave:it-property
+          "kernel diff context 0..4 round-trips multiple hunks up to 30 lines"
+          ((pieces (gen-list (cl-weave:gen-member (list "plain" "" "日本" (format nil "c~Cr" #\Return)))
+                             :min-length 28 :max-length 30)))
+        (let* ((old (loop for piece in pieces for index from 0
+                          collect (if (string= piece "") "" (format nil "line-~D-~A" index piece))))
+               (size (length old))
+               (new (copy-list old)))
+          (setf (nth 2 new) "changed-first" (nth (- size 3) new) "changed-last")
+          (dolist (line old) (reach (aitools.test.support:text-classes line)))
+          (when (member size '(28 30)) (reach '(:boundary)))
+          (expect (loop for context from 0 to 4
+                        always (diff-roundtrip-p old new context
+                                 (lambda (before after width) (kernel-diff-roundtrip before after width nil))))
+                  :to-be-truthy)
+          (let* ((diff (generate-unified-diff old new :path-a "f" :path-b "f" :context 3))
+                 (crlf (with-output-to-string (out)
+                         (loop for char across diff
+                               do (when (char= char #\Newline) (write-char #\Return out))
+                                  (write-char char out))))
+                 (hunks (file-patch-hunks (first (parse-unified-diff diff)))))
+            (expect (apply-hunks/k '("other") hunks :on-applied (constantly :applied)
+                                                    :on-conflict (constantly :conflict))
+                    :to-be :conflict)
+            (reach '(:error))
+            (expect (apply-hunks/k old (file-patch-hunks (first (parse-unified-diff crlf)))
+                                   :on-applied (lambda (lines final-newline count)
+                                                 (declare (ignore final-newline count))
+                                                 lines)
+                                   :on-conflict (constantly :conflict))
+                    :to-equal new)
+            (reach '(:crlf))
+            (signals error
+              (parse-unified-diff (subseq diff 0 (1+ (position #\Newline diff :from-end t
+                                                              :end (1- (length diff)))))))
+            (reach '(:truncated))))))
     (it "kernel diff context 0..4 round-trips multiple hunks up to 30 lines broken missing hunk"
       (let* ((old (loop for index below 30 collect (format nil "line-~D" index)))
              (new (copy-list old)))

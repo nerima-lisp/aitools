@@ -47,16 +47,16 @@
                       (multiple-value-bind (view failure) (funcall validator kind timestamp)
                         (and view (null failure)))))
                   '("scheduled" "deadline" "closed"))))
-    (aitools.test.support:it-property-reaching
-        "org planning validates active and inactive dates"
-        (reach :boundary :error)
-        ((day (cl-weave:gen-one-of (cl-weave:gen-member (list 1 28)) (cl-weave:gen-integer :min 1 :max 28))))
-      (when (member day '(1 28)) (reach '(:boundary)))
-      (expect (planning-timestamps-p day #'aitools.org.infrastructure::validate-planning-timestamp) :to-be-truthy)
-      (expect (nth-value 1 (aitools.org.infrastructure::validate-planning-timestamp
-                            "scheduled" (format nil "<2026-13-~2,'0D>" day)))
-              :to-be-truthy)
-      (reach '(:error)))
+    (aitools.test.support:with-reached-classes ((reach :boundary :error))
+      (cl-weave:it-property
+          "org planning validates active and inactive dates"
+          ((day (cl-weave:gen-one-of (cl-weave:gen-member (list 1 28)) (cl-weave:gen-integer :min 1 :max 28))))
+        (when (member day '(1 28)) (reach '(:boundary)))
+        (expect (planning-timestamps-p day #'aitools.org.infrastructure::validate-planning-timestamp) :to-be-truthy)
+        (expect (nth-value 1 (aitools.org.infrastructure::validate-planning-timestamp
+                              "scheduled" (format nil "<2026-13-~2,'0D>" day)))
+                :to-be-truthy)
+        (reach '(:error))))
     (cl-weave:it "org planning validates active and inactive dates broken closed timestamp is detected"
       (let ((broken (planning-timestamps-p 20 (lambda (kind timestamp) (aitools.org.infrastructure::validate-planning-timestamp (if (string= kind "closed") "scheduled" kind) timestamp))))) (expect broken :to-be-falsy))))
  (flet ((org-query-levels-p (number query-function &optional (stem "") (ending (string #\Newline)))
@@ -75,23 +75,23 @@
               (list document roundtrip))))
         (query (document text)
           (aitools.org.infrastructure::query-org-document document text "2026-10-19T09:00:00" "UTC" "compatible")))
-    (aitools.test.support:it-property-reaching
-        "org query selects the requested heading level"
-        (reach :empty :boundary :multibyte :crlf :error)
-        ((number (cl-weave:gen-one-of (cl-weave:gen-member (list 0 99)) (cl-weave:gen-integer :min 0 :max 99)))
-         (stem (cl-weave:gen-member (list "" "日本")))
-         (ending (cl-weave:gen-member (list (string #\Newline) (format nil "~C~%" #\Return)))))
-      (when (member number '(0 99)) (reach '(:boundary)))
-      (reach (aitools.test.support:text-classes (concatenate 'string stem ending)))
-      (expect (org-query-levels-p number #'query stem ending) :to-be-truthy)
-      (let ((empty (nth-value 0 (parse-org-octets (aitools.test.support:string-bytes "") :source-name "query.org"))))
-        (expect (query empty "LEVEL=1") :to-be nil)
-        (reach '(:empty)))
-      (expect (nth-value 1 (aitools.org.infrastructure::query-org-document
-                            (nth-value 0 (parse-org-octets (aitools.test.support:string-bytes "* a") :source-name "query.org"))
-                            "LEVEL=1" (format nil "not-a-time-~D" number) "UTC" "compatible"))
-              :to-be-truthy)
-      (reach '(:error)))
+    (aitools.test.support:with-reached-classes ((reach :empty :boundary :multibyte :crlf :error))
+      (cl-weave:it-property
+          "org query selects the requested heading level"
+          ((number (cl-weave:gen-one-of (cl-weave:gen-member (list 0 99)) (cl-weave:gen-integer :min 0 :max 99)))
+           (stem (cl-weave:gen-member (list "" "日本")))
+           (ending (cl-weave:gen-member (list (string #\Newline) (format nil "~C~%" #\Return)))))
+        (when (member number '(0 99)) (reach '(:boundary)))
+        (reach (aitools.test.support:text-classes (concatenate 'string stem ending)))
+        (expect (org-query-levels-p number #'query stem ending) :to-be-truthy)
+        (let ((empty (nth-value 0 (parse-org-octets (aitools.test.support:string-bytes "") :source-name "query.org"))))
+          (expect (query empty "LEVEL=1") :to-be nil)
+          (reach '(:empty)))
+        (expect (nth-value 1 (aitools.org.infrastructure::query-org-document
+                              (nth-value 0 (parse-org-octets (aitools.test.support:string-bytes "* a") :source-name "query.org"))
+                              "LEVEL=1" (format nil "not-a-time-~D" number) "UTC" "compatible"))
+                :to-be-truthy)
+        (reach '(:error))))
     (cl-weave:it "org query selects the requested heading level broken level is detected"
       (let ((broken (org-query-levels-p 1 (lambda (document query) (aitools.org.infrastructure::query-org-document document (if (equal query "LEVEL=1") "LEVEL=2" query) "2026-10-19T09:00:00" "UTC" "compatible"))))) (expect broken :to-be-falsy)))))
 

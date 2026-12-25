@@ -59,31 +59,31 @@
                                   :to-equal (1+ (* 2 index)))))))
         (untrace aitools.similarity.domain::%line-starts)))))
 
-(describe "similarity Markdown front matter" (flet ((front-matter-p (operation body marked) (equal (funcall operation body) (funcall operation marked)))) (aitools.test.support:it-property-reaching "keeps metadata out of generated body units"
-      (reach :empty :boundary :multibyte :crlf)
-      ((word (cl-weave:gen-one-of (cl-weave:gen-member (list "a" "abcdeabcdeab" "日本"))
-                                  (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcde")))
-       (ending (cl-weave:gen-member (list (string #\Newline) (format nil "~C~%" #\Return))))
-       (has-body (cl-weave:gen-member (list t nil))))
-    (let* ((body (if has-body (format nil "alpha ~A omega~A" word ending) ""))
-           (marked (format nil "---~Atitle: secretword ~A~A~Aauthor: hiddenword~A---~A~A~A"
-                           ending word ending ending ending ending ending body)))
-      (reach (aitools.test.support:text-classes (concatenate 'string word ending)))
-      (unless has-body (reach '(:empty)))
-      (when (member (length word) '(1 12)) (reach '(:boundary)))
-      (flet ((tokens (text)
-               (mapcar #'cl-text-similarity-kit:unit-tokens
-                       (aitools.similarity.domain:extract-markdown-units "a.md" text :paragraph 1)))
-             (broken-no-front-matter (text)
-               (loop for (level start end pieces) in
-                     (aitools.similarity.domain::%markdown-blocks
-                      (cl-markdown-kit:parse-string text :gfm t :front-matter nil))
-                     for unit = (and (null level)
-                                     (aitools.similarity.domain::%pieces-unit "a.md" pieces start end 1))
-                     when unit collect (cl-text-similarity-kit:unit-tokens unit))))
-        (expect (tokens marked) :to-equal (tokens body))
-        (when has-body
-          (expect (equal (broken-no-front-matter marked) (broken-no-front-matter body)) :to-be-falsy)
-          (expect (front-matter-p (function tokens) body marked) :to-be-truthy)
-          (let ((broken (lambda (text) (append (tokens text) (when (search "title:" text) (tokens (subseq text (search "title:" text))))))))
-            (expect (front-matter-p broken body marked) :to-be-falsy))))))))
+(describe "similarity Markdown front matter" (flet ((front-matter-p (operation body marked) (equal (funcall operation body) (funcall operation marked)))) (aitools.test.support:with-reached-classes ((reach :empty :boundary :multibyte :crlf))
+    (cl-weave:it-property "keeps metadata out of generated body units"
+        ((word (cl-weave:gen-one-of (cl-weave:gen-member (list "a" "abcdeabcdeab" "日本"))
+                                    (cl-weave:gen-string :min-length 1 :max-length 12 :alphabet "abcde")))
+         (ending (cl-weave:gen-member (list (string #\Newline) (format nil "~C~%" #\Return))))
+         (has-body (cl-weave:gen-member (list t nil))))
+      (let* ((body (if has-body (format nil "alpha ~A omega~A" word ending) ""))
+             (marked (format nil "---~Atitle: secretword ~A~A~Aauthor: hiddenword~A---~A~A~A"
+                             ending word ending ending ending ending ending body)))
+        (reach (aitools.test.support:text-classes (concatenate 'string word ending)))
+        (unless has-body (reach '(:empty)))
+        (when (member (length word) '(1 12)) (reach '(:boundary)))
+        (flet ((tokens (text)
+                 (mapcar #'cl-text-similarity-kit:unit-tokens
+                         (aitools.similarity.domain:extract-markdown-units "a.md" text :paragraph 1)))
+               (broken-no-front-matter (text)
+                 (loop for (level start end pieces) in
+                       (aitools.similarity.domain::%markdown-blocks
+                        (cl-markdown-kit:parse-string text :gfm t :front-matter nil))
+                       for unit = (and (null level)
+                                       (aitools.similarity.domain::%pieces-unit "a.md" pieces start end 1))
+                       when unit collect (cl-text-similarity-kit:unit-tokens unit))))
+          (expect (tokens marked) :to-equal (tokens body))
+          (when has-body
+            (expect (equal (broken-no-front-matter marked) (broken-no-front-matter body)) :to-be-falsy)
+            (expect (front-matter-p (function tokens) body marked) :to-be-truthy)
+            (let ((broken (lambda (text) (append (tokens text) (when (search "title:" text) (tokens (subseq text (search "title:" text))))))))
+              (expect (front-matter-p broken body marked) :to-be-falsy)))))))))

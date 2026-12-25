@@ -17,20 +17,21 @@ signal an error unless each of CLASSES was recorded at least once."
         (unless (plusp (gethash class hits 0))
           (error "input class ~S was never reached" class))))))
 
-(defmacro it-property-reaching (name (reach &rest classes) bindings &body body)
-  "IT-PROPERTY, failing unless the generated trials recorded every one of
-CLASSES through (REACH list). Same spec name, generators and seed.
-NAME may be (NAME :TRIALS N); the count binds inside the test body because an
-AROUND-EACH binding does not reach it."
-  (destructuring-bind (name &key trials) (if (consp name) name (list name))
+(defmacro with-reached-classes (((reach &rest classes) &key trials) property)
+  "Register PROPERTY, a literal CL-WEAVE:IT-PROPERTY form, so that it also fails
+unless its generated trials recorded every one of CLASSES through (REACH list).
+Same spec name, generators and seed. TRIALS binds inside the test body because
+an AROUND-EACH binding does not reach it."
+  (destructuring-bind (operator name bindings &body body) property
+    (assert (eq operator 'cl-weave:it-property))
     (let ((record (gensym "RECORD"))
           (names (mapcar #'first bindings)))
       `(cl-weave:it ,name
-       (call-with-reached-classes ',classes
-         (lambda (,record)
-           (flet ((,reach (observed) (funcall ,record observed)))
-             (let ((cl-weave:*property-test-count* (or ,trials cl-weave:*property-test-count*)))
-               (cl-weave::run-property (list ,@(mapcar #'second bindings))
-                                       (lambda ,names ,@body)
-                                       ',names
-                                       '(it-property ,name ,bindings))))))))))
+         (call-with-reached-classes ',classes
+           (lambda (,record)
+             (flet ((,reach (observed) (funcall ,record observed)))
+               (let ((cl-weave:*property-test-count* (or ,trials cl-weave:*property-test-count*)))
+                 (cl-weave::run-property (list ,@(mapcar #'second bindings))
+                                         (lambda ,names ,@body)
+                                         ',names
+                                         ',property)))))))))

@@ -57,31 +57,31 @@
       (expect (funcall boundary-before-p "desk-lamp" 2) :to-be-falsy))))
 
 (describe "protocol secret and shell quote"
-  (aitools.test.support:it-property-reaching
-      "protocol secret masking and shell quoting preserve boundaries"
-      (reach :empty :boundary :multibyte :crlf :truncated)
-      ((suffix (gen-string :min-length 4 :max-length 8 :alphabet "xyz"))
-       (context (cl-weave:gen-member (list "" "日本 " (format nil "head~C~%" #\Return))))
-       (form (cl-weave:gen-member (list :assignment :truncated-pem :no-secret))))
-    (if (eq form :no-secret)
-        (progn
-          (expect (multiple-value-list (redact-secrets context)) :to-equal (list context 0))
-          (when (string= context "")
-            (expect (shell-quote context) :to-equal "''")
-            (reach '(:empty))))
-        (let ((input (concatenate 'string context
-                                  (if (eq form :assignment)
-                                      (concatenate 'string "pass" "word=")
-                                      (format nil "-----BEGIN PRIVATE KEY-----~%"))
-                                  suffix)))
-          (expect (%redaction-boundary-p #'redact-secrets input suffix) :to-be t)
-          (expect (search context (redact-secrets input)) :to-be 0)
-          (when (eq form :truncated-pem) (reach '(:truncated)))))
-    (when (member (length suffix) '(4 8)) (reach '(:boundary)))
-    (reach (aitools.test.support:text-classes context))
-    (let ((word (concatenate 'string context suffix)))
-      (expect (shell-quote word) :to-equal (if (string= context "") suffix (format nil "'~A'" word))))
-    (expect (%quoted-boundary-p #'shell-quote suffix) :to-be t))
+  (aitools.test.support:with-reached-classes ((reach :empty :boundary :multibyte :crlf :truncated))
+    (cl-weave:it-property
+        "protocol secret masking and shell quoting preserve boundaries"
+        ((suffix (gen-string :min-length 4 :max-length 8 :alphabet "xyz"))
+         (context (cl-weave:gen-member (list "" "日本 " (format nil "head~C~%" #\Return))))
+         (form (cl-weave:gen-member (list :assignment :truncated-pem :no-secret))))
+      (if (eq form :no-secret)
+          (progn
+            (expect (multiple-value-list (redact-secrets context)) :to-equal (list context 0))
+            (when (string= context "")
+              (expect (shell-quote context) :to-equal "''")
+              (reach '(:empty))))
+          (let ((input (concatenate 'string context
+                                    (if (eq form :assignment)
+                                        (concatenate 'string "pass" "word=")
+                                        (format nil "-----BEGIN PRIVATE KEY-----~%"))
+                                    suffix)))
+            (expect (%redaction-boundary-p #'redact-secrets input suffix) :to-be t)
+            (expect (search context (redact-secrets input)) :to-be 0)
+            (when (eq form :truncated-pem) (reach '(:truncated)))))
+      (when (member (length suffix) '(4 8)) (reach '(:boundary)))
+      (reach (aitools.test.support:text-classes context))
+      (let ((word (concatenate 'string context suffix)))
+        (expect (shell-quote word) :to-equal (if (string= context "") suffix (format nil "'~A'" word))))
+      (expect (%quoted-boundary-p #'shell-quote suffix) :to-be t)))
   (it "protocol secret masking and shell quoting preserve boundaries broken quote"
     (let ((suffix "xyz")
           (broken (lambda (text)
