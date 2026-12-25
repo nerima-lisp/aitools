@@ -153,7 +153,7 @@ fields, the last holding the rest of the line verbatim (the --ws-columns opt-in)
              (let ((digits (if (and (< (1+ exponent) (length text)) (find (char text (1+ exponent)) "+-"))
                                (+ exponent 2)
                                (1+ exponent))))
-               (and (%ascii-digits-p text digits (length text)) (<= (- (length text) digits) 4)))))))
+               (%ascii-digits-p text digits (length text)))))))
 
 (defun %number-value (text)
   "The number TEXT spells, through the JSON number reader, or NIL."
@@ -189,10 +189,13 @@ Parses at most 309 digits, however long TEXT is."
                  (truncate most-positive-double-float))))))
 
 (defun %readable-number-p (text)
-  "True when the JSON number reader accepts the decimal TEXT and its value is
-in the double range."
-  (let ((value (ignore-errors (%number-value text))))
-    (and (realp value) (<= (abs value) most-positive-double-float))))
+  "True when the JSON number reader accepts the decimal TEXT, its exponent has
+at most four digits, and its value is in the double range."
+  (let ((exponent (position #\e text :test #'char-equal)))
+    (and (or (null exponent)
+             (<= (count-if #'digit-char-p text :start exponent) 4))
+         (let ((value (ignore-errors (%number-value text))))
+           (and (realp value) (<= (abs value) most-positive-double-float))))))
 
 (defun %cell-class (text)
   (cond ((eq text :quoted-empty) :string)

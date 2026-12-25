@@ -118,7 +118,21 @@ bad")) "m.csv"
 (describe "aitools.inspect.domain header row detection"
   (it "rejects a row holding a quoted empty cell"
     (expect (aitools.inspect.domain::%header-row-p (list "name" :quoted-empty)) :to-be nil)
-    (expect (aitools.inspect.domain::%header-row-p (list "name" "size")) :to-be t)))
+    (expect (aitools.inspect.domain::%header-row-p (list "name" "size")) :to-be t))
+  (it-each (("1e400") ("1e10000") ("a long decimal"))
+      "keeps a first row holding ~A as data"
+      (name)
+    (let ((text (if (string= name "a long decimal")
+                    (format nil "0.~A" (make-string 1100 :initial-element #\3))
+                    name)))
+      (multiple-value-bind (kind fields)
+          (table-read (list (cons "/work/h.csv" (format nil "~A~%1~%2~%" text))) "h.csv")
+        (expect kind :to-be :ok)
+        (expect (field fields "rows") :to-equal (list (list text) '("1") '("2"))))
+      (multiple-value-bind (kind fields)
+          (table-agg (list (cons "/work/h.csv" (format nil "~A~%1~%2~%" text))) "h.csv" :sum "1")
+        (expect kind :to-be :error)
+        (expect (error-code fields) :to-equal "argument.invalid")))))
 
 (describe "table --where over numbers outside the double range"
   (let* ((big (format nil "1~A" (make-string 400 :initial-element #\0)))
@@ -144,6 +158,22 @@ bad")) "m.csv"
           (expect kind :to-be :error)
           (expect (diagnosed fields)
                   :to-equal (list (list 2 (format nil "-~A" big)) (list 3 "1e400")))))
+      (it-each (("1e10000") ("1e00001") ("-1e+99999"))
+          "refuses to compare a column holding ~A, whose exponent is too long to read"
+          (number)
+        (multiple-value-bind (kind fields)
+            (table-read (files (format nil "n~%9~%10~%~A~%" number)) "c.csv" :where '("n>5"))
+          (expect kind :to-be :error)
+          (expect (diagnosed fields) :to-equal (list (list 3 number)))))
+      (it-each (("tsv" "n	s~%9	a~%~A	b~%" ()) ("sep" "n:s~%9:a~%~A:b~%" (:delimiter ":"))
+                ("ws" "s n~%a 9~%b ~A~%c~%" ()))
+          "refuses the comparison in ~A"
+          (format text options)
+        (multiple-value-bind (kind fields)
+            (apply #'table-read (list (cons "/work/c.txt" (format nil text big))) "c.txt"
+                   :format format :where '("n>5") options)
+          (expect kind :to-be :error)
+          (expect (diagnosed fields) :to-equal (list (list 2 big)))))
       (it "refuses the comparison in table agg instead of counting fewer rows"
         (multiple-value-bind (kind fields)
             (table-agg (files csv) "c.csv" :where '("n>5") :count t)

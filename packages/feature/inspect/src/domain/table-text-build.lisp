@@ -4,7 +4,11 @@
 (defun %header-row-p (row)
   "Whether ROW looks like a header: non-empty, unique, non-numeric cells."
   (and row
-       (every (lambda (cell) (and (stringp cell) (eq (%cell-class cell) :string))) row)
+       (every (lambda (cell)
+                (and (stringp cell)
+                     (eq (%cell-class cell) :string)
+                     (not (%number-text-p cell))))
+              row)
        (= (length row) (length (remove-duplicates row :test #'string=)))))
 (defun %numbered-columns (count)
   (loop for index from 1 to count collect (princ-to-string index)))
