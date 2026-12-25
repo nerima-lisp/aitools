@@ -22,14 +22,15 @@
       (expect (search "unit/example.lisp" (first duplicate)) :to-be-truthy)
       (expect (length same-system) :to-equal 1)
       (expect (search "unit/example.lisp" (first same-system)) :to-be-truthy)))
-  (it "excludes fixture, performance, and dynamically loaded baseline directories"
+  (it "excludes only fixture and performance directories"
     (expect (%test-file-registration-problems
              '("e2e/fixtures/example.lisp" "integration/a/fixtures/example.lisp"
-               "perf/example.lisp" "integration/structure-budget-baselines/example.lisp")
+               "perf/example.lisp")
              nil nil)
             :to-equal nil)
     (dolist (file '("integration/fixtures-extra/example.lisp"
-                    "integration/structure-context-allowances/example.lisp"))
+                    "integration/structure-context-allowances/example.lisp"
+                    "integration/structure-budget-baselines/example.lisp"))
       (expect (length (%test-file-registration-problems (list file) nil nil))
               :to-equal 1)))
   (it "matches pidfd files to the same feature condition as their ASD declarations"
