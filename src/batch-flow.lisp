@@ -33,6 +33,10 @@
               (and root (list "--root" root)))
             (let ((timeout (option-value invocation :lock-timeout)))
               (and timeout (list "--lock-timeout" timeout)))))
+         (input-words
+           (if (option-value invocation :stdin-data)
+               (list "--stdin-data" "'<JSON>'")
+               (list "--stdin")))
          (schema-repair
            (list (repair "inspect-schema"
                          "Show batch's input format and rules."
@@ -63,7 +67,7 @@
                           (invalid "argument.invalid" problem))
                          (atomic
                           (aitools.kernel.domain:flow-call
-                              (%batch-atomic app registry argvs globals)
+                              (%batch-atomic app registry argvs globals input-words)
                             (:on-ok (fields)
                               (aitools.kernel.domain:flow-continue
                                :on-ok fields))

@@ -119,24 +119,29 @@
         (expect (coerce (value envelope "results" 1 "lines") 'list) :to-equal '("two")))
       (expect (text "a.txt") :to-equal (format nil "two~%"))))
 
-  (it "passes the global --lock-timeout to every element and into its retry repair"
-    (aitools.test.support:with-workspace
-      (*root* state-home :chdir t)
-      (declare (ignore state-home))
-      (put "a.txt" (format nil "one~%"))
-      (let ((aitools.store.application::*fault-hook*
-              (lambda (point &rest details)
-                (when (and (eq point :tx-after-index) (eql (second details) 1))
-                  (put "a.txt" (format nil "external~%"))))))
-        (multiple-value-bind (code envelope)
-            (run-aitools '("--lock-timeout" "5s" "batch" "--stdin" "--atomic")
-                         :stdin "[[\"edit\",\"a.txt\",\"--old\",\"one\",\"--new\",\"two\"]]")
-          (expect code :to-be 2)
-          (expect (value envelope "error" "code") :to-equal "refusal.target-changed")
-          (expect (value envelope "error" "repairs" 0 "command")
-                  :to-equal (format nil "aitools --root ~A --lock-timeout 5s batch --stdin --atomic" *root*))))
-      (expect (text "a.txt") :to-equal (format nil "external~%"))
-      (expect (open-tx-count) :to-be 0)))
+  (it "passes the global --lock-timeout and the input option into its retry repair"
+    (let ((batch "[[\"edit\",\"a.txt\",\"--old\",\"one\",\"--new\",\"two\"]]"))
+      (dolist (sample (list (list '("--stdin") batch "--stdin")
+                            (list (list "--stdin-data" batch) "" "--stdin-data '<JSON>'")))
+        (destructuring-bind (input stdin shown) sample
+          (aitools.test.support:with-workspace
+            (*root* state-home :chdir t)
+            (declare (ignore state-home))
+            (put "a.txt" (format nil "one~%"))
+            (let ((aitools.store.application::*fault-hook*
+                    (lambda (point &rest details)
+                      (when (and (eq point :tx-after-index) (eql (second details) 1))
+                        (put "a.txt" (format nil "external~%"))))))
+              (multiple-value-bind (code envelope)
+                  (run-aitools (append '("--lock-timeout" "5s" "batch") input '("--atomic"))
+                               :stdin stdin)
+                (expect code :to-be 2)
+                (expect (value envelope "error" "code") :to-equal "refusal.target-changed")
+                (expect (value envelope "error" "repairs" 0 "command")
+                        :to-equal (format nil "aitools --root ~A --lock-timeout 5s batch ~A --atomic"
+                                          *root* shown))))
+            (expect (text "a.txt") :to-equal (format nil "external~%"))
+            (expect (open-tx-count) :to-be 0))))))
 
   (it "reports a tx that could not begin and runs no element"
     (aitools.test.support:with-workspace

@@ -43,8 +43,9 @@ the commit point, rather than a failure that left the tx uncommitted."
         (%member committed "error" "diagnostics")))
 
 (aitools.kernel.domain:define-flow
-    (%atomic-commit-failed abort-tx tx committed results globals &key on-error)
-  "ABORT-TX determines whether a failed commit was aborted cleanly or recovery must complete it."
+    (%atomic-commit-failed abort-tx tx committed results globals input-words &key on-error)
+  "ABORT-TX determines whether a failed commit was aborted cleanly or recovery must complete it.
+INPUT-WORDS are the batch input option as the retry repair shows it."
   (declare (type function abort-tx on-error))
   (multiple-value-bind (abort-code aborted) (funcall abort-tx)
     (if (zerop abort-code)
@@ -59,7 +60,7 @@ the commit point, rather than a failure that left the tx uncommitted."
               (repair
                "retry"
                "Re-read the conflicting paths, then run the batch again."
-               (%batch-command-line globals "--stdin" "--atomic"))))
+               (apply #'%batch-command-line globals (append input-words (list "--atomic"))))))
           (:on-error (code message &key candidates diagnostics conflicts repairs)
             (aitools.kernel.domain:flow-continue
              :on-error code message
@@ -96,7 +97,7 @@ the commit point, rather than a failure that left the tx uncommitted."
              :repairs repairs))))))
 
 (aitools.kernel.domain:define-flow
-    (%batch-atomic app registry argvs globals &key on-ok on-error)
+    (%batch-atomic app registry argvs globals input-words &key on-ok on-error)
   (declare (type function on-ok on-error))
   (multiple-value-bind (code begun)
       (%dispatch-tx-step app registry globals "tx" "begin" "--name" "batch")
@@ -171,7 +172,7 @@ the commit point, rather than a failure that left the tx uncommitted."
                     (if (/= code 0)
                         (aitools.kernel.domain:flow-call
                             (%atomic-commit-failed
-                             (function abort-tx) tx committed results globals)
+                             (function abort-tx) tx committed results globals input-words)
                           (:on-error (code message &key candidates diagnostics conflicts repairs)
                             (aitools.kernel.domain:flow-continue
                              :on-error code message
