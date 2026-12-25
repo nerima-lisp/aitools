@@ -178,9 +178,31 @@ fields, the last holding the rest of the line verbatim (the --ws-columns opt-in)
         (declare (ignore message line column))
         nil))))
 
+(defun %plain-decimal-in-double-range-p (text)
+  "True when TEXT, an integer or decimal without an exponent, is at most the
+largest double in magnitude. Reads at most 309 digits, however long TEXT is."
+  (let* ((dot (or (position #\. text) (length text)))
+         (first-digit (position-if (lambda (char) (char<= #\1 char #\9)) text :end dot))
+         (digits (if first-digit (- dot first-digit) 0))
+         (limit (truncate most-positive-double-float)))
+    (cond ((< digits 309) t)
+          ((> digits 309) nil)
+          (t (let ((whole (parse-integer text :start first-digit :end dot)))
+               (or (< whole limit)
+                   (and (= whole limit)
+                        (not (find-if (lambda (char) (char<= #\1 char #\9)) text :start dot)))))))))
+
+(defun %number-in-double-range-p (text)
+  (if (and (> (length text) 1024) (not (find #\e text :test #'char-equal)))
+      (%plain-decimal-in-double-range-p text)
+      (let ((value (ignore-errors (%number-value text))))
+        (and (realp value) (<= (abs value) most-positive-double-float)))))
+
 (defun %cell-class (text)
-  (cond ((eq text :quoted-empty) :string) ((zerop (length text)) :null) ((%integer-text-p text) :integer)
-        ((and (%number-text-p text) (or (and (> (length text) 1024) (not (find #\e text :test (function char-equal)))) (let ((value (ignore-errors (%number-value text)))) (and (realp value) (<= (abs value) most-positive-double-float))))) :number)
+  (cond ((eq text :quoted-empty) :string)
+        ((zerop (length text)) :null)
+        ((%integer-text-p text) (if (%plain-decimal-in-double-range-p text) :integer :string))
+        ((and (%number-text-p text) (%number-in-double-range-p text)) :number)
         ((member text '("true" "false") :test #'string=) :boolean)
         (t :string)))
 
