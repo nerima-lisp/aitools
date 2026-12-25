@@ -84,7 +84,6 @@
                        (("archive" "create" "out.zip" "gone/no.txt") "no.txt")
                        (("md" "headings" "gone/no.md") "no.md")
                        (("md" "read" "gone/no.md" "1") "no.md")
-                       (("md" "replace" "gone/no.md" "1" "--expect-hash" "current" "--stdin") "no.md")
                        (("org" "outline" "gone/no.org") "no.org")
                        (("org" "export" "gone/no.org" "--backend" "gfm") "no.org")
                        (("org" "query" "a.org" "gone/no.org" "--match" "TODO"
@@ -107,4 +106,13 @@
           (run-aitools '("util" "encode" "hex" "--content-file" "gone/no.bin"))
         (expect code :to-be 1)
         (expect (value envelope "error" "code") :to-equal "input.not-found")
-        (expect (value envelope "error" "repairs" 0 "command") :to-equal "aitools find no.bin")))))
+        (expect (value envelope "error" "repairs" 0 "command") :to-equal "aitools find no.bin"))))
+  (it "treats a missing md replace target as changed since its hash was read"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (multiple-value-bind (code envelope)
+          (run-aitools '("md" "replace" "gone/no.md" "1" "--expect-hash" "current" "--stdin"))
+        (expect code :to-be 2)
+        (expect (value envelope "error" "code") :to-equal "refusal.target-changed")
+        (expect (value envelope "error" "repairs" 0 "command")
+                :to-equal "aitools info gone/no.md --fields hash")))))
