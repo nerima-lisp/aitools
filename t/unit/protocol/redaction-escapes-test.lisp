@@ -44,6 +44,20 @@
                  outer))
          inner))
 
+(defun %escapes-only-add-spans-p (text collector)
+  "True when COLLECTOR, as the token scan, still finds with escapes all it finds without."
+  (cl-weave:with-mocked-functions
+      (((symbol-function 'aitools.protocol.domain::%collect-token-spans) collector))
+    (%spans-cover-p (aitools.protocol.domain::%merge-spans (%token-spans text))
+                    (aitools.protocol.domain::%merge-spans (%token-spans-without-escapes text)))))
+
+(defun %second-pass-changes-nothing-p (text marker-p)
+  "True when masking the masked TEXT again finds nothing, with MARKER-P as the marker test."
+  (cl-weave:with-mocked-functions
+      (((symbol-function 'aitools.protocol.domain::%marker-at-p) marker-p))
+    (let ((masked (redact-secrets text)))
+      (equal (multiple-value-list (redact-secrets masked)) (list masked 0)))))
+
 (describe "aitools.protocol.domain secrets right after an escape"
   (it "masks a secret after a spelled control character"
     (dolist (escape *spelled-escapes*)
@@ -92,4 +106,24 @@
              (masked (redact-secrets text)))
         (unless (equal before after) (reach '(:masked-after-escape)))
         (expect (list text (%spans-cover-p after before)) :to-equal (list text t))
-        (%expect-unmasked masked)))))
+        (%expect-unmasked masked))))
+  (it "masks all that is masked without escapes, and a second pass changes nothing broken escape scan replaces the ordinary one"
+    (let* ((token (second (first *boundary-secrets*)))
+           (text (format nil "line ~A \\n~A end" token token))
+           (collect #'aitools.protocol.domain::%collect-token-spans)
+           (broken (lambda (text spans)
+                     (let ((found (funcall collect text spans)))
+                       (or (remove-if-not
+                            (lambda (span)
+                              (and (plusp (car span))
+                                   (aitools.protocol.domain::%escape-before-p text (car span))))
+                            found)
+                           found)))))
+      (expect (%escapes-only-add-spans-p text collect) :to-be t)
+      (expect (%escapes-only-add-spans-p text broken) :to-be-falsy)))
+  (it "masks all that is masked without escapes, and a second pass changes nothing broken marker is a second secret"
+    (let ((text "line x\\npassword=CANARYPAYLOAD123456 end")
+          (broken (constantly nil)))
+      (expect (%second-pass-changes-nothing-p text #'aitools.protocol.domain::%marker-at-p)
+              :to-be t)
+      (expect (%second-pass-changes-nothing-p text broken) :to-be-falsy))))
