@@ -18,6 +18,7 @@
 ;;;;   append-file (path octets &key sync)
 ;;;;   rename (from to) / unlink (path) / rmdir (path)
 ;;;;   mkdir (path &key mode)        MODE defaults to 0777 less the umask
+;;;;   new-directory-mode ()         -> the mode mkdir gives without MODE
 ;;;;   chmod (path mode)             never follows a symlink, and refuses a
 ;;;;                                    regular file with more than one link
 ;;;;   symlink (target path)

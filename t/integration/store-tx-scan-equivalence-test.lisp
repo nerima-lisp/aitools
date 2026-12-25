@@ -134,3 +134,53 @@
                            (lambda (entry)
                              (subseq entry 0 4))
                            (tx-scan-file-entries after)))))))))))
+
+(defun call-with-umask (mask function)
+  (let ((previous (sb-posix:umask mask)))
+    (unwind-protect (funcall function)
+      (sb-posix:umask previous))))
+
+(defun find-entry-attributes (root &rest arguments)
+  "Path, kind, size and mode of every entry `find` reports below ROOT."
+  (multiple-value-bind (code envelope)
+      (apply #'run-cli root "find" "*" root "--no-ignore" "--limit" "100" arguments)
+    (expect code :to-be 0)
+    (mapcar (lambda (entry) (subseq entry 0 4)) (tx-scan-file-entries envelope))))
+
+(defun entry-mode-at (path entries)
+  (fourth (find path entries :key #'first :test #'string=)))
+
+(defun expect-new-entry-modes-kept (mask directory-mode)
+  (call-with-cli-store
+   (lambda (root store)
+     (put-file store "kept/old.txt" "old")
+     (sb-posix:chmod (disk-path store "kept") #o711)
+     (call-with-umask
+      mask
+      (lambda ()
+        (let ((tx (begin store)))
+          (expect (stage store tx
+                         (list (write-file-request "deep/nested/new.txt" (bytes "new"))
+                               (write-file-request "kept/new.txt" (bytes "new"))
+                               (write-file-request "tool.sh" (bytes "run") :mode #o750)
+                               (mkdir-request "empty")
+                               (mkdir-request "shared" :mode #o775)))
+                  :to-be 1)
+          (let ((before (find-entry-attributes root "--tx" tx)))
+            (expect (commit-tx store tx) :to-be :committed)
+            (let ((after (find-entry-attributes root)))
+              (expect before :to-equal after)
+              (loop for (path mode) in `(("deep" ,directory-mode)
+                                         ("deep/nested" ,directory-mode)
+                                         ("empty" ,directory-mode)
+                                         ("shared" "0775")
+                                         ("kept" "0711")
+                                         ("tool.sh" "0750")
+                                         ("deep/nested/new.txt" "0644"))
+                    do (expect (entry-mode-at path after) :to-equal mode))))))))))
+
+(describe "transaction scan modes of new entries"
+  (it "match the committed modes under umask 022"
+    (expect-new-entry-modes-kept #o022 "0755"))
+  (it "match the committed modes under umask 077"
+    (expect-new-entry-modes-kept #o077 "0700")))

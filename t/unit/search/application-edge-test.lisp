@@ -85,7 +85,9 @@
             (gethash "existing/deep" staged) (aitools.store.domain::directory-state)
             (gethash "existing/mode" staged) (aitools.store.domain::directory-state))
       (let* ((overlay (let ((index (aitools.store.domain:make-tx-index))
-                     (store (aitools.store.application::%make-store nil nil nil "/w" "/state" nil)))
+                     (store (aitools.store.application::%make-store
+                             (cl-boundary-kit:make-boundary-context :new-directory-mode (constantly #o710))
+                             nil nil "/w" "/state" nil)))
                  (maphash (lambda (path state)
                             (aitools.store.domain:tx-index-put index path (aitools.store.domain:absent-state) state))
                           staged)
@@ -106,6 +108,12 @@
                        :key #'aitools.workspace.application:workspace-entry-name
                        :test #'string=))
                 :to-be :directory)
+        (loop for (name entries) in (list (list "new" root-entries) (list "deep" existing-entries))
+              do (expect (aitools.workspace.application:workspace-entry-mode
+                          (find name entries
+                                :key #'aitools.workspace.application:workspace-entry-name
+                                :test #'string=))
+                         :to-be #o710))
         (expect (aitools.workspace.application:workspace-entry-mode
                  (find "mode" existing-entries
                        :key #'aitools.workspace.application:workspace-entry-name

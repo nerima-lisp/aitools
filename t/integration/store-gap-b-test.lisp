@@ -54,20 +54,21 @@
      (lambda (store)
        (let* ((view (disk-view store))
               (now 1000)
+              (new-directory-mode (constantly #o710))
               (symlink (aitools.store.application::%tx-scan-entry
-                        view "link" "link" (symlink-state "target") nil now))
+                        view "link" "link" (symlink-state "target") nil now new-directory-mode))
               (directory (aitools.store.application::%tx-scan-entry
-                          view "dir" "dir" (directory-state) nil now))
+                          view "dir" "dir" (directory-state) nil now new-directory-mode))
               (file (aitools.store.application::%tx-scan-entry
-                     view "absent" "absent" (file-state "missing" nil) nil now))
+                     view "absent" "absent" (file-state "missing" nil) nil now new-directory-mode))
               (disk-entry (aitools.workspace.application:make-workspace-entry
                            :name "dir" :kind :directory :size 0 :mtime 1 :mode #o700))
               (from-disk (aitools.store.application::%tx-scan-entry
-                          view "dir" "dir" (directory-state) disk-entry now)))
+                          view "dir" "dir" (directory-state) disk-entry now new-directory-mode)))
          (expect (aitools.workspace.domain:workspace-entry-kind symlink) :to-be :symlink)
          (expect (aitools.workspace.domain:workspace-entry-mode symlink) :to-be-truthy)
          (expect (aitools.workspace.domain:workspace-entry-size symlink) :to-be 6)
-         (expect (aitools.workspace.domain:workspace-entry-mode directory) :to-be #o755)
+         (expect (aitools.workspace.domain:workspace-entry-mode directory) :to-be #o710)
          (expect (aitools.workspace.domain:workspace-entry-mode file) :to-be #o644)
          (expect (aitools.workspace.domain:workspace-entry-mode from-disk) :to-be #o700))))))
 

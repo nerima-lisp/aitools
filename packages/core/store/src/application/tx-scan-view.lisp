@@ -23,16 +23,30 @@
      staged)
     (values children implied)))
 
-(defun %tx-scan-entry (view path name state disk now)
+(defun %new-directory-mode-reader (store)
+  "A function returning the mode commit's mkdir gives a directory staged
+without one, read once at the first call: most scans need none."
+  (let ((mode nil))
+    (lambda () (or mode (setf mode (%io store new-directory-mode))))))
+
+(defun %tx-scan-mode (view state disk new-directory-mode)
+  (declare (type function new-directory-mode))
+  (cond ((eq (entry-state-kind state) :symlink) (%io (store-view-store view) symlink-mode))
+        ((entry-state-mode state))
+        (disk (aitools.workspace.application:workspace-entry-mode disk))
+        ((eq (entry-state-kind state) :directory) (funcall new-directory-mode))
+        (t +default-file-mode+)))
+
+(defun %tx-scan-entry (view path name state disk now new-directory-mode)
   (let ((kind (entry-state-kind state)))
     (aitools.workspace.application:make-workspace-entry
      :name name :kind kind
      :size (case kind (:file (length (or (view-read-file view path) #()))) (:symlink (length (string-octets (entry-state-target state)))) (otherwise 0))
      :mtime (or (entry-state-mtime state)
                 (and disk (aitools.workspace.application:workspace-entry-mtime disk)) now)
-     :mode (if (eq kind :symlink) (%io (store-view-store view) symlink-mode) (or (entry-state-mode state) (and disk (aitools.workspace.application:workspace-entry-mode disk)) (if (eq kind :directory) #o755 #o644))))))
+     :mode (%tx-scan-mode view state disk new-directory-mode))))
 
-(defun %tx-scan-list (view children implied now relative disk)
+(defun %tx-scan-list (view children implied now new-directory-mode relative disk)
   (let ((entries (copy-list disk)))
     (flet ((lookup (name)
              (find name entries :key (function aitools.workspace.application:workspace-entry-name)
@@ -42,21 +56,22 @@
           (setf entries (remove old entries))
           (unless (entry-state-absent-p state)
             (push (%tx-scan-entry view (aitools.workspace.domain:join-path relative name)
-                                  name state old now)
+                                  name state old now new-directory-mode)
                   entries))))
       (dolist (name (gethash relative implied))
         (unless (lookup name)
-          (push (aitools.workspace.application:make-workspace-entry
-                 :name name :kind :directory :size 0 :mtime now :mode #o755)
+          (push (%tx-scan-entry view (aitools.workspace.domain:join-path relative name)
+                                name (directory-state) nil now new-directory-mode)
                 entries))))
     entries))
 
 (defun make-tx-workspace-overlay (view now)
-  (let ((staged (%tx-scan-staged view)))
+  (let ((staged (%tx-scan-staged view))
+        (new-directory-mode (%new-directory-mode-reader (store-view-store view))))
     (multiple-value-bind (children implied) (%tx-scan-tables staged)
       (values
        (aitools.workspace.application:make-workspace-overlay
-        :list-directory (lambda (relative disk) (%tx-scan-list view children implied now relative disk))
+        :list-directory (lambda (relative disk) (%tx-scan-list view children implied now new-directory-mode relative disk))
         :read-octets (lambda (relative)
                        (multiple-value-bind (state present) (gethash relative staged)
                          (if present

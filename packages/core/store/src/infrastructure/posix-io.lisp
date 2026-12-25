@@ -107,14 +107,20 @@ names the path, while TO is what blocks the rename. The detail names FROM."
                                                          :detail (format nil "~A (renaming ~A)" (sb-int:strerror errno) from))))
                                               result))))))
 
+;;; umask(2) reports the mask only by replacing it, which would affect files
+;;; that other threads create meanwhile; a child process reports it instead.
+(defun %mode-less-umask (mode)
+  (logandc2 mode
+            (parse-integer (uiop:run-program (list "/bin/sh" "-c" "umask") :output :string)
+                           :radix 8 :junk-allowed t)))
+
 (defun make-posix-store-io (&key root (clock (cl-boundary-kit:make-clock)) (sleeper (cl-boundary-kit:make-sleeper)) state-home)
   "The POSIX Store boundary context. Writes require ROOT to resolve to an absolute directory. Changes below ROOT use pinned parent directories; see this file's header. The context carries CLOCK and SLEEPER for Store construction and retry."
   (let ((root (cons (and root (%strip-trailing-slash root)) state-home))) (cl-boundary-kit:make-boundary-context :clock clock :sleeper sleeper :symlink-mode (lambda ()
-       #+darwin
-       (logandc2 #o777
-                 (parse-integer (uiop:run-program (list "/bin/sh" "-c" "umask") :output :string)
-                                :radix 8 :junk-allowed t))
-       #-darwin #o777) :lstat #'%lstat
+       #+darwin (%mode-less-umask #o777)
+       #-darwin #o777)
+     :new-directory-mode (lambda () (%mode-less-umask #o777))
+     :lstat #'%lstat
      :open-search-root #'%open-search-root
      :open-search-entry #'%open-search-entry
      :close-search-directory #'%close-search-directory
