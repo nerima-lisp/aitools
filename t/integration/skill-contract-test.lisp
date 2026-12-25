@@ -235,4 +235,4 @@ Each problem reads \"LINE: problem (example)\"."
 
 (describe "skills/aitools/SKILL.md size"
   (it "stays within 6200 bytes"
-    (expect (<= 1 (length (aitools.test.support:string-bytes (%skill-text))) 6200) :to-be-truthy)))
+    (expect (<= 1 (length (sb-ext:string-to-octets (%skill-text) :external-format :utf-8)) 6200) :to-be-truthy)))
