@@ -1,10 +1,10 @@
 (:context :protocol
  :state :measured
  :source :linux-ci
- :expression-covered 1740
- :expression-total 1740
- :branch-covered 230
- :branch-total 230
+ :expression-covered 3904
+ :expression-total 3904
+ :branch-covered 518
+ :branch-total 518
  :coverage-exclusions
  ((:kind :expression :package "AITOOLS.PROTOCOL.DOMAIN" :symbol "COMMAND-SCHEMA"
    :reason "SB-COVER does not mark keyword defaults in the generated DEFSTRUCT constructor; schema tests exercise the omitted defaults." :expected-uncovered-count 3)

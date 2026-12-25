@@ -1,6 +1,6 @@
 (:context :workspace :state :measured :source :linux-ci
- :expression-covered 4840 :expression-total 4840
- :branch-covered 688 :branch-total 688
+ :expression-covered 5479 :expression-total 5479
+ :branch-covered 784 :branch-total 784
  :coverage-exclusions
  ((:kind :expression
    :package "AITOOLS.WORKSPACE.APPLICATION"

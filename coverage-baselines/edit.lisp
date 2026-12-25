@@ -4,13 +4,13 @@
           :source
           :linux-ci
           :expression-covered
-          13997
+          14566
           :expression-total
-          13997
+          14566
           :branch-covered
-          1500
+          1598
           :branch-total
-          1500
+          1598
           :coverage-exclusions
           ((:kind :expression :package "AITOOLS.EDIT.APPLICATION" :symbol "WRITE-TARGET" :reason "SB-COVER does not record DEFSTRUCT keyword defaults; pipeline tests assert the default :FOLLOW T and :BASE :CWD values." :expected-uncovered-count 2)
            (:kind :expression :package "AITOOLS.EDIT.APPLICATION" :symbol "WRITE-PLAN" :reason "SB-COVER does not record generated DEFSTRUCT slot defaults; pipeline tests assert the default plan slots used by existing edit commands." :expected-uncovered-count 5)

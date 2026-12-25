@@ -1,10 +1,10 @@
 (:context :util
  :state :measured
  :source :linux-ci
- :expression-covered 2738
- :expression-total 2738
- :branch-covered 242
- :branch-total 242
+ :expression-covered 2766
+ :expression-total 2766
+ :branch-covered 248
+ :branch-total 248
  :coverage-exclusions
  ((:kind :branch
    :package "AITOOLS.UTIL.APPLICATION"

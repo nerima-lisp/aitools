@@ -1,10 +1,10 @@
 (:context :journal
  :state :measured
  :source :linux-ci
- :expression-covered 1426
- :expression-total 1426
- :branch-covered 60
- :branch-total 60
+ :expression-covered 1613
+ :expression-total 1613
+ :branch-covered 74
+ :branch-total 74
  :coverage-exclusions
  ((:kind :expression
    :package "AITOOLS.JOURNAL.APPLICATION"

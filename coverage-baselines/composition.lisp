@@ -1,10 +1,10 @@
 (:context :composition
  :state :measured
  :source :linux-ci
- :expression-covered 2356
- :expression-total 2356
- :branch-covered 154
- :branch-total 154
+ :expression-covered 3627
+ :expression-total 3627
+ :branch-covered 362
+ :branch-total 362
  :coverage-exclusions
  ((:kind :expression
    :package "AITOOLS/CLI"

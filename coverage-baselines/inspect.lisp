@@ -4,9 +4,9 @@
           :source
           :linux-ci
           :expression-covered
-          13316
+          13466
           :expression-total
-          13316
+          13466
           :branch-covered
           1280
           :branch-total

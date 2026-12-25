@@ -1,6 +1,6 @@
 (:context :org :state :measured :source :linux-ci
- :expression-covered 4305 :expression-total 4305
- :branch-covered 308 :branch-total 308
+ :expression-covered 7503 :expression-total 7503
+ :branch-covered 544 :branch-total 544
  :coverage-exclusions
  ((:kind :expression
    :package "AITOOLS.ORG.DOMAIN"

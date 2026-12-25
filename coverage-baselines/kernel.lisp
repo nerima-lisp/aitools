@@ -1,7 +1,7 @@
 (:context :kernel
  :state :measured :source :linux-ci
- :expression-covered 3084 :expression-total 3084
- :branch-covered 394 :branch-total 394
+ :expression-covered 3240 :expression-total 3240
+ :branch-covered 432 :branch-total 432
  :coverage-exclusions
  ((:kind :expression :package "AITOOLS.KERNEL.DOMAIN" :symbol "JSON-MODEL-ADD"
    :reason "The ARRAY-MODE keyword initializer is exercised by calls that omit the keyword; SB-COVER does not attribute lambda-list initialization forms." :expected-uncovered-count 1)

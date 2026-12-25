@@ -1,10 +1,10 @@
 (:context :store
  :state :measured
  :source :linux-ci
- :expression-covered 8763
- :expression-total 8763
- :branch-covered 862
- :branch-total 862
+ :expression-covered 9765
+ :expression-total 9765
+ :branch-covered 1000
+ :branch-total 1000
  :coverage-exclusions
  ((:kind :branch :package "AITOOLS.STORE.APPLICATION" :symbol "%ARCHIVE-PREFIX-CURSOR"
    :reason "SB-COVER cannot source-map compiler-generated DEFSTRUCT :TYPE slot guards; invalid slot values reach only these generated checks, which have no source expression." :expected-uncovered-count 4)

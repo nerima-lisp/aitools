@@ -1,10 +1,10 @@
 (:context :search
  :state :measured
  :source :linux-ci
- :expression-covered 5358
- :expression-total 5358
- :branch-covered 536
- :branch-total 536
+ :expression-covered 4615
+ :expression-total 4615
+ :branch-covered 368
+ :branch-total 368
  :coverage-exclusions
  ((:kind :expression :package "AITOOLS.SEARCH.APPLICATION" :symbol "CODE-OUTLINE/K"
    :reason "SB-COVER leaves DEFINE-FLOW lambda-list defaults uncovered when callers omit the keyword; specs omit :LIMIT and assert the 200-item cap." :expected-uncovered-count 2)

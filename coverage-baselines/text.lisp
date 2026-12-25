@@ -1,10 +1,10 @@
 (:context :text
  :state :measured
  :source :linux-ci
- :expression-covered 4867
- :expression-total 4867
- :branch-covered 568
- :branch-total 568
+ :expression-covered 6960
+ :expression-total 6960
+ :branch-covered 932
+ :branch-total 932
  :coverage-exclusions
  ((:kind :branch
    :package "AITOOLS.TEXT.DOMAIN"

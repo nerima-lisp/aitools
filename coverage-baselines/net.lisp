@@ -1,8 +1,8 @@
 (:context :net
  :state :measured
  :source :linux-ci
- :expression-covered 2216
- :expression-total 2216
+ :expression-covered 2237
+ :expression-total 2237
  :branch-covered 274
  :branch-total 274
  :coverage-exclusions
