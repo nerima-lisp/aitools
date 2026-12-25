@@ -151,3 +151,56 @@
         (multiple-value-bind (code envelope) (read-member workspace :zip octets "--as" "hex")
           (expect (list code (hex-view-text envelope) (value-at envelope "redactions"))
                   :to-equal (list 0 (map 'string #'code-char octets) nil)))))))
+
+(defun boundary-cases ()
+  "(BEFORE SECRET) for each made-up secret right after a byte order mark, alone or
+with a kanji, hiragana, katakana, full-width colon, curly quote or accented
+letter behind it. The last UTF-8 byte of the letters is alphanumeric in Latin-1."
+  (loop for code in '(nil #x9375 #x307A #x30BA #xFF1A #x201C #xEA)
+        for prefix = (format nil "~C~@[~C~]" (code-char #xFEFF) (and code (code-char code)))
+        append (loop for (head secret)
+                       in (list (list "" (format nil "ghp_~A" (make-string 36 :initial-element #\a)))
+                                '("password=" "CANARYPAYLOAD123456")
+                                '("api_key: " "CANARYPAYLOAD123456")
+                                '("Bearer " "CANARYPAYLOAD123456"))
+                     collect (list (concatenate 'string prefix head) secret))))
+
+(defun expect-only-secret-masked (envelope code label octets start end)
+  "Expect `*` for each byte of OCTETS[START,END) in the hex view, and the other
+bytes as they are, except the two next to the secret: they can be half of a
+UTF-16 unit that an odd offset reads as part of it."
+  (let ((shown (hex-view-text envelope)))
+    (expect (list label code (length shown)
+                  (count #\* shown :start start :end end)
+                  (loop for index from 0 below (length octets)
+                        count (and (not (<= (1- start) index end))
+                                   (/= (aref octets index) (char-code (char shown index))))))
+            :to-equal (list label 0 (length octets) (- end start) 0))))
+
+(describe "secrets right after a byte order mark or non-ASCII text"
+  (cl-weave:it-each ((:utf-8) (:utf-16le) (:utf-16be))
+      "are overwritten in the hex view of ~A files and archive members"
+      (encoding)
+    (aitools.test.support:with-workspace (workspace state)
+      (declare (ignore state))
+      (flet ((encode (text) (sb-ext:string-to-octets text :external-format encoding)))
+        (loop for (before secret) in (boundary-cases)
+              for octets = (encode (format nil "~A~A end~%plain~%" before secret))
+              for start = (length (encode before))
+              for end = (+ start (length (encode secret)))
+              for file = (write-bytes (inspect-test-path workspace "fixture.txt") octets)
+              do (multiple-value-bind (code envelope) (read-member workspace :zip octets "--as" "hex")
+                   (expect-only-secret-masked envelope code (list "archive read" before) octets start end))
+                 (multiple-value-bind (code envelope)
+                     (run-aitools "--root" workspace "read" file "--as" "hex" "--bytes" "0:")
+                   (expect-only-secret-masked envelope code (list "read" before) octets start end))))))
+
+  (it "are masked in the text of UTF-8 archive members"
+    (aitools.test.support:with-workspace (workspace state)
+      (declare (ignore state))
+      (loop for (before secret) in (boundary-cases)
+            do (multiple-value-bind (code envelope)
+                   (read-member workspace :zip (format nil "~A~A end~%" before secret))
+                 (expect (list before code (search secret (json-kit:stringify (value-at envelope "lines"))))
+                         :to-equal (list before 0 nil))
+                 (expect (value-at envelope "redactions") :to-be 1))))))
