@@ -178,31 +178,27 @@ fields, the last holding the rest of the line verbatim (the --ws-columns opt-in)
         (declare (ignore message line column))
         nil))))
 
-(defun %plain-decimal-in-double-range-p (text)
-  "True when TEXT, an integer or decimal without an exponent, is at most the
-largest double in magnitude. Reads at most 309 digits, however long TEXT is."
-  (let* ((dot (or (position #\. text) (length text)))
-         (first-digit (position-if (lambda (char) (char<= #\1 char #\9)) text :end dot))
-         (digits (if first-digit (- dot first-digit) 0))
-         (limit (truncate most-positive-double-float)))
-    (cond ((< digits 309) t)
-          ((> digits 309) nil)
-          (t (let ((whole (parse-integer text :start first-digit :end dot)))
-               (or (< whole limit)
-                   (and (= whole limit)
-                        (not (find-if (lambda (char) (char<= #\1 char #\9)) text :start dot)))))))))
+(defun %integer-in-double-range-p (text)
+  "True when the integer TEXT is at most the largest double in magnitude.
+Parses at most 309 digits, however long TEXT is."
+  (let* ((first-digit (position-if (lambda (char) (char<= #\1 char #\9)) text))
+         (digits (if first-digit (- (length text) first-digit) 0)))
+    (or (< digits 309)
+        (and (= digits 309)
+             (<= (parse-integer text :start first-digit)
+                 (truncate most-positive-double-float))))))
 
-(defun %number-in-double-range-p (text)
-  (if (and (> (length text) 1024) (not (find #\e text :test #'char-equal)))
-      (%plain-decimal-in-double-range-p text)
-      (let ((value (ignore-errors (%number-value text))))
-        (and (realp value) (<= (abs value) most-positive-double-float)))))
+(defun %readable-number-p (text)
+  "True when the JSON number reader accepts the decimal TEXT and its value is
+in the double range."
+  (let ((value (ignore-errors (%number-value text))))
+    (and (realp value) (<= (abs value) most-positive-double-float))))
 
 (defun %cell-class (text)
   (cond ((eq text :quoted-empty) :string)
         ((zerop (length text)) :null)
-        ((%integer-text-p text) (if (%plain-decimal-in-double-range-p text) :integer :string))
-        ((and (%number-text-p text) (%number-in-double-range-p text)) :number)
+        ((%integer-text-p text) (if (%integer-in-double-range-p text) :integer :string))
+        ((and (%number-text-p text) (%readable-number-p text)) :number)
         ((member text '("true" "false") :test #'string=) :boolean)
         (t :string)))
 
@@ -216,7 +212,7 @@ largest double in magnitude. Reads at most 309 digits, however long TEXT is."
 
 (defun %typed-cell (text type)
   (cond ((eq text :quoted-empty) "") ((zerop (length text)) (if (string= type "string") "" (json-null))) ((string= type "integer") (parse-integer text))
-        ((string= type "number") (or (%number-value text) text))
+        ((string= type "number") (%number-value text))
         ((string= type "boolean") (json-bool (string= text "true")))
         (t text)))
 

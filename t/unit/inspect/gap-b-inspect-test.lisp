@@ -132,19 +132,19 @@
       (expect kind :to-be :ok)
       (expect (field fields "total_rows") :to-be 1)
       (expect (first (first (field fields "rows"))) :to-equal 1)))
-  (it "keeps long numeric text numeric and out-of-range exponents as strings"
+  (it "classifies long numeric text by whether the JSON reader accepts it"
     (let ((long (concatenate 'string "1." (make-string 1030 :initial-element #\0)))
           (long-exponent
             (concatenate 'string (make-string 1020 :initial-element #\0) "1.0e2"))
           (long-non-real
             (concatenate 'string "1." (make-string 1022 :initial-element #\0) "e2")))
-      (expect (aitools.inspect.domain::%cell-class long) :to-be :number)
+      (expect (aitools.inspect.domain::%cell-class long) :to-be :string)
       (expect (aitools.inspect.domain::%cell-class "1e999") :to-be :string)
       (expect (aitools.inspect.domain::%number-text-p long-exponent) :to-be t)
       (expect (aitools.inspect.domain::%cell-class long-exponent) :to-be :number)
       (expect (aitools.inspect.domain::%number-text-p long-non-real) :to-be t)
       (expect (aitools.inspect.domain::%cell-class long-non-real) :to-be :string)))
-  (it "classifies a long number by the double range"
+  (it "classifies a long number by the double range and the reader"
     (let* ((largest (format nil "~D" (truncate most-positive-double-float)))
            (zeros (make-string 1100 :initial-element #\0))
            (beyond (format nil "1~A.5" zeros)))
@@ -157,10 +157,10 @@
         (expect (class-of-text (format nil "1~A" (subseq zeros 0 400))) :to-be :string)
         (expect (class-of-text (format nil "-~A" beyond)) :to-be :string)
         (expect (class-of-text (format nil "~A1.5" zeros)) :to-be :number)
-        (expect (class-of-text (format nil "~A.~A" largest zeros)) :to-be :number)
-        (expect (class-of-text (format nil "-~A.~A" largest zeros)) :to-be :number)
+        (expect (class-of-text (format nil "~A.~A" largest zeros)) :to-be :string)
+        (expect (class-of-text (format nil "-~A.~A" largest zeros)) :to-be :string)
         (expect (class-of-text (format nil "~A.~A1" largest zeros)) :to-be :string)
-        (expect (class-of-text (format nil "1~A.~A" (subseq zeros 0 308) zeros)) :to-be :number)
+        (expect (class-of-text (format nil "1~A.~A" (subseq zeros 0 308) zeros)) :to-be :string)
         (expect (class-of-text (format nil "2~A.~A" (subseq zeros 0 308) zeros)) :to-be :string))
       (multiple-value-bind (kind fields)
           (table-read (list (cons "/work/l.csv" (format nil "a,b~%~A,1~%2.5,2~%" beyond))) "l.csv")

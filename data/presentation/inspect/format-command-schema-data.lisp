@@ -13,7 +13,7 @@
     (:name "--ws-columns" :type "integer"
      :description "With --format ws: split into at most N columns, the last keeping the rest of the line (awk's $N). Without it every whitespace run splits.")
     (:name "--where" :type "string" :repeatable t
-     :description "<column><op><value>, op one of = != < <= > >= ~ (regex); repeat for AND. Columns by name or 1-based number.")
+     :description "<column><op><value>, op one of = != < <= > >= ~ (regex); repeat for AND. Columns by name or 1-based number. A string column compares as text. In csv, tsv, ws, and sep, a column of numbers that holds one outside the double range or too long to read fails with argument.invalid and those rows in diagnostics, except for ~ and for = or != with such a number, which compare as text.")
     (:name "--encoding" :type "string" :description "Decode with utf-8 (utf8), shift_jis (shift-jis, sjis, cp932, windows-31j, ms932), euc-jp (eucjp, euc_jp), iso-8859-1 (iso8859-1, latin1, latin-1), utf-16le (utf16le), or utf-16be (utf16be); names are case-insensitive."))
   "Reading options shared by `table read` and `table agg`.")
 

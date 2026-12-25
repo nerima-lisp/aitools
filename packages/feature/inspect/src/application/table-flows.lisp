@@ -92,6 +92,7 @@
  "ON-ROWS (rows) with TABLE's rows satisfying every WHERE text."
  (declare (type function on-rows on-error))
  (let ((comparisons '())
+       (diagnostics '())
        (problem nil))
    (loop for text in where
          while (null problem)
@@ -99,14 +100,19 @@
                 (table-comparison/k table text)
               (:on-comparison (comparison)
                 (push comparison comparisons))
-              (:on-error (message)
-                (setf problem message))))
+              (:on-error (message &key cells)
+                (setf problem message
+                      diagnostics
+                      (loop for (row value) in cells
+                            collect (json-object "row" row "value" value))))))
    (if problem
        (aitools.kernel.domain:flow-call
            (%table-invalid problem)
          (:on-error (code message &key repairs)
            (aitools.kernel.domain:flow-continue
-            :on-error code message :repairs repairs)))
+            :on-error code message
+            :diagnostics diagnostics
+            :repairs repairs)))
        (let ((comparisons (nreverse comparisons)))
          (aitools.kernel.domain:flow-continue
           :on-rows
@@ -158,9 +164,11 @@ ON-TABLE (context target table rows)."
            (:on-table (table)
              (aitools.kernel.domain:flow-call
                  (%filter-rows/k table (table-options-where options))
-               (:on-error (code message &key repairs)
+               (:on-error (code message &key diagnostics repairs)
                  (aitools.kernel.domain:flow-continue
-                  :on-error code message :repairs repairs))
+                  :on-error code message
+                  :diagnostics diagnostics
+                  :repairs repairs))
                (:on-rows (rows)
                  (aitools.kernel.domain:flow-continue
                   :on-table context target table rows))))))))))

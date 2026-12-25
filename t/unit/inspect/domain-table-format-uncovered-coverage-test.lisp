@@ -46,11 +46,11 @@
       (expect (aitools.inspect.domain:table-group-max second-group) :to-be 2)
       (expect (aitools.inspect.domain:table-group-distinct-count first-group) :to-be 1)
       (expect (aitools.inspect.domain:table-group-distinct-count second-group) :to-be 0)))
-  (it "preserves overlong decimal cells rejected by the JSON reader"
+  (it "keeps overlong decimal cells rejected by the JSON reader as text"
     (let* ((text (concatenate (quote string) "0." (make-string 1023 :initial-element #\1)))
            (table (aitools.inspect.domain::%text-table :csv (list (list text)) t))
            (row (first (aitools.inspect.domain:table-rows table))))
-      (expect (aitools.inspect.domain:table-types table) :to-equal (list "number"))
+      (expect (aitools.inspect.domain:table-types table) :to-equal (list "string"))
       (expect (svref row 0) :to-equal text))))
 
 (describe "remaining TOML and YAML conversion paths"

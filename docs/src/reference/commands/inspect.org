@@ -266,7 +266,7 @@ Columns get a type (integer, number, boolean, string, null; mixed for JSON sourc
 | =--pointer= | string |  | With --format json: RFC 6901 pointer to the array of rows. |
 | =--no-header= | flag |  | Treat the first row as data; columns are named 1, 2, ... |
 | =--ws-columns= | integer |  | With --format ws: split into at most N columns, the last keeping the rest of the line (awk's =$N=). Without it every whitespace run splits. |
-| =--where= | string, repeatable |  | <column><op><value>, op one of ~=~ ~!=~ < ~<=~ > ~>=~ =~= (regex); repeat for AND. Columns by name or 1-based number. |
+| =--where= | string, repeatable |  | <column><op><value>, op one of ~=~ ~!=~ < ~<=~ > ~>=~ =~= (regex); repeat for AND. Columns by name or 1-based number. A string column compares as text. In csv, tsv, ws, and sep, a column of numbers that holds one outside the double range or too long to read fails with argument.invalid and those rows in diagnostics, except for =~= and for ~=~ or ~!=~ with such a number, which compare as text. |
 | =--encoding= | string |  | Decode with utf-8 (utf8), shift_jis (shift-jis, sjis, cp932, windows-31j, ms932), euc-jp (eucjp, euc_jp), iso-8859-1 (iso8859-1, latin1, latin-1), utf-16le (utf16le), or utf-16be (utf16be); names are case-insensitive. |
 | =--tx= | string |  | Read the tx's state. Single-file reads also record the file's disk state in the tx read set. |
 
@@ -309,7 +309,7 @@ Without --group-by all rows form one group. --sum, --avg, --min, --max need a nu
 | =--pointer= | string |  | With --format json: RFC 6901 pointer to the array of rows. |
 | =--no-header= | flag |  | Treat the first row as data; columns are named 1, 2, ... |
 | =--ws-columns= | integer |  | With --format ws: split into at most N columns, the last keeping the rest of the line (awk's =$N=). Without it every whitespace run splits. |
-| =--where= | string, repeatable |  | <column><op><value>, op one of ~=~ ~!=~ < ~<=~ > ~>=~ =~= (regex); repeat for AND. Columns by name or 1-based number. |
+| =--where= | string, repeatable |  | <column><op><value>, op one of ~=~ ~!=~ < ~<=~ > ~>=~ =~= (regex); repeat for AND. Columns by name or 1-based number. A string column compares as text. In csv, tsv, ws, and sep, a column of numbers that holds one outside the double range or too long to read fails with argument.invalid and those rows in diagnostics, except for =~= and for ~=~ or ~!=~ with such a number, which compare as text. |
 | =--encoding= | string |  | Decode with utf-8 (utf8), shift_jis (shift-jis, sjis, cp932, windows-31j, ms932), euc-jp (eucjp, euc_jp), iso-8859-1 (iso8859-1, latin1, latin-1), utf-16le (utf16le), or utf-16be (utf16be); names are case-insensitive. |
 | =--tx= | string |  | Read the tx's state. Single-file reads also record the file's disk state in the tx read set. |
 
