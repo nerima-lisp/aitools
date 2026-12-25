@@ -21,6 +21,7 @@
      :description "op_id is required (see aitools history). If any path of the op is no longer in the state the op left it in, nothing is written and the changed paths come back as conflicts (exit 2). The undo is itself a new op with undoes = op_id, so undoing it redoes the original. Takes the workspace lock (--lock-timeout)."
      :args ((:name "op_id" :kind "positional" :type "string" :required t :description "The op to revert, from aitools history.")
             (:name "--dry-run" :type "flag" :description "Validate and compute the changes without writing or journaling.")
+            (:name "--no-diff" :type "flag" :description "Omit diffs from changes.")
             (:name "--max-diff-lines" :type "integer" :default 200 :description "Diff lines shown per change; longer diffs are cut and marked diff_truncated."))
      :output-fields ((:name "changes" :description "[{path, action, from?, hash_before, hash_after, diff?, diff_truncated?}], as every write reports.")
                      (:name "op_id" :description "The new op recording the undo (absent with --dry-run).")
@@ -73,6 +74,7 @@
      :description "Atomically write every staged path. A written path whose file changed since the tx first touched it is a write conflict (repair: tx rebase); a file read through the tx that changed since is a read conflict (repair: read it again with --tx, or --ignore-stale-reads). Any conflict writes nothing (exit 2). The op_id undoes the whole tx."
      :args ((:name "tx" :kind "positional" :type "string" :required t :description "The tx.")
             (:name "--ignore-stale-reads" :type "flag" :description "Commit despite read conflicts.")
+            (:name "--no-diff" :type "flag" :description "Omit diffs from changes.")
             (:name "--max-diff-lines" :type "integer" :default 200 :description "Diff lines shown per change."))
      :output-fields ((:name "changes" :description "[{path, action, from?, hash_before, hash_after, diff?, diff_truncated?}], as every write reports.")
                      (:name "op_id" :description "The op recording the commit; null for an empty tx."))

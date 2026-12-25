@@ -25,6 +25,9 @@
   (make-option :name "max-diff-lines" :kind :value :type :integer :min 0 :default 200
                :description "Diff lines shown per change."))
 
+(defun %no-diff-option ()
+  (make-option :name "no-diff" :kind :flag :description "Omit diffs from changes."))
+
 (defun %history-command (boundaries)
   (make-command
    :name "history" :description (%summary "history")
@@ -46,11 +49,13 @@
    ;; answers with `aitools history` as the repair.
    :positionals (list (make-positional :key :op-id :name "op_id" :required-p nil))
    :options (list (make-option :name "dry-run" :kind :flag :description "Validate without writing.")
+                  (%no-diff-option)
                   (%max-diff-lines-option))
    :handler (lambda (invocation)
               (aitools.protocol.application:run-command-flow #'aitools.journal.application:undo-flow boundaries (%context invocation)
                          (positional-value invocation :op-id)
                          :dry-run (and (option-value invocation :dry-run) t)
+                         :no-diff (and (option-value invocation :no-diff) t)
                          :max-diff-lines (option-value invocation :max-diff-lines)))))
 
 (defun %tx-begin-command (boundaries)
@@ -102,11 +107,13 @@
    :positionals (list (%tx-positional))
    :options (list (make-option :name "ignore-stale-reads" :kind :flag
                                :description "Commit despite read conflicts.")
+                  (%no-diff-option)
                   (%max-diff-lines-option))
    :handler (lambda (invocation)
               (aitools.protocol.application:run-command-flow #'aitools.journal.application:tx-commit-flow boundaries (%context invocation)
                          (positional-value invocation :tx)
                          :ignore-stale-reads (and (option-value invocation :ignore-stale-reads) t)
+                         :no-diff (and (option-value invocation :no-diff) t)
                          :max-diff-lines (option-value invocation :max-diff-lines)))))
 
 (defun %tx-abort-command (boundaries)

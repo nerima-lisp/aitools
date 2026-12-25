@@ -5,7 +5,7 @@
 (in-package #:aitools.journal.application)
 
 (aitools.kernel.domain:define-flow
-    (undo-flow boundaries context op-id &key dry-run
+    (undo-flow boundaries context op-id &key dry-run no-diff
                (max-diff-lines aitools.store.domain:+default-max-diff-lines+)
                on-ok on-partial on-error)
   (declare (type function on-ok on-error) (ignore on-partial))
@@ -39,7 +39,7 @@
           (aitools.kernel.domain:flow-continue
            :on-ok (%fields-with (aitools.store.domain:write-result-fields
                                  results :op-id new-op-id :dry-run dry-run
-                                 :max-diff-lines max-diff-lines)
+                                 :no-diff no-diff :max-diff-lines max-diff-lines)
                                 (cons "undoes" op-id))))
         (:on-rejected (code message &key conflicts &allow-other-keys)
           (cond

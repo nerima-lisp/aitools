@@ -4,7 +4,7 @@
 (in-package #:aitools.journal.application)
 
 (aitools.kernel.domain:define-flow
-    (tx-commit-flow boundaries context tx-id &key ignore-stale-reads
+    (tx-commit-flow boundaries context tx-id &key ignore-stale-reads no-diff
                     (max-diff-lines aitools.store.domain:+default-max-diff-lines+)
                     on-ok on-partial on-error)
   "Write the whole tx through the store commit as one op, or report the
@@ -31,7 +31,7 @@ write and read conflicts (exit 2) and write nothing."
         (:on-committed (op-id results)
           (aitools.kernel.domain:flow-continue
            :on-ok (aitools.store.domain:write-result-fields
-                   results :op-id op-id :max-diff-lines max-diff-lines)))
+                   results :op-id op-id :no-diff no-diff :max-diff-lines max-diff-lines)))
         (:on-rejected (code message &key conflicts &allow-other-keys)
           (if (string= code "refusal.target-changed")
               (aitools.kernel.domain:flow-continue

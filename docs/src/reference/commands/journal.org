@@ -35,6 +35,7 @@ op_id is required (see aitools history). If any path of the op is no longer in t
 |---+---+---+---|
 | =op_id= (positional, required) | string |  | The op to revert, from aitools history. |
 | =--dry-run= | flag |  | Validate and compute the changes without writing or journaling. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
 | =--max-diff-lines= | integer | =200= | Diff lines shown per change; longer diffs are cut and marked diff_truncated. |
 
 | Output field | Description |
@@ -159,6 +160,7 @@ Atomically write every staged path. A written path whose file changed since the 
 |---+---+---+---|
 | =tx= (positional, required) | string |  | The tx. |
 | =--ignore-stale-reads= | flag |  | Commit despite read conflicts. |
+| =--no-diff= | flag |  | Omit diffs from changes. |
 | =--max-diff-lines= | integer | =200= | Diff lines shown per change. |
 
 | Output field | Description |

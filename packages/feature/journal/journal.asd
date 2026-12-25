@@ -47,6 +47,7 @@
                    (:file "journal-store-operations-spec-test")
                    (:file "journal-store-operations-guard-spec-test")
                    (:file "journal-cli-test")
+                   (:file "journal-cli-no-diff-test")
                    (:file "journal-cli-redaction-test")
                    (:file "journal-cli-git-directory-test")
                    (:file "journal-boundary-contract-test")))))))

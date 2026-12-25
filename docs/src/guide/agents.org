@@ -69,7 +69,7 @@ $ aitools edit hello.lisp --old 'Hello' --new 'Hi'
 
 Hashes above are shortened for the page; real output carries the full SHA-256 hex digest.
 
-A change with a text diff shows at most 200 lines of it. For file and Org edits, =md replace=, and =batch=, =--max-diff-lines N= changes that cap, and =--no-diff= omits the diffs when you do not need to read them. =aitools diff --op <op_id>= still shows the diff of a journaled write.
+A change with a text diff shows at most 200 lines of it. For file and Org edits, =md replace=, =undo=, =tx commit=, and =batch=, =--max-diff-lines N= changes that cap, and =--no-diff= omits the diffs when you do not need to read them. =aitools diff --op <op_id>= still shows the diff of a journaled write.
 
 Never write text copied from output that contains =[REDACTED_SECRET]=. aitools masks known secret formats in JSON output, and a guarded write whose input contains the mask text fails with =refusal.redacted-input=. To change nearby nonsecret text, use =edit --old= and =--new= that exclude the secret, leaving the existing secret untouched. If the requested change requires the secret itself, stop and ask for an authorized way to supply it; rereading masked output does not recover the value.
 
