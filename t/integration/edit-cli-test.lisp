@@ -225,7 +225,7 @@
            (expect (search "--tx tx-id" command) :to-be-truthy)
            (expect (search "--dry-run" command) :to-be-truthy)
            (expect (search "--stdin -- -extensionless" command) :to-be-truthy))))))
-  (it "repairs missing JSON pointers and files with doc get"
+  (it "repairs missing JSON pointers with doc get and missing files with find"
     (call-with-cli-workspace
      (lambda ()
        (put "source.json" "{\"parent\":{},\"key\":1}")
@@ -233,18 +233,17 @@
                 (list (list (list "doc" "delete" "source.json" "/parent/missing")
                             "aitools doc get source.json /parent")
                       (list (list "doc" "fmt" "missing.json")
-                            "aitools doc get missing.json ''")
+                            (format nil "aitools --root ~A find missing.json" *root*))
                       (list (list "doc" "fmt" "missing.yaml" "--format" "yaml")
-                            "aitools doc get missing.yaml '' --format yaml")
+                            (format nil "aitools --root ~A find missing.yaml" *root*))
                       (list (list "doc" "fmt" "missing.toml" "--format" "toml")
-                            "aitools doc get missing.toml '' --format toml")))
+                            (format nil "aitools --root ~A find missing.toml" *root*))))
          (multiple-value-bind (code envelope)
              (apply (function run-aitools) (first test-case))
            (expect code :to-be 1)
            (expect (envelope-value envelope "error" "code")
                    :to-equal "input.not-found")
-           (expect (search (second test-case)
-                           (envelope-value
-                            (aref (envelope-value envelope "error" "repairs") 0)
-                            "command"))
-                   :to-be-truthy)))))))
+           (expect (envelope-value
+                    (aref (envelope-value envelope "error" "repairs") 0)
+                    "command")
+                   :to-equal (second test-case))))))))

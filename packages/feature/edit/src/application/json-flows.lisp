@@ -88,7 +88,9 @@ keeps an explicit format usable for extensionless paths."
 (defun %json-plan (transform &key indent-function sort-keys repair-pointer
                              reader document-function repairs-function
                              extra-function)
-  "Apply TRANSFORM through the shared JSON value model and write pipeline."
+  "Apply TRANSFORM through the shared JSON value model and write pipeline.
+READER reports input.not-found only for a missing file, whose repairs are the
+write pipeline's; a missing pointer is refused by TRANSFORM."
   (lambda (context &key on-committed on-rejected
          &aux (path (context-path context)))
     (funcall
@@ -97,20 +99,23 @@ keeps an explicit format usable for extensionless paths."
      path
      :on-error
      (lambda (code message &key candidates diagnostics conflicts repairs &allow-other-keys) (let ((repair-suggestions
-             (or repairs
-                 (if repairs-function
-                     (funcall repairs-function
-                              (write-context-command context)
-                              path
-                              code
-                              repair-pointer)
-                     (%json-repairs path code repair-pointer)))))
+             (cond
+               (repairs repairs)
+               ((string= code "input.not-found") nil)
+               (repairs-function
+                (funcall repairs-function
+                         (write-context-command context)
+                         path
+                         code
+                         repair-pointer))
+               (t (%json-repairs path code repair-pointer)))))
          (funcall on-rejected
                   code
                   message
                   :candidates candidates
                   :diagnostics diagnostics
                   :conflicts conflicts
+                  :path path
                   :repairs repair-suggestions)))
      :on-json
      (lambda (value document metadata)
