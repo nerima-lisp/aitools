@@ -19,13 +19,10 @@ kana, which text puts right next to a secret without a space."
   (and (< (char-code char) 128) (alphanumericp char)))
 
 (defun %boundary-before-p (text index)
-  "True when INDEX is the string start, is not preceded by an ASCII letter or
-digit, or follows an escape such as `\\n` or `ESC[32m` -- the guard that keeps
-a short prefix like `sk-` from matching inside an ordinary word such as
-\"desk-lamp\" or \"task-1\"."
-  (or (zerop index)
-      (not (%word-char-p (char text (1- index))))
-      (%escape-before-p text index)))
+  "True when INDEX is the string start or not preceded by an ASCII letter or
+digit -- the guard that keeps a short prefix like `sk-` from matching
+inside an ordinary word such as \"desk-lamp\" or \"task-1\"."
+  (or (zerop index) (not (%word-char-p (char text (1- index))))))
 
 (defun %scan-token-run-end (text start)
   (let ((end start))

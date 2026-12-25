@@ -9,7 +9,7 @@
     :components ((:file "package") (:file "error-catalog")
                  (:file "redaction-candidates")
                  (:file "redaction-url-port") (:file "redaction-url")
-                 (:file "redaction-escapes") (:file "redaction-patterns")
+                 (:file "redaction-patterns")
                  (:file "redaction-pem-line") (:file "redaction-pem")
                  (:file "redaction") (:file "shell-words")
                  (:file "command-placement") (:file "envelope")
