@@ -61,6 +61,7 @@
                  (:file "unit/net/http-ssrf-edge-test")
                  (:file "unit/net/http-redirect-test")
                  (:file "unit/net/flows-test")
+                 (:file "unit/net/http-redaction-boundary-test")
                  (:file "unit/net/http-flow-edge-test")
                  (:file "unit/net/http-flow-validation-test")
                  (:file "unit/net/commands-test")

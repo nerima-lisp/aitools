@@ -8,16 +8,21 @@
 ;; symbol already bound to an EQUAL-but-not-EQL string.
 (defparameter +redacted-secret+ "[REDACTED_SECRET]")
 
-(declaim (inline %token-char-p %boundary-before-p))
+(declaim (inline %token-char-p %word-char-p %boundary-before-p))
 
 (defun %token-char-p (char)
   (or (alphanumericp char) (find char "_-./+=")))
 
+(defun %word-char-p (char)
+  "True for an ASCII letter or digit. ALPHANUMERICP is also true for kanji and
+kana, which text puts right next to a secret without a space."
+  (and (< (char-code char) 128) (alphanumericp char)))
+
 (defun %boundary-before-p (text index)
-  "True when INDEX is the string start or not preceded by an alphanumeric
-character -- the guard that keeps a short prefix like `sk-` from matching
+  "True when INDEX is the string start or not preceded by an ASCII letter or
+digit -- the guard that keeps a short prefix like `sk-` from matching
 inside an ordinary word such as \"desk-lamp\" or \"task-1\"."
-  (or (zerop index) (not (alphanumericp (char text (1- index))))))
+  (or (zerop index) (not (%word-char-p (char text (1- index))))))
 
 (defun %scan-token-run-end (text start)
   (let ((end start))
@@ -29,9 +34,9 @@ inside an ordinary word such as \"desk-lamp\" or \"task-1\"."
   (or (char<= #\A char #\Z) (char<= #\0 char #\9)))
 
 (defun %word-boundary-match-p (text start length)
-  (and (or (zerop start) (not (alphanumericp (char text (1- start)))))
+  (and (%boundary-before-p text start)
        (let ((end (+ start length)))
-         (or (= end (length text)) (not (alphanumericp (char text end)))))))
+         (or (= end (length text)) (not (%word-char-p (char text end)))))))
 
 (defun %string-at-p (needle text start test)
   "True when TEXT[START, START+|NEEDLE|) lies inside TEXT and matches NEEDLE
@@ -77,7 +82,7 @@ return the extended SPANS list."
                      (when (and (<= end n)
                                 (loop for k fixnum from body-start below end
                                       always (%aws-key-body-char-p (schar text k)))
-                                (or (= end n) (not (alphanumericp (schar text end)))))
+                                (or (= end n) (not (%word-char-p (schar text end)))))
                        (push (cons j end) spans))))))
              (try-bearer (j)
                (when (and (%string-at-p "Bearer " text j #'char-equal)
