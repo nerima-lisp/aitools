@@ -102,7 +102,11 @@
              (getf (first (apply #'aitools.protocol.domain:find-path-repairs arguments)) :command)))
       (dolist (path '("no.txt" "gone/no.txt" "/gone/no.txt" "gone/no.txt/" "gone/no.txt//"))
         (expect (command path nil) :to-equal "aitools find no.txt"))
-      (expect (command "gone/a b.txt" nil :root "/w x") :to-equal "aitools --root '/w x' find 'a b.txt'")))
+      (expect (command "gone/a b.txt" nil :root "/w x") :to-equal "aitools --root '/w x' find 'a b.txt'")
+      (dolist (path '("-x.md" "gone/-x.md" "gone/-x.md/"))
+        (expect (command path nil) :to-equal "aitools find -- -x.md"))
+      (expect (command "gone/-a b" nil :root "/w") :to-equal "aitools --root /w find -- '-a b'")
+      (expect (command "-gone/x-y.md" nil) :to-equal "aitools find x-y.md")))
   (it "returns the fallback for a path without a file name"
     (let ((fallback (list (schema-repair "aitools schema read"))))
       (dolist (path '("" "/" "//" "." ".." "gone/.."))
