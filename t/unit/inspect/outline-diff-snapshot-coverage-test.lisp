@@ -2,9 +2,10 @@
 
 (describe "outline heading level edges"
   (it "accepts a heading made of hashes and rejects plain or overlong lines"
-    (expect (aitools.inspect.domain::%heading-level "######") :to-be 6)
-    (expect (aitools.inspect.domain::%heading-level "plain text") :to-be nil)
-    (expect (aitools.inspect.domain::%heading-level "#######") :to-be nil))
+    (let ((markdown (aitools.text.domain:find-language "markdown")))
+      (expect (aitools.inspect.domain::%heading-level "######" markdown) :to-be 6)
+      (expect (aitools.inspect.domain::%heading-level "plain text" markdown) :to-be nil)
+      (expect (aitools.inspect.domain::%heading-level "#######" markdown) :to-be nil)))
 
   (it "requires positive start and end lines in a definition"
     (signals type-error

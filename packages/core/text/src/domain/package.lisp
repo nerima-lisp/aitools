@@ -115,4 +115,4 @@
    #:archive-entry-data
    ;; archive-format.lisp
    #:detect-archive-format
-   #:archive-format-name #:+archive-max-path-bytes+ #:+archive-max-input-bytes+ #:+archive-max-component-bytes+ #:+archive-max-depth+ #:+archive-max-link-target-bytes+ #:+archive-max-tar-records+ #:+archive-max-zip-records+ #:markdown-fence-step #:python-triple-string-lines #:lisp-dialect-for-language #:scan-lisp-delimiters #:lisp-balance-diagnostics #:sexp-end-line #:%sexp-end #:brace-end-line-function #:%indent-end-line #:%fence-lines #:%rust-raw-string-end #:*indent-string-lines*))
+   #:archive-format-name #:+archive-max-path-bytes+ #:+archive-max-input-bytes+ #:+archive-max-component-bytes+ #:+archive-max-depth+ #:+archive-max-link-target-bytes+ #:+archive-max-tar-records+ #:+archive-max-zip-records+ #:markdown-fence-step #:python-triple-string-lines #:lisp-dialect-for-language #:scan-lisp-delimiters #:lisp-balance-diagnostics #:sexp-end-line #:%sexp-end #:brace-end-line-function #:indentation-width #:%indent-end-line #:%fence-lines #:%rust-raw-string-end #:*indent-string-lines*))

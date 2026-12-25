@@ -159,6 +159,31 @@
               :to-equal `((1 ,(+ 3 lines) "function" "a")
                           (,(+ 4 lines) ,(+ 4 lines) "function" "b"))))))
 
+(describe "definition extents across empty Markdown headings"
+  (it "ends a section at a heading without text"
+    (expect (ranges-of "/w/a.md" "# A" "text" "#" "more" "# B")
+            :to-equal '((1 2 "heading" "A") (3 4 "heading" "") (5 5 "heading" "B")))
+    (expect (ranges-of "/w/a.md" "## A" "###" "x" "##" "y" "#" "z")
+            :to-equal '((1 3 "heading" "A") (2 3 "heading" "") (4 5 "heading" "")
+                        (6 7 "heading" ""))))
+
+  (it "reads seven number signs, a tag, and a fenced line as text"
+    (expect (ranges-of "/w/a.md" "# A" "#######" "#tag" "```" "#" "```" "# B")
+            :to-equal '((1 6 "heading" "A") (7 7 "heading" "B")))))
+
+(describe "definition extents across mixed Python indentation"
+  (it-each ((8 (1 1)) (9 (1 2)) (4 (1 1)))
+      "compares a tab with ~D spaces by the next multiple of 8"
+      (width range)
+    (expect (first (ranges-of "/w/a.py" (format nil "~Cdef f():" #\Tab)
+                              (format nil "~Apass" (make-string width :initial-element #\Space))))
+            :to-equal (append range '("function" "f"))))
+
+  (it "advances a tab after spaces to the same stop"
+    (expect (ranges-of "/w/a.py" (format nil "    ~Cdef f():" #\Tab)
+                       "         pass" "        x = 1")
+            :to-equal '((1 2 "function" "f")))))
+
 (describe "definition extents and line breaks"
   (it "continues a JavaScript string over an escaped line break"
     (expect (ranges-of "/w/a.js" "function a() {" "  const s = \"x\\" "}y\";" "  return 1;" "}")
@@ -178,7 +203,16 @@
             ("/w/a.ts" "function a() {" "type B = C" "}" "" "// }" "`${" "\"\\" "'" "/*")
             ("/w/a.go" "func a() {" "type B int" "}" "" "// }" "`" "\"\\" "'}'")
             ("/w/a.nix" "a = {" "b = c" "};" "" "# }" "''" "${" "\"" "\\")
-            ("/w/a.sh" "a() {" "function b" "}" "" "# }" "'" "\"" "\"$(" "cat <<b" "b" "\\"))
+            ("/w/a.sh" "a() {" "function b" "}" "" "# }" "'" "\"" "\"$(" "cat <<b" "b" "\\")
+            ("/w/a.md" "# a" "## b" "#" "##" "" "#######" "#tag" "```" "    # x" "# d #"))
           do (dolist (left fragments)
                (dolist (right fragments)
-                 (ranges-of path (first fragments) left right (second fragments) "" "}"))))))
+                 (ranges-of path (first fragments) left right (second fragments) "" "}")))))
+
+  (it "agrees with --symbol on every pair of Python lines, > standing for a tab"
+    (flet ((tabbed (line) (substitute #\Tab #\> line)))
+      (let ((fragments (mapcar #'tabbed '(">def b():" "    pass" ">pass" "        pass" "  >x = 1"
+                                          "" "\"\"\"" "# x"))))
+        (dolist (left fragments)
+          (dolist (right fragments)
+            (ranges-of "/w/a.py" "def a():" left right (tabbed ">def c():") "" "x = 2")))))))

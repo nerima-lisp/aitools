@@ -24,16 +24,6 @@ startup does no regex work.")
               (loop for (kind pattern) in (language-definitions language)
                     collect (cons kind (cl-regex-kit:compile-regex pattern)))))))
 
-(defun %leading-width (line)
-  "Indentation width of LINE, a tab counting to the next multiple of 8."
-  (let ((width 0))
-    (loop for char across line
-          do (case char
-               (#\Space (incf width))
-               (#\Tab (setf width (* 8 (1+ (floor width 8)))))
-               (t (return))))
-    width))
-
 (defun %blank-line-p (line)
   (every (lambda (char) (member char '(#\Space #\Tab #\Return))) line))
 
@@ -41,24 +31,36 @@ startup does no regex work.")
   "Last line of the block opened at START: up to the line before the next
 non-blank line indented no deeper than START, trailing blank lines left out.
 STRINGS marks the lines of LINES that begin inside a triple-quoted string."
-  (let ((indent (%leading-width (svref lines start)))
+  (let ((indent (indentation-width (svref lines start)))
         (last start))
     (loop for index from (1+ start) below (length lines)
           for line = (svref lines index)
           do (cond ((aref strings index) (setf last index))
                    ((not (%blank-line-p line))
-                    (when (<= (%leading-width line) indent) (return))
+                    (when (<= (indentation-width line) indent) (return))
                     (setf last index))))
     last))
 
-(defun %heading-level (line)
-  (let ((hashes (or (position #\# line :test-not #'char=) (length line))))
-    (and (<= 1 hashes 6)
-         (or (= hashes (length line)) (member (char line hashes) '(#\Space #\Tab)))
-         hashes)))
+(defun %heading-level (line language)
+  "The level of the heading LINE is under LANGUAGE's patterns, or NIL."
+  (loop for (nil . regex) in (%language-patterns language)
+        for level = (pattern-group-string regex line "level")
+        when level return (length level)))
 
-(defun %heading-end (lines start) "Line before the next heading of the same or a higher level outside code
-fences, or the last line." (let ((level (or (%heading-level (svref lines start)) 1)) (opening nil)) (loop for index from (1+ start) below (length lines) for line = (svref lines index) do (multiple-value-bind (next fenced) (aitools.text.domain:markdown-fence-step line opening) (setf opening next) (when (and (not fenced) (%heading-level line) (<= (%heading-level line) level)) (return-from %heading-end (1- index))))) (1- (length lines))))
+(defun %heading-end (lines start language)
+  "Line before the next heading of the same or a higher level outside code
+fences, or the last line."
+  (let ((level (%heading-level (svref lines start) language))
+        (opening nil))
+    (loop for index from (1+ start) below (length lines)
+          for line = (svref lines index)
+          do (multiple-value-bind (next fenced)
+                 (aitools.text.domain:markdown-fence-step line opening)
+               (setf opening next)
+               (let ((other (and (not fenced) (%heading-level line language))))
+                 (when (and other (<= other level))
+                   (return-from %heading-end (1- index))))))
+    (1- (length lines))))
 
 (defun %brace-end-function (lines language)
   "A function from a 0-based start line to the last line of its brace block."
@@ -76,7 +78,7 @@ fences, or the last line." (let ((level (or (%heading-level (svref lines start))
     (:brace (%brace-end-function lines language))
     (:indent (let ((strings (aitools.text.domain:python-triple-string-lines lines)))
                (lambda (start) (%indent-end lines strings start))))
-    (:heading (lambda (start) (%heading-end lines start)))))
+    (:heading (lambda (start) (%heading-end lines start language)))))
 
 (defun find-definitions (lines language) "Every definition in LINES recognised by LANGUAGE's patterns, in line
 order. The first pattern (in table order) matching a line names it. Markdown

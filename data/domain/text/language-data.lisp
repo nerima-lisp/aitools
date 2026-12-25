@@ -175,7 +175,7 @@
      :extent :heading
      :identifier "[^\\s#]"
      :definitions
-     (("heading" "^(?<level>#{1,6})\\s+(?<name>.*?)\\s*#*\\s*$"))))
+     (("heading" "^(?<level>#{1,6})(?:\\s+|$)(?<name>.*?)\\s*#*\\s*$"))))
   "The language table; see the file header for each key.")
 
 (export '*text-languages*)

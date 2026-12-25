@@ -210,10 +210,17 @@ starts in OCTETS (BOM removed) to the 1-based line where it ends."
       (let ((start (aref starts (1- line))))
         (+ line (count-newlines text start (%brace-end text start language 123 125)))))))
 
-(defun %indentation (octets start end)
-  (loop for i from start below end
-        while (member (aref octets i) '(32 9))
-        count t))
+(defun indentation-width (line &key (start 0) (end (length line)))
+  "Width of the blanks that open LINE between START and END, a tab counting to
+the next multiple of 8 as Python reads it. LINE holds characters or UTF-8
+octets."
+  (let ((width 0))
+    (loop for i from start below end
+          do (case (aref line i)
+               ((#\Space 32) (incf width))
+               ((#\Tab 9) (setf width (* 8 (1+ (floor width 8)))))
+               (t (return))))
+    width))
 
 (defvar *indent-string-lines* nil)
 
@@ -221,4 +228,4 @@ starts in OCTETS (BOM removed) to the 1-based line where it ends."
 included: headings there are not headings." (let ((lines (make-hash-table)) (opening nil) (number 0) (pos 0) (length (length octets))) (loop while (< pos length) do (incf number) (let ((end (line-content-end octets pos))) (multiple-value-bind (next fenced) (aitools.text.domain:markdown-fence-step (map (quote string) (function code-char) (subseq octets pos end)) opening) (setf opening next) (when fenced (setf (gethash number lines) t))) (setf pos (next-line-start octets pos)))) lines))
 
 (defun %indent-end-line (octets line line-start) "The last non-blank line of the block that LINE (starting at LINE-START)
-opens: lines after it until one indented no deeper than LINE." (let ((indent (%indentation octets line-start (line-content-end octets line-start))) (last line) (number line) (pos (next-line-start octets line-start)) (length (length octets)) (strings (or *indent-string-lines* (aitools.text.domain:python-triple-string-lines (aitools.text.domain:decode-text-lines octets))))) (loop while (< pos length) do (incf number) (let ((end (line-content-end octets pos))) (cond ((and (<= number (length strings)) (aref strings (1- number))) (setf last number)) ((not (%blank-line-p octets pos end)) (when (<= (%indentation octets pos end) indent) (return)) (setf last number))) (setf pos (next-line-start octets pos)))) last))
+opens: lines after it until one indented no deeper than LINE." (let ((indent (indentation-width octets :start line-start :end (line-content-end octets line-start))) (last line) (number line) (pos (next-line-start octets line-start)) (length (length octets)) (strings (or *indent-string-lines* (aitools.text.domain:python-triple-string-lines (aitools.text.domain:decode-text-lines octets))))) (loop while (< pos length) do (incf number) (let ((end (line-content-end octets pos))) (cond ((and (<= number (length strings)) (aref strings (1- number))) (setf last number)) ((not (%blank-line-p octets pos end)) (when (<= (indentation-width octets :start pos :end end) indent) (return)) (setf last number))) (setf pos (next-line-start octets pos)))) last))
