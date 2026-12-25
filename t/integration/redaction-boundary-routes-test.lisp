@@ -60,9 +60,8 @@ and the sign is alphanumeric in Latin-1, which `--as hex` reads bytes as."
                                  t))
             :to-equal (list arguments t))))
 
-(defun %boundary-put-files (root)
-  (let* ((lines (%boundary-lines))
-         (text (format nil "~{~A~%~}" lines)))
+(defun %boundary-put-files (root &optional (lines (%boundary-lines)))
+  (let ((text (format nil "~{~A~%~}" lines)))
     (%gap-put root "fixture.txt" text)
     (%gap-put root "empty.txt" "")
     (%gap-put root "fixture.csv" (format nil "value~%~A" text))
