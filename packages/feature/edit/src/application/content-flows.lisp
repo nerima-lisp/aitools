@@ -138,10 +138,12 @@
                           :record-positionals
                           (lambda (paths)
                             (list (first paths))))))
-          (:on-error (code message)
+          (:on-error (code message &key path)
                      (flow-continue
                        :on-error
                        code
-                       message))))))
+                       message
+                       :path
+                       path))))))
 
 
