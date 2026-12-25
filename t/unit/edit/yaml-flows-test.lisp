@@ -134,9 +134,8 @@
          (declare (ignore message))
          (expect status :to-be :error)
          (expect code :to-equal "input.not-found")
-         (expect (search "--format yaml"
-                         (getf (first (getf keys :repairs)) :command))
-                 :to-be-truthy)))))
+         (expect (repair-commands keys)
+                 :to-equal (list (format nil "aitools --root ~A find missing.yaml" *root*)))))))
   (it "passes a serializer refusal through the write error continuation"
     (call-with-edit-workspace
      (lambda ()

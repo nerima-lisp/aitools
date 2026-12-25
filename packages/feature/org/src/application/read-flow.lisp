@@ -63,7 +63,7 @@
 
 (aitools.kernel.domain:define-flow
     (%org-read-file/k source max-input-bytes parser absolute path command
-                      &key report-parse-path on-document on-error)
+                      &key report-parse-path root-argument on-document on-error)
   (aitools.text.application:call-with-text-file/k
    source absolute
    :max-bytes max-input-bytes
@@ -98,7 +98,8 @@
      (declare (ignore missing))
      (aitools.kernel.domain:flow-continue
       :on-error "input.not-found" (format nil "file ~A does not exist" path)
-      :repairs (%schema-repair command "Pass an existing Org file.")))
+      :repairs (aitools.protocol.domain:find-path-repairs
+                 path (%schema-repair command "Pass an existing Org file.") :root root-argument)))
    :on-unreadable
    (lambda (unreadable)
      (declare (ignore unreadable))
@@ -125,7 +126,7 @@
               (%org-read-file/k
                source max-input-bytes parser
                (aitools.workspace.application:user-path-absolute host path)
-               path command)
+               path command :root-argument root)
             (:on-document (document)
               (aitools.kernel.domain:flow-continue :on-document document))
             (:on-error (code message &key diagnostics repairs)

@@ -97,8 +97,8 @@
       (t
        (aitools.kernel.domain:flow-call
          (read-content-text/k boundaries options)
-         (:on-error (code message)
-           (flow-continue :on-error code message))
+         (:on-error (code message &key path)
+           (flow-continue :on-error code message :path path))
          (:on-text (text)
            (flet ((plan (mode selector)
                     (flow-continue

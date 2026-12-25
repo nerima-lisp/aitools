@@ -22,23 +22,23 @@
 
 (defun %org-classify-paths (host real-root paths)
   "(VALUES FILES DIRECTORIES FAILURE) for the explicitly named PATHS. FILES maps
-workspace-relative paths to absolute ones; FAILURE is (CODE MESSAGE) for the
-first path that cannot be read."
+workspace-relative paths to absolute ones; FAILURE is (CODE MESSAGE MISSING-PATH)
+for the first path that cannot be read; MISSING-PATH is NIL unless it is absent."
   (let ((files (make-hash-table :test #'equal))
         (directories nil))
-    (flet ((fail (code message)
-             (return-from %org-classify-paths (values nil nil (list code message)))))
+    (flet ((fail (code message &optional missing-path)
+             (return-from %org-classify-paths (values nil nil (list code message missing-path)))))
       ;; Validate explicitly named children even when their parent is also named.
       (dolist (path paths)
         (let* ((absolute (aitools.workspace.application:user-path-absolute host path))
                (real (aitools.workspace.application:resolve-real-path host absolute)))
           (unless real
-            (fail "input.not-found" (format nil "cannot resolve ~A" path)))
+            (fail "input.not-found" (format nil "cannot resolve ~A" path) path))
           (unless (aitools.kernel.domain:path-inside-p real-root real)
             (fail "refusal.outside-workspace"
                   (format nil "~A is outside the workspace" path)))
           (case (%org-path-kind host real)
-            ((nil) (fail "input.not-found" (format nil "~A does not exist" path)))
+            ((nil) (fail "input.not-found" (format nil "~A does not exist" path) path))
             (:directory (push real directories))
             (:file
              (unless (or (%org-encrypted-path-p absolute) (%org-encrypted-path-p real))
@@ -49,11 +49,11 @@ first path that cannot be read."
     (values files directories nil)))
 
 (aitools.kernel.domain:define-flow
-    (%org-collect-files/k host root paths command &key on-files on-error)
+    (%org-collect-files/k host root paths command &key root-argument on-files on-error)
   (multiple-value-bind (files directories failure)
       (%org-classify-paths host (aitools.workspace.application:workspace-root-real root) paths)
-    (flet ((fail (code message)
-             (unless failure (setf failure (list code message)))))
+    (flet ((fail (code message &optional missing-path)
+             (unless failure (setf failure (list code message missing-path)))))
       (when (and directories (not failure))
         (aitools.workspace.application:call-with-workspace-scan/k
          host root :paths directories :glob '("*.org") :no-ignore t :skip-larger-than nil
@@ -77,13 +77,16 @@ first path that cannot be read."
          :on-error
          (lambda (reason path)
            (ecase reason
-             (:not-found (fail "input.not-found" (format nil "~A does not exist" path)))
+             (:not-found (fail "input.not-found" (format nil "~A does not exist" path) path))
              (:outside-root
               (fail "refusal.outside-workspace" (format nil "~A is outside the workspace" path))))))))
     (if failure
         (aitools.kernel.domain:flow-continue
          :on-error (first failure) (second failure)
-         :repairs (%schema-repair command "Pass readable paths inside the workspace."))
+         :repairs (let ((schema (%schema-repair command "Pass readable paths inside the workspace.")))
+                      (if (third failure)
+                          (aitools.protocol.domain:find-path-repairs (third failure) schema :root root-argument)
+                          schema)))
         (aitools.kernel.domain:flow-continue
          :on-files
          (sort (loop for relative being the hash-keys of files using (hash-value absolute)
@@ -114,7 +117,7 @@ first path that cannot be read."
 
 (aitools.kernel.domain:define-flow
     (%org-map-files/k workspace-root host source max-input-bytes parser paths command read-result
-                      &key on-results on-error)
+                      &key root-argument on-results on-error)
   (flet ((reject (fields)
            (destructuring-bind (code message diagnostics repairs) fields
              (aitools.kernel.domain:flow-continue
@@ -122,7 +125,7 @@ first path that cannot be read."
     (multiple-value-bind (invalid scope) (%org-read-options-failure parser read-result command) (flet ((run () (if invalid
           (reject invalid)
           (aitools.kernel.domain:flow-call
-              (%org-collect-files/k host workspace-root paths command)
+              (%org-collect-files/k host workspace-root paths command :root-argument root-argument)
             (:on-error (code message &key repairs)
               (aitools.kernel.domain:flow-continue :on-error code message :repairs repairs))
             (:on-files (files)
@@ -132,7 +135,7 @@ first path that cannot be read."
                                (aitools.kernel.domain:flow-call
                                    (%org-read-file/k source max-input-bytes parser
                                                      (cdr file) (car file) command
-                                                     :report-parse-path t)
+                                                     :report-parse-path t :root-argument root-argument)
                                  (:on-error (code message &key diagnostics repairs)
                                    (list :error code message diagnostics repairs))
                                  (:on-document (document) (list :document document)))
@@ -170,7 +173,8 @@ first path that cannot be read."
         (:on-root (workspace-root host source max-input-bytes parser)
           (aitools.kernel.domain:flow-call
               (%org-map-files/k
-               workspace-root host source max-input-bytes parser paths command read-result)
+               workspace-root host source max-input-bytes parser paths command read-result
+               :root-argument root)
             (:on-error (code message &key diagnostics repairs)
               (aitools.kernel.domain:flow-continue
                :on-error code message :diagnostics diagnostics :repairs repairs))

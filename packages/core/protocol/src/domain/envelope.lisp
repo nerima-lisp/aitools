@@ -52,6 +52,20 @@ an absent scalar is built through this."
   "Build the standard schema repair for the complete COMMAND string."
   (repair "inspect-schema" "Show this command's arguments and rules." command))
 
+(defun find-path-repairs (path fallback &key root)
+  "The repairs for a missing PATH: look for its file name with `aitools find`,
+under ROOT when the command had --root, and after `--` when it starts with a
+hyphen. FALLBACK, a repair list, is returned
+when PATH ends without a file name, as \"/\" and \"..\" do."
+  (let* ((end (position #\/ path :test #'char/= :from-end t))
+         (slash (and end (position #\/ path :end end :from-end t)))
+         (name (and end (subseq path (if slash (1+ slash) 0) (1+ end)))))
+    (if (member name '(nil "." "..") :test #'equal)
+        fallback
+        (list (repair "find" "Look for the path."
+                      (command-line "aitools" (when root (list "--root" root)) "find"
+                                    (when (char= (char name 0) #\-) "--") name))))))
+
 (defun %recovered-entry (entry)
   (json-object-from-alist (list (cons "op_id" (getf entry :op-id)) (cons "action" (getf entry :action)))))
 

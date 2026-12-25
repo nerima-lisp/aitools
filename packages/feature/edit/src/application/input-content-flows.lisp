@@ -6,7 +6,7 @@
 workspace allowed: reads are not bounded by the workspace boundary) as bytes."
   (let ((source (cl-boundary-kit:boundary-context-require boundaries :text-source))
         (absolute (%absolute-input-path boundaries path)))
-    (multiple-value-bind (octets problem) (funcall (cl-boundary-kit:boundary-context-require source :text-read-octets) absolute :max-bytes +max-input-bytes+) (cond ((eq problem :too-large) (aitools.kernel.domain:flow-continue :on-error "refusal.too-large" (format nil "--content-file ~A exceeds ~D bytes" path +max-input-bytes+))) ((eq problem :unreadable) (aitools.kernel.domain:flow-continue :on-error "environment.io" (format nil "cannot read ~A" path))) ((null octets) (aitools.kernel.domain:flow-continue :on-error "input.not-found" (format nil "--content-file ~A does not exist" path))) (t (aitools.kernel.domain:flow-continue :on-octets (coerce octets (quote octets))))))))
+    (multiple-value-bind (octets problem) (funcall (cl-boundary-kit:boundary-context-require source :text-read-octets) absolute :max-bytes +max-input-bytes+) (cond ((eq problem :too-large) (aitools.kernel.domain:flow-continue :on-error "refusal.too-large" (format nil "--content-file ~A exceeds ~D bytes" path +max-input-bytes+))) ((eq problem :unreadable) (aitools.kernel.domain:flow-continue :on-error "environment.io" (format nil "cannot read ~A" path))) ((null octets) (aitools.kernel.domain:flow-continue :on-error "input.not-found" (format nil "--content-file ~A does not exist" path) :path path)) (t (aitools.kernel.domain:flow-continue :on-octets (coerce octets (quote octets))))))))
 
 (aitools.kernel.domain:define-flow
   (read-content/k boundaries options &key on-content on-error)
@@ -44,11 +44,13 @@ workspace allowed: reads are not bounded by the workspace boundary) as bytes."
                 :on-content
                 octets
                 :content-file))
-            (:on-error (code message)
+            (:on-error (code message &key path)
               (aitools.kernel.domain:flow-continue
                 :on-error
                 code
-                message))))
+                message
+                :path
+                path))))
          (:stdin
           (aitools.kernel.domain:flow-call
             (read-stdin/k boundaries options)
@@ -84,11 +86,13 @@ workspace allowed: reads are not bounded by the workspace boundary) as bytes."
               "the ~(~A~) input is not UTF-8 at byte ~D"
               source
               offset)))))
-    (:on-error (code message)
+    (:on-error (code message &key path)
       (aitools.kernel.domain:flow-continue
         :on-error
         code
-        message))))
+        message
+        :path
+        path))))
 
 (defun inline-content-options (options text)
   "OPTIONS with the content input recorded as --content TEXT, so a replayed

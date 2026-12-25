@@ -1,12 +1,13 @@
 (in-package #:aitools.similarity.application)
 
-(defun %load-label-files (boundaries paths)
+(defun %load-label-files (boundaries paths root)
   (let ((host (cl-boundary-kit:boundary-context-require boundaries :workspace-host))
         (result nil))
     (dolist (path paths)
       (let ((bytes (aitools.workspace.application:host-read-octets
                     host (aitools.workspace.application:user-path-absolute host path))))
-        (unless bytes (return-from %load-label-files (values nil "input.not-found" (format nil "Label file ~A is unavailable" path))))
+        (unless bytes (return-from %load-label-files (values nil "input.not-found" (format nil "Label file ~A is unavailable" path)
+                                                                  (aitools.protocol.domain:find-path-repairs path nil :root root))))
         (multiple-value-bind (label-table invalid-line)
             (aitools.similarity.domain:parse-labels (aitools.text.domain:decode-utf8 bytes))
           (when invalid-line
@@ -69,9 +70,9 @@
 
 (aitools.kernel.domain:define-flow
     (similar-pool-eval/k boundaries &key paths root tx (unit :sentence) (depth 40) (min-words 6) glob lang no-ignore skip-larger-than newer label-paths reference on-ok on-partial on-error)
-  (multiple-value-bind (label-files code detail) (%load-label-files boundaries label-paths)
+  (multiple-value-bind (label-files code detail repairs) (%load-label-files boundaries label-paths root)
     (if code
-        (aitools.kernel.domain:flow-continue :on-error code detail)
+        (aitools.kernel.domain:flow-continue :on-error code detail :repairs repairs)
         (%scan/k boundaries paths root tx unit min-words glob lang no-ignore skip-larger-than newer
          :on-error (lambda (error-code message &key repairs)
                      (aitools.kernel.domain:flow-continue :on-error error-code message :repairs repairs))

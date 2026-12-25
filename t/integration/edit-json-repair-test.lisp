@@ -12,8 +12,7 @@
          (expect (envelope-value
                   (aref (envelope-value envelope "error" "repairs") 0)
                   "command")
-                 :to-equal (format nil "aitools doc get nodata ~C~C --format json"
-                                   (code-char 39) (code-char 39))))
+                 :to-equal (format nil "aitools --root ~A find nodata" *root*)))
        (put "nodata" "{\"value\":1}")
        (multiple-value-bind (code envelope)
            (run-aitools "doc" "get" "nodata" "" "--format" "json")

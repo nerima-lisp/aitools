@@ -50,10 +50,11 @@
              (read-input-file/k boundaries
                                 file
                                 :on-octets (lambda (octets) (push octets parts))
-                                :on-error (lambda (code message)
-                                            (setf failure (list code message))))))
+                                :on-error (lambda (code message &key path)
+                                            (setf failure (list code message path))))))
          (if failure
-             (aitools.kernel.domain:flow-continue :on-error (first failure) (second failure))
+             (aitools.kernel.domain:flow-continue
+               :on-error (first failure) (second failure) :path (third failure))
              (let ((parts (nreverse parts)))
                (aitools.kernel.domain:flow-continue
                  :on-octets
@@ -137,10 +138,12 @@
                           :record-positionals
                           (lambda (paths)
                             (list (first paths))))))
-          (:on-error (code message)
+          (:on-error (code message &key path)
                      (flow-continue
                        :on-error
                        code
-                       message))))))
+                       message
+                       :path
+                       path))))))
 
 

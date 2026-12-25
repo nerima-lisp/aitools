@@ -61,7 +61,7 @@ command-line prefix used to build repairs."
              (:missing
               (aitools.kernel.domain:flow-continue
                :on-error "input.not-found" (format nil "no such file: ~A" path)
-               :repairs (%input-repairs command)))
+               :repairs (find-path-repairs path (%input-repairs command))))
              (:too-large
               (aitools.kernel.domain:flow-continue
                :on-error "argument.invalid"

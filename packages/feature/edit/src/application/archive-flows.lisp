@@ -37,7 +37,8 @@ have a separate 256 MiB decompressed-output limit.")
                       (aitools.kernel.domain:flow-continue
                         :on-error
                         "input.not-found"
-                        (format nil "archive ~A does not exist" path))))))))
+                        (format nil "archive ~A does not exist" path)
+                        :path path)))))))
       (aitools.kernel.domain:flow-call
           (resolve-extra-path/k context path :base :cwd)
         (:on-inside (relative)
@@ -149,7 +150,6 @@ root) is refused rather than written. Calls ON-OK after every step is inside."
                             (aitools.kernel.domain:flow-call
                               (%archive-octets/k context env path)
                               (:on-error (code message &key candidates diagnostics conflicts repairs path)
-                                (declare (ignore path))
                                 (funcall on-rejected
                                          code
                                          message
@@ -160,7 +160,9 @@ root) is refused rather than written. Calls ON-OK after every step is inside."
                                          :conflicts
                                          conflicts
                                          :repairs
-                                         repairs))
+                                         repairs
+                                         :path
+                                         path))
                               (:on-octets (octets)
                                 (let ((format
                                         (aitools.text.domain:detect-archive-format octets path)))
