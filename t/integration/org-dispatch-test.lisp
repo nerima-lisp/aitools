@@ -13,7 +13,8 @@
   (expect envelope :to-match-envelope "command" command "status" "ok")
   envelope)
 
-(defun %expect-error-envelope (code envelope stream command error-code absent-fields)
+(defun %expect-error-envelope (code envelope stream command error-code absent-fields
+                               &key (repair-command (format nil "aitools schema ~A" command)))
   (expect code :to-be 1)
   (expect stream :to-be :stderr)
   (expect envelope :to-match-envelope "command" command "status" "error")
@@ -28,7 +29,7 @@
         (expect (let ((value (aitools.test.support:envelope-value repair field)))
                   (and (stringp value) (plusp (length value)))) :to-be t))
       (expect (aitools.test.support:envelope-value repair "command")
-              :to-equal (format nil "aitools schema ~A" command))))
+              :to-equal repair-command)))
   (dolist (field absent-fields)
     (expect (nth-value 1 (gethash field envelope)) :to-be nil))
   envelope)
@@ -140,7 +141,8 @@
           (multiple-value-bind (code envelope stream)
               (aitools.test.support:run-aitools root (list "org" "outline" "missing.org"))
             (%expect-error-envelope code envelope stream "org outline" "input.not-found"
-                                    (list "entries" "total" "truncated")))
+                                    (list "entries" "total" "truncated")
+                                    :repair-command (format nil "aitools --root ~A find missing.org" root)))
           (let ((invalid-path (concatenate (quote string) root "/invalid.org")))
             (aitools.test.support:write-bytes invalid-path #(255))
             (let ((invalid-before (aitools.test.support:read-bytes invalid-path)))

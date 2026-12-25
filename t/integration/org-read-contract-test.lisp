@@ -54,12 +54,14 @@
            root (list "org" "query" "missing.org" "--match" "TODO"
                       "--at" "2026-10-19T09:00:00" "--tz" "UTC"))
         (%expect-error-envelope code envelope stream "org query" "input.not-found"
-                                '("matches" "count")))
+                                '("matches" "count")
+                                :repair-command (format nil "aitools --root ~A find missing.org" root)))
       (multiple-value-bind (code envelope stream)
           (aitools.test.support:run-aitools
            root (list "org" "export" "missing.org" "--backend" "html"))
         (%expect-error-envelope code envelope stream "org export" "input.not-found"
-                                '("backend" "content")))))
+                                '("backend" "content")
+                                :repair-command (format nil "aitools --root ~A find missing.org" root)))))
   (it "rejects single agenda and query paths outside the workspace without chdir"
     (aitools.test.support:with-workspace (root state)
       (let ((outside (concatenate 'string state "/outside.org")))
