@@ -75,21 +75,21 @@
     (let ((token (second (first *boundary-secrets*))))
       (%expect-unmasked (concatenate 'string "x" token))
       (%expect-unmasked (concatenate 'string "xm" token))))
-  (aitools.test.support:it-property-reaching
-      "masks all that is masked without escapes, and a second pass changes nothing"
-      (reach :masked-after-escape)
-      ((pieces (cl-weave:gen-vector
-                (cl-weave:gen-member
-                 (append (list " " "x" "m" "[" "\\" "鍵" "4b825dc642cb6eb9a060e54bf8d69288fbee4904")
-                         *spelled-escapes* *terminal-sequences*
-                         (loop repeat 4
-                               append (loop for (head secret) in *boundary-secrets*
-                                            collect (concatenate 'string head secret)))))
-                :min-length 1 :max-length 10)))
-    (let* ((text (format nil "~{~A~}" (coerce pieces 'list)))
-           (before (aitools.protocol.domain::%merge-spans (%token-spans-without-escapes text)))
-           (after (aitools.protocol.domain::%merge-spans (%token-spans text)))
-           (masked (redact-secrets text)))
-      (unless (equal before after) (reach '(:masked-after-escape)))
-      (expect (list text (%spans-cover-p after before)) :to-equal (list text t))
-      (%expect-unmasked masked))))
+  (aitools.test.support:with-reached-classes ((reach :masked-after-escape))
+    (cl-weave:it-property
+        "masks all that is masked without escapes, and a second pass changes nothing"
+        ((pieces (cl-weave:gen-vector
+                  (cl-weave:gen-member
+                   (append (list " " "x" "m" "[" "\\" "鍵" "4b825dc642cb6eb9a060e54bf8d69288fbee4904")
+                           *spelled-escapes* *terminal-sequences*
+                           (loop repeat 4
+                                 append (loop for (head secret) in *boundary-secrets*
+                                              collect (concatenate 'string head secret)))))
+                  :min-length 1 :max-length 10)))
+      (let* ((text (format nil "~{~A~}" (coerce pieces 'list)))
+             (before (aitools.protocol.domain::%merge-spans (%token-spans-without-escapes text)))
+             (after (aitools.protocol.domain::%merge-spans (%token-spans text)))
+             (masked (redact-secrets text)))
+        (unless (equal before after) (reach '(:masked-after-escape)))
+        (expect (list text (%spans-cover-p after before)) :to-equal (list text t))
+        (%expect-unmasked masked)))))
