@@ -95,3 +95,15 @@
               :to-equal (list "code" "message" "exit_code" "repairs" "candidates" "diagnostics" "conflicts"))
       (expect (json-alist-value error-object "candidates") :to-equal (list 1 2))
       (expect (json-alist-value error-object "exit_code") :to-be 2))))
+
+(describe "aitools.protocol.domain find-path-repairs"
+  (it "looks for the last name of the path, under the root when given"
+    (flet ((command (&rest arguments)
+             (getf (first (apply #'aitools.protocol.domain:find-path-repairs arguments)) :command)))
+      (dolist (path '("no.txt" "gone/no.txt" "/gone/no.txt" "gone/no.txt/" "gone/no.txt//"))
+        (expect (command path nil) :to-equal "aitools find no.txt"))
+      (expect (command "gone/a b.txt" nil :root "/w x") :to-equal "aitools --root '/w x' find 'a b.txt'")))
+  (it "returns the fallback for a path without a file name"
+    (let ((fallback (list (schema-repair "aitools schema read"))))
+      (dolist (path '("" "/" "//" "." ".." "gone/.."))
+        (expect (aitools.protocol.domain:find-path-repairs path fallback) :to-be fallback)))))

@@ -68,3 +68,41 @@
           (expect (within-p 220 *root* "info" "README.org") :to-be-falsy)
           (expect (within-p 3000 source "find" "*" "packages" "--limit" "50" "--output" "paths") :to-be-truthy)
           (expect (within-p 3000 source "find" "*" "packages" "--limit" "50" "--output" "flat") :to-be-falsy))))))
+
+(describe "repairs for a missing path"
+  (it "look for the file name of the path that is missing"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (put "a.txt" (format nil "one~%"))
+      (put "a.org" (format nil "* One~%"))
+      (dolist (sample '((("read" "gone/no.txt") "no.txt")
+                        (("edit" "gone/no.txt" "--old" "a" "--new" "b") "no.txt")
+                        (("write" "new.txt" "--content-file" "gone/no.txt") "no.txt")
+                        (("insert" "a.txt" "--at" "end" "--content-file" "gone/no.txt") "no.txt")
+                        (("archive" "list" "gone/no.zip") "no.zip")
+                        (("archive" "extract" "gone/no.zip" "--to" "out") "no.zip")
+                        (("archive" "create" "out.zip" "gone/no.txt") "no.txt")
+                        (("md" "headings" "gone/no.md") "no.md")
+                        (("md" "read" "gone/no.md" "1") "no.md")
+                        (("md" "replace" "gone/no.md" "1" "--content" "x") "no.md")
+                        (("org" "outline" "gone/no.org") "no.org")
+                        (("org" "export" "gone/no.org" "--backend" "gfm") "no.org")
+                        (("org" "query" "a.org" "gone/no.org" "--match" "TODO"
+                          "--at" "2026-01-01T00:00:00" "--tz" "UTC")
+                         "no.org")
+                        (("org" "todo" "set" "gone/no.org" "--match" "TODO" "--state" "DONE"
+                          "--at" "2026-01-01T00:00:00" "--tz" "UTC")
+                         "no.org")
+                        (("similar" "pairs" "gone/no.txt") "no.txt")
+                        (("similar" "eval" "--labels" "gone/no.jsonl") "no.jsonl")))
+        (destructuring-bind (arguments name) sample
+          (multiple-value-bind (code envelope) (run-aitools arguments)
+            (expect (list arguments code (value envelope "error" "code")
+                          (value envelope "error" "repairs" 0 "command"))
+                    :to-equal (list arguments 1 "input.not-found"
+                                    (format nil "aitools --root ~A find ~A" *root* name))))))
+      (multiple-value-bind (code envelope)
+          (run-aitools '("util" "encode" "hex" "--content-file" "gone/no.bin"))
+        (expect code :to-be 1)
+        (expect (value envelope "error" "code") :to-equal "input.not-found")
+        (expect (value envelope "error" "repairs" 0 "command") :to-equal "aitools find no.bin")))))

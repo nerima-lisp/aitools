@@ -166,9 +166,13 @@
                                                                                                                  "file ~A does not exist"
                                                                                                                  path)
                                                                                                          :repairs
-                                                                                                         (%md-schema-repair
-                                                                                                          command
-                                                                                                          "Pass an existing Markdown file.")))
+                                                                                                         (aitools.protocol.domain:find-path-repairs
+                                                                                                          path
+                                                                                                          (%md-schema-repair
+                                                                                                           command
+                                                                                                           "Pass an existing Markdown file.")
+                                                                                                          :root
+                                                                                                          root)))
                                                                                                        (:unreadable
                                                                                                         (aitools.kernel.domain:flow-continue
                                                                                                          :on-error

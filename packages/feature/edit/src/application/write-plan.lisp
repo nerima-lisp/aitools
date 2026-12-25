@@ -127,8 +127,8 @@ selection itself, and a stale --expect-count would fail it again. Words after
   "The repairs of a write error CODE without its own. ARGV is the command as
 typed after the program name (or its canonical argv). ROOT is the global
 `--root` value, or NIL."
-  (let ((path (and path (aitools.protocol.domain:shell-quote path)))
-        (basename (and path (aitools.workspace.domain:path-basename path)))
+  (let ((missing-path path)
+        (path (and path (aitools.protocol.domain:shell-quote path)))
         (schema
          (repair "inspect-schema"
                  "Show this command's arguments and rules."
@@ -175,10 +175,7 @@ typed after the program name (or its canonical argv). ROOT is the global
                     "aitools transcode ~A --to utf-8"))
         ((string= code "input.not-found")
          (if path
-             (list
-              (repair "find"
-                      "Look for the path."
-                      (command-line (append (when root (list "--root" root)) (list "find" basename)))))
+             (aitools.protocol.domain:find-path-repairs missing-path (list schema) :root root)
              (list schema)))
         ((string= code "refusal.outside-workspace")
          (list

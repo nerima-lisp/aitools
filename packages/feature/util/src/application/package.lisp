@@ -2,7 +2,7 @@
 
 (defpackage #:aitools.util.application
   (:use #:cl)
-  (:import-from #:aitools.protocol.domain #:repair #:schema-repair)
+  (:import-from #:aitools.protocol.domain #:repair #:schema-repair #:find-path-repairs)
   (:export
    ;; input.lisp
    #:input-request

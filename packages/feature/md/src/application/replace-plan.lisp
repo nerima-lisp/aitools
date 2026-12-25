@@ -2,7 +2,7 @@
 
 (defun %md-section-write (boundaries path section replacement octets)
   (if (null octets)
-      (values nil nil "input.not-found" "Markdown file does not exist" nil "Pass an existing Markdown file.")
+      (values nil nil "input.not-found" "Markdown file does not exist" nil nil)
       (multiple-value-bind (document code message offset)
           (%md-parse-octets (cl-boundary-kit:boundary-context-require boundaries :md-parse-markdown) octets)
         (cond
@@ -33,7 +33,7 @@
          (state (aitools.store.application:view-path-kind view path)))
     (cond
       ((aitools.store.domain:entry-state-absent-p state)
-       (values nil nil "input.not-found" "Markdown file does not exist" nil "Pass an existing Markdown file."))
+       (values nil nil "input.not-found" "Markdown file does not exist" nil nil))
       ((not (eq (aitools.store.domain:entry-state-kind state) :file))
        (values nil nil "refusal.not-a-file" "Markdown target is not a regular file" nil "Pass a regular Markdown file."))
       (t
@@ -58,5 +58,5 @@
          :on-rejected code message
          :path (aitools.edit.application:context-path context)
          :diagnostics diagnostics
-         :repairs (%md-schema-repair "md replace" repair))
+         :repairs (and repair (%md-schema-repair "md replace" repair)))
         (aitools.kernel.domain:flow-continue :on-committed requests fields))))

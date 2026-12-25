@@ -39,6 +39,7 @@
    ;; envelope.lisp
    #:repair
    #:schema-repair
+   #:find-path-repairs
    ;; command-placement.lisp
    #:correspondence-name-p
    #:repairs-for-unknown-name

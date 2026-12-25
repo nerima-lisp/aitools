@@ -86,7 +86,9 @@
                               :on-error (lambda (reason path)
                                           (aitools.kernel.domain:flow-continue :on-error
                                            (if (eq reason :not-found) "input.not-found" "argument.invalid")
-                                           (format nil "Cannot scan ~A" path)))
+                                           (format nil "Cannot scan ~A" path)
+                                                         :repairs (when (eq reason :not-found)
+                                                                    (aitools.protocol.domain:find-path-repairs path nil :root root))))
                               :on-complete (lambda (source stopped)
                                              (declare (ignore source stopped))
                                              (if (and (eq unit :phrase) (> token-count 200000)) (aitools.kernel.domain:flow-continue :on-error "refusal.too-large" "The phrase search exceeds its token limit.") (aitools.kernel.domain:flow-continue :on-scanned (mapcan (function identity) (nreverse unit-chunks)) files (nreverse skipped))))
