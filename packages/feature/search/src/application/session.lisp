@@ -37,8 +37,8 @@
 ;;; Session setup
 
 (defun %now (boundaries)
-  (let ((clock (cl-boundary-kit:boundary-context-require boundaries :search-universal-now)))
-    (if clock (aitools.kernel.domain:universal-time-to-unix-seconds (funcall clock)) 0)))
+  (aitools.kernel.domain:universal-time-to-unix-seconds
+   (cl-boundary-kit:clock-now (cl-boundary-kit:boundary-context-require boundaries :clock))))
 
 ;;; Paths
 

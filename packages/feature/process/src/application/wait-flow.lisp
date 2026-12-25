@@ -27,9 +27,9 @@ ON-TIMEOUT with ELAPSED-MS once TIMEOUT-MS passes first. PROBE runs once
 more at the deadline, so a condition that becomes true exactly then counts.
 WAKE-AT-MS, when given, is an elapsed time the loop never sleeps past, for
 a condition known to turn true at that moment."
-  (let ((start (process-boundary-call boundaries :process-monotonic-ms)))
+  (let ((start (%monotonic-ms boundaries)))
     (loop
-      (let* ((elapsed (- (process-boundary-call boundaries :process-monotonic-ms) start))
+      (let* ((elapsed (- (%monotonic-ms boundaries) start))
              (result (funcall probe elapsed)))
         (cond
           (result
@@ -37,7 +37,7 @@ a condition known to turn true at that moment."
           ((>= elapsed timeout-ms)
            (return (aitools.kernel.domain:flow-continue :on-timeout elapsed)))
           (t
-           (process-boundary-call boundaries :process-sleep-ms (min poll-ms
+           (%sleep-ms boundaries (min poll-ms
                          (- timeout-ms elapsed)
                          (if (and wake-at-ms (> wake-at-ms elapsed))
                              (- wake-at-ms elapsed)

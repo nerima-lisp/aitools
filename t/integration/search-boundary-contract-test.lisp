@@ -64,14 +64,14 @@
   (it "registers every capability required by application flows"
     (let* ((required-keys (%search-required-boundary-keys))
            (expected-keys (list :workspace-host :search-text-context
-                                :open-store :search-universal-now
+                                :open-store :clock
                                 :search-read-stdin-octets))
            (workspace-host (cl-boundary-kit:make-boundary-context))
            (text-context
              (cl-boundary-kit:boundary-context-with (cl-boundary-kit:boundary-context-with (cl-boundary-kit:make-boundary-context) :text-call-with-chunks (function identity)) :text-read-sniffed (function identity)))
            (open-store (function identity))
            (boundaries
-             (aitools.search.composition::make-search-dependencies :stdin-reader (function aitools.text.infrastructure:read-stdin-octets) :workspace-host workspace-host
+             (aitools.search.composition::make-search-dependencies :clock (cl-boundary-kit:make-clock) :stdin-reader (function aitools.text.infrastructure:read-stdin-octets) :workspace-host workspace-host
               :text-source text-context
               :open-store open-store)))
       (expect required-keys :to-be-truthy)
@@ -95,8 +95,7 @@
       (expect (cl-boundary-kit:boundary-context-require
                boundaries :open-store)
               :to-equal open-store)
-      (dolist (key (list :open-store :search-universal-now
-                         :search-read-stdin-octets))
+      (dolist (key (list :open-store :search-read-stdin-octets))
         (expect (functionp
                  (cl-boundary-kit:boundary-context-require boundaries key))
                 :to-be t)))))

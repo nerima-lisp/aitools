@@ -3,14 +3,14 @@
 ;;; ------------------------------------------------------------- bg stop
 
 (defun %wait-for-exit (boundaries alive-p budget-ms)
-  (let ((start (process-boundary-call boundaries :process-monotonic-ms)))
+  (let ((start (%monotonic-ms boundaries)))
     (loop
       (unless (funcall alive-p)
         (return t))
-      (let ((elapsed (- (process-boundary-call boundaries :process-monotonic-ms) start)))
+      (let ((elapsed (- (%monotonic-ms boundaries) start)))
         (when (>= elapsed budget-ms)
           (return nil))
-        (process-boundary-call boundaries :process-sleep-ms (min +stop-poll-ms+ (- budget-ms elapsed)))))))
+        (%sleep-ms boundaries (min +stop-poll-ms+ (- budget-ms elapsed)))))))
 
 (defun %terminate-with-grace (boundaries alive-p send grace-ms)
   "Return the last signal sent. SEND handles its own safety checks."

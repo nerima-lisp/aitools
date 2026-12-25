@@ -115,15 +115,15 @@
       (expect (exit-wait-matches
                world
                (cl-boundary-kit:boundary-context-with
-                base :process-sleep-ms
-                (lambda (milliseconds)
+                base :sleeper
+                (make-millisecond-sleeper (lambda (milliseconds)
                   (incf (fake-world-clock world) milliseconds)
                   (setf (fake-file world path)
                         (aitools.process.domain:serialize-bg-record
                          (aitools.process.domain:copy-bg-record-with-stop-signal
                           (aitools.process.domain:parse-bg-record (fake-file world path) "bg-1")
                           9)))
-                  (%process-exit world 1001 nil))))
+                  (%process-exit world 1001 nil)))))
               :to-equal (list json-kit:+json-null+ 9))))
 
   (it "keeps waiting while the supervisor is still writing the exit file"
@@ -175,13 +175,13 @@
       (expect (exit-wait-matches
                world
                (cl-boundary-kit:boundary-context-with
-                (make-fake-process-boundaries world) :process-sleep-ms
-                (lambda (milliseconds)
+                (make-fake-process-boundaries world) :sleeper
+                (make-millisecond-sleeper (lambda (milliseconds)
                   (incf (fake-world-clock world) milliseconds)
                   (if text
                       (setf (fake-file world path) text)
                       (remhash (namestring path) (fake-world-files world)))
-                  (%process-exit world 1001 nil))))
+                  (%process-exit world 1001 nil)))))
               :to-equal (list json-kit:+json-null+ json-kit:+json-null+)))))
 
 (describe "aitools.process.application wait-request slot types"

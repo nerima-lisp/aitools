@@ -67,21 +67,19 @@ standard input afterwards: the production adapter reads descriptor 0 itself."
          (store (function identity))
          (source :source)
          (boundaries
-           (aitools.edit.composition::make-edit-dependencies :stdin-reader (function aitools.text.infrastructure:read-stdin-octets) :workspace-host host :open-store store :text-source source :ignored t)))
+           (aitools.edit.composition::make-edit-dependencies :clock (cl-boundary-kit:make-clock) :stdin-reader (function aitools.text.infrastructure:read-stdin-octets) :workspace-host host :open-store store :text-source source :ignored t)))
     (expect (cl-boundary-kit:boundary-context-require boundaries :workspace-host)
             :to-be host)
     (expect (cl-boundary-kit:boundary-context-require boundaries :open-store)
             :to-be store)
     (expect (cl-boundary-kit:boundary-context-require boundaries :text-source)
             :to-be source)
-    (dolist (key (list :edit-read-stdin-octets :edit-universal-now :edit-serialize-document))
+    (dolist (key (list :edit-read-stdin-octets :edit-serialize-document))
       (expect (functionp (cl-boundary-kit:boundary-context-require boundaries key))
               :to-be t))
-    (let ((now (aitools.edit.infrastructure:universal-now)))
-      (expect (<= 0 (- (get-universal-time)
-                       now)
-                 1)
-              :to-be t))))
+    (let ((now (cl-boundary-kit:clock-now
+                (cl-boundary-kit:boundary-context-require boundaries :clock))))
+      (expect (<= 0 (- (get-universal-time) now) 1) :to-be t))))
 
   (it "a write-only context requires only workspace and store capabilities"
   (let ((boundaries
@@ -93,7 +91,7 @@ standard input afterwards: the production adapter reads descriptor 0 itself."
     (expect (functionp (cl-boundary-kit:boundary-context-require
                         boundaries :open-store))
             :to-be t)
-    (dolist (key (list :text-source :edit-read-stdin-octets :edit-universal-now
+    (dolist (key (list :text-source :edit-read-stdin-octets :clock
                        :edit-serialize-document))
       (expect (cl-boundary-kit:boundary-context-present-p boundaries key)
               :to-be nil)))))

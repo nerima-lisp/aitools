@@ -188,7 +188,8 @@ fixed char arrays: 256 bytes each on Darwin, 65 on Linux."
              boundaries (car capability) (cdr capability))))
     boundaries))
 
-(defun make-production-env-boundaries (&key state-directory-function with-span workspace-root &allow-other-keys) "Return the binary env context; host access stays inside its capabilities."
+(defun make-production-env-boundaries (&key state-directory-function with-span workspace-root
+                                         (sleeper (cl-boundary-kit:make-sleeper)) &allow-other-keys) "Return the binary env context; host access stays inside its capabilities."
   (declare (ignore state-directory-function))
   (labels ((span-outcome (values)
              (case (first values)
@@ -203,6 +204,7 @@ fixed char arrays: 256 bytes each on Darwin, 65 on Linux."
                           :outcome-function (function span-outcome))
                  (%run-program program arguments :timeout timeout))))
     (make-env-boundaries :workspace-root workspace-root :clock (cl-boundary-kit:make-clock :now-fn (function %epoch-milliseconds))
+     :sleep-seconds (lambda (seconds) (cl-boundary-kit:sleeper-sleep sleeper seconds))
      :environment (cl-boundary-kit:make-environment)
      :filesystem (cl-boundary-kit:make-filesystem
                   :read-file-fn (function %read-file-to-end)

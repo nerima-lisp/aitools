@@ -106,7 +106,7 @@
                       (if (search "/unreadable.txt" path)
                           nil
                           (apply reader path args)))))
-             (boundaries (aitools.similarity.composition::make-similarity-dependencies :workspace-host host)))
+             (boundaries (aitools.similarity.composition::make-similarity-dependencies :clock (cl-boundary-kit:make-clock) :workspace-host host)))
         (aitools.similarity.application::%scan/k
          boundaries (list "unreadable.txt") root nil :sentence 1 nil nil nil nil nil
          :on-error (lambda (&rest args) (error "Unexpected scan error: ~S" args))

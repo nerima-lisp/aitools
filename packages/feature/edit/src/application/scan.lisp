@@ -46,7 +46,7 @@ mktemp area is writable, so it is not refused."
         (aitools.workspace.application:user-path-absolute host path))
       :current-time
       (lambda ()
-        (aitools.kernel.domain:universal-time-to-unix-seconds (funcall (cl-boundary-kit:boundary-context-require (command-env-boundaries env) :edit-universal-now))))
+        (aitools.kernel.domain:universal-time-to-unix-seconds (cl-boundary-kit:clock-now (cl-boundary-kit:boundary-context-require (command-env-boundaries env) :clock))))
       :language-predicate
       #'aitools.text.domain:language-path-predicate
       :language-names

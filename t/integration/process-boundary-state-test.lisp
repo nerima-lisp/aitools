@@ -104,7 +104,7 @@ directory) or 0600 after, so the temporary tree can always be deleted."
 
   (it "measures at least the requested duration with the monotonic clock"
     (let* ((boundaries (production-boundaries))
-           (before (call-capability boundaries :process-monotonic-ms)))
-      (call-capability boundaries :process-sleep-ms 30)
-      (expect (>= (- (call-capability boundaries :process-monotonic-ms) before) 30)
+           (before (aitools.process.application::%monotonic-ms boundaries)))
+      (aitools.process.application::%sleep-ms boundaries 30)
+      (expect (>= (- (aitools.process.application::%monotonic-ms boundaries) before) 30)
               :to-be t))))

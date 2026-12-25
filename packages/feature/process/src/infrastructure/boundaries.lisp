@@ -22,7 +22,10 @@
                                 (merge-pathnames "tmp/" (uiop:ensure-directory-pathname
                                                          (funcall state-directory-function))))))))
 
-(defun make-production-process-capabilities (&key state-directory-function workspace-host with-span &allow-other-keys)
+(defun make-production-process-capabilities (&key state-directory-function workspace-host with-span
+                                               (clock (cl-boundary-kit:make-clock))
+                                               (sleeper (cl-boundary-kit:make-sleeper))
+                                               &allow-other-keys)
   "Return production process, signal, time, and file capability entries."
   (labels ((span-outcome (values)
              (case (first values)
@@ -59,9 +62,8 @@
           #+linux (cons :process-pidfd-open (function %linux-pidfd-open))
           #+linux (cons :process-pidfd-send-signal (function %linux-pidfd-send-signal))
           (cons :process-tcp-connectable-p (function %tcp-connectable-p))
-          (cons :process-universal-time (function get-universal-time))
-          (cons :process-monotonic-ms (function %monotonic-ms))
-          (cons :process-sleep-ms (function %sleep-ms))
+          (cons :clock clock)
+          (cons :sleeper sleeper)
           (cons :workspace-host workspace-host)
           (cons :process-temporary-directory
                 (%temporary-directory-function state-directory-function)))))

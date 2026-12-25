@@ -1,7 +1,7 @@
 ;;;;
-;;;; Production adapters for the edit context's boundary capabilities: standard input as
-;;;; bytes, a file's modification time, the clock. The workspace host, the
-;;;; store constructor and the text source come from the composition root.
+;;;; Production adapters for the edit context's boundary capabilities. The
+;;;; workspace host, store constructor, text source, standard input and clock
+;;;; come from the composition root.
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (require :sb-posix))
 
@@ -10,5 +10,4 @@
 (defpackage #:aitools.edit.infrastructure
   (:use #:cl)
   (:export
-   #:universal-now
    #:serialize-document))

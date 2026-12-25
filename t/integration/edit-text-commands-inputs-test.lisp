@@ -180,8 +180,7 @@
       (put "new.txt" "v")
       (sb-posix:utimes (disk "old.txt") 1000 1000)
       (sb-posix:utimes (disk "new.txt") 99000 99000)
-      (cl-weave:with-mocked-functions
-          (((symbol-function 'aitools.edit.infrastructure:universal-now) (lambda () (encode-universal-time 40 46 3 2 1 1970 0))))
+      (let ((clock (cl-boundary-kit:make-fake-clock :start (encode-universal-time 40 46 3 2 1 1970 0))))
         (let ((*boundaries* (make-edit-test-boundaries
                         :workspace-host
                         (cl-boundary-kit:boundary-context-require *boundaries* :workspace-host)
@@ -189,8 +188,7 @@
                         (cl-boundary-kit:boundary-context-require *boundaries* :open-store)
                         :text-source
                         (cl-boundary-kit:boundary-context-require *boundaries* :text-source)
-                        :edit-universal-now
-                        (symbol-function 'aitools.edit.infrastructure:universal-now))))
+                        :clock clock)))
           (expect (run "replace" '("v" "w") :newer "1h" :expect-count "1") :to-be :ok)
           (expect (text "old.txt") :to-equal "v")
           (expect (text "new.txt") :to-equal "w"))))))

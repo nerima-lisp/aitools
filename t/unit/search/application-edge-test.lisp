@@ -7,7 +7,7 @@
              :workspace-host nil
              :search-text-context nil
              :open-store nil
-             :search-universal-now nil
+             :clock nil
              :search-read-stdin-octets nil)))
       (dolist (flow (list #'code-outline/k #'code-defs/k #'code-refs/k))
         (multiple-value-bind (kind fields) (run-flow flow boundaries)

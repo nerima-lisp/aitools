@@ -154,7 +154,7 @@ LOG-PATH), or NIL when every attempt lost a race."
                  :argv (aitools.protocol.domain:redact-secret-sequence argv)
                  :pid pid
                  :started (aitools.process.domain:format-utc-timestamp
-                           (process-boundary-call boundaries :process-universal-time)))))
+                           (%universal-now boundaries)))))
     (handler-case
         (process-boundary-call boundaries :process-replace-file (%bg-path directory (aitools.process.domain:bg-record-file-name id))
                  (aitools.process.domain:serialize-bg-record record))

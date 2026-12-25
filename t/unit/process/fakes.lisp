@@ -175,13 +175,12 @@ that outlived the leader and only SIGKILL removes."
      :process-signal-process #'missing-capability
      :process-tcp-connectable-p
      (lambda (port) (member port (fake-world-open-ports world)))
-     :process-universal-time
-     (lambda () (encode-universal-time 0 0 0 26 9 2026 0))
-     :process-monotonic-ms (lambda () (fake-world-clock world))
-     :process-sleep-ms
-     (lambda (milliseconds)
-       (incf (fake-world-clock world) milliseconds)
-       (%materialize-scheduled world))
+     :clock (make-millisecond-clock (lambda () (fake-world-clock world)))
+     :sleeper
+     (make-millisecond-sleeper
+      (lambda (milliseconds)
+        (incf (fake-world-clock world) milliseconds)
+        (%materialize-scheduled world)))
      :workspace-host nil
      :process-temporary-directory (constantly nil))))
 

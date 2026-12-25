@@ -36,9 +36,8 @@
                                                :process-safe-target-p
                                                :process-signal-process
                                                :process-tcp-connectable-p
-                                               :process-universal-time
-                                               :process-monotonic-ms
-                                               :process-sleep-ms
+                                               :clock
+                                               :sleeper
                                                :workspace-host
                                                :process-temporary-directory)))
                      (boundaries
@@ -50,9 +49,13 @@
                                 (cl-boundary-kit:boundary-context-require
                                  boundaries
                                  key)))
-                           (unless (eq key :workspace-host)
-                             (expect (functionp capability) :to-be t))
+                           (case key
+                             (:workspace-host)
+                             ((:clock :sleeper)
+                              (expect (typep capability (find-class (find-symbol (symbol-name key) :cl-boundary-kit)))
+                                      :to-be t))
+                             (t (expect (functionp capability) :to-be t)))
                            key))
                        keys)))
-                (expect (length keys) :to-be 23)
+                (expect (length keys) :to-be 22)
                 (expect provided :to-equal keys))))

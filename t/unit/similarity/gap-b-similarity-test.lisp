@@ -28,7 +28,7 @@
        (concatenate 'string root "/big.txt")
        (format nil "~{~A~^ ~}" (make-list 200001 :initial-element "word")))
       (let ((boundaries
-              (aitools.similarity.composition::make-similarity-dependencies
+              (aitools.similarity.composition::make-similarity-dependencies :clock (cl-boundary-kit:make-clock)
                :workspace-host (aitools.workspace.infrastructure:make-host-workspace-boundaries)))
             (outcome nil))
         (aitools.similarity.application::%scan/k
@@ -48,7 +48,7 @@
       (aitools.test.support:write-text
        (concatenate 'string root "/a.txt") "alpha beta gamma")
       (let ((boundaries
-              (aitools.similarity.composition::make-similarity-dependencies
+              (aitools.similarity.composition::make-similarity-dependencies :clock (cl-boundary-kit:make-clock)
                :workspace-host (aitools.workspace.infrastructure:make-host-workspace-boundaries))))
         (cl-weave:with-mocked-functions
             (((symbol-function 'aitools.similarity.domain:extract-scan-units)
@@ -81,7 +81,7 @@
                       (declare (ignore arguments))
                       (error "injected read failure"))))
              (boundaries
-               (aitools.similarity.composition::make-similarity-dependencies
+               (aitools.similarity.composition::make-similarity-dependencies :clock (cl-boundary-kit:make-clock)
                 :workspace-host host))
              (message
                (handler-case

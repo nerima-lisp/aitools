@@ -179,7 +179,7 @@ tool creates would be a privilege-escalation surface)."
 
 (define-write-command "touch"
                       (boundaries env positionals options &key on-plan on-error)
-                      (let* ((now (aitools.kernel.domain:universal-time-to-unix-seconds (funcall (cl-boundary-kit:boundary-context-require boundaries :edit-universal-now))))
+                      (let* ((now (aitools.kernel.domain:universal-time-to-unix-seconds (cl-boundary-kit:clock-now (cl-boundary-kit:boundary-context-require boundaries :clock))))
                              (mtime
                               (if (getf options :mtime)
                                   (parse-mtime (getf options :mtime))

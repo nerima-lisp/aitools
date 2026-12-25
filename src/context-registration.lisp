@@ -10,7 +10,7 @@
 
 (defun %context-dependency-arguments ()
   "Shared keyword arguments used to build each feature context's runtime dependencies."
-  (list :workspace-root (function aitools.workspace.infrastructure:workspace-marker-root) :state-directory-function (function current-state-directory) :workspace-host (%invocation-workspace-host) :text-source (aitools.text.infrastructure:make-host-text-source) :open-store (function %open-invocation-store) :stdin-reader (function aitools.text.infrastructure:read-stdin-octets) :md-parse-markdown (function aitools.md.domain:parse-md-source) :md-splice-section (function aitools.md.domain:splice-section-bytes) :with-span (function %call-with-port-span)))
+  (list :workspace-root (function aitools.workspace.infrastructure:workspace-marker-root) :state-directory-function (function current-state-directory) :workspace-host (%invocation-workspace-host) :text-source (aitools.text.infrastructure:make-host-text-source) :open-store (function %open-invocation-store) :stdin-reader (function aitools.text.infrastructure:read-stdin-octets) :md-parse-markdown (function aitools.md.domain:parse-md-source) :md-splice-section (function aitools.md.domain:splice-section-bytes) :with-span (function %call-with-port-span) :clock (cl-boundary-kit:make-clock) :sleeper (cl-boundary-kit:make-sleeper)))
 
 (defun %call-with-port-span (kind name operation arguments &key outcome-function)
   (if *trace-session*

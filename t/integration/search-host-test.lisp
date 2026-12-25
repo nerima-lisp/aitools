@@ -16,7 +16,7 @@
                                                 (concatenate 'string directory "/"))))))
 
 (defun %host-boundaries (root &key open-store)
-  (aitools.search.composition::make-search-dependencies :stdin-reader (function aitools.text.infrastructure:read-stdin-octets) :workspace-host
+  (aitools.search.composition::make-search-dependencies :clock (cl-boundary-kit:make-clock) :stdin-reader (function aitools.text.infrastructure:read-stdin-octets) :workspace-host
    (aitools.workspace.infrastructure:make-host-workspace-boundaries
     :getenv (constantly nil)
     :home-directory (constantly "/nonexistent-home")
@@ -207,7 +207,7 @@
 
 (defun %production-stdin (limit)
   "The outcome of the production :SEARCH-READ-STDIN-OCTETS reader with LIMIT."
-  (let* ((boundaries (aitools.search.composition::make-search-dependencies :stdin-reader (function aitools.text.infrastructure:read-stdin-octets)))
+  (let* ((boundaries (aitools.search.composition::make-search-dependencies :clock (cl-boundary-kit:make-clock) :stdin-reader (function aitools.text.infrastructure:read-stdin-octets)))
          (reader
            (cl-boundary-kit:boundary-context-require
             boundaries :search-read-stdin-octets))
@@ -237,10 +237,9 @@
 
   (it "provides raw universal time from its production clock"
     (let* ((boundaries
-             (aitools.search.composition::make-search-dependencies :stdin-reader (function aitools.text.infrastructure:read-stdin-octets)))
+             (aitools.search.composition::make-search-dependencies :clock (cl-boundary-kit:make-clock) :stdin-reader (function aitools.text.infrastructure:read-stdin-octets)))
            (now
-             (funcall
-              (cl-boundary-kit:boundary-context-require
-               boundaries :search-universal-now)))
+             (cl-boundary-kit:clock-now
+              (cl-boundary-kit:boundary-context-require boundaries :clock)))
            (expected (get-universal-time)))
       (expect (<= (abs (- now expected)) 2) :to-be t))))

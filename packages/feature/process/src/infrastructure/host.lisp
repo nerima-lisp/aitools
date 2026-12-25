@@ -201,25 +201,3 @@ is not guaranteed to have run by then."
                         (setf (aref loopback 15) 1)
                         loopback)
                       port)))
-
-;;; ---------------------------------------------------------------- clock
-
-(defun %internal-time-to-ms (ticks)
-  (/ (* 1000 ticks) internal-time-units-per-second))
-
-(defun %monotonic-ms ()
-  (%internal-time-to-ms (get-internal-real-time)))
-
-(defun %sleep-for-at-least-ms (milliseconds monotonic-ms sleep-ms)
-  (let ((start (funcall monotonic-ms)))
-    (funcall sleep-ms milliseconds)
-    ;; Recheck because sleep can return before the requested interval elapses.
-    (loop for remaining = (- milliseconds (- (funcall monotonic-ms) start))
-          while (> remaining 0)
-          do (funcall sleep-ms remaining))))
-
-(defun %sleep-ms (milliseconds)
-  (%sleep-for-at-least-ms
-   milliseconds
-   (function %monotonic-ms)
-   (function (lambda (remaining) (sleep (/ remaining 1000))))))

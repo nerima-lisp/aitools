@@ -16,8 +16,8 @@
                  (lambda (limit)
                    (declare (ignore limit))
                    (values :unknown nil))
-                 :edit-universal-now
-                 (cl-boundary-kit:boundary-context-require *boundaries* :edit-universal-now))))
+                 :clock
+                 (cl-boundary-kit:boundary-context-require *boundaries* :clock))))
           (let ((failure
                   (handler-case
                       (progn (run "edit" (list "a.txt") :stdin t) nil)

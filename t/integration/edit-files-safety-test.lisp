@@ -72,7 +72,7 @@
               root *home* :temporary (%temporary-area-p root)))
            :text-source (cl-boundary-kit:boundary-context-require *boundaries* :text-source)
            :edit-read-stdin-octets (cl-boundary-kit:boundary-context-require *boundaries* :edit-read-stdin-octets)
-           :edit-universal-now (function aitools.edit.infrastructure:universal-now))))
+           :clock (cl-boundary-kit:make-clock))))
     (funcall function)))
 
 (describe "aitools mktemp against a racing mktemp area"
@@ -147,7 +147,7 @@
                        :open-store #'open-store
                        :text-source (cl-boundary-kit:boundary-context-require *boundaries* :text-source)
                        :edit-read-stdin-octets (cl-boundary-kit:boundary-context-require *boundaries* :edit-read-stdin-octets)
-                       :edit-universal-now #'aitools.edit.infrastructure:universal-now))
+                       :clock (cl-boundary-kit:make-clock)))
              (before (snapshot)))
         (expect (run "rm" '("ordinary") :recursive t :dry-run t) :to-be :ok)
         (with-error (code) (run "rm" '("fixture-home") :recursive t :expect-count "2")

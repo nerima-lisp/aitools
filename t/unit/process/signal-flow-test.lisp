@@ -40,8 +40,8 @@
                             (unless (and ignore-term (= number 15))
                               (remhash pid table))
                             t)))
-      :process-monotonic-ms (lambda () clock)
-      :process-sleep-ms (lambda (milliseconds) (incf clock milliseconds)))
+      :clock (make-millisecond-clock (lambda () clock))
+      :sleeper (make-millisecond-sleeper (lambda (milliseconds) (incf clock milliseconds))))
      (lambda () (reverse sent))
      (lambda () clock))))
 
@@ -205,8 +205,12 @@
            (start-tick (1- units))
            (delta-ticks (1- (floor (* 3/10 units))))
            (end-tick (+ start-tick delta-ticks))
-           (elapsed-ms (- (aitools.process.infrastructure::%internal-time-to-ms end-tick)
-                          (aitools.process.infrastructure::%internal-time-to-ms start-tick))))
+           (elapsed-ms
+             (flet ((milliseconds (tick)
+                      (aitools.process.application::%monotonic-ms
+                       (cl-boundary-kit:make-boundary-context
+                        :clock (cl-boundary-kit:make-fake-clock :start tick)))))
+               (- (milliseconds end-tick) (milliseconds start-tick)))))
       (expect (= elapsed-ms (/ (* 1000 delta-ticks) units)) :to-be t)
       (expect (< elapsed-ms 300) :to-be t)))
   (it "uses the host's SIGUSR numbers"

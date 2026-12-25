@@ -19,3 +19,19 @@
 (defmacro process-boundary-call (boundaries key &rest arguments)
   `(funcall (cl-boundary-kit:boundary-context-require ,boundaries ,key)
             ,@arguments))
+
+(defun %universal-now (boundaries)
+  (cl-boundary-kit:clock-now (cl-boundary-kit:boundary-context-require boundaries :clock)))
+
+(defun %monotonic-ms (boundaries)
+  (/ (* 1000 (cl-boundary-kit:clock-monotonic
+              (cl-boundary-kit:boundary-context-require boundaries :clock)))
+     internal-time-units-per-second))
+
+(defun %sleep-ms (boundaries milliseconds)
+  "Sleep until at least MILLISECONDS have passed on the monotonic clock."
+  (let ((sleeper (cl-boundary-kit:boundary-context-require boundaries :sleeper))
+        (start (%monotonic-ms boundaries)))
+    (loop for remaining = (- milliseconds (- (%monotonic-ms boundaries) start))
+          while (plusp remaining)
+          do (cl-boundary-kit:sleeper-sleep sleeper (/ remaining 1000)))))

@@ -1,6 +1,7 @@
 (in-package #:aitools.edit.composition)
 
-(defun make-edit-dependencies (&key workspace-host open-store text-source stdin-reader &allow-other-keys)
+(defun make-edit-dependencies (&key workspace-host open-store text-source stdin-reader
+                                    clock &allow-other-keys)
   (let ((boundaries (cl-boundary-kit:make-boundary-context)))
     (dolist (capability
              (list (cons :workspace-host workspace-host)
@@ -8,8 +9,7 @@
                    (cons :text-source text-source)
                    (cons :edit-read-stdin-octets
                          stdin-reader)
-                   (cons :edit-universal-now
-                         (function aitools.edit.infrastructure:universal-now))
+                   (cons :clock clock)
                    (cons :edit-serialize-document
                          (function aitools.edit.infrastructure:serialize-document))))
       (setf boundaries

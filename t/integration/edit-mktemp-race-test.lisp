@@ -28,7 +28,7 @@
             :text-source (cl-boundary-kit:boundary-context-require boundaries :text-source)
             :edit-read-stdin-octets
             (cl-boundary-kit:boundary-context-require boundaries :edit-read-stdin-octets)
-            :edit-universal-now (cl-boundary-kit:boundary-context-require boundaries :edit-universal-now)
+            :clock (cl-boundary-kit:boundary-context-require boundaries :clock)
             :edit-serialize-document
             (cl-boundary-kit:boundary-context-require boundaries :edit-serialize-document))))
     (funcall function)))

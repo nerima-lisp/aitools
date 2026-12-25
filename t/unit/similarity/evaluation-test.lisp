@@ -82,7 +82,7 @@
        (concatenate 'string root "/a.txt") "alpha bravo charlie delta echo foxtrot golf hotel india")
       (aitools.test.support:write-text
        (concatenate 'string root "/b.txt") "alpha bravo charlie delta echo foxtrot golf hotel juliet")
-      (let ((boundaries (aitools.similarity.composition::make-similarity-dependencies
+      (let ((boundaries (aitools.similarity.composition::make-similarity-dependencies :clock (cl-boundary-kit:make-clock)
                          :workspace-host (aitools.workspace.infrastructure:make-host-workspace-boundaries))))
         (dolist (flow (list #'aitools.similarity.application:similar-pairs/k
                             #'aitools.similarity.application:similar-phrases/k
@@ -124,7 +124,7 @@
       (aitools.test.support:write-text
        (concatenate 'string root "/b.txt")
        (format nil "Alpha bravo charlie delta echo foxtrot golf hotel juliet. Red orange yellow green blue indigo violet bright night.~%~%short."))
-      (let ((boundaries (aitools.similarity.composition::make-similarity-dependencies
+      (let ((boundaries (aitools.similarity.composition::make-similarity-dependencies :clock (cl-boundary-kit:make-clock)
                          :workspace-host (aitools.workspace.infrastructure:make-host-workspace-boundaries))))
         (flet ((pairs (&rest options)
                  (apply #'aitools.similarity.application:similar-pairs/k boundaries

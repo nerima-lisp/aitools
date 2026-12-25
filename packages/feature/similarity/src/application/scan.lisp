@@ -47,7 +47,7 @@
                    host
                    :path-absolute (lambda (path) (aitools.workspace.application:user-path-absolute host path))
                    :current-time (lambda () (aitools.kernel.domain:universal-time-to-unix-seconds
-                                             (funcall (cl-boundary-kit:boundary-context-require boundaries :similarity-universal-now))))
+                                             (cl-boundary-kit:clock-now (cl-boundary-kit:boundary-context-require boundaries :clock))))
                    :language-predicate #'aitools.text.domain:language-path-predicate
                    :language-names (aitools.text.domain:language-names)
                    :glob glob :lang lang :no-ignore no-ignore :skip-larger-than skip-larger-than :newer newer

@@ -32,7 +32,7 @@
                :text-source (aitools.text.infrastructure:make-host-text-source)
                :edit-read-stdin-octets
                (symbol-function (quote aitools.text.infrastructure:read-stdin-octets))
-               :edit-universal-now (function aitools.edit.infrastructure:universal-now)
+               :clock (cl-boundary-kit:make-clock)
                :edit-serialize-document (function aitools.edit.infrastructure::serialize-document)))))
        (funcall function)))
    :chdir t))

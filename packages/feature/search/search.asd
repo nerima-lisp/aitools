@@ -20,9 +20,7 @@
                  (:file "search-command-line") (:file "search-worker")
                  (:file "search-run") (:file "search-flow")
                  (:file "find-flow") (:file "code-flow")
-                 (:file "overview-flow")))
-   (:module "infrastructure" :serial t
-    :components ((:file "package") (:file "boundaries")))))
+                 (:file "overview-flow")))))
 (defsystem "aitools/feature/search/presentation"
   :description "Search and find CLI commands."
   :depends-on ("aitools/cli/foundation" "aitools/feature/search" "cl-cli")

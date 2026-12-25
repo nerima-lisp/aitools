@@ -143,3 +143,22 @@
         (expect (aitools/cli::%batch-insert-output-args
                  nil '("grp" "--x=1" "leaf") '(:no-diff t))
                 :to-equal '("grp" "--x=1" "leaf" "--no-diff"))))))
+
+(describe "aitools CLI shared clock and sleeper"
+  (it "gives one clock and sleeper to the contexts, and keeps env time in milliseconds"
+    (let* ((arguments (aitools/cli::%context-dependency-arguments))
+           (clock (getf arguments :clock))
+           (sleeper (getf arguments :sleeper)))
+      (flet ((capability (constructor key)
+               (cl-boundary-kit:boundary-context-require (apply constructor arguments) key)))
+        (dolist (constructor (list #'aitools.edit.composition::make-edit-dependencies
+                                   #'aitools.search.composition::make-search-dependencies
+                                   #'aitools.similarity.composition::make-similarity-dependencies
+                                   #'aitools.process.composition::make-process-dependencies))
+          (expect (eq (capability constructor :clock) clock) :to-be t))
+        (expect (eq (capability #'aitools.process.composition::make-process-dependencies :sleeper) sleeper)
+                :to-be t)
+        (expect (> (cl-boundary-kit:clock-now
+                    (capability #'aitools.env.composition::make-env-dependencies :env-clock))
+                   (* 1000 1000000000))
+                :to-be t)))))

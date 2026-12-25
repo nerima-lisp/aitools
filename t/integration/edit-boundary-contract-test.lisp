@@ -16,7 +16,7 @@
     (append
      (when (and (eq (first form) (quote cl-boundary-kit:boundary-context-require))
                 (keywordp (third form))
-                (or (search "EDIT-" (symbol-name (third form))) (member (third form) (quote (:workspace-host :open-store :text-source)))))
+                (or (search "EDIT-" (symbol-name (third form))) (member (third form) (quote (:clock :workspace-host :open-store :text-source)))))
        (list (third form)))
      (%edit-boundary-keys-in-form (car form))
      (%edit-boundary-keys-in-form (cdr form)))))
@@ -57,12 +57,12 @@
     (let* ((required-keys (%edit-required-boundary-keys))
            (expected-keys
              (list :workspace-host :open-store :text-source
-                   :edit-read-stdin-octets :edit-universal-now :edit-serialize-document))
+                   :edit-read-stdin-octets :clock :edit-serialize-document))
            (workspace-host (aitools.workspace.infrastructure:make-host-workspace-boundaries))
            (text-source (aitools.text.infrastructure:make-host-text-source))
            (open-store (function identity))
            (boundaries
-             (aitools.edit.composition::make-edit-dependencies :stdin-reader (function aitools.text.infrastructure:read-stdin-octets) :workspace-host workspace-host
+             (aitools.edit.composition::make-edit-dependencies :clock (cl-boundary-kit:make-clock) :stdin-reader (function aitools.text.infrastructure:read-stdin-octets) :workspace-host workspace-host
               :open-store open-store
               :text-source text-source)))
       (expect required-keys :to-be-truthy)
