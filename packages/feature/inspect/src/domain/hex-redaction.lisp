@@ -63,14 +63,35 @@ private key, well past the longest key in use.")
                          0))
         finally (return (= run length))))
 
-(defun key-text-in-p (octets)
-  "True when a line of OCTETS can be, or hold, body text of a PEM private key.
-Octets cut out of a file may start inside a quoted string, so a long run of
-base64 is enough."
+(defun %code-unit-octets (octets start end high)
+  "The 16-bit code units of OCTETS[START,END), whose byte HIGH (0 or 1) is the
+high one, as one octet each; a unit over #xFF becomes #xFF."
+  (let ((units (make-array (floor (- end start) 2) :element-type '(unsigned-byte 8))))
+    (dotimes (index (length units) units)
+      (let ((at (+ start (* 2 index))))
+        (setf (aref units index)
+              (if (zerop (aref octets (+ at high))) (aref octets (+ at (- 1 high))) #xFF))))))
+
+(defparameter *code-unit-readings* '((0 0) (0 1) (1 0) (1 1))
+  "The (PHASE HIGH) ways to read octets as UTF-16: from an even or an odd offset,
+the high byte of a unit being its first or its second.")
+
+(defun %key-text-lines-p (octets)
+  "KEY-TEXT-IN-P for text of one byte per ASCII character."
   (loop for (start . end) in (%line-ranges octets 0 (length octets))
         for line = (%latin1-line octets start end)
           thereis (or (aitools.protocol.domain:pem-body-line-p line)
                       (%base64-run-p line 40))))
+
+(defun key-text-in-p (octets)
+  "True when a line of OCTETS can be, or hold, body text of a PEM private key,
+in UTF-16 as well when OCTETS hold a NUL byte. Octets cut out of a file may start
+inside a quoted string, so a long run of base64 is enough."
+  (or (%key-text-lines-p octets)
+      (and (find 0 octets)
+           (loop for (phase high) in *code-unit-readings*
+                   thereis (%key-text-lines-p
+                            (%code-unit-octets octets phase (length octets) high))))))
 
 (defun %redact-octet-lines (octets start end)
   "REDACT-HEX-OCTETS for text of one byte per ASCII character."
@@ -99,15 +120,6 @@ base64 is enough."
                        (fill copy +hex-mask-byte+
                              :start (+ line-start span-start) :end (+ line-start span-end))))))
       (values (or copy octets) (+ total (length blocks))))))
-
-(defun %code-unit-octets (octets start end high)
-  "The 16-bit code units of OCTETS[START,END), whose byte HIGH (0 or 1) is the
-high one, as one octet each; a unit over #xFF becomes #xFF."
-  (let ((units (make-array (floor (- end start) 2) :element-type '(unsigned-byte 8))))
-    (dotimes (index (length units) units)
-      (let ((at (+ start (* 2 index))))
-        (setf (aref units index)
-              (if (zerop (aref octets (+ at high))) (aref octets (+ at (- 1 high))) #xFF))))))
 
 (defun %redact-code-units (octets masked start end from limit high)
   "Overwrite in MASKED, a copy of OCTETS, the secrets that the code units of
@@ -140,7 +152,7 @@ COUNT takes the largest number found in one."
           (limit (min (length octets) (+ end (* 2 +hex-key-context+)))))
       (if (find 0 octets :start low :end limit)
           (let* ((copy (copy-seq masked))
-                 (wide-count (loop for (phase high) in '((0 0) (0 1) (1 0) (1 1))
+                 (wide-count (loop for (phase high) in *code-unit-readings*
                                    maximize (%redact-code-units octets copy start end
                                                                 (+ low phase) limit high))))
             (values (if (plusp wide-count) copy masked) (+ count wide-count)))

@@ -109,6 +109,22 @@
             (expect (remove-if (lambda (char) (find char (format nil "*~%"))) (hex-view-text envelope))
                     :to-equal ""))))))
 
+  (cl-weave:it-each ((:utf-16le "12000:12100") (:utf-16le "12001:12101")
+                     (:utf-16be "12000:12100") (:utf-16be "12001:12101"))
+      "masks the body of a long ~A key at bytes ~A, far from its marker lines"
+      (encoding bytes)
+    (aitools.test.support:with-workspace (workspace state)
+      (declare (ignore state))
+      (dolist (end '(t nil))
+        (let ((file (write-bytes (inspect-test-path workspace "k.txt")
+                                 (sb-ext:string-to-octets (long-key-text 600 end) :external-format encoding))))
+          (multiple-value-bind (code envelope)
+              (run-aitools "--root" workspace "read" file "--as" "hex" "--bytes" bytes)
+            (expect code :to-be 0)
+            (expect (remove-if (lambda (char) (find char (format nil "*~%~C" (code-char 0))))
+                               (hex-view-text envelope))
+                    :to-equal ""))))))
+
   (it "masks the body of a long key written as strings on one line"
     (aitools.test.support:with-workspace (workspace state)
       (declare (ignore state))
