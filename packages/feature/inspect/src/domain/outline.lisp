@@ -27,17 +27,20 @@ startup does no regex work.")
 (defun %blank-line-p (line)
   (every (lambda (char) (member char '(#\Space #\Tab #\Return))) line))
 
+(defun %line-indentation (line)
+  (indentation-width line 0 (length line)))
+
 (defun %indent-end (lines strings start)
   "Last line of the block opened at START: up to the line before the next
 non-blank line indented no deeper than START, trailing blank lines left out.
 STRINGS marks the lines of LINES that begin inside a triple-quoted string."
-  (let ((indent (indentation-width (svref lines start)))
+  (let ((indent (%line-indentation (svref lines start)))
         (last start))
     (loop for index from (1+ start) below (length lines)
           for line = (svref lines index)
           do (cond ((aref strings index) (setf last index))
                    ((not (%blank-line-p line))
-                    (when (<= (indentation-width line) indent) (return))
+                    (when (<= (%line-indentation line) indent) (return))
                     (setf last index))))
     last))
 
