@@ -6,8 +6,9 @@
 ;;;; the CPS audit in docs/src/reference/architecture.org), bounded by a cap on
 ;;;; the table's cell count -- the same shape paredit-cli's diff.rs uses to
 ;;;; keep a diff over an unrelated pair of large files cheap: past the limit,
-;;;; GENERATE-DIFF-HUNKS falls back to one hunk that replaces the whole file
-;;;; instead of allocating an unbounded table.
+;;;; a greedy search whose memory follows the number of edits takes over, and
+;;;; a pair with too many edits for it becomes one hunk that replaces
+;;;; everything between the shared first and last lines.
 ;;;;
 ;;;; Parsing and applying a diff are in unified-diff-patch.lisp.
 (in-package #:aitools.kernel.domain)
@@ -142,8 +143,6 @@ own default. FINAL-NEWLINE-A/-B (default true) mark the last DIFF-LINE that
 touches the corresponding file's true last line with NO-NEWLINE when false."
   (let* ((a (coerce lines-a 'simple-vector)) (b (coerce lines-b 'simple-vector))
          (script (%edit-script a b max-cells)))
-    (when (eq script :replace-all)
-      (setf script (list (%make-edit-op :delete (length a)) (%make-edit-op :insert (length b)))))
     (let ((blocks (%script-blocks (%script-regions script))))
       (if (notany (lambda (block) (eq (first block) :change)) blocks)
           nil

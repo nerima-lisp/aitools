@@ -130,6 +130,7 @@
                    (:file "inspect-cli-commands-test")
                    (:file "inspect-yaml-toml-read-test")
                    (:file "inspect-cli-store-test")
+                   (:file "inspect-cli-op-diff-test")
                    (:file "inspect-archive-tx-limit-test")))
      (:module "inspect-coverage-edge-tests" :pathname "unit/inspect/" :serial t
       :components ((:file "application-read-edge-test")
