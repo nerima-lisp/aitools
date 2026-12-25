@@ -68,12 +68,12 @@
          (addresses (%resolve-addresses resolver current-uri deadline)))
     (unless addresses
       (%raise-net-error "environment.io" "The request host did not resolve."))
-    (let ((public-origin-p (some (function %public-address-p) addresses))
+    (let ((public-origin-p (some (function public-address-p) addresses))
           (redirect-count 0))
       ;; Do not fall back to a private answer when the initial hostname is public.
       (when public-origin-p
         (setf addresses
-              (remove-if-not (function %public-address-p) addresses)))
+              (remove-if-not (function public-address-p) addresses)))
       (loop
        for response = (%send-http-request send-function method current-uri addresses deadline)
        for target = (%redirect-target current-uri response)
@@ -85,7 +85,7 @@
          (unless next-addresses
            (return (%response-plist response current-uri)))
          (when (and public-origin-p
-                    (not (every (function %public-address-p) next-addresses)))
+                    (not (every (function public-address-p) next-addresses)))
            (return (%response-plist response current-uri)))
          (setf current-uri target
                addresses next-addresses)

@@ -193,12 +193,12 @@
     (let ((address4 (make-net-address :type "A" :value "host" :family :inet :octets ipv4))
           (address6 (make-net-address :type "AAAA" :value "host" :family :inet6 :octets ipv6))
           (mismatch (make-net-address :type "AAAA" :value "host" :family :inet :octets ipv4)))
-      (expect (aitools.net.infrastructure::%valid-net-address-p address4) :to-be t)
-      (expect (aitools.net.infrastructure::%valid-net-address-p address6) :to-be t)
-      (expect (aitools.net.infrastructure::%valid-net-address-p mismatch) :to-be nil)
-      (expect (aitools.net.infrastructure::%public-address-p address4)
+      (expect (aitools.net.domain:valid-net-address-p address4) :to-be t)
+      (expect (aitools.net.domain:valid-net-address-p address6) :to-be t)
+      (expect (aitools.net.domain:valid-net-address-p mismatch) :to-be nil)
+      (expect (aitools.net.domain:public-address-p address4)
               :to-be (aitools.net.domain:public-ipv4-p ipv4))
-      (expect (aitools.net.infrastructure::%public-address-p address6)
+      (expect (aitools.net.domain:public-address-p address6)
               :to-be (aitools.net.domain:public-ipv6-p ipv6))))
   (it "checks valid, empty, and malformed resolver answers"
     (let ((address (make-net-address :type "A" :value "8.0.0.1"

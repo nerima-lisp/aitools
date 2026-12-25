@@ -19,7 +19,7 @@
          (lambda () (aitools.net.infrastructure::%request-deadline 1d0))))
        :to-equal "argument.invalid")))
   (it "rejects absent addresses and expired resolver calls"
-    (expect (aitools.net.infrastructure::%valid-net-address-p nil) :to-be nil)
+    (expect (aitools.net.domain:valid-net-address-p nil) :to-be nil)
     (let ((uri (http-kit:parse-http-uri "https://origin.test/"))
           (resolver-called nil))
       (let ((failure (http-test-error
@@ -36,13 +36,13 @@
       ((octets (cl-weave:gen-vector (cl-weave:gen-integer :min 0 :max 255)
                                     :min-length 4 :max-length 4)))
     (let ((address (make-net-address :type "A" :value "host" :family :inet :octets octets)))
-      (expect (aitools.net.infrastructure::%valid-net-address-p address) :to-be t)
+      (expect (aitools.net.domain:valid-net-address-p address) :to-be t)
       (expect (equalp (net-address-octets address) octets) :to-be t)))
   (cl-weave:it-property "accepts generated IPv6 net-addresses"
       ((octets (cl-weave:gen-vector (cl-weave:gen-integer :min 0 :max 255)
                                     :min-length 16 :max-length 16)))
     (let ((address (make-net-address :type "AAAA" :value "host" :family :inet6 :octets octets)))
-      (expect (aitools.net.infrastructure::%valid-net-address-p address) :to-be t)
+      (expect (aitools.net.domain:valid-net-address-p address) :to-be t)
       (expect (equalp (net-address-octets address) octets) :to-be t)))
 
   (it "checks net-address family, type, and octet boundaries"
@@ -55,7 +55,7 @@
                         (list :unknown "AAAA" #() nil)
                         (list :inet6 "AAAA" (make-array 16 :initial-element 1) t)))
       (destructuring-bind (family type octets valid) case
-        (expect (aitools.net.infrastructure::%valid-net-address-p
+        (expect (aitools.net.domain:valid-net-address-p
                  (make-net-address :type type :value "host" :family family :octets octets))
                 :to-be valid))))
   (it "rejects malformed resolver values"
