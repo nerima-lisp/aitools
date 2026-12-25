@@ -90,12 +90,13 @@
    #:invisible-char-p
    #:escape-invisible
    #:hex-rows
-   #:redact-hex-octets
-   #:key-text-in-p
-   #:+hex-key-context+
    #:make-strings-scan
    #:strings-scan-run-length
    #:scan-strings-chunk
+   ;; hex-redaction.lisp
+   #:redact-hex-octets
+   #:key-text-in-p
+   #:+hex-key-context+
    ;; file-facts.lisp
    #:text-content-facts
    #:line-ending-name
