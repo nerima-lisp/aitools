@@ -115,8 +115,8 @@ matching file."
 (defun %splice (text start edits)
   "TEXT with each of EDITS, (FROM TO REPLACEMENT) in ascending order, replacing
 TEXT[FROM,TO). The result is the only string allocated. An edit reaching before
-START or into the previous edit, as `\\K` in a lookbehind can report, signals a
-TYPE-ERROR."
+START or into the previous edit, as `\\K` in a lookbehind can report, fails the
+bounds check of REPLACE."
   (let ((result (make-string (+ (length text)
                                 (loop for (from to replacement) in edits
                                       sum (- (length replacement) (- to from))))))
@@ -124,10 +124,8 @@ TYPE-ERROR."
         (target start))
     (replace result text :end2 start)
     (loop for (from to replacement) in edits
-          for gap = (- from source)
-          do (check-type gap unsigned-byte)
-             (replace result text :start1 target :start2 source :end2 from)
-             (incf target gap)
+          do (replace result text :start1 target :start2 source :end2 from)
+             (incf target (- from source))
              (replace result replacement :start1 target)
              (incf target (length replacement))
              (setf source to))

@@ -55,6 +55,15 @@
                        :to-equal expected)
                (expect (rendered document) :to-equal input)))
 
+    (it "keeps characters and line endings in order across encoding blocks"
+      (loop for length in '(65533 65534 65535 65536 65537 131072)
+            for text = (format nil "~A漢~C~%é~%~%~A😀" (make-string length :initial-element #\a) #\Return
+                               (make-string 70000 :initial-element #\é))
+            do (expect (equalp (render-document (make-text-document text)) (bytes text)) :to-be t)
+               (expect (equalp (render-document (make-text-document text :bom-p t))
+                               (concatenate 'vector '(#xEF #xBB #xBF) (bytes text)))
+                       :to-be t)))
+
     (it "joins the text around matches for longer, empty, and selected replacements"
       (flet ((replaced (text replacer &optional ranges multiline)
                (doc-string (replace-document (doc text) replacer ranges multiline))))

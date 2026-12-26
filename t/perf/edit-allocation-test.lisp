@@ -1,14 +1,17 @@
 ;;;;
 ;;;; `replace` on a file without line breaks copies the text only where its
-;;;; content changes. Loaded by search-allocation-timing.lisp after
-;;;; core-hotpath-allocation-test.lisp, which defines MEASURE-ALLOCATION and
-;;;; loads the systems. A character takes four bytes in a string and an ASCII
-;;;; one a single byte in UTF-8, so every limit is a multiple of the length.
+;;;; content changes, and rendering allocates nothing per line. Loaded by
+;;;; search-allocation-timing.lisp after core-hotpath-allocation-test.lisp,
+;;;; which defines MEASURE-ALLOCATION and loads the systems. A character takes
+;;;; four bytes in a string and an ASCII one a single byte in UTF-8, so every
+;;;; limit is a multiple of the length.
 (in-package #:cl-user)
 
 (let* ((size 1048576)
        (text (concatenate 'string "b" (make-string (- size 2) :initial-element #\x) "e"))
        (document (aitools.edit.domain:make-text-document text))
+       (empty-lines (aitools.edit.domain:make-text-document
+                     (make-string size :initial-element #\Newline)))
        (first-replacer (aitools.edit.domain:make-replacer
                         (aitools.edit.domain:compile-search-pattern/k
                          "b" :on-regex #'identity :on-invalid #'error)
@@ -34,7 +37,9 @@
                          (lambda ()
                            (aitools.edit.domain:replace-document document last-replacer nil nil)))
                    (list "render-document" 3
-                         (lambda () (aitools.edit.domain:render-document document))))
+                         (lambda () (aitools.edit.domain:render-document document)))
+                   (list "render-empty-lines" 3
+                         (lambda () (aitools.edit.domain:render-document empty-lines))))
         for bytes = (measure-allocation function)
         for limit = (* factor size)
         do (format t "EDIT_ALLOCATION kind=~A characters=~D bytes=~D limit=~D~%"

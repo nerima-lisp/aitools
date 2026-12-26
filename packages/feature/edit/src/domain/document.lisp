@@ -154,28 +154,6 @@ DOCUMENT-LINE-OFFSETS)."
             (setf high (1- middle)))))
     (max low 0)))
 
-(defun render-document (document)
-  "The document's bytes: BOM, then each line and its terminator. Each line is
-encoded on its own, so the whole text never exists as a second string."
-  (let* ((lines (map 'simple-vector #'aitools.text.domain:encode-utf8 (text-document-lines document)))
-         (terminators (text-document-terminators document))
-         (offset (if (text-document-bom-p document)
-                     (length +utf8-bom+)
-                     0))
-         (octets (make-array (+ offset
-                                (reduce #'+ lines :key #'length)
-                                (reduce #'+ terminators :key #'length))
-                             :element-type '(unsigned-byte 8))))
-    (replace octets +utf8-bom+ :end1 offset)
-    (loop for line across lines
-          for terminator across terminators
-          do (replace octets (the octets line) :start1 offset)
-             (incf offset (length line))
-             (loop for char across terminator
-                   do (setf (aref octets offset) (char-code char))
-                      (incf offset)))
-    octets))
-
 (defun content-lines (text)
   "TEXT split into line strings for a line-level write:
 a missing final newline is implied, a CR before a line feed dropped, and

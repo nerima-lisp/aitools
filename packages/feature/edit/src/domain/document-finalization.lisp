@@ -29,3 +29,42 @@
   "DOCUMENT with its lines replaced one for one by LINES (same count), every
 terminator kept."
   (%rebuild document lines (text-document-terminators document)))
+
+(defun %join-octets (blocks)
+  (let ((octets (make-array (reduce #'+ blocks :key #'length) :element-type '(unsigned-byte 8)))
+        (offset 0))
+    (dolist (part blocks octets)
+      (replace octets part :start1 offset)
+      (incf offset (length part)))))
+
+(defun render-document (document)
+  "The document's bytes: BOM, then each line and its terminator. The text is
+encoded through one bounded buffer, so neither a second string of the whole
+text nor anything per line is allocated."
+  (let* ((lines (text-document-lines document))
+         (terminators (text-document-terminators document))
+         (buffer (make-string (min 65536
+                                   (+ (reduce #'+ lines :key #'length)
+                                      (reduce #'+ terminators :key #'length)))))
+         (used 0)
+         (blocks (if (text-document-bom-p document)
+                     (list +utf8-bom+)
+                     '())))
+    (declare (type (simple-array character (*)) buffer)
+             (type (integer 0 65536) used))
+    (labels ((flush ()
+               (push (aitools.text.domain:encode-utf8 buffer :end used) blocks)
+               (setf used 0))
+             (put (string)
+               (declare (type string string))
+               (loop for char across string
+                     do (when (= used (length buffer))
+                          (flush))
+                        (setf (schar buffer used) char)
+                        (incf used))))
+      (loop for line across lines
+            for terminator across terminators
+            do (put line)
+               (put terminator))
+      (flush))
+    (%join-octets (nreverse blocks))))
