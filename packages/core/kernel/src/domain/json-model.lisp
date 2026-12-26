@@ -86,7 +86,7 @@
            (multiple-value-bind (child present)
                (%json-model-object-get model value token)
              (unless present
-               (%json-model-missing (append path (list token))))
+               (%json-model-missing (append path tokens)))
              (funcall (json-value-model-object-from-members model)
                       (mapcar (lambda (member)
                                 (if (string= (car member) token)
@@ -99,13 +99,13 @@
            (let* ((elements (%json-model-array-elements model value))
                   (index (json-pointer-array-index token (length elements))))
              (unless index
-               (%json-model-missing (append path (list token))))
+               (%json-model-missing (append path tokens)))
              (setf elements (copy-seq elements)
                    (elt elements index)
                    (%json-model-update-at model (elt elements index) (rest tokens) function
                                            (append path (list token))))
              (%json-model-array-from-elements model elements)))
-          (t (%json-model-missing (append path (list token))))))))
+          (t (%json-model-missing (append path tokens)))))))
 
 (defun json-model-add (model value tokens new &key (array-mode :insert))
   (if (null tokens)

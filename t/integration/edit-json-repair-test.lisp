@@ -46,3 +46,30 @@
          (expect (octets-of "broken.json")
                  :to-equalp
                  before))))))
+
+(describe "aitools doc writes below a missing parent"
+  (it-each (("config.yaml" "middle: {inner: true}~%")
+            ("config.toml" "[middle]~%inner = true~%")
+            ("config.json" "{\"middle\":{\"inner\":true}}~%"))
+    "names the whole pointer and repairs from an existing one in ~A"
+    (path text)
+    (call-with-cli-workspace
+     (lambda ()
+       (put path (format nil text))
+       (dolist (case '(("/middle/nonexistent/leaf" "/middle")
+                       ("/gone/nonexistent/leaf" "")
+                       ("/middle/inner/leaf/tip" "/middle/inner")))
+         (destructuring-bind (pointer existing) case
+           (dolist (arguments (list (list "doc" "delete" path pointer)
+                                    (list "doc" "set" path pointer "1")))
+             (multiple-value-bind (code envelope) (apply #'run-aitools arguments)
+               (expect code :to-be 1)
+               (expect (envelope-value envelope "error" "code") :to-equal "input.not-found")
+               (expect (envelope-value envelope "error" "message")
+                       :to-equal (format nil "no value at JSON pointer ~S" pointer))
+               (expect (envelope-value (aref (envelope-value envelope "error" "repairs") 0) "command")
+                       :to-equal (format nil "aitools doc get ~A ~A~@[ --format ~A~]"
+                                         path
+                                         (if (string= existing "") "''" existing)
+                                         (unless (string= path "config.json") (subseq path 7))))))
+           (expect (run-aitools "doc" "get" path existing) :to-be 0)))))))

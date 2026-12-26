@@ -226,10 +226,10 @@
             :to-equal (format nil "no value at JSON pointer ~S" "/4"))
     (expect (model-error-message
              (lambda () (json-model-add model root (quote ("missing" "child")) "value")))
-            :to-equal (format nil "no value at JSON pointer ~S" "/missing"))
+            :to-equal (format nil "no value at JSON pointer ~S" "/missing/child"))
     (expect (model-error-message
              (lambda () (json-model-add model array (quote ("9" "child")) "value")))
-            :to-equal (format nil "no value at JSON pointer ~S" "/9"))
+            :to-equal (format nil "no value at JSON pointer ~S" "/9/child"))
     (expect (model-error-message
              (lambda () (json-model-add model array (quote ("9")) "value")))
             :to-equal (format nil "no value at JSON pointer ~S" "/9"))
@@ -243,7 +243,7 @@
              (lambda ()
                (aitools.kernel.domain::%json-model-update-at
                 model :scalar (quote ("field" "nested")) (function identity))))
-            :to-equal (format nil "no value at JSON pointer ~S" "/field")))
+            :to-equal (format nil "no value at JSON pointer ~S" "/field/nested")))
   (let ((condition (make-condition
                     (find-symbol "JSON-MODEL-ERROR" "AITOOLS.KERNEL.DOMAIN")
                     :code "test" :message "test report")))
