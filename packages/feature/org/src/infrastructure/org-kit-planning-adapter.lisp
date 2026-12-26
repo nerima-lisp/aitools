@@ -140,14 +140,43 @@ is repeated, the source offset of its second occurrence."
             do (setf position (+ found (length marker)))
             finally (return (values total repeated))))))
 
+(defun %planning-syntax-failure (engine offset message)
+  (multiple-value-bind (line column) (org-kit:offset-line-column engine offset)
+    (%failure :syntax message :line line :column column :offset offset)))
+
 (defun %planning-duplicate-failure (engine heading kind)
   (let* ((marker (%planning-markers kind))
          (offset (nth-value 1 (%planning-marker-count engine heading marker))))
     (when offset
-      (multiple-value-bind (line column) (org-kit:offset-line-column engine offset)
-        (%failure :syntax
-                  (format nil "the planning line of the selected heading repeats ~A" marker)
-                  :line line :column column :offset offset)))))
+      (%planning-syntax-failure
+       engine offset (format nil "the planning line of the selected heading repeats ~A" marker)))))
+
+(defun %planning-node-at (engine offset)
+  (org-kit:map-nodes
+   (lambda (node)
+     (when (and (eq (org-kit:node-type node) :planning)
+                (= (org-kit:node-begin node) offset))
+       (return-from %planning-node-at node)))
+   (org-kit:document-root engine))
+  nil)
+
+(defun %lost-repeated-planning-failure (engine updated heading kind)
+  (let* ((section (find :section (org-kit:node-children heading) :key #'org-kit:node-type))
+         (planning (and section (find :planning (org-kit:node-children section) :key #'org-kit:node-type))))
+    (when planning
+      (loop with updated-planning = :unchecked
+            for other in '(:scheduled :deadline :closed)
+            for marker = (%planning-markers other)
+            for offset = (and (not (eq other kind))
+                              (org-kit:node-property planning other)
+                              (nth-value 1 (%planning-marker-count engine heading marker)))
+            when offset
+              do (when (eq updated-planning :unchecked)
+                   (setf updated-planning (%planning-node-at updated (org-kit:node-begin planning))))
+                 (unless (and updated-planning (org-kit:node-property updated-planning other))
+                   (return (%planning-syntax-failure
+                            engine offset
+                            (format nil "the edit would discard the repeated planning value for ~A" marker))))))))
 
 (defun %org-todo-edit (engine options)
   (multiple-value-bind (heading at context failure) (%org-selected-heading engine options)
@@ -211,15 +240,17 @@ is repeated, the source offset of its second occurrence."
           (when duplicate
             (return-from %org-planning-edit
               (values nil nil duplicate)))))
-      (handler-case (let ((updated
-                           (if delete-p
-                               (org-kit:remove-planning engine heading kind)
-                               (org-kit:set-planning engine heading kind timestamp))))
-                      (values updated
-                              (append (list (cons "kind" (%org-kind-name kind)))
-                                      (unless delete-p
-                                        (list (cons "timestamp" timestamp))))
-                              nil))
+      (handler-case (let* ((updated
+                              (if delete-p
+                                  (org-kit:remove-planning engine heading kind)
+                                  (org-kit:set-planning engine heading kind timestamp)))
+                             (lost (%lost-repeated-planning-failure engine updated heading kind)))
+                        (if lost
+                            (values nil nil lost)
+                            (values updated
+                                    (append (list (cons "kind" (%org-kind-name kind)))
+                                            (unless delete-p (list (cons "timestamp" timestamp))))
+                                    nil)))
         (org-kit:org-edit-error (condition)
           (if (and delete-p (eq (org-kit:org-edit-error-reason condition) :target-not-found))
               (values engine (list (cons "kind" (%org-kind-name kind))) nil)
