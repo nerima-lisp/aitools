@@ -33,6 +33,8 @@
    #:mask-pem-lines
    #:mask-pem-diff
    #:secret-key-name-p
+   ;; redaction-separators.lisp
+   #:separator-character
    ;; shell-words.lisp
    #:shell-quote
    #:command-line

@@ -93,6 +93,7 @@
    #:make-strings-scan
    #:strings-scan-run-length
    #:scan-strings-chunk
+   #:strings-scan-context
    ;; hex-redaction.lisp
    #:redact-hex-octets
    #:key-text-in-p

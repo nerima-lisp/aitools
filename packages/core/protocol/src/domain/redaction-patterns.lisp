@@ -8,7 +8,7 @@
 ;; symbol already bound to an EQUAL-but-not-EQL string.
 (defparameter +redacted-secret+ "[REDACTED_SECRET]")
 
-(declaim (inline %token-char-p %word-char-p %boundary-before-p))
+(declaim (inline %token-char-p %word-char-p))
 
 (defun %token-char-p (char)
   (or (alphanumericp char) (find char "_-./+=")))
@@ -18,14 +18,15 @@
 kana, which text puts right next to a secret without a space."
   (and (< (char-code char) 128) (alphanumericp char)))
 
-(defun %boundary-before-p (text index)
+(defun %boundary-before-p (text index &optional (garbled-p #'%garbled-text-p))
   "True when INDEX is the string start, is not preceded by an ASCII letter or
-digit, or follows an escape such as `\\n` or `ESC[32m` -- the guard that keeps
-a short prefix like `sk-` from matching inside an ordinary word such as
-\"desk-lamp\" or \"task-1\"."
+digit, or follows an escape such as `\\n` or `ESC[32m` or a garbled Shift_JIS
+character -- the guard that keeps a short prefix like `sk-` from matching inside
+an ordinary word such as \"desk-lamp\" or \"task-1\"."
   (or (zerop index)
       (not (%word-char-p (char text (1- index))))
-      (%escape-before-p text index)))
+      (%escape-before-p text index)
+      (%after-garbled-letter-p text index garbled-p)))
 
 (defun %scan-token-run-end (text start)
   (let ((end start))
@@ -36,8 +37,8 @@ a short prefix like `sk-` from matching inside an ordinary word such as
 (defun %aws-key-body-char-p (char)
   (or (char<= #\A char #\Z) (char<= #\0 char #\9)))
 
-(defun %word-boundary-match-p (text start length)
-  (and (%boundary-before-p text start)
+(defun %word-boundary-match-p (text start length &optional (garbled-p #'%garbled-text-p))
+  (and (%boundary-before-p text start garbled-p)
        (let ((end (+ start length)))
          (or (= end (length text)) (not (%word-char-p (char text end)))))))
 
@@ -64,13 +65,21 @@ return the extended SPANS list."
        (key-names (if defaultp (third *redaction-defaults*) (append aitools.data:*redaction-secret-key-names* aitools.data:*redaction-extra-key-names*)))
        (aws-body aitools.data:*redaction-aws-key-body-length*)
        (table (if defaultp (fourth *redaction-defaults*)
-                  (%redaction-candidate-table literals aws-prefixes key-names))))
+                  (%redaction-candidate-table literals aws-prefixes key-names)))
+       (reading :unread)
+       (garbled :unread))
   (declare (type fixnum n aws-body) (type (simple-array (unsigned-byte 8) (128)) table))
-    (labels ((try-literal (j)
+    (labels ((reading ()
+               (when (eq reading :unread) (setf reading (%separator-reading text)))
+               reading)
+             (garbled-p (text)
+               (when (eq garbled :unread) (setf garbled (%garbled-text-p text)))
+               garbled)
+             (try-literal (j)
                (dolist (prefix literals)
                  (when (and (plusp (length prefix))
                             (%string-at-p prefix text j #'char=)
-                            (%boundary-before-p text j))
+                            (%boundary-before-p text j #'garbled-p))
                    (let* ((body (+ j (length prefix)))
                           (end (%scan-token-run-end text body)))
                      (when (> end body) (push (cons j end) spans))))))
@@ -78,7 +87,7 @@ return the extended SPANS list."
                (dolist (prefix aws-prefixes)
                  (when (and (plusp (length prefix))
                             (%string-at-p prefix text j #'char=)
-                            (%boundary-before-p text j))
+                            (%boundary-before-p text j #'garbled-p))
                    (let* ((body-start (+ j (length prefix)))
                           (end (+ body-start aws-body)))
                      (declare (type fixnum body-start end))
@@ -88,28 +97,21 @@ return the extended SPANS list."
                                 (or (= end n) (not (%word-char-p (schar text end)))))
                        (push (cons j end) spans))))))
              (try-bearer (j)
-               (when (and (%string-at-p "Bearer " text j #'char-equal)
-                          (%boundary-before-p text j))
-                 (let* ((token-start (+ j 7))
-                        (end (%scan-token-run-end text token-start)))
-                   (when (> end token-start) (push (cons token-start end) spans)))))
+               (when (and (%string-at-p "Bearer" text j #'char-equal)
+                          (%boundary-before-p text j #'garbled-p))
+                 (dolist (line (list text (reading)))
+                   (let ((span (and line (%scheme-token-span text line (+ j 6)))))
+                     (when span (push span spans))))))
              (try-assignment (j c)
                (dolist (key-name key-names)
                  (when (and (plusp (length key-name))
                             (char-equal (char key-name 0) c)
                             (%string-at-p key-name text j #'char-equal)
-                            (%word-boundary-match-p text j (length key-name)))
-                   (let ((index (+ j (length key-name))))
-                     ;; Skip whitespace/quotes, require `=` or `:`, skip spaces/tabs.
-                     (loop while (and (< index n) (or (char= (schar text index) #\\) (member (schar text index) '(#\Space #\Tab #\" #\'))))
-                           do (incf index))
-                     (when (and (< index n) (find (schar text index) "=:"))
-                       (incf index)
-                       (loop while (and (< index n) (or (char= (schar text index) #\\) (member (schar text index) '(#\Space #\Tab))))
-                             do (incf index))
-                       (multiple-value-bind (value-start value-end) (%assignment-value-bounds text index)
-                         (when (> value-end value-start)
-                           (push (cons value-start value-end) spans)))))))))
+                            (%word-boundary-match-p text j (length key-name) #'garbled-p))
+                   (let ((span (%assigned-value-span text (reading) #'garbled-p
+                                                     (+ j (length key-name)))))
+                     (when span (push span spans)))))))
+      (declare (dynamic-extent #'garbled-p))
       (loop with i fixnum = 0
             while (< i n)
             do (let* ((c (schar text i))
@@ -168,13 +170,28 @@ happens to satisfy two matchers (e.g. a `sk-...` token assigned to
         (setf cursor (cdr span)))
       (write-string text out :start cursor))))
 
-(defun %redact-patterns (text)
+(defun %secret-spans (text)
+  (%extra-token-spans text (%collect-token-spans text nil)))
+
+(defun %spans-after-context (context text)
+  "The spans of the secrets in CONTEXT followed by TEXT, cut to those parts that
+lie in TEXT."
+  (loop with cut = (length context)
+        for (start . end) in (%secret-spans (concatenate 'string context text))
+        when (> end cut)
+          collect (cons (max 0 (- start cut)) (- end cut))))
+
+(defun %redact-patterns (text &optional (context ""))
+  "(VALUES MASKED COUNT) of TEXT, which stands right after CONTEXT."
   ;; Coerce once so the token scan can use SCHAR.
   (let* ((simple (coerce text 'simple-string))
+         (found (%secret-spans simple))
          (spans (%merge-spans
                  ;; A mask from an earlier pass is not a second secret.
                  (remove-if (lambda (span) (%marker-at-p simple (car span) (cdr span)))
-                            (%extra-token-spans simple (%collect-token-spans simple nil))))))
+                            (if (string= context "")
+                                found
+                                (append found (%spans-after-context context simple)))))))
     (if (null spans)
         (values text 0)
         (values (%replace-spans simple spans) (length spans)))))
@@ -199,12 +216,15 @@ TEXT[START,END), KIND being \"BEGIN\" or \"END\", or NIL."
 
 (defun %extra-token-spans (text spans)
   "Add the spans of URL passwords and Basic credentials in TEXT to SPANS."
-  (let ((spans (%collect-url-password-spans text spans)))
-    (loop for pos = (search "Authorization: Basic " text :test #'char-equal)
-            then (search "Authorization: Basic " text :start2 (1+ pos) :test #'char-equal)
+  (let ((spans (%collect-url-password-spans text spans))
+        (lines nil))
+    (loop for pos = (search "Authorization" text :test #'char-equal)
+            then (search "Authorization" text :start2 (1+ pos) :test #'char-equal)
           while pos
-          do (let* ((start (+ pos 21)) (end (%scan-token-run-end text start)))
-               (when (> end start) (push (cons start end) spans))))
+          do (unless lines (setf lines (remove nil (list text (%separator-reading text)))))
+             (dolist (line lines)
+               (let ((span (%basic-credentials-span text line (+ pos 13))))
+                 (when span (push span spans)))))
     spans))
 
 (defun %escaped-value-bounds (text index) (let ((start (1+ index))) (values start (loop for quote = (position #\" text :start start) then (position #\" text :start (1+ quote)) while quote do (let ((slash-start (loop for i downfrom (1- quote) to start while (char= (char text i) #\\) finally (return (1+ i))))) (when (= (- quote slash-start) 1) (return slash-start))) finally (return (length text))))))

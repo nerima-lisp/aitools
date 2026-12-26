@@ -35,4 +35,17 @@ value is masked regardless of its own shape.")
 
 (defparameter *redaction-extra-key-names* (quote ("api-key" "access-key" "auth-token" "client-secret" "secret-key" "private-key")))
 
-(export '(*redaction-literal-prefixes* *redaction-aws-key-prefixes* *redaction-aws-key-body-length* *redaction-slack-prefixes* *redaction-secret-key-names* *redaction-extra-prefixes* *redaction-extra-key-names*))
+(defparameter *redaction-separator-spellings*
+  '((#\: (#xFF1A) (#xFE55) (#xFE13) (#x81 #x46) (#xA1 #xA7) (#xFFFD #x46))
+    (#\= (#xFF1D) (#xFE66) (#x81 #x81) (#xA1 #xE1))
+    (#\Space (#xA0) (#x202F) (#x205F) (#x3000) (#x81 #x40) (#xA1 #xA1) (#xFFFD #x40)
+     "\\u{3000}" "\\u{00A0}")
+    (#\Space (#x2000) (#x2001) (#x2002) (#x2003) (#x2004) (#x2005) (#x2006) (#x2007)
+     (#x2008) (#x2009) (#x200A)))
+  "The other ways a colon, an equals sign and a space are written between a key
+name and its value, each a string or a list of character codes. One code is the
+character itself. Two are its bytes in Shift_JIS or EUC-JP read as one character
+each, or, after #xFFFD, what is left of the Shift_JIS bytes in text decoded as
+UTF-8. `read --escape-invisible` writes the two strings.")
+
+(export '(*redaction-literal-prefixes* *redaction-aws-key-prefixes* *redaction-aws-key-body-length* *redaction-slack-prefixes* *redaction-secret-key-names* *redaction-extra-prefixes* *redaction-extra-key-names* *redaction-separator-spellings*))

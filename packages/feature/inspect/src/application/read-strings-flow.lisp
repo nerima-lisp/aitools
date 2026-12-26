@@ -1,6 +1,9 @@
 (in-package #:aitools.inspect.application)
 
-(defun %redact-string-items (items) (multiple-value-bind (texts count) (aitools.protocol.domain:redact-secret-sequence (mapcar (lambda (item) (json-object-get item "text")) items)) (values (mapcar (lambda (item text) (aitools.protocol.domain:json-object-from-alist (mapcar (lambda (entry) (if (string= (car entry) "text") (cons "text" text) entry)) (aitools.protocol.domain:json-object-members item)))) items texts) count)))
+(defun %redact-string-items (entries)
+  "(VALUES ITEMS COUNT) of ENTRIES, a list of (ITEM . CONTEXT), CONTEXT being the
+text right before the string of ITEM."
+  (let ((items (mapcar #'car entries))) (multiple-value-bind (texts count) (aitools.protocol.domain:redact-secret-sequence (mapcar (lambda (item) (json-object-get item "text")) items) (mapcar #'cdr entries)) (values (mapcar (lambda (item text) (aitools.protocol.domain:json-object-from-alist (mapcar (lambda (entry) (if (string= (car entry) "text") (cons "text" text) entry)) (aitools.protocol.domain:json-object-members item)))) items texts) count))))
 
 (defparameter +pem-marker-min-length+ (length "-----END PRIVATE KEY-----")
   "The shortest PEM private key marker line. `read --as strings` scans down to
@@ -33,7 +36,7 @@ two markers for each shown line, plus two."
         (scan nil)
         (carry nil)
         (position 0))
-   ;; ITEMS holds (SHOWN . ITEM); an unshown item is a marker line that only
+   ;; ITEMS holds (SHOWN ITEM . CONTEXT); an unshown item is a marker line that only
    ;; redaction reads.
    (setf scan
          (make-strings-scan
@@ -45,10 +48,11 @@ two markers for each shown line, plus two."
                     ;; Markers past --max-lines still matter: an END line masks
                     ;; the shown body lines of a key whose BEGIN is missing.
                     (when (or shown (aitools.protocol.domain:pem-private-key-marker-p text))
-                      (let ((entry (cons shown
-                                         (if cut-offset
-                                             (json-object "offset" offset "text" text "cut" t)
-                                             (json-object "offset" offset "text" text)))))
+                      (let ((entry (list* shown
+                                          (if cut-offset
+                                              (json-object "offset" offset "text" text "cut" t)
+                                              (json-object "offset" offset "text" text))
+                                          (if shown (strings-scan-context scan) ""))))
                         (setf items (if shown
                                         (cons entry items)
                                         (%keep-marker items entry (< total max-lines))))))
