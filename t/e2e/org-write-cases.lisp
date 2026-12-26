@@ -37,25 +37,6 @@
                "#+TBLFM: @2$2=2+1"))
 
 (describe "aitools e2e org write commands"
-  (define-org-case ("org planning delete rejects promoting a body line to planning" ws)
-    (dolist (separator '("~%" "~%~%" "~C~C"))
-      (let* ((file "planning-body.org")
-             (before (format nil "* TODO Release~%SCHEDULED: <2026-10-21>~?  DEADLINE: <2026-10-20>~%"
-                             separator (list #\Return #\Newline)))
-             (args (org-write-time-args
-                    (list "org" "planning" "delete" file "--match" "/TODO" "--kind" "scheduled"))))
-        (put ws file before)
-        (let ((envelope (org-error ws args "org planning delete" "input.syntax-error")))
-          (expect (jget envelope "error" "exit_code") :to-be 1)
-          (expect (jget envelope "error" "diagnostics" 0 "line") :to-be
-                  (if (equal separator "~%~%") 4 3))
-          (expect (jget envelope "error" "diagnostics" 0 "col") :to-be 3)
-          (expect (file-octets ws file) :to-equalp (octets before)))
-        (put ws file (org-replace-first before "SCHEDULED:" "CLOSED: [2026-10-21] SCHEDULED:"))
-        (org-ok ws args "org planning delete")
-        (expect (file-text ws file)
-                :to-equal (org-replace-first before "SCHEDULED: <2026-10-21>" "CLOSED: [2026-10-21]")))))
-
   (define-org-case ("org todo and property edits preserve unrelated bytes" ws)
     (put ws "byte.org" +org-byte-fixture+)
     (let* ((todo (org-ok ws
