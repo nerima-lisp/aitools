@@ -38,10 +38,20 @@ TEXT before it, so that `[ask-me]` stays as it is."
                ((zerop open) (find letter "mK"))
                ;; `read --escape-invisible` writes ESC as \u{001B}.
                (t (or (find (char text (1- open)) '(#\Escape #\}))
+                      (%marked-digits-before-p text open "\\" 1 "e")
                       (%spelled-escape-before-p text open)))))))
+
+(defun %ambiguous-escape-before-p (text index)
+  "Backspace and form feed can also introduce regular expression examples."
+  (%marked-digits-before-p text index "\\" 1 "bf"))
 
 (defun %escape-before-p (text index)
   "True when a spelled escape or a terminal control sequence ends right before
 INDEX, which must be positive."
   (or (%spelled-escape-before-p text index)
+      (%marked-digits-before-p text index "%0" 1 "Aa")
+      (and (>= index 3)
+           (char= (char text (1- index)) #\B)
+           (char= (char text (- index 2)) #\()
+           (char= (char text (- index 3)) #\Escape))
       (%terminal-sequence-before-p text index)))

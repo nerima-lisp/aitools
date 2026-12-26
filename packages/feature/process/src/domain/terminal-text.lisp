@@ -55,13 +55,21 @@ line."
 CSI)."
   (if (not (find-if (lambda (char) (member (char-code char) (list +escape-code+ +c1-csi-code+))) line))
       line
-      (with-output-to-string (out)
-        (let ((index 0) (length (length line)))
-          (loop while (< index length)
-                do (let ((code (char-code (char line index))))
-                     (cond ((= code +escape-code+) (setf index (%skip-escape line index)))
-                           ((= code +c1-csi-code+) (setf index (%skip-csi line (1+ index))))
-                           (t (write-char (char line index) out) (incf index)))))))))
+      (let* ((length (length line))
+             (starts (make-array length :element-type 'bit :initial-element 0))
+             (out (make-string length))
+             (index 0) (written 0))
+        (loop while (< index length)
+              do (let ((code (char-code (char line index))))
+                   (cond ((or (= code +escape-code+) (= code +c1-csi-code+))
+                          (setf (bit starts written) 1
+                                index (if (= code +escape-code+)
+                                          (%skip-escape line index)
+                                          (%skip-csi line (1+ index)))))
+                         (t (setf (char out written) (char line index))
+                            (incf written)
+                            (incf index)))))
+        (values (subseq out 0 written) starts))))
 
 (defun collapse-carriage-returns (line)
   "The text a terminal would last have drawn on LINE: trailing CRs (from a
@@ -73,14 +81,26 @@ remaining CR is discarded."
          (last-cr (position #\Return line :from-end t :end trimmed-end)))
     (cond ((and (null last-cr) (= trimmed-end (length line))) line)
           ((null last-cr) (subseq line 0 trimmed-end))
-          (t (subseq line (1+ last-cr) trimmed-end)))))
+          (t (values (subseq line (1+ last-cr) trimmed-end) (1+ last-cr))))))
 
 (defun normalize-terminal-line (line strip-p)
   "LINE as `run`/`bg logs` report it: escape sequences removed and CR
 redraws collapsed when STRIP-P, else LINE unchanged."
   (if strip-p
-      (collapse-carriage-returns (strip-ansi-escapes line))
+      (multiple-value-bind (plain starts) (strip-ansi-escapes line)
+        (multiple-value-bind (visible offset) (collapse-carriage-returns plain)
+          (values visible (if (and offset starts) (subseq starts offset) starts))))
       line))
+
+(defun %reported-line (raw strip-p boundaries &optional limit)
+  (multiple-value-bind (text starts) (normalize-terminal-line raw strip-p)
+    (let* ((cut (and limit (> (length text) limit)))
+           (line (if cut (subseq text 0 limit) text)))
+      (when starts (setf (gethash line boundaries) starts))
+      (values line cut))))
+
+(defun %redact-reported-line (line boundaries)
+  (aitools.protocol.domain:redact-secrets line :removed-boundaries (gethash line boundaries)))
 
 (defun split-output-lines (text)
   "TEXT split on LF. A final LF ends the last line rather than starting an

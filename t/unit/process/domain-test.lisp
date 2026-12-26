@@ -88,6 +88,20 @@
          (append options (list :head-count 2 :tail-count 3 :strip-p t :grep-limit 50))))
 
 (describe "aitools.process.domain summarize-output"
+  (it "does not move a removed boundary onto a later word"
+    (dolist (text '("old|desk-lamp" "^[32mdesk-lamp"))
+      (expect (aitools.process.domain:output-report-head (summarize (cr (esc text))))
+              :to-equal '("desk-lamp"))))
+  (it "retains a boundary after a redraw without breaking a token split by color"
+    (let* ((text (format nil "old|x^[32m^(B~A~%~A^[0m~A" *dummy-token*
+                         (subseq *dummy-token* 0 2) (subseq *dummy-token* 2)))
+           (report (summarize (cr (esc text))
+                              :pattern (aitools.process.domain:compile-line-pattern "ghp_"))))
+      (expect (aitools.process.domain:output-report-head report)
+              :to-equal '("x[REDACTED_SECRET]" "[REDACTED_SECRET]"))
+      (expect (aitools.process.domain:output-report-redactions report) :to-be 2)
+      (expect (aitools.process.domain:output-report-total-matches report) :to-be 0)))
+
   (it "keeps every line, head then tail without overlap, when they fit"
     (let ((report (summarize (numbered-lines 4))))
       (expect (aitools.process.domain:output-report-head report) :to-equal '("line 1" "line 2"))

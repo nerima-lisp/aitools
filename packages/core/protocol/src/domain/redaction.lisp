@@ -126,11 +126,13 @@ followed by an inserted one counts as two."
                       (format out "~C~A~%" sign (or masked line)))))
          count))))
 
-(defun redact-secrets (text)
+(defun redact-secrets (text &key removed-boundaries)
   "Return (VALUES REDACTED-TEXT COUNT). COUNT is the number of masked regions,
-each replaced by the literal string \"[REDACTED_SECRET]\"."
-  (multiple-value-bind (texts count) (redact-secret-sequence (list text))
-    (values (first texts) count)))
+each replaced by the literal string \"[REDACTED_SECRET]\". REMOVED-BOUNDARIES
+is an optional bit vector marking word starts left by removed control sequences."
+  (let ((*removed-boundaries* removed-boundaries))
+    (multiple-value-bind (texts count) (redact-secret-sequence (list text))
+      (values (first texts) count))))
 
 (defun secret-key-name-p (name)
   "True when NAME contains one of the redacted secret key names as a whole word,

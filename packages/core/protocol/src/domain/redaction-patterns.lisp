@@ -19,6 +19,8 @@ kana, which text puts right next to a secret without a space."
   "True for a character of a token. Tokens are ASCII, so kanji and kana end one."
   (or (%word-char-p char) (find char "_-./+=")))
 
+(defvar *removed-boundaries* nil)
+
 (defun %boundary-before-p (text index &optional (garbled-p #'%garbled-text-p))
   "True when INDEX is the string start, is not preceded by an ASCII letter or
 digit, or follows an escape such as `\\n` or `ESC[32m` or a garbled Shift_JIS
@@ -26,6 +28,7 @@ character -- the guard that keeps a short prefix like `sk-` from matching inside
 an ordinary word such as \"desk-lamp\" or \"task-1\"."
   (or (zerop index)
       (not (%word-char-p (char text (1- index))))
+      (and *removed-boundaries* (= 1 (bit *removed-boundaries* index)))
       (%escape-before-p text index)
       (%after-garbled-letter-p text index garbled-p)))
 
@@ -39,7 +42,12 @@ an ordinary word such as \"desk-lamp\" or \"task-1\"."
   (or (char<= #\A char #\Z) (char<= #\0 char #\9)))
 
 (defun %word-boundary-match-p (text start length &optional (garbled-p #'%garbled-text-p))
-  (and (%boundary-before-p text start garbled-p)
+  (and (or (%boundary-before-p text start garbled-p)
+           (and (%ambiguous-escape-before-p text start)
+                (let ((end (+ start length)))
+                  (not (and (<= (+ end 2) (length text))
+                            (char= (char text end) #\=)
+                            (char= (char text (1+ end)) #\\))))))
        (let ((end (+ start length)))
          (or (= end (length text)) (not (%word-char-p (char text end)))))))
 
@@ -81,7 +89,11 @@ return the extended SPANS list."
                (dolist (prefix literals)
                  (when (and (plusp (length prefix))
                             (%string-at-p prefix text j #'char=)
-                            (%boundary-before-p text j #'garbled-p))
+                            (or (%boundary-before-p text j #'garbled-p)
+                                (and (%ambiguous-escape-before-p text j)
+                                     (or (not (string= prefix "sk-"))
+                                         (let ((end (%scan-token-run-end text (+ j 3))))
+                                           (or (= end n) (char/= (char text end) #\[)))))))
                    (let* ((body (+ j (length prefix)))
                           (end (%scan-token-run-end text body)))
                      (when (> end body) (push (cons j end) spans))))))
@@ -89,7 +101,8 @@ return the extended SPANS list."
                (dolist (prefix aws-prefixes)
                  (when (and (plusp (length prefix))
                             (%string-at-p prefix text j #'char=)
-                            (%boundary-before-p text j #'garbled-p))
+                            (or (%boundary-before-p text j #'garbled-p)
+                                (%ambiguous-escape-before-p text j)))
                    (let* ((body-start (+ j (length prefix)))
                           (end (+ body-start aws-body)))
                      (declare (type fixnum body-start end))
@@ -100,7 +113,8 @@ return the extended SPANS list."
                        (push (cons j end) spans))))))
              (try-bearer (j)
                (when (and (%string-at-p "Bearer" text j #'char-equal)
-                          (%boundary-before-p text j #'garbled-p))
+                          (or (%boundary-before-p text j #'garbled-p)
+                              (%ambiguous-escape-before-p text j)))
                  (dolist (line (list text (reading)))
                    (let ((span (and line (%scheme-token-span text line (+ j 6)))))
                      (when span (push span spans))))))
