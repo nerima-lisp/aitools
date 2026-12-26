@@ -66,4 +66,7 @@
         (expect (replaced (format nil "a~%a~%a~%") (replacer "a" "bb") '((1 . 1) (3 . 3)) t)
                 :to-equal (format nil "bb~%a~%bb~%"))
         (expect (replaced (format nil "a~%a~%a") (replacer "a" "bb") '((2 . 2)) t)
-                :to-equal (format nil "a~%bb~%a"))))))
+                :to-equal (format nil "a~%bb~%a")))
+      (let ((document (doc (format nil "a~%b~%")))
+            (before-range (replacer (format nil "(?<=\\Ka~%)b") "X")))
+        (signals type-error (replace-document document before-range '((2 . 2)) t))))))

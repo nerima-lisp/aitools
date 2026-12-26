@@ -112,31 +112,49 @@ matching file."
     (declare (ignore match subject))
     text))
 
+(defun %splice (text start edits)
+  "TEXT with each of EDITS, (FROM TO REPLACEMENT) in ascending order, replacing
+TEXT[FROM,TO). The result is the only string allocated. An edit reaching before
+START or into the previous edit, as `\\K` in a lookbehind can report, signals a
+TYPE-ERROR."
+  (let ((result (make-string (+ (length text)
+                                (loop for (from to replacement) in edits
+                                      sum (- (length replacement) (- to from))))))
+        (source start)
+        (target start))
+    (replace result text :end2 start)
+    (loop for (from to replacement) in edits
+          for gap = (- from source)
+          do (check-type gap unsigned-byte)
+             (replace result text :start1 target :start2 source :end2 from)
+             (incf target gap)
+             (replace result replacement :start1 target)
+             (incf target (length replacement))
+             (setf source to))
+    (replace result text :start1 target :start2 source)))
+
 (defun %replace-span (replacer text start end)
   "(values new-text count first last): REPLACER's matches in TEXT[START,END)
 replaced. FIRST/LAST bound the replaced region in TEXT's coordinates (the
 matches are found before any replacement), NIL when nothing changed."
-  (let ((pieces '())
-        (position start)
+  (let ((edits '())
         (count 0)
         (first nil)
         (last nil))
     (dolist (match (cl-regex-kit:all-matches (replacer-regex replacer) text :start start :end end))
       (incf (replacer-seen replacer))
       (when (or (null (replacer-nth replacer)) (= (replacer-seen replacer) (replacer-nth replacer)))
-        (push (subseq text position (cl-regex-kit:match-start match)) pieces)
-        (push (funcall (replacer-expand replacer) match text) pieces)
-        (setf position (cl-regex-kit:match-end match))
+        (push (list (cl-regex-kit:match-start match)
+                    (cl-regex-kit:match-end match)
+                    (funcall (replacer-expand replacer) match text))
+              edits)
         (incf count)
         (setf first (or first (cl-regex-kit:match-start match))
               last (cl-regex-kit:match-end match))))
     (if (zerop count)
         (values text 0 nil nil)
         (values
-         (concatenate 'string
-                      (subseq text 0 start)
-                      (apply #'concatenate 'string (nreverse pieces))
-                      (subseq text position))
+         (%splice text start (nreverse edits))
          count
          first
          last))))

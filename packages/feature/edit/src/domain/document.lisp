@@ -39,7 +39,8 @@
 
 (defun %split-text (text)
   "(values lines terminators) of TEXT split at each line feed; a CR before
-the line feed belongs to the terminator."
+the line feed belongs to the terminator. A TEXT without a line feed is its
+own only line, not a copy."
   (let ((lines '())
         (terminators '())
         (start 0)
@@ -67,7 +68,10 @@ the line feed belongs to the terminator."
          terminators)
         (setf start (1+ newline))))
     (when (< start length)
-      (push (subseq text start) lines)
+      (push (if (zerop start)
+                text
+                (subseq text start))
+            lines)
       (push "" terminators))
     (values (coerce (nreverse lines) 'simple-vector) (coerce (nreverse terminators) 'simple-vector))))
 
@@ -151,13 +155,26 @@ DOCUMENT-LINE-OFFSETS)."
     (max low 0)))
 
 (defun render-document (document)
-  "The document's bytes: BOM, then each line and its terminator."
-  (let ((body (aitools.text.domain:encode-utf8 (document-text document))))
-    (coerce
-     (if (text-document-bom-p document)
-         (concatenate 'octets +utf8-bom+ body)
-         body)
-     'octets)))
+  "The document's bytes: BOM, then each line and its terminator. Each line is
+encoded on its own, so the whole text never exists as a second string."
+  (let* ((lines (map 'simple-vector #'aitools.text.domain:encode-utf8 (text-document-lines document)))
+         (terminators (text-document-terminators document))
+         (offset (if (text-document-bom-p document)
+                     (length +utf8-bom+)
+                     0))
+         (octets (make-array (+ offset
+                                (reduce #'+ lines :key #'length)
+                                (reduce #'+ terminators :key #'length))
+                             :element-type '(unsigned-byte 8))))
+    (replace octets +utf8-bom+ :end1 offset)
+    (loop for line across lines
+          for terminator across terminators
+          do (replace octets (the octets line) :start1 offset)
+             (incf offset (length line))
+             (loop for char across terminator
+                   do (setf (aref octets offset) (char-code char))
+                      (incf offset)))
+    octets))
 
 (defun content-lines (text)
   "TEXT split into line strings for a line-level write:
