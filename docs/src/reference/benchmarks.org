@@ -17,7 +17,7 @@ No reproducible comparison exists yet. A search implementation run reported wall
 To produce a comparison, run =aitools search= and =rg= under hyperfine on an idle host over the same corpus (the earlier run used 1000 files, 39 MB, generated with seed 42 outside the worktree) and record the exact command lines alongside the result.
 
 * Allocation
-The =check-linux-allocation= CI job runs both checks, once with a cold cache and once with a warm one, through =t/perf/search-allocation-timing.lisp=. They measure bytes consed, a deterministic count rather than time.
+The =check-linux-allocation= CI job runs all three checks, once with a cold cache and once with a warm one, through =t/perf/search-allocation-timing.lisp=. They measure bytes consed, a deterministic count rather than time.
 
 ** Search
 =t/perf/search-allocation-test.lisp= measures bytes consed by the =search= flow on a file of N non-matching lines plus one matching line. Each measurement is the least of five runs after two warm-up runs, because the counter is process-wide and a worker thread allocating during a run inflates a single sample. A case passes when the difference between N = 1,000 and N = 100,000 stays under 65,536 bytes; one cons cell per line would add about 1.6 MB. It runs for these cases:
@@ -42,6 +42,15 @@ The other limits catch growth faster than the input, for N = 500, 2,000, and 8,0
 | =write-envelope= on an N-character string             | 3,000,000 + 160 × N bytes        |
 | =info= content fields of an N-byte file               | 6,500,000 + 32 × N bytes         |
 | Depth-1 scan with N files in a subdirectory           | The subdirectory is never listed |
+
+** Replace
+=t/perf/edit-allocation-test.lisp= is a script outside the test suite that measures the text steps of =replace= on N = 1,048,576 ASCII characters without a line break. Each figure is the least of five runs after one warm-up run. The script exits with an error when a figure exceeds its limit. A string takes 4 bytes per character:
+
+| Operation                       | Limit       |
+|---------------------------------+-------------|
+| Splitting the text into lines   | N bytes     |
+| Replacing the first character   | 6 × N bytes |
+| Rendering the document as UTF-8 | 3 × N bytes |
 
 * Digest and DEFLATE adapters
 =t/perf/digest-deflate-adapter-benchmark.lisp= compares the pre-adapter implementations of SHA-256 and raw DEFLATE with the current adapters. From the project root, run the comparison and current/current control in separate development-shell invocations:
