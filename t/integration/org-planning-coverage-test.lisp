@@ -7,6 +7,28 @@
            (error ,condition))))
      ,@body))
 (describe "Org property and planning adapter edits"
+  (it "protects repeated values of other kinds in the proposed planning edit"
+    (let* ((options '(:match "/TODO" :kind "deadline" :at "2026-10-19T09:00:00"
+                      :tz "UTC" :dst-policy "compatible"))
+           (prefix (format nil "* Reference~%CLOSED: [2026-10-19]~%* TODO Task~%"))
+           (fields "SCHEDULED: <2026-10-21> SCHEDULED: <2026-10-22> CLOSED: [2026-10-20] CLOSED: [2026-10-21]")
+           (before (org-kit:parse-org (format nil "~ADEADLINE: <2026-10-20> ~A~%" prefix fields)))
+           (blocked (org-kit:parse-org (format nil "~ADEADLINE: <2026-10-20> note ~A~%" prefix fields))))
+      (multiple-value-bind (updated result failure)
+          (aitools.org.infrastructure::%org-planning-edit blocked options t)
+        (expect updated :to-be nil)
+        (expect result :to-be nil)
+        (expect (aitools.org.domain:org-failure-kind failure) :to-be :syntax))
+      (multiple-value-bind (updated result failure)
+          (aitools.org.infrastructure::%org-planning-edit before options t)
+        (declare (ignore result))
+        (expect failure :to-be nil)
+        (expect (org-kit:document-text updated) :to-equal (format nil "~A~A~%" prefix fields)))
+      (let* ((heading (aitools.org.infrastructure::%org-selected-heading before options))
+             (proposed (org-kit:parse-org (format nil "~ACLOSED: [2026-10-21]~%" prefix)))
+             (failure (aitools.org.infrastructure::%lost-repeated-planning-failure
+                       before proposed heading :deadline)))
+        (expect (aitools.org.domain:org-failure-kind failure) :to-be :syntax))))
   (it "updates, removes, and validates properties"
     (let* ((document
              (%org-coverage-document
