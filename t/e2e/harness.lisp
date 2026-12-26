@@ -232,7 +232,7 @@ which is more than one spec's 20-second budget and close to the 60-second
 per-spec timeout: the spec that first asked for the binary used to absorb it
 (ledger N2 and N3). The case macros call this at load time, so an image that
 loads no e2e case pays nothing."
-  (unless *binary*
+  (unless (or *binary* (equal (uiop:getenv "AITOOLS_COVERAGE") "compile"))
     (setf *binary* (resolve-binary))))
 
 (defun aitools-binary ()

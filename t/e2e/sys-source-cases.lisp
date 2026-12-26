@@ -36,7 +36,8 @@
                :env (list (cons "AITOOLS_E2E_SYS_SOURCE_MODE" mode)))))
 
   (eval-when (:load-toplevel)
-    (setf *sys-source-e2e-binary* (build-sys-source-e2e-binary))))
+    (unless (equal (uiop:getenv "AITOOLS_COVERAGE") "compile")
+      (setf *sys-source-e2e-binary* (build-sys-source-e2e-binary)))))
 
 (describe "aitools host metric source failures (e2e)"
   (it "returns unavailable without uptime seconds when the uptime source is missing"
