@@ -60,4 +60,4 @@
       :components ((:file "search-host-test")
                    (:file "search-boundary-contract-test")))
      (:module "e2e" :pathname "e2e/" :serial t
-      :components ((:file "search-find-cases")))))))
+      :components ((:file "search-find-cases") (:file "../integration/redaction-timing")))))))
