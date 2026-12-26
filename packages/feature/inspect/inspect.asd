@@ -144,6 +144,7 @@
                    (:file "outline-diff-snapshot-coverage-test")
                    (:file "line-domain-edge-test")
                    (:file "read-render-edge-test")
+                   (:file "strings-context-test")
                    (:file "read-parse-domain-coverage-test")
                    (:file "presentation-registry-coverage-test")
                    (:file "application-flow-edge-coverage-test")
