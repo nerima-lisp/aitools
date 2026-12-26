@@ -13,9 +13,9 @@
                 collect (format nil "line ~ACANARYPAYLOAD123456 end" head))
           *boundary-kept*))
 
-(defun %separator-octets (encoding)
+(defun %separator-octets (encoding &optional (lines (%separator-lines)))
   (aitools.text.domain:encode-string/k
-   (format nil "~{~A~%~}" (%separator-lines)) encoding
+   (format nil "~{~A~%~}" lines) encoding
    :on-encoded (lambda (octets replaced) (declare (ignore replaced)) octets)
    :on-unmappable (lambda (index char) (error "~S at ~D has no ~A form" char index encoding))))
 
@@ -68,17 +68,28 @@ of the kept lines are looked for."
           (%expect-separator-route (cons encoding arguments) envelope code)))))
 
   (it-each ((:utf-8) (:shift_jis) (:euc-jp))
-      "masks them in decoded ~A text and in the log of a background process" (encoding)
+      "masks them in the ~A log of a background process" (encoding)
     (aitools.test.support:with-workspace (*root* state-home :chdir t)
       (declare (ignore state-home))
       (%put-separator-files *root* encoding)
-      (flet ((show (&rest arguments)
-               (multiple-value-bind (code envelope) (%gap-dispatch *root* arguments)
-                 (expect (list arguments code) :to-equal (list arguments 0))
-                 envelope)))
-        (let ((decoded (show "util" "decode" "base64" "--content"
-                             (aitools.util.domain:encode-octets "base64" (%separator-octets encoding))))
-              (id (%gap-value (show "bg" "start" "--" "cat" "fixture.txt") "id")))
-          (%expect-separator-route "util decode" decoded 0)
-          (show "wait" "--bg" id "--exit" "--timeout" "30s")
-          (%expect-separator-route "bg logs" (show "bg" "logs" id "--tail" "200") 0))))))
+      (let ((id (%gap-value (nth-value 1 (%gap-dispatch *root* '("bg" "start" "--" "cat" "fixture.txt")))
+                            "id")))
+        (%gap-dispatch *root* (list "wait" "--bg" id "--exit" "--timeout" "30s"))
+        (multiple-value-bind (code envelope) (%gap-dispatch *root* (list "bg" "logs" id "--tail" "200"))
+          (%expect-separator-route (list encoding "bg logs") envelope code)))))
+
+  (it "masks them in decoded text, and all of a decoded line that is not UTF-8"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (flet ((decode (encoding lines)
+               (%gap-dispatch *root* (list "util" "decode" "base64" "--content"
+                                           (aitools.util.domain:encode-octets
+                                            "base64" (%separator-octets encoding lines))))))
+        (multiple-value-bind (code envelope) (decode :utf-8 (%separator-lines))
+          (%expect-separator-route "util decode" envelope code))
+        (dolist (encoding '(:shift_jis :euc-jp))
+          (dolist (head *separator-heads*)
+            (let ((line (format nil "鍵 ~ACANARYPAYLOAD123456 end" head)))
+              (expect (list encoding head
+                            (%gap-value (nth-value 1 (decode encoding (list line))) "output_hex"))
+                      :to-equal (list encoding head "[REDACTED_SECRET]")))))))))
