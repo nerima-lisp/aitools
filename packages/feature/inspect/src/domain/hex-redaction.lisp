@@ -65,12 +65,20 @@ private key, well past the longest key in use.")
 
 (defun %code-unit-octets (octets start end high)
   "The 16-bit code units of OCTETS[START,END), whose byte HIGH (0 or 1) is the
-high one, as one octet each; a unit over #xFF becomes #xFF."
+high one, as one octet each. A unit over #xFF becomes #xFF, or the octet that
+stands for the same separator: `:`, `=` or a no-break space."
   (let ((units (make-array (floor (- end start) 2) :element-type '(unsigned-byte 8))))
     (dotimes (index (length units) units)
       (let ((at (+ start (* 2 index))))
         (setf (aref units index)
-              (if (zerop (aref octets (+ at high))) (aref octets (+ at (- 1 high))) #xFF))))))
+              (if (zerop (aref octets (+ at high))) (aref octets (+ at (- 1 high)))
+                  (case (aitools.protocol.domain:separator-character
+                         (code-char (+ (* 256 (aref octets (+ at high)))
+                                       (aref octets (+ at (- 1 high))))))
+                    (#\: #x3A)
+                    (#\= #x3D)
+                    (#\Space #xA0)
+                    (t #xFF))))))))
 
 (defparameter *code-unit-readings* '((0 0) (0 1) (1 0) (1 1))
   "The (PHASE HIGH) ways to read octets as UTF-16: from an even or an odd offset,

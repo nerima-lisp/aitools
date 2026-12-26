@@ -1,29 +1,33 @@
 ;;;;
 (in-package #:aitools.protocol.domain)
 
-(defun redact-secret-lines (texts)
+(defun redact-secret-lines (texts &optional contexts)
   "Like REDACT-SECRET-SEQUENCE, but keeps apart what each string holds:
 return (VALUES REDACTED-TEXTS COUNTS LINE-BLOCKS BLOCKS). COUNTS is a vector
 of the regions masked in each string outside PEM private keys. LINE-BLOCKS is a
-vector of the numbers of the key blocks each string is part of, out of BLOCKS."
+vector of the numbers of the key blocks each string is part of, out of BLOCKS.
+CONTEXTS lists for each string, as far as it goes, the text right before it: a
+secret that starts there or is named there is masked in the string."
   (let ((vector (coerce texts 'simple-vector)))
     (multiple-value-bind (pem-spans blocks line-blocks) (%pem-private-key-spans vector)
       (loop for text across vector
             for spans across pem-spans
+            for context = (or (pop contexts) "")
             for (redacted count) = (multiple-value-list
                                     (%redact-patterns (if spans
                                                           (%replace-spans text (%merge-pem-spans text spans))
-                                                          text)))
+                                                          text)
+                                                      context))
             collect redacted into redacted-texts
             collect count into counts
             finally (return (values redacted-texts (coerce counts 'vector) line-blocks blocks))))))
 
-(defun redact-secret-sequence (texts)
+(defun redact-secret-sequence (texts &optional contexts)
   "Return (VALUES REDACTED-TEXTS COUNT) for TEXTS, a list of the strings of
 one text in order (e.g. the lines of one file). Each string is masked as by REDACT-SECRETS,
 and a PEM private key split across several strings is masked in all of them
-and counted once."
-  (multiple-value-bind (redacted counts line-blocks blocks) (redact-secret-lines texts)
+and counted once. CONTEXTS is as for REDACT-SECRET-LINES."
+  (multiple-value-bind (redacted counts line-blocks blocks) (redact-secret-lines texts contexts)
     (declare (ignore line-blocks))
     (values redacted (reduce #'+ counts :initial-value blocks))))
 

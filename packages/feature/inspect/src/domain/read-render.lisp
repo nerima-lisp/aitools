@@ -62,20 +62,57 @@ each offset is BASE plus the row's index."
   (or (char= char #\Tab)
       (and (not (invisible-char-p char)) (graphic-char-p char))))
 
+(defconstant +strings-context-octets+ 64
+  "How far back STRINGS-SCAN-CONTEXT looks.")
+
 (defstruct (strings-scan (:constructor make-strings-scan (&key (min-length 4) max-text-length emit))
                          (:copier nil) (:predicate nil))
   "An `--as strings` walk carried across successive chunks of one file. EMIT
 is called with (offset text cut-offset) for each run of at least MIN-LENGTH
 printable characters; a run longer than MAX-TEXT-LENGTH characters keeps only
 its first MAX-TEXT-LENGTH, and CUT-OFFSET is then the byte offset where the
-kept text stops (else NIL). EMIT returning :STOP ends the walk."
+kept text stops (else NIL). EMIT returning :STOP ends the walk.
+OCTETS, OCTETS-START and OCTETS-BASE are the arguments of the current
+SCAN-STRINGS-CHUNK call, BEFORE holds the last octets consumed before them, and
+LEAD those before a run that began in an earlier chunk."
   (min-length 4 :read-only t)
   (max-text-length nil :read-only t)
   (emit nil :type function :read-only t)
   (run-start nil)
   (run (make-string-output-stream) :read-only t)
   (run-length 0)
-  (cut-offset nil))
+  (cut-offset nil)
+  (octets nil)
+  (octets-start 0)
+  (octets-base 0)
+  (before (make-array 0 :element-type '(unsigned-byte 8)) :type octet-vector)
+  (lead nil))
+
+(defun %octets-before (scan at)
+  "Up to +STRINGS-CONTEXT-OCTETS+ octets before index AT of the current octets of SCAN."
+  (let* ((from (max (strings-scan-octets-start scan) (- at +strings-context-octets+)))
+         (before (strings-scan-before scan))
+         (missing (- +strings-context-octets+ (- at from))))
+    (concatenate 'octet-vector
+                 (subseq before (max 0 (- (length before) missing)))
+                 (subseq (strings-scan-octets scan) from at))))
+
+(defun %run-lead (scan)
+  "The octets before the open run of SCAN."
+  (or (strings-scan-lead scan)
+      (%octets-before scan (- (strings-scan-run-start scan) (strings-scan-octets-base scan)))))
+
+(defun strings-scan-context (scan)
+  "The text right before the run EMIT is being called for, decoded as UTF-8 from
+up to +STRINGS-CONTEXT-OCTETS+ octets. It starts after the last control
+character among them, since a NUL or a line break separates strings, and not
+inside a character."
+  (let* ((lead (%run-lead scan))
+         (control (position-if (lambda (octet) (or (< octet #x20) (= octet #x7F))) lead :from-end t))
+         (start (cond (control (1+ control))
+                      ((< (length lead) +strings-context-octets+) 0)
+                      (t (or (position-if-not (lambda (octet) (<= #x80 octet #xBF)) lead :end 3) 3)))))
+    (values (decode-utf8 lead :start start))))
 
 (defun scan-strings-chunk (scan octets base &key (start 0) end final)
   "Continue SCAN over OCTETS[START,END), OCTETS[0] being byte BASE of the
@@ -88,6 +125,9 @@ the head of the next chunk. Returns NIL once EMIT has returned :STOP."
          (limit (if final end (max start (- end 3))))
          (index start)
          (max-text-length (strings-scan-max-text-length scan)))
+    (setf (strings-scan-octets scan) octets
+          (strings-scan-octets-start scan) start
+          (strings-scan-octets-base scan) base)
     (flet ((flush ()
              (let ((text (get-output-stream-string (strings-scan-run scan)))
                    (run-start (strings-scan-run-start scan)))
@@ -96,6 +136,7 @@ the head of the next chunk. Returns NIL once EMIT has returned :STOP."
                    (return-from scan-strings-chunk nil))))
              (setf (strings-scan-run-start scan) nil
                    (strings-scan-run-length scan) 0
+                   (strings-scan-lead scan) nil
                    (strings-scan-cut-offset scan) nil)))
       (loop while (< index limit)
             do (multiple-value-bind (char length) (%utf8-sequence octets index end)
@@ -110,6 +151,9 @@ the head of the next chunk. Returns NIL once EMIT has returned :STOP."
                             (incf index length))
                      (progn (flush) (incf index)))))
       (when final (flush))
+      (setf (strings-scan-lead scan) (and (strings-scan-run-start scan) (%run-lead scan))
+            (strings-scan-before scan) (%octets-before scan index)
+            (strings-scan-octets scan) nil)
       index)))
 
 (defun extract-strings (octets &key (min-length 4) (start 0) end emit)
