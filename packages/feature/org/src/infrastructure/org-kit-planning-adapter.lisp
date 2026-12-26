@@ -108,32 +108,42 @@ at REFERENCE time. Return (values heading nil), or (values nil failure)."
     (:deadline "DEADLINE:")
     (:closed "CLOSED:")))
 
+(defun %heading-section (heading)
+  (find :section (org-kit:node-children heading) :key #'org-kit:node-type))
+
+(defun %heading-planning-node (heading)
+  (let ((section (%heading-section heading)))
+    (when section
+      (find :planning (org-kit:node-children section) :key #'org-kit:node-type))))
+
+(defun %planning-horizontal-space-p (character)
+  (member character '(#\Space #\Tab)))
+
+(defun %planning-line-marker (source start end)
+  (let ((offset (position-if-not #'%planning-horizontal-space-p source :start start :end end)))
+    (when offset
+      (loop for marker in '("SCHEDULED:" "DEADLINE:" "CLOSED:")
+            for marker-end = (+ offset (length marker))
+            when (and (<= marker-end end)
+                      (string-equal marker source :start2 offset :end2 marker-end))
+              return (values marker offset)))))
+
 (defun %planning-marker-count (engine heading marker)
   "Return how often MARKER occurs on the planning line of HEADING and, when it
 is repeated, the source offset of its second occurrence."
-  (let* ((section
-          (find :section
-                (org-kit:node-children heading)
-                :key #'org-kit:node-type))
-         (source (org-kit:document-text engine))
-         (start (and section (org-kit:node-begin section)))
-         (end (and section (org-kit:node-end section))))
+  (let ((section (%heading-section heading)))
     (unless section
       (return-from %planning-marker-count 0))
-    (let* ((line-end (or (position #\Newline source :start start :end end) end))
-           (line-start
-             (loop for position from start below line-end
-                   while (member (char source position) '(#\Space #\Tab))
-                   finally (return position))))
-      (unless (and (<= (+ line-start (length marker)) line-end)
-                   (some (lambda (candidate) (and (<= (+ line-start (length candidate)) line-end) (string-equal candidate source :start2 line-start :end2 (+ line-start (length candidate))))) (list "SCHEDULED:" "DEADLINE:" "CLOSED:")))
+    (let* ((source (org-kit:document-text engine))
+           (start (org-kit:node-begin section))
+           (end (org-kit:node-end section))
+           (line-end (or (position #\Newline source :start start :end end) end))
+           (line-start (nth-value 1 (%planning-line-marker source start line-end))))
+      (unless line-start
         (return-from %planning-marker-count 0))
       (loop with position = line-start
             with repeated = nil
-            for found = (search marker source
-                                :start2 position
-                                :end2 line-end
-                                :test #'char-equal)
+            for found = (search marker source :start2 position :end2 line-end :test #'char-equal)
             while found
             count t into total
             when (= total 2) do (setf repeated found)
@@ -161,8 +171,7 @@ is repeated, the source offset of its second occurrence."
   nil)
 
 (defun %lost-repeated-planning-failure (engine updated heading kind)
-  (let* ((section (find :section (org-kit:node-children heading) :key #'org-kit:node-type))
-         (planning (and section (find :planning (org-kit:node-children section) :key #'org-kit:node-type))))
+  (let ((planning (%heading-planning-node heading)))
     (when planning
       (loop with updated-planning = :unchecked
             for other in '(:scheduled :deadline :closed)
@@ -177,6 +186,30 @@ is repeated, the source offset of its second occurrence."
                    (return (%planning-syntax-failure
                             engine offset
                             (format nil "the edit would discard the repeated planning value for ~A" marker))))))))
+
+(defun %planning-promotion-failure (engine heading kind)
+  (let* ((planning (%heading-planning-node heading))
+         (timestamp (and planning (org-kit:node-property planning kind))))
+    (when timestamp
+      (let* ((source (org-kit:document-text engine))
+             (next-line (org-kit:node-end planning))
+             (next-marker (nth-value 1 (%planning-line-marker source next-line (length source))))
+             (value-start (org-kit:node-begin timestamp))
+             (value-end (org-kit:node-end timestamp)))
+        (when next-marker
+          (multiple-value-bind (marker start)
+              (%planning-line-marker source (org-kit:node-begin planning) value-start)
+            (let* ((newline (position #\Newline source :start value-end))
+                   (end (if (and (> newline value-end) (char= (char source (1- newline)) #\Return))
+                            (1- newline)
+                            newline)))
+              (when (and (equal marker (%planning-markers kind))
+                         (not (position-if-not #'%planning-horizontal-space-p source
+                                               :start (+ start (length marker)) :end value-start))
+                         (not (position-if-not #'%planning-horizontal-space-p source
+                                               :start value-end :end end)))
+                (%planning-syntax-failure
+                 engine next-marker "the deletion would turn a body line into a planning line")))))))))
 
 (defun %org-todo-edit (engine options)
   (multiple-value-bind (heading at context failure) (%org-selected-heading engine options)
@@ -236,10 +269,11 @@ is repeated, the source offset of its second occurrence."
               (return-from %org-planning-edit
                 (values nil nil timestamp-failure)))
             (setf timestamp (canonical-planning-timestamp timestamp view))))
-        (let ((duplicate (%planning-duplicate-failure engine heading kind)))
-          (when duplicate
+        (let ((invalid (or (%planning-duplicate-failure engine heading kind)
+                           (and delete-p (%planning-promotion-failure engine heading kind)))))
+          (when invalid
             (return-from %org-planning-edit
-              (values nil nil duplicate)))))
+              (values nil nil invalid)))))
       (handler-case (let* ((updated
                               (if delete-p
                                   (org-kit:remove-planning engine heading kind)
