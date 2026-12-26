@@ -35,6 +35,7 @@
                         (:file "unit/protocol/redaction-escapes-test")
                         (:file "unit/protocol/redaction-separators-test")
                         (:file "unit/protocol/redaction-separator-reading-test")
+                        (:file "unit/protocol/redaction-token-end-test")
                         (:file "unit/protocol/command-placement-test")
                         (:file "unit/protocol/redaction-flow-test")
                         (:file "unit/protocol/schema-flow-test")

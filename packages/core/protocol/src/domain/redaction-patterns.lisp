@@ -8,15 +8,16 @@
 ;; symbol already bound to an EQUAL-but-not-EQL string.
 (defparameter +redacted-secret+ "[REDACTED_SECRET]")
 
-(declaim (inline %token-char-p %word-char-p))
-
-(defun %token-char-p (char)
-  (or (alphanumericp char) (find char "_-./+=")))
+(declaim (inline %word-char-p %token-char-p))
 
 (defun %word-char-p (char)
   "True for an ASCII letter or digit. ALPHANUMERICP is also true for kanji and
 kana, which text puts right next to a secret without a space."
   (and (< (char-code char) 128) (alphanumericp char)))
+
+(defun %token-char-p (char)
+  "True for a character of a token. Tokens are ASCII, so kanji and kana end one."
+  (or (%word-char-p char) (find char "_-./+=")))
 
 (defun %boundary-before-p (text index &optional (garbled-p #'%garbled-text-p))
   "True when INDEX is the string start, is not preceded by an ASCII letter or
