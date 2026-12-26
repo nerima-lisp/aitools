@@ -206,6 +206,10 @@ AITOOLS.KERNEL.DOMAIN:JSON-EQUAL expects."
    (lambda ()
      (aitools.kernel.domain:json-model-remove *json-value-model* value tokens))))
 
+(defun json-first-missing-pointer (value tokens)
+  "The shortest prefix of TOKENS that names no value in VALUE, or TOKENS."
+  (aitools.kernel.domain:json-model-first-missing-pointer *json-value-model* value tokens))
+
 (defun json-equal (a b)
   "RFC 6902 `test` equality via the kernel's shared JSON-EQUAL: numbers
 by IEEE double value (RFC 8259), objects regardless of member order, arrays

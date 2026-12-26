@@ -114,6 +114,7 @@
    #:json-model-error-code
    #:json-model-error-message
    #:json-model-pointer-get
+   #:json-model-first-missing-pointer
    #:json-model-add
    #:json-model-remove
    #:json-model-replace

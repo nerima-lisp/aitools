@@ -62,8 +62,9 @@ when it is not JSON."
 
 (defun %json-repairs (path code repair-pointer &optional format-override)
   "Repairs for a JSON write failure that mirror doc get. REPAIR-POINTER is the
-command's pointer tokens (set/delete) or NIL (merge/patch/fmt). FORMAT-OVERRIDE
-keeps an explicit format usable for extensionless paths."
+command's pointer tokens (set/delete), cut after the first missing step once
+the document was read, or NIL (merge/patch/fmt). FORMAT-OVERRIDE keeps an
+explicit format usable for extensionless paths."
   (let ((file (aitools.protocol.domain:shell-quote path)))
     (flet ((get-cmd (tokens)
              (format nil
@@ -142,7 +143,8 @@ write pipeline's; a missing pointer is refused by TRANSFORM."
             (:on-committed (requests &optional extra)
                            (funcall on-committed requests extra)))
          (edit-refusal (condition)
-                       (let ((code (edit-refusal-code condition)))
+                       (let ((code (edit-refusal-code condition))
+                             (pointer (json-first-missing-pointer value repair-pointer)))
                          (funcall on-rejected
                                   code
                                   (edit-refusal-detail condition)
@@ -152,5 +154,5 @@ write pipeline's; a missing pointer is refused by TRANSFORM."
                                                (write-context-command context)
                                                path
                                                code
-                                               repair-pointer)
-                                    (%json-repairs path code repair-pointer))))))))))
+                                               pointer)
+                                    (%json-repairs path code pointer))))))))))

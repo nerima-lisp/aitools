@@ -90,6 +90,7 @@
    #:format-json-pointer
    #:json-add
    #:json-remove
+   #:json-first-missing-pointer
    #:json-merge-patch
    #:json-apply-patch
    ;; regex.lisp and mtime.lisp
