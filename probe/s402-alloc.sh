@@ -62,11 +62,14 @@ for ((round = 1; round <= repeats; round++)); do
       load_before=$(load_average)
       start_ns=$(python3 -c 'import time; print(time.monotonic_ns())')
       set +e
-      CL_SOURCE_REGISTRY="$tree:$registry_rest" \
-        PROBE_CACHE="$cache" \
-        PROBE_FILE="$work/t.txt" \
-        XDG_STATE_HOME="$scratch/state-$case_name" \
-        timeout 600 sbcl --dynamic-space-size 1024 --script "$probe/s402-alloc.lisp" >"$log" 2>&1
+      (
+        cd "$work"
+        CL_SOURCE_REGISTRY="$tree:$registry_rest" \
+          PROBE_CACHE="$cache" \
+          PROBE_FILE=t.txt \
+          XDG_STATE_HOME="$scratch/state-$case_name" \
+          timeout 600 sbcl --dynamic-space-size 1024 --script "$probe/s402-alloc.lisp"
+      ) >"$log" 2>&1
       process_exit=$?
       set -e
       end_ns=$(python3 -c 'import time; print(time.monotonic_ns())')
