@@ -87,21 +87,6 @@
                 :to-equal (list text t))
         (expect (list text (%spans-cover-p after before)) :to-equal (list text t))
         (%expect-unmasked (redact-secrets text)))))
-  (it "a separator reading keeps the length, only adds masks, and a second pass changes nothing broken reading drops a character"
-    (let ((reader #'aitools.protocol.domain::%separator-reading))
-      (expect (%reading-keeps-length-p "password：値" reader) :to-be t)
-      (expect (%reading-keeps-length-p "password：値" (lambda (text) (subseq (funcall reader text) 1)))
-              :to-be-falsy)))
-  (it "a separator reading keeps the length, only adds masks, and a second pass changes nothing broken reading replaces the text"
-    (let ((text "password=x　y")
-          (bounds #'aitools.protocol.domain::%assigned-value-span))
-      (expect (%readings-only-add-spans-p text bounds) :to-be t)
-      (expect (%readings-only-add-spans-p
-               text (lambda (text reading garbled-p index known)
-                      (declare (ignore garbled-p))
-                      (funcall bounds (or reading text) nil (constantly nil) index known)))
-              :to-be-falsy)))
-  (it "a separator reading keeps the length, only adds masks, and a second pass changes nothing broken marker is a second secret"
-    (let ((text "password：CANARYPAYLOAD123456 end"))
-      (expect (%second-pass-changes-nothing-p text #'aitools.protocol.domain::%marker-at-p) :to-be t)
-      (expect (%second-pass-changes-nothing-p text (constantly nil)) :to-be-falsy))))
+  (it "a separator reading keeps the length, only adds masks, and a second pass changes nothing broken reading drops a character" (let* ((reader (function aitools.protocol.domain::%separator-reading)) (broken (lambda (text) (subseq (funcall reader text) 1))) (text "password：値")) (expect (%reading-keeps-length-p text reader) :to-be t) (expect (%reading-keeps-length-p text broken) :to-be-falsy)))
+  (it "a separator reading keeps the length, only adds masks, and a second pass changes nothing broken reading replaces the text" (let* ((text "password=x　y") (bounds (function aitools.protocol.domain::%assigned-value-span)) (broken (lambda (text reading garbled-p index known) (declare (ignore garbled-p)) (funcall bounds (or reading text) nil (constantly nil) index known)))) (expect (%readings-only-add-spans-p text bounds) :to-be t) (expect (%readings-only-add-spans-p text broken) :to-be-falsy)))
+  (it "a separator reading keeps the length, only adds masks, and a second pass changes nothing broken marker is a second secret" (let* ((text "password：CANARYPAYLOAD123456 end") (marker-p (function aitools.protocol.domain::%marker-at-p)) (broken (constantly nil))) (expect (%second-pass-changes-nothing-p text marker-p) :to-be t) (expect (%second-pass-changes-nothing-p text broken) :to-be-falsy))))

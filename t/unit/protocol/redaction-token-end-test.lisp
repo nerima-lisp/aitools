@@ -35,10 +35,4 @@
              (lost (%lost-positions text (symbol-function 'aitools.protocol.domain::%scan-token-run-end))))
         (when lost (reach '(:kept)))
         (expect (list text (%after-non-ascii-p text lost)) :to-equal (list text t)))))
-  (it "ending a token at a non-ASCII character unmasks nothing before the first one broken scan stops early"
-    (let* ((text (%join (second (first *boundary-secrets*)) "鍵"))
-           (scan (symbol-function 'aitools.protocol.domain::%scan-token-run-end)))
-      (expect (%after-non-ascii-p text (%lost-positions text scan)) :to-be t)
-      (expect (%after-non-ascii-p
-               text (%lost-positions text (lambda (text start) (1- (funcall scan text start)))))
-              :to-be-falsy))))
+  (it "ending a token at a non-ASCII character unmasks nothing before the first one broken scan stops early" (let* ((text (%join (second (first *boundary-secrets*)) "鍵")) (scan (symbol-function (quote aitools.protocol.domain::%scan-token-run-end))) (broken (lambda (text start) (1- (funcall scan text start))))) (expect (%after-non-ascii-p text (%lost-positions text scan)) :to-be t) (expect (%after-non-ascii-p text (%lost-positions text broken)) :to-be-falsy))))
