@@ -46,3 +46,57 @@
         (let ((id (%gap-value (show "bg" "start" "--" "cat" "fixture.txt") "id")))
           (show "wait" "--bg" id "--exit" "--timeout" "30s")
           (%expect-boundary-route "bg logs" (show "bg" "logs" id "--tail" "200") 0))))))
+
+(defparameter *residual-prefixes*
+  (list (format nil "x~C[32m" #\Escape) "x%0A" "x%0a" "x\\b" "x\\f" "x\\e[m"
+        (format nil "x~C(B" #\Escape) (format nil " ~C[32m" #\Escape) "x\\n"))
+
+(defun %residual-lines ()
+  (let ((token (second (first *boundary-secrets*))))
+    (loop for prefix in *residual-prefixes*
+          for index from 1
+          collect (format nil "case-~D ~A~A end" index prefix token)
+          collect (format nil "sha-~D ~A4b825dc642cb6eb9a060e54bf8d69288fbee4904" index prefix)
+          collect (format nil "uuid-~D ~A550e8400-e29b-41d4-a716-446655440000" index prefix))))
+
+(defun %residual-failures (envelope)
+  (let ((lines (%boundary-shown-lines envelope))
+        (token (second (first *boundary-secrets*))))
+    (loop for index from 1 to (length *residual-prefixes*)
+          for label = (format nil "case-~D " index)
+          for cases = (remove-if-not (lambda (line) (search label line)) lines)
+          for issue = (cond ((null cases) :missing)
+                            ((some (lambda (line) (search token line)) cases) :leak)
+                            ((not (every (lambda (line) (search "[REDACTED_SECRET] end" line))
+                                         cases))
+                             :wrong-mask))
+          when issue collect (list index issue)
+          unless (some (lambda (line)
+                         (and (search (format nil "sha-~D " index) line)
+                              (search "4b825dc642cb6eb9a060e54bf8d69288fbee4904" line)))
+                       lines)
+            collect (list index :sha)
+          unless (some (lambda (line)
+                         (and (search (format nil "uuid-~D " index) line)
+                              (search "550e8400-e29b-41d4-a716-446655440000" line)))
+                       lines)
+            collect (list index :uuid))))
+
+(describe "process output after a control sequence or a spelled escape"
+  (it-each (("run") ("run-raw") ("bg") ("bg-raw"))
+      "masks tokens and preserves hashes and UUIDs in ~A" (route)
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (%gap-put *root* "fixture.txt" (format nil "~{~A~%~}" (%residual-lines)))
+      (flet ((show (&rest arguments)
+               (multiple-value-bind (code envelope) (%gap-dispatch *root* arguments)
+                 (expect (list route code) :to-equal (list route 0))
+                 envelope)))
+        (let* ((options (when (search "-raw" route) '("--no-strip-ansi")))
+               (output
+                 (if (search "run" route)
+                     (apply #'show "run" (append options '("--" "cat" "fixture.txt")))
+                     (let ((id (%gap-value (show "bg" "start" "--" "cat" "fixture.txt") "id")))
+                       (show "wait" "--bg" id "--exit" "--timeout" "30s")
+                       (apply #'show "bg" "logs" id options)))))
+          (expect (list route (%residual-failures output)) :to-equal (list route nil)))))))
