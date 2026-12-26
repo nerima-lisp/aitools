@@ -31,6 +31,17 @@ twelve, and two lines inserted near its tail."
           sum (aitools.kernel.domain::%edit-op-count op)))
 
 (describe "unified diff scattered edits past the LCS cell limit"
+  (it-each ((64 2) (1024 5))
+    "bounds string comparisons of ~D characters"
+    (width changes)
+    (let* ((line (make-string width :initial-element #\x))
+           (middle (list line line line))
+           (old (append (list "head" "a1") middle (list "a2" "tail")))
+           (new (append (list "head" "b1") (mapcar #'copy-seq middle) (list "b2" "tail")))
+           (hunks (generate-diff-hunks old new :max-cells 25)))
+      (expect (length hunks) :to-be 1)
+      (expect (count :delete (diff-hunk-lines (first hunks)) :key #'diff-line-op) :to-be changes)
+      (expect (applied-lines old hunks) :to-equal new)))
   (it-each (("distinct" 3200) ("repeated" 40))
     "keeps three edits of a 3200-line file with ~A lines local"
     (label period)
