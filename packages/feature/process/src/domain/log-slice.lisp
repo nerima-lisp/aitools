@@ -34,7 +34,7 @@ span, or where the skipped prefix ended."
                        (t (return)))))
       (values (nreverse spans) consumed))))
 
-(defun %pem-masked-spans (octets context spans strip-p)
+(defun %pem-masked-spans (octets context spans strip-p boundaries)
   "(VALUES LINES LINE-BLOCKS): the text of the lines SPANS of OCTETS with PEM
 private keys masked, given the CONTEXT bytes before the first of them. When
 CONTEXT ends inside a line that is part of a key, all of that line is masked."
@@ -43,7 +43,7 @@ CONTEXT ends inside a line that is part of a key, all of that line is masked."
                          0))
          (before (%line-spans octets t nil :end line-start)))
     (flet ((line-text (start end)
-             (normalize-terminal-line (decode-output-octets octets :start start :end end) strip-p)))
+             (%reported-line (decode-output-octets octets :start start :end end) strip-p boundaries)))
       (multiple-value-bind (masked line-blocks)
           (aitools.protocol.domain:redact-pem-lines
            (append (loop for (start end) in before collect (line-text start end))
@@ -71,13 +71,14 @@ redaction). OMITTED-BEFORE-P says the caller skipped earlier bytes, and
 MORE-AFTER-P that it did not read to the end of the file; either marks the
 slice truncated. OMITTED-BEFORE-P also drops the first, partial line."
   (multiple-value-bind (spans consumed) (%line-spans octets final-p omitted-before-p :start context)
-    (let ((kept '()))
+    (let ((kept '()) (boundaries (make-hash-table :test #'eq)))
       ;; Each kept entry is (TEXT NEXT REDACTION-COUNT PEM-BLOCKS).
-      (multiple-value-bind (lines line-blocks) (%pem-masked-spans octets context spans strip-p)
+      (multiple-value-bind (lines line-blocks)
+          (%pem-masked-spans octets context spans strip-p boundaries)
         (loop for (nil nil next) in spans
               for line in lines
               for blocks in line-blocks
-              do (multiple-value-bind (text redaction-count) (aitools.protocol.domain:redact-secrets line)
+              do (multiple-value-bind (text redaction-count) (%redact-reported-line line boundaries)
                    (when (or (null pattern) (line-pattern-matches-p pattern text))
                      (push (list text next redaction-count blocks) kept)))))
       (setf kept (nreverse kept))

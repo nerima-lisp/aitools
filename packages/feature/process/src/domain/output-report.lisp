@@ -23,25 +23,19 @@ head line and inflate the envelope; past this a line is cut and the report is
 marked truncated. Well past any realistic line, so ordinary output is
 unchanged.")
 
-(defun %cap-line (line)
-  "(VALUES CAPPED-LINE CAPPED-P): LINE cut to +MAX-LINE-CHARACTERS+ characters."
-  (if (> (length line) +max-line-characters+)
-      (values (subseq line 0 +max-line-characters+) t)
-      (values line nil)))
-
 (defun output-report-grep-exceeded-p (report limit)
   "True when REPORT's pattern matched more lines than LIMIT, the condition
 `run` reports with exit code 3."
   (let ((total (output-report-total-matches report)))
     (and total (> total limit))))
 
-(defun %redact-lines (lines)
+(defun %redact-lines (lines boundaries)
   "(VALUES MASKED-LINES COUNT) of LINES, all lines of one stream, so that a
 PEM private key is masked however few of its lines are reported."
   (multiple-value-bind (pem-masked line-blocks) (aitools.protocol.domain:redact-pem-lines lines)
     (let ((redactions (aitools.protocol.domain:count-pem-blocks line-blocks)))
       (values (mapcar (lambda (line)
-                        (multiple-value-bind (masked count) (aitools.protocol.domain:redact-secrets line)
+                        (multiple-value-bind (masked count) (%redact-reported-line line boundaries)
                           (incf redactions count)
                           masked))
                       pem-masked)
@@ -53,13 +47,14 @@ normalized (NORMALIZE-TERMINAL-LINE) and redacted before anything else
 looks at them. When the line count fits in HEAD-COUNT + TAIL-COUNT nothing
 is dropped: HEAD holds the first HEAD-COUNT lines and TAIL the rest."
   (let* ((line-capped nil)
+         (boundaries (make-hash-table :test #'eq))
          (capped-lines (mapcar (lambda (raw)
                                  (multiple-value-bind (capped capped-p)
-                                     (%cap-line (normalize-terminal-line raw strip-p))
+                                     (%reported-line raw strip-p boundaries +max-line-characters+)
                                    (when capped-p (setf line-capped t))
                                    capped))
                                (split-output-lines text)))
-         (redacted (multiple-value-list (%redact-lines capped-lines)))
+         (redacted (multiple-value-list (%redact-lines capped-lines boundaries)))
          (redactions (second redacted))
          (lines (coerce (first redacted) 'vector))
          (total (length lines))

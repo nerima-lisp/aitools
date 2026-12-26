@@ -59,6 +59,17 @@
       (equal (multiple-value-list (redact-secrets masked)) (list masked 0)))))
 
 (describe "aitools.protocol.domain secrets right after an escape"
+  (it "masks every supported secret shape at the remaining escape boundaries"
+    (dolist (escape (list "%0A" "%0a" "\\b" "\\f" "\\e[m" (format nil "~C(B" #\Escape)))
+      (%expect-masked-after (concatenate 'string "line x" escape))))
+  (it "requires complete spellings and does not mistake a literal parenthesis for ESC"
+    (dolist (prefix '("x%0B" "x%0" "x0A" "x\\e" "x(B" "x\\a[m"))
+      (%expect-unmasked (concatenate 'string prefix (second (first *boundary-secrets*))))))
+  (it "distinguishes a literal token from a character class after a regex boundary"
+    (dolist (tail '(" end" ""))
+      (let ((text (concatenate 'string "\\b" "sk-" (make-string 30 :initial-element #\a) tail)))
+        (expect (redact-secrets text)
+                :to-equal (concatenate 'string "\\b[REDACTED_SECRET]" tail)))))
   (it "masks a secret after a spelled control character"
     (dolist (escape *spelled-escapes*)
       (%expect-masked-after (concatenate 'string "line x" escape))))
@@ -69,6 +80,7 @@
     (dolist (sequence '("[32m" "[m" "[K"))
       (%expect-masked-after sequence)))
   (it "takes a key name after an escape for a whole word"
+    (expect (secret-key-name-p "\\bpassword") :to-be-truthy)
     (expect (secret-key-name-p "\\npassword") :to-be-truthy)
     (expect (secret-key-name-p "npassword") :to-be-falsy))
   (it "keeps a git SHA and a UUID after an escape in Japanese text"
