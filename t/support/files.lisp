@@ -37,3 +37,10 @@ standard input afterwards."
                  (sb-posix:close ,fd))))
          (sb-posix:close ,saved)))))
 
+
+(defvar *held-write-end*
+  (multiple-value-bind (read write) (sb-posix:pipe)
+    (sb-posix:dup2 read 0)
+    (sb-posix:close read)
+    write)
+  "Throwaway: keeps descriptor 0 a pipe that never ends.")
