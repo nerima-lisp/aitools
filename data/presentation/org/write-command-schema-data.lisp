@@ -124,7 +124,7 @@
                                    *org-selection-error-codes*))
         (list :name "org.planning.delete"
               :summary "Delete one planning timestamp from one matching heading."
-              :description "A missing timestamp of the requested kind is a no-op. A planning line that repeats the keyword of the requested kind is malformed: the command changes nothing and fails with `input.syntax-error`, and its diagnostics locate the second keyword. An edit that would discard a repeated timestamp of another kind also fails before writing."
+              :description "A missing timestamp of the requested kind is a no-op. A planning line that repeats the keyword of the requested kind is malformed: the command changes nothing and fails with `input.syntax-error`, and its diagnostics locate the second keyword. An edit that would discard a repeated timestamp of another kind also fails before writing. A deletion that would turn a body line into a planning line fails with `input.syntax-error` and locates that body line."
               :args (append '((:name "path" :kind "positional" :type "string" :required t
                                :description "Org file inside the selected workspace root."))
                             *org-selector-time-args*
