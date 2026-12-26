@@ -49,9 +49,13 @@ a condition known to turn true at that moment."
 (defun %log-tail-text (boundaries directory id)
   (let* ((path (%bg-path directory (aitools.process.domain:bg-log-file-name id)))
          (size (or (process-boundary-call boundaries :process-file-size path) 0))
-         (start (max 0 (- size +log-read-limit+))))
-    (aitools.process.domain:decode-output-octets
-     (process-boundary-call boundaries :process-read-file-octets path start size))))
+         (start (max 0 (- size +log-read-limit+)))
+         (octets (process-boundary-call boundaries :process-read-file-octets path start size))
+         (line-start (if (plusp start)
+                         (let ((newline (position 10 octets)))
+                           (if newline (1+ newline) (length octets)))
+                         0)))
+    (aitools.process.domain:decode-output-octets octets :start line-start)))
 
 (defun %current-bg-record (boundaries directory record)
   "RECORD as it is on disk now, so that a stop signal written during the wait

@@ -79,7 +79,36 @@
         (expect kind :to-be :error)
         (expect (field fields :code) :to-equal code)
         (when (member :bg arguments)
-          (expect (field fields :candidates) :to-equal (list "bg-1")))))))
+          (expect (field fields :candidates) :to-equal (list "bg-1"))))))
+  (it "drops a truncated first bg log line before matching"
+    (let* ((token (concatenate (quote string) "ghp_" (make-string 36 :initial-element #\Q)))
+           (log (format nil "~A~%ready~%" token))
+           (aitools.process.application::+log-read-limit+ (- (length log) 6))
+           (world (world-with-log log)))
+      (%process-exit world 1001 0)
+      (multiple-value-bind (kind fields) (wait-on world :bg "bg-1" :pattern ".")
+        (expect kind :to-be :ok)
+        (expect (field fields "line") :to-equal "ready"))
+      (expect (field (nth-value 1 (bg-logs world "bg-1")) "lines") :to-equal (list "ready"))
+      (multiple-value-bind (kind fields) (wait-on world :bg "bg-1" :pattern "^Q" :timeout "100ms")
+        (expect kind :to-be :error)
+        (expect (field fields :code) :to-equal "environment.timeout"))))
+  (it "drops the first line even when the tail starts at its beginning"
+    (let* ((log (format nil "x~%first~%next~%"))
+           (aitools.process.application::+log-read-limit+ (- (length log) 2))
+           (world (world-with-log log)))
+      (expect (field (nth-value 1 (wait-on world :bg "bg-1" :pattern ".")) "line") :to-equal "next")))
+  (it "keeps the first line when the whole log is read"
+    (let* ((log (format nil "first~%next~%"))
+           (aitools.process.application::+log-read-limit+ (length log))
+           (world (world-with-log log)))
+      (expect (field (nth-value 1 (wait-on world :bg "bg-1" :pattern ".")) "line") :to-equal "first")))
+  (it "times out when the truncated tail contains no newline"
+    (let* ((aitools.process.application::+log-read-limit+ 3)
+           (world (world-with-log "prefix")))
+      (multiple-value-bind (kind fields) (wait-on world :bg "bg-1" :pattern "." :timeout "100ms")
+        (expect kind :to-be :error)
+        (expect (field fields :code) :to-equal "environment.timeout")))))
 
 (defun exit-wait-matches (world &optional boundaries)
   "The (exit_code signal) a `wait --bg bg-1 --exit` matched, or its error code."
