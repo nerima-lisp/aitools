@@ -103,26 +103,39 @@ BEFORE ahead of it and any of AFTER behind it, or NIL."
 (defparameter *value-padding* (coerce '(#\\ #\Space #\Tab) 'simple-string)
   "What may stand between the sign and the value.")
 
-(defun %assigned-value-span (text reading garbled-p index)
+(defun %blank-p (char)
+  (member char '(#\Space #\Tab #\Return #\Newline)))
+
+(defun %holding-span (source start known)
+  "KNOWN, the span of the value found last, when it holds the whole value at START
+in SOURCE, or NIL. An unquoted value ends at the next blank, so it cannot pass a
+KNOWN that ends at one. This keeps a long line of keys without blanks linear."
+  (and known
+       (< start (cdr known))
+       (not (find (char source start) "\"'"))
+       (or (= (cdr known) (length source)) (%blank-p (char source (cdr known))))
+       known))
+
+(defun %assigned-value-span (text reading garbled-p index known)
   "The (START . END) of the value assigned to the key name that ends at INDEX in
-TEXT, or NIL. READING is the separator reading of TEXT or NIL. When the reading
+TEXT, or NIL, or KNOWN, the span of the value found last, when it holds that
+value. READING is the separator reading of TEXT or NIL. When the reading
 puts the end further, the value goes on to the next blank, so that masking the
 result again changes nothing. In garbled text only the start comes from READING:
 a separator inside the value may be half of a character."
   (flet ((span (line source)
            (let ((start (%after-sign text line index *key-quoting* *value-padding*)))
              (when start
-               (multiple-value-bind (value-start value-end) (%assignment-value-bounds source start)
-                 (and (> value-end value-start) (cons value-start value-end)))))))
+               (or (%holding-span source start known)
+                   (multiple-value-bind (value-start value-end) (%assignment-value-bounds source start)
+                     (and (> value-end value-start) (cons value-start value-end))))))))
     (let ((plain (span text text))
           (read (and reading (span reading (if (funcall garbled-p text) text reading)))))
       (cond ((null read) plain)
             ((null plain) read)
             ((> (cdr read) (cdr plain))
              (cons (car plain)
-                   (or (position-if (lambda (char) (member char '(#\Space #\Tab #\Return #\Newline)))
-                                    text :start (cdr read))
-                       (length text))))
+                   (or (position-if #'%blank-p text :start (cdr read)) (length text))))
             (t plain)))))
 
 (defun %scheme-token-span (text reading index)

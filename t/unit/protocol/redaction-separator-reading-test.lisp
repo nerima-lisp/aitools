@@ -46,6 +46,25 @@
                                      '("password=CANARYPAYLOAD123456 " "password=")))
             :to-equal '(("plain text" "[REDACTED_SECRET] end") 0))))
 
+(describe "aitools.protocol.domain values inside values"
+  (it-each (("password=token=x end" "password=[REDACTED_SECRET] end")
+            ("password=token=x" "password=[REDACTED_SECRET]")
+            ("password：token：x、y　end" "password：[REDACTED_SECRET]　end")
+            ("password=token=\"x y\" end" "password=[REDACTED_SECRET]\" end")
+            ("password=\"token=x\"more end" "password=\"[REDACTED_SECRET] end"))
+      "masks ~A as one value" (text masked)
+    (expect (multiple-value-list (redact-secrets text)) :to-equal (list masked 1)))
+  (it-each (("token：x、") ("token:x,"))
+      "looks for the end of the value once in a line of ~A" (piece)
+    (let ((calls 0) (bounds #'aitools.protocol.domain::%assignment-value-bounds))
+      (cl-weave:with-mocked-functions
+          (((symbol-function 'aitools.protocol.domain::%assignment-value-bounds)
+            (lambda (text index)
+              (incf calls)
+              (funcall bounds text index))))
+        (redact-secrets (format nil "~{~A~}" (loop repeat 100 collect piece))))
+      (expect calls :to-be 1))))
+
 (describe "aitools.protocol.domain separator reading properties"
   (aitools.test.support:with-reached-classes ((reach :masked-by-reading))
     (cl-weave:it-property
@@ -78,9 +97,9 @@
           (bounds #'aitools.protocol.domain::%assigned-value-span))
       (expect (%readings-only-add-spans-p text bounds) :to-be t)
       (expect (%readings-only-add-spans-p
-               text (lambda (text reading garbled-p index)
+               text (lambda (text reading garbled-p index known)
                       (declare (ignore garbled-p))
-                      (funcall bounds (or reading text) nil (constantly nil) index)))
+                      (funcall bounds (or reading text) nil (constantly nil) index known)))
               :to-be-falsy)))
   (it "a separator reading keeps the length, only adds masks, and a second pass changes nothing broken marker is a second secret"
     (let ((text "password：CANARYPAYLOAD123456 end"))
