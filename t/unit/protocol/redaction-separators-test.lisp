@@ -78,6 +78,10 @@ and as what is left of them in text decoded as UTF-8.")
           for masked = (redact-secrets (%join "password" (%codes #xFFFD #x46) value " end"))
           do (expect (list value (search "abc" masked)) :to-equal (list value nil))
              (expect (uiop:string-suffix-p masked " end") :to-be-truthy)))
+  (it "masks a quoted value after a Shift_JIS equals sign and full-width space"
+    (let ((head (%join "password" (%codes #xFFFD #xFFFD #xFFFD #x40) "\"")))
+      (expect (multiple-value-list (redact-secrets (%join head "two words\" end")))
+              :to-equal (list (%join head "[REDACTED_SECRET]\" end") 1))))
   (it "takes one unreadable character, five, or a run before a blank for no separator"
     (dolist (run (list (%codes #xFFFD) (%codes #xFFFD #xFFFD #xFFFD #xFFFD #xFFFD)
                        (%codes #xFFFD #xFFFD #x20) (%codes #xFFFD #xFFFD #x9D)))
