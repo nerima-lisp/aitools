@@ -79,31 +79,48 @@ where ORIGIN is the cell of PREVIOUS it comes from and X the position in A."
       (values :insert index (aref previous index))
       (values :delete (1- index) (1+ (aref previous (1- index))))))
 
-(defun %matching-run-end (a b x y)
-  "The position in A where the run of equal lines from X in A and Y in B ends."
-  (declare (type simple-vector a b) (type (unsigned-byte 32) x y))
-  (loop while (and (< x (length a)) (< y (length b)) (equal (aref a x) (aref b y)))
-        do (incf x) (incf y))
-  x)
+(defun %matching-run-end (a b x y character-budget)
+  "Return the end of the equal run in A and the remaining CHARACTER-BUDGET.
+A negative budget means the next comparison would exceed it."
+  (declare (type simple-vector a b) (type (unsigned-byte 32) x y)
+           (type fixnum character-budget))
+  (loop while (and (< x (length a)) (< y (length b)))
+        do (let ((left (aref a x)) (right (aref b y)))
+             (unless (eq left right)
+               (let ((width (length (the string left))))
+                 (unless (= width (length (the string right)))
+                   (return))
+                 (when (> width character-budget)
+                   (return-from %matching-run-end (values x -1)))
+                 (decf character-budget width)
+                 (unless (string= left right)
+                   (return)))))
+           (incf x) (incf y))
+  (values x character-budget))
 
-(defun %greedy-row (a b previous budget)
-  "The row after PREVIOUS: (VALUES row end budget). END is the cell that
-reaches the end of A and B, or NIL. The row is incomplete when END is set or
-when matched lines have used up BUDGET, which is then negative."
-  (declare (type simple-vector a b) (type %greedy-row previous) (type fixnum budget))
+(defun %greedy-row (a b previous budget character-budget)
+  "Return (VALUES row end budget character-budget) for the row after PREVIOUS.
+END is the cell that reaches the end of A and B, or NIL. The row stops at END
+or when either remaining budget turns negative."
+  (declare (type simple-vector a b) (type %greedy-row previous)
+           (type fixnum budget character-budget))
   (let* ((edits (length previous))
          (row (make-array (1+ edits) :element-type '(unsigned-byte 32) :initial-element 0)))
     (loop for index of-type (unsigned-byte 32) from 0 to edits
           for lead of-type fixnum = (- edits (* 2 index))
           for start of-type (unsigned-byte 32) = (nth-value 2 (%greedy-origin previous index))
-          for x of-type (unsigned-byte 32) = (%matching-run-end a b start (+ start lead))
-          do (setf (aref row index) x)
-             (decf budget (- x start))
-             (when (and (>= x (length a)) (>= (+ x lead) (length b)))
-               (return (values row index budget)))
-             (when (minusp budget)
-               (return (values row nil budget)))
-          finally (return (values row nil budget)))))
+          do (multiple-value-bind (x remaining) (%matching-run-end a b start (+ start lead)
+                                                                   character-budget)
+               (setf character-budget remaining)
+               (when (minusp character-budget)
+                 (return (values row nil budget character-budget)))
+               (setf (aref row index) x)
+               (decf budget (- x start))
+               (when (and (>= x (length a)) (>= (+ x lead) (length b)))
+                 (return (values row index budget character-budget)))
+               (when (minusp budget)
+                 (return (values row nil budget character-budget))))
+          finally (return (values row nil budget character-budget)))))
 
 (defun %edit-script-from-greedy-rows (rows index)
   "Backtrack ROWS, latest first, from cell INDEX of the first one."
@@ -119,16 +136,19 @@ when matched lines have used up BUDGET, which is then negative."
     (%merge-adjacent-edit-ops ops)))
 
 (defun %greedy-edit-script (a b max-cells)
-  "A shortest edit script for non-empty vectors A and B whose first lines
-differ, or NIL when its rows would exceed MAX-CELLS or its search would match
-more than *MATCHED-LINES-PER-CELL* lines per allowed cell."
+  "Return a shortest edit script for A and B, or NIL if a budget runs out.
+The non-empty vectors must start with different lines. Allow 64 characters
+per allowed cell to bound the cost of comparing long lines."
   (loop with rows = (list (make-array 1 :element-type '(unsigned-byte 32) :initial-element 0))
         with budget = (* *matched-lines-per-cell* max-cells)
+        with character-budget = (min most-positive-fixnum (* 64 max-cells))
         for cells = 3 then (+ cells (length (first rows)) 1)
-        while (and (<= cells max-cells) (>= budget 0))
-        do (multiple-value-bind (row end remaining) (%greedy-row a b (first rows) budget)
+        while (and (<= cells max-cells) (>= budget 0) (>= character-budget 0))
+        do (multiple-value-bind (row end remaining remaining-characters)
+               (%greedy-row a b (first rows) budget character-budget)
              (push row rows)
-             (setf budget remaining)
+             (setf budget remaining
+                   character-budget remaining-characters)
              (when end
                (return (%edit-script-from-greedy-rows rows end))))))
 
