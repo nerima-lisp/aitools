@@ -194,22 +194,18 @@ is repeated, the source offset of its second occurrence."
       (let* ((source (org-kit:document-text engine))
              (next-line (org-kit:node-end planning))
              (next-marker (nth-value 1 (%planning-line-marker source next-line (length source))))
+             (start (org-kit:node-begin planning))
              (value-start (org-kit:node-begin timestamp))
              (value-end (org-kit:node-end timestamp)))
-        (when next-marker
-          (multiple-value-bind (marker start)
-              (%planning-line-marker source (org-kit:node-begin planning) value-start)
-            (let* ((newline (position #\Newline source :start value-end))
-                   (end (if (and (> newline value-end) (char= (char source (1- newline)) #\Return))
-                            (1- newline)
-                            newline)))
-              (when (and (equal marker (%planning-markers kind))
-                         (not (position-if-not #'%planning-horizontal-space-p source
-                                               :start (+ start (length marker)) :end value-start))
-                         (not (position-if-not #'%planning-horizontal-space-p source
-                                               :start value-end :end end)))
-                (%planning-syntax-failure
-                 engine next-marker "the deletion would turn a body line into a planning line")))))))))
+        (when (and next-marker
+                   (equal (%planning-line-marker source start value-start) (%planning-markers kind)))
+          (let* ((newline (position #\Newline source :start value-end))
+                 (end (if (and (> newline value-end) (char= (char source (1- newline)) #\Return))
+                          (1- newline)
+                          newline)))
+            (unless (position-if-not #'%planning-horizontal-space-p source :start value-end :end end)
+              (%planning-syntax-failure
+               engine next-marker "the deletion would turn a body line into a planning line"))))))))
 
 (defun %org-todo-edit (engine options)
   (multiple-value-bind (heading at context failure) (%org-selected-heading engine options)

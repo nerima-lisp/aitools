@@ -1,5 +1,28 @@
 (in-package #:aitools.edit.test)
 (describe "Org planning adapter selection and TODO transitions"
+          (it "rejects only deletions that move body text into planning"
+              (let ((options '(:match "/TODO" :kind "scheduled" :at "2026-10-19T09:00:00"
+                               :tz "UTC" :dst-policy "compatible")))
+                (dolist (ending (list (string #\Newline) (format nil "~C~C" #\Return #\Newline)))
+                  (let ((engine (org-kit:parse-org
+                                 (format nil "* TODO Task~%SCHEDULED: <2026-10-21>~A  DEADLINE: <2026-10-20>~%"
+                                         ending))))
+                    (multiple-value-bind (updated fields failure)
+                        (aitools.org.infrastructure::%org-planning-edit engine options t)
+                      (expect updated :to-be nil)
+                      (expect fields :to-be nil)
+                      (expect (aitools.org.domain:org-failure-kind failure) :to-be :syntax)
+                      (expect (aitools.org.domain:org-failure-line failure) :to-be 3)
+                      (expect (aitools.org.domain:org-failure-column failure) :to-be 3))))
+                (dolist (line '("CLOSED: [2026-10-20] SCHEDULED: <2026-10-21>"
+                                "SCHEDULED: <2026-10-21> note"))
+                  (let ((engine (org-kit:parse-org
+                                 (format nil "* TODO Task~%~A~%  DEADLINE: <2026-10-20>~%" line))))
+                    (multiple-value-bind (updated fields failure)
+                        (aitools.org.infrastructure::%org-planning-edit engine options t)
+                      (declare (ignore fields))
+                      (expect failure :to-be nil)
+                      (expect updated :to-be-truthy))))))
           (it "maps query syntax and adapter failures"
               (let* ((document
                       (%org-coverage-document
