@@ -140,6 +140,7 @@
                                                           (:file "composition-gap-test") (:file "composition-gap-test-2" :depends-on ("composition-gap-test"))
                                                           (:file "redaction-boundary-routes-test" :depends-on ("composition-gap-test"))
                                                           (:file "redaction-escapes-routes-test" :depends-on ("redaction-boundary-routes-test"))
+                                                          (:file "redaction-separators-routes-test" :depends-on ("redaction-boundary-routes-test"))
                                                           (:file "composition-coverage-test")))
                                     ;; Keep the correspondence meta-test last so its cases see earlier rows.
                                     (:module "e2e" :pathname "e2e/" :serial t
