@@ -44,7 +44,7 @@ The other limits catch growth faster than the input, for N = 500, 2,000, and 8,0
 | Depth-1 scan with N files in a subdirectory           | The subdirectory is never listed |
 
 ** Replace
-=t/perf/edit-allocation-test.lisp= is a script outside the test suite that measures the text steps of =replace= without =--multiline= on N = 1,048,576 ASCII characters without a line break. Each figure is the least of five runs after one warm-up run. The script exits with an error when a figure exceeds its limit. A string takes 4 bytes per character:
+=t/perf/edit-allocation-test.lisp= is a script outside the test suite that measures the text steps of =replace= without =--multiline= on N = 1,048,576 ASCII characters without a line break, and rendering also on N line feeds. Each figure is the least of five runs after one warm-up run. The script exits with an error when a figure exceeds its limit. A string takes 4 bytes per character:
 
 | Operation                       | Limit       |
 |---------------------------------+-------------|
@@ -52,6 +52,7 @@ The other limits catch growth faster than the input, for N = 500, 2,000, and 8,0
 | Replacing the first character   | 6 × N bytes |
 | Replacing the last character    | 6 × N bytes |
 | Rendering the document as UTF-8 | 3 × N bytes |
+| Rendering N empty lines         | 3 × N bytes |
 
 * Digest and DEFLATE adapters
 =t/perf/digest-deflate-adapter-benchmark.lisp= compares the pre-adapter implementations of SHA-256 and raw DEFLATE with the current adapters. From the project root, run the comparison and current/current control in separate development-shell invocations:
