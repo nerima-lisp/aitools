@@ -143,6 +143,8 @@ String values and object keys pass through the secret mask before JSON is writte
   - others: =sk-=, =sk_live_=, =rk_live_=, =whsec_=, =npm_=, =pypi-=, =hf_=, =AIza=, =AGE-SECRET-KEY-1=
 - the value assigned with ~=~ or =:= (spaces, tabs, or quotes may stand between the key and the sign) to a key named =password=, =passwd=, =secret=, =token=, =api_key=, =apikey=, =access_key=, =access_token=, =auth_token=, =client_secret=, =secret_key=, =private_key=, =api-key=, =access-key=, =auth-token=, =client-secret=, =secret-key=, or =private-key= (the key name is matched case-insensitively)
 
+A token, a =Bearer= token, and =Basic= credentials end at the first character that is not an ASCII letter, digit, or one of ~_-./+=~, so Japanese text right after one stays visible. An assigned value without quotes goes on to the next blank.
+
 The full-width and small forms of =:= and ~=~ and the no-break, ideographic, and other fixed-width spaces count as the ASCII ones in the =Bearer=, =Basic=, and key rules. They also count in Shift_JIS and EUC-JP text that is read as UTF-8 or shown as hex. There, two to four unreadable bytes in a row before a visible ASCII character count as a separator, so other text right after a key name can be masked too. =--encoding= avoids this. =read --as strings= also looks at up to 64 bytes before each string on the same line, because it drops the characters it cannot print.
 
 Matched spans become =[REDACTED_SECRET]=. Touching or overlapping spans merge and count once; the same secret appearing in separate regions can count more than once. The envelope gains a top-level =redactions= count:
