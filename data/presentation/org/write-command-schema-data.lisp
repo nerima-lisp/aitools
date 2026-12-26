@@ -105,7 +105,7 @@
                                    *org-selection-error-codes*))
         (list :name "org.planning.set"
               :summary "Set one planning timestamp on one matching heading."
-              :description "Accepts one active timestamp for scheduled or deadline and one inactive timestamp for closed. Diary expressions, date ranges, multiple repeater or warning tokens, and multiline values are rejected. As in Org, a day name after the date is ignored, and the heading stores the timestamp with the weekday of the date, so `<2026-10-20>` and `<2026-10-20 Fri>` both become `<2026-10-20 Tue>`. A planning line that repeats the keyword of the requested kind is malformed: the command changes nothing and fails with `input.syntax-error`, and its diagnostics locate the second keyword."
+              :description "Accepts one active timestamp for scheduled or deadline and one inactive timestamp for closed. Diary expressions, date ranges, multiple repeater or warning tokens, and multiline values are rejected. As in Org, a day name after the date is ignored, and the heading stores the timestamp with the weekday of the date, so `<2026-10-20>` and `<2026-10-20 Fri>` both become `<2026-10-20 Tue>`. A planning line that repeats the keyword of the requested kind is malformed: the command changes nothing and fails with `input.syntax-error`, and its diagnostics locate the second keyword. An edit that would discard a repeated timestamp of another kind also fails before writing."
               :args (append '((:name "path" :kind "positional" :type "string" :required t
                                :description "Org file inside the selected workspace root."))
                             *org-selector-time-args*
@@ -124,7 +124,7 @@
                                    *org-selection-error-codes*))
         (list :name "org.planning.delete"
               :summary "Delete one planning timestamp from one matching heading."
-              :description "A missing timestamp of the requested kind is a no-op. A planning line that repeats the keyword of the requested kind is malformed: the command changes nothing and fails with `input.syntax-error`, and its diagnostics locate the second keyword."
+              :description "A missing timestamp of the requested kind is a no-op. A planning line that repeats the keyword of the requested kind is malformed: the command changes nothing and fails with `input.syntax-error`, and its diagnostics locate the second keyword. An edit that would discard a repeated timestamp of another kind also fails before writing."
               :args (append '((:name "path" :kind "positional" :type "string" :required t
                                :description "Org file inside the selected workspace root."))
                             *org-selector-time-args*

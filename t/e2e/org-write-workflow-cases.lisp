@@ -1,6 +1,26 @@
 (in-package #:aitools.e2e.test)
 
 (describe "aitools e2e org write workflows"
+  (define-org-case ("org planning keeps other repeated fields effective" ws)
+    (let* ((file "other-kind.org")
+           (before (format nil "* TODO Release~%DEADLINE: <2026-10-20> note SCHEDULED: <2026-10-21> SCHEDULED: <2026-10-22>~%"))
+           (delete-args (org-write-time-args
+                    (list "org" "planning" "delete" file "--match" "/TODO" "--kind" "deadline"))))
+      (put ws file before)
+      (let ((envelope (org-error ws delete-args "org planning delete" "input.syntax-error")))
+        (expect (jget envelope "error" "exit_code") :to-be 1)
+        (expect (jget envelope "error" "diagnostics" 0 "line") :to-be 2)
+        (expect (file-octets ws file) :to-equalp (octets before)))
+      (org-ok ws (append (org-write-time-args
+                         (list "org" "planning" "set" file "--match" "/TODO" "--kind" "deadline"))
+                         '("--timestamp" "<2026-10-23>")) "org planning set")
+      (expect (file-text ws file)
+              :to-equal (org-replace-first before "<2026-10-20>" "<2026-10-23 Fri>"))
+      (put ws file (org-replace-first before "note " ""))
+      (org-ok ws delete-args "org planning delete")
+      (expect (file-text ws file)
+              :to-equal (format nil "* TODO Release~%SCHEDULED: <2026-10-21> SCHEDULED: <2026-10-22>~%"))))
+
   (define-org-case ("org tx dry-run plans against the staged overlay without changing it" ws)
     (let* ((original (format nil "* TODO Build :work:~%"))
            (property-only (format nil "* TODO Build :work:~%:PROPERTIES:~%:OWNER: 高橋~%:END:~%")))
