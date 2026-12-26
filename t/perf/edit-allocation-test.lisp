@@ -7,24 +7,32 @@
 (in-package #:cl-user)
 
 (let* ((size 1048576)
-       (text (concatenate 'string "b" (make-string (1- size) :initial-element #\x)))
+       (text (concatenate 'string "b" (make-string (- size 2) :initial-element #\x) "e"))
        (document (aitools.edit.domain:make-text-document text))
-       (replacer (aitools.edit.domain:make-replacer
-                  (aitools.edit.domain:compile-search-pattern/k
-                   "b" :on-regex #'identity :on-invalid #'error)
-                  (aitools.edit.domain:literal-replacement "c")))
+       (first-replacer (aitools.edit.domain:make-replacer
+                        (aitools.edit.domain:compile-search-pattern/k
+                         "b" :on-regex #'identity :on-invalid #'error)
+                        (aitools.edit.domain:literal-replacement "c")))
+       (last-replacer (aitools.edit.domain:make-replacer
+                       (aitools.edit.domain:compile-search-pattern/k
+                        "e" :on-regex #'identity :on-invalid #'error)
+                       (aitools.edit.domain:literal-replacement "c")))
        (failures '()))
   (assert (= (length (aitools.edit.domain:render-document document)) size))
-  (multiple-value-bind (replaced count)
-      (aitools.edit.domain:replace-document document replacer nil nil)
-    (assert (= count 1))
-    (assert (string= (aitools.edit.domain:document-line replaced 0) "cx" :end1 2)))
+  (loop for (replacer position) in (list (list first-replacer 0) (list last-replacer (1- size)))
+        do (multiple-value-bind (replaced count)
+               (aitools.edit.domain:replace-document document replacer nil nil)
+             (assert (= count 1))
+             (assert (= (mismatch text (aitools.edit.domain:document-line replaced 0)) position))))
   (loop for (kind factor function)
           in (list (list "make-text-document" 1
                          (lambda () (aitools.edit.domain:make-text-document text)))
-                   (list "replace-document" 6
+                   (list "replace-first-character" 6
                          (lambda ()
-                           (aitools.edit.domain:replace-document document replacer nil nil)))
+                           (aitools.edit.domain:replace-document document first-replacer nil nil)))
+                   (list "replace-last-character" 6
+                         (lambda ()
+                           (aitools.edit.domain:replace-document document last-replacer nil nil)))
                    (list "render-document" 3
                          (lambda () (aitools.edit.domain:render-document document))))
         for bytes = (measure-allocation function)
