@@ -10,7 +10,12 @@
 (defstruct (%edit-op (:constructor %make-edit-op (kind count)) (:copier nil) (:predicate nil)) kind count)
 
 (defparameter *default-max-lcs-cells* 4000000
-  "Bound the LCS table after trimming shared edges; replace only an oversized middle.")
+  "Bound the LCS table after trimming shared edges. A larger middle goes to
+%GREEDY-EDIT-SCRIPT, whose rows together stay under the same bound; it is
+replaced whole only when that search gives up too.")
+
+(defparameter *matched-lines-per-cell* 16
+  "%GREEDY-EDIT-SCRIPT gives up after matching this many lines per allowed cell.")
 
 (defun %lcs-table (a b)
   "The classic Wagner-Fischer (N+1)x(M+1) table of longest-common-subsequence
@@ -54,6 +59,87 @@ is already in chronological (earliest-first) order without a final reverse."
             (setf (%edit-op-count previous) (+ (%edit-op-count previous) 1))
             (push op result))))))
 
+;;; --------------------------------------------------------- greedy search
+;;;
+;;; Myers' O(ND) search. Row D holds, for each I from 0 to D, the furthest
+;;; position in A reachable with D edits of which I are deletions; the position
+;;; in B follows as X + D - 2I. Memory grows with the square of the number of
+;;; edits instead of with the product of the two lengths.
+
+(deftype %greedy-row ()
+  '(simple-array (unsigned-byte 32) (*)))
+
+(defun %greedy-origin (previous index)
+  "How the row after PREVIOUS enters its cell INDEX: (VALUES kind origin x),
+where ORIGIN is the cell of PREVIOUS it comes from and X the position in A."
+  (declare (type %greedy-row previous) (type (unsigned-byte 32) index))
+  (if (or (zerop index)
+          (and (< index (length previous))
+               (< (aref previous (1- index)) (aref previous index))))
+      (values :insert index (aref previous index))
+      (values :delete (1- index) (1+ (aref previous (1- index))))))
+
+(defun %matching-run-end (a b x y)
+  "The position in A where the run of equal lines from X in A and Y in B ends."
+  (declare (type simple-vector a b) (type (unsigned-byte 32) x y))
+  (loop while (and (< x (length a)) (< y (length b)) (equal (aref a x) (aref b y)))
+        do (incf x) (incf y))
+  x)
+
+(defun %greedy-row (a b previous budget)
+  "The row after PREVIOUS: (VALUES row end budget). END is the cell that
+reaches the end of A and B, or NIL. The row is incomplete when END is set or
+when matched lines have used up BUDGET, which is then negative."
+  (declare (type simple-vector a b) (type %greedy-row previous) (type fixnum budget))
+  (let* ((edits (length previous))
+         (row (make-array (1+ edits) :element-type '(unsigned-byte 32) :initial-element 0)))
+    (loop for index of-type (unsigned-byte 32) from 0 to edits
+          for lead of-type fixnum = (- edits (* 2 index))
+          for start of-type (unsigned-byte 32) = (nth-value 2 (%greedy-origin previous index))
+          for x of-type (unsigned-byte 32) = (%matching-run-end a b start (+ start lead))
+          do (setf (aref row index) x)
+             (decf budget (- x start))
+             (when (and (>= x (length a)) (>= (+ x lead) (length b)))
+               (return (values row index budget)))
+             (when (minusp budget)
+               (return (values row nil budget)))
+          finally (return (values row nil budget)))))
+
+(defun %edit-script-from-greedy-rows (rows index)
+  "Backtrack ROWS, latest first, from cell INDEX of the first one."
+  (let ((ops nil))
+    (loop for (row previous) on rows
+          while previous
+          do (multiple-value-bind (kind origin start) (%greedy-origin previous index)
+               (let ((matched (- (aref row index) start)))
+                 (when (plusp matched)
+                   (push (%make-edit-op :equal matched) ops)))
+               (push (%make-edit-op kind 1) ops)
+               (setf index origin)))
+    (%merge-adjacent-edit-ops ops)))
+
+(defun %greedy-edit-script (a b max-cells)
+  "A shortest edit script for non-empty vectors A and B whose first lines
+differ, or NIL when its rows would exceed MAX-CELLS or its search would match
+more than *MATCHED-LINES-PER-CELL* lines per allowed cell."
+  (loop with rows = (list (make-array 1 :element-type '(unsigned-byte 32) :initial-element 0))
+        with budget = (* *matched-lines-per-cell* max-cells)
+        for cells = 3 then (+ cells (length (first rows)) 1)
+        while (and (<= cells max-cells) (>= budget 0))
+        do (multiple-value-bind (row end remaining) (%greedy-row a b (first rows) budget)
+             (push row rows)
+             (setf budget remaining)
+             (when end
+               (return (%edit-script-from-greedy-rows rows end))))))
+
+(defun %middle-edit-script (a b max-cells)
+  "Edit runs for non-empty vectors A and B that share no first or last line."
+  (if (<= (* (1+ (length a)) (1+ (length b))) max-cells)
+      (%edit-script-from-lcs-table a b (%lcs-table a b))
+      (or (%greedy-edit-script a b max-cells)
+          (list (%make-edit-op :delete (length a))
+                (%make-edit-op :insert (length b))))))
+
 (defun %edit-script (a b max-cells)
   "Return chronological edit runs for vectors A and B, preserving common edges."
   (let* ((a-length (length a))
@@ -76,18 +162,10 @@ is already in chronological (earliest-first) order without a final reverse."
                 (when (plusp b-count) (list (%make-edit-op :insert b-count))))
                ((zerop b-count)
                 (list (%make-edit-op :delete a-count)))
-               ((> (* (1+ a-count) (1+ b-count)) max-cells)
-                (if (and (zerop prefix) (zerop suffix))
-                    :replace-all
-                    (list (%make-edit-op :delete a-count)
-                          (%make-edit-op :insert b-count))))
                (t
-                (let* ((a-middle (subseq a prefix (- a-length suffix)))
-                       (b-middle (subseq b prefix (- b-length suffix))))
-                  (%edit-script-from-lcs-table
-                   a-middle b-middle (%lcs-table a-middle b-middle)))))))
-      (if (eq middle :replace-all)
-          middle
-          (append (when (plusp prefix) (list (%make-edit-op :equal prefix)))
-                  middle
-                  (when (plusp suffix) (list (%make-edit-op :equal suffix))))))))
+                (%middle-edit-script (subseq a prefix (- a-length suffix))
+                                     (subseq b prefix (- b-length suffix))
+                                     max-cells)))))
+      (append (when (plusp prefix) (list (%make-edit-op :equal prefix)))
+              middle
+              (when (plusp suffix) (list (%make-edit-op :equal suffix)))))))

@@ -35,6 +35,7 @@
                (:file "unit/kernel/unified-diff-test")
                (:file "unit/kernel/unified-diff-defaults-test")
                (:file "unit/kernel/unified-diff-gap-test")
+               (:file "unit/kernel/unified-diff-scattered-test")
                (:file "unit/kernel/json-test")
                (:file "unit/kernel/json-value-model-test")
                (:file "unit/kernel/json-model-resolve-test")
