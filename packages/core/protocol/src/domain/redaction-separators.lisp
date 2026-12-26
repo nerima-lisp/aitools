@@ -37,11 +37,13 @@ bytes, so two to four before a visible ASCII character may be one."
 
 (defun %separator-at (text index)
   "(VALUES SEPARATOR LENGTH): what the LENGTH characters of TEXT at INDEX stand
-for, or NIL and the number of characters to skip."
+for, or NIL and the number of characters to skip. The third of three unreadable
+bytes is the first half of the next Shift_JIS character."
   (declare (type simple-string text) (type fixnum index))
   (let ((run-end (or (position (code-char #xFFFD) text :start index :test #'char/=) (length text))))
     (if (> run-end (1+ index))
-        (values (%unreadable-run-separator text index run-end) (- run-end index))
+        (values (%unreadable-run-separator text index run-end)
+                (if (= (- run-end index) 3) 2 (- run-end index)))
         (loop for (spelling . separator) in (gethash (char text index) *separator-table*)
               when (%string-at-p spelling text index #'char=)
                 return (values separator (length spelling))
