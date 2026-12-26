@@ -68,7 +68,8 @@ return the extended SPANS list."
        (table (if defaultp (fourth *redaction-defaults*)
                   (%redaction-candidate-table literals aws-prefixes key-names)))
        (reading :unread)
-       (garbled :unread))
+       (garbled :unread)
+       (assigned nil))
   (declare (type fixnum n aws-body) (type (simple-array (unsigned-byte 8) (128)) table))
     (labels ((reading ()
                (when (eq reading :unread) (setf reading (%separator-reading text)))
@@ -110,8 +111,10 @@ return the extended SPANS list."
                             (%string-at-p key-name text j #'char-equal)
                             (%word-boundary-match-p text j (length key-name) #'garbled-p))
                    (let ((span (%assigned-value-span text (reading) #'garbled-p
-                                                     (+ j (length key-name)))))
-                     (when span (push span spans)))))))
+                                                     (+ j (length key-name)) assigned)))
+                     (when span
+                       (setf assigned span)
+                       (push span spans)))))))
       (declare (dynamic-extent #'garbled-p))
       (loop with i fixnum = 0
             while (< i n)
