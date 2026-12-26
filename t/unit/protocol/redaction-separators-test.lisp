@@ -117,6 +117,9 @@ and as what is left of them in text decoded as UTF-8.")
   (it "masks a quoted value after a full-width space to its closing quote and beyond"
     (expect (multiple-value-list (redact-secrets "password=　\"two words\" end"))
             :to-equal (list "password=[REDACTED_SECRET] end" 1))
+    (dolist (text '("password=　\"two words\"" "password=　\"two words"))
+      (expect (multiple-value-list (redact-secrets text))
+              :to-equal (list "password=[REDACTED_SECRET]" 1)))
     (expect (multiple-value-list (redact-secrets "password：　\"two words\" end"))
             :to-equal (list "password：　\"[REDACTED_SECRET]\" end" 1)))
   (it "keeps a hash after the full-width space that ends the value"
