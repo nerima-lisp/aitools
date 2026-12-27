@@ -29,7 +29,7 @@ The =check-linux-allocation= CI job runs all three checks, once with a cold cach
 To run the suite, including this file, see [[file:../project/development.org::*Running the tests][Development]].
 
 ** Diff, envelope, scan, and info
-=t/perf/core-hotpath-allocation-test.lisp= is a script outside the test suite. Each allocation figure is the least of five runs after one warm-up run. The script exits with an error when a figure exceeds its limit. Two limits are fixed requirements:
+=t/perf/core-hotpath-allocation-test.lisp= is a script outside the test suite. Each allocation figure is the least of five runs after one warm-up run. For the info growth check, the script instead averages 64 calls in an SBCL arena after warming up outside the arena. The script exits with an error when a figure exceeds its limit. Two limits are fixed requirements:
 
 - =generate-diff-hunks= on a 2,000-line text with one changed line: at most 512 KiB. Sixteen consecutive calls must also stay within 16 times that.
 - =write-envelope= on an envelope holding a 200,000-character string: at most 5 MiB.

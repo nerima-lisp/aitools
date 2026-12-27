@@ -95,7 +95,12 @@ two adjacent SIZES. Quadratic growth multiplies it by the square of the size rat
                 (let ((fields (aitools.inspect.application::%content-fields octets target nil)))
                   (assert (= (cdr (assoc "size" fields :test #'string=)) size))))))
     (report-measurement "info" size (measure-allocation run) (+ 262144 (* 32 size)))
-    (record-mean-allocation "info" size run)))
+    (let ((arena (sb-vm:new-arena (* 256 1024 1024))))
+      (funcall run)
+      (sb-vm:with-arena (arena)
+        (loop repeat 64 do (funcall run)))
+      (push (list "info" size (/ (sb-vm:arena-bytes-used arena) 64))
+            *mean-allocations*))))
 
 (let ((sizes '(500 2000 8000)))
   (measure-envelope 200000)
