@@ -31,7 +31,7 @@ unambiguously."
              (when (eq output :blocks)
                (list "--before" (princ-to-string before) "--after" (princ-to-string after)))
              (unless (eq output :blocks) (list "--output" (%mode-name output)))
-             (list "--limit" (princ-to-string limit) "--offset" (princ-to-string (getf request :offset 0)))
+             (list "--offset" (princ-to-string (getf request :offset 0)) "--limit" (princ-to-string limit))
              (loop for glob in glob append (list "--glob" glob))
              (when lang (list "--lang" lang))
              (when no-ignore (list "--no-ignore"))

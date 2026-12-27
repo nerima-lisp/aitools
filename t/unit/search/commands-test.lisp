@@ -151,7 +151,7 @@
       (expect code :to-be 3)
       (expect (json-get stdout "next_commands" 0)
               :to-equal (format nil "aitools search --pattern x --fixed --ignore-case --word --line-regexp --invert ~
-                                     --multiline --before 0 --after 0 --limit 1 --offset 1 --no-ignore"))))
+                                     --multiline --before 0 --after 0 --offset 1 --limit 1 --no-ignore"))))
 
   (it "reads the search pattern from standard input with --stdin"
     (multiple-value-bind (code stdout)

@@ -162,7 +162,7 @@
                      (expect kind :to-be :partial)
                      (first (field fields "next_commands")))))
             (expect (next #'search/k :patterns '("parse") :limit 1)
-                    :to-equal (format nil "aitools search --pattern parse --before 2 --after 2 --limit 1 --offset 1 ~A" suffix))
+                    :to-equal (format nil "aitools search --pattern parse --before 2 --after 2 --offset 1 --limit 1 ~A" suffix))
             (expect (next #'code-defs/k :name "parse" :prefix t :limit 1)
                     :to-equal (format nil "aitools code defs parse --prefix --offset 1 --limit 1 ~A" suffix))
             (expect (next #'code-refs/k :name "parse" :limit 1)

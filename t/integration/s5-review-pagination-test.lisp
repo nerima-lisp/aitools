@@ -35,6 +35,21 @@
   (review-pagination-cases size t))
 
 (describe "S5 full pagination"
+  (it "orders pagination options for all eight commands"
+    (aitools.test.support:with-workspace (*root* state-home :chdir t)
+      (declare (ignore state-home))
+      (dolist (path (quote ("a.lisp" "b.lisp" "c.lisp")))
+        (put path (format nil "(defun target-a () target)~%(defun target-b () target)~%(defun target-c () target)~%alpha beta gamma delta alpha beta gamma delta~%")))
+      (dotimes (index 4)
+        (review-result (list "write" (format nil "item-~D.txt" index) "--content" "alpha beta gamma delta")))
+      (dolist (args (quote (("find" ".") ("search" "target") ("code" "outline" "a.lisp")
+                            ("code" "defs" "target" "--prefix") ("code" "refs" "target") ("history")
+                            ("similar" "pairs" "--min" "0" "--min-words" "1")
+                            ("similar" "phrases" "--words" "4"))))
+        (multiple-value-bind (code envelope) (run-aitools (append args (quote ("--offset" "1" "--limit" "1"))))
+          (expect (list args code) :to-equal (list args 3))
+          (expect (value envelope "truncated") :to-be t)
+          (expect (search "--offset 2 --limit 1" (value envelope "next_commands" 0)) :to-be-truthy)))))
   (it-property "org query agenda history and phrases pages reconstruct the full results"
       ((size (cl-weave:gen-integer :min 1 :max 3)))
     (expect (review-pagination-cases size) :to-be t))

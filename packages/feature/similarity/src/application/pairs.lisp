@@ -7,13 +7,14 @@
      (append (list (cons "path" path) (cons "line" line) (cons "end_line" end-line)) (unless locations-only (list (cons "text" (cl-text-similarity-kit:unit-text unit))))))))
 
 (defun %pairs-command-line (paths root tx unit measure minimum-text limit min-words scope
-                            glob lang no-ignore skip-larger-than newer locations-only)
+                            glob lang no-ignore skip-larger-than newer locations-only &optional offset)
   (aitools.protocol.domain:command-line
    (append (list "aitools") (when root (list "--root" root))
-           (list "similar" "pairs" "--unit" (string-downcase (symbol-name unit))
-                 "--measure" (string-downcase (symbol-name measure)) "--min" minimum-text
-                 "--min-words" (princ-to-string min-words) "--scope" (string-downcase (symbol-name scope))
-                 "--limit" (princ-to-string limit))
+           (append (list "similar" "pairs" "--unit" (string-downcase (symbol-name unit))
+                         "--measure" (string-downcase (symbol-name measure)) "--min" minimum-text
+                         "--min-words" (princ-to-string min-words) "--scope" (string-downcase (symbol-name scope)))
+                   (when offset (list "--offset" (princ-to-string offset)))
+                   (list "--limit" (princ-to-string limit)))
            (loop for pattern in glob append (list "--glob" pattern))
            (when lang (list "--lang" lang)) (when no-ignore (list "--no-ignore"))
            (when skip-larger-than (list "--skip-larger-than" skip-larger-than))
@@ -56,5 +57,5 @@
                                 (cons "truncated" (aitools.protocol.domain:json-boolean truncated)))))
              (if truncated
                  (aitools.kernel.domain:flow-continue :on-partial
-                  (append fields (list (cons "next_commands" (list (concatenate (quote string) (%pairs-command-line paths root tx unit measure minimum-text limit min-words scope glob lang no-ignore skip-larger-than newer locations-only) (format nil " --offset ~D" (+ offset limit))))))))
+                  (append fields (list (cons "next_commands" (list (%pairs-command-line paths root tx unit measure minimum-text limit min-words scope glob lang no-ignore skip-larger-than newer locations-only (+ offset limit)))))))
                  (aitools.kernel.domain:flow-continue :on-ok fields))))))))
