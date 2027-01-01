@@ -1,4 +1,5 @@
-"""Focused real-CLI regressions. Run with an aitools executable and a scratch directory."""
+"""Run with an aitools executable, a scratch directory, and an absolute Bash path."""
+import errno
 import json
 import os
 import pty
@@ -14,6 +15,7 @@ import unittest
 
 BINARY = str(Path(sys.argv.pop(1)).resolve())
 SCRATCH = Path(sys.argv.pop(1)).resolve()
+BASH = sys.argv.pop(1)
 LIMIT = 16 * 1024 * 1024
 
 
@@ -114,18 +116,44 @@ for _ in range(250):
                          ("lost", 0, 7))
 
     def test_controlling_terminal_handoff(self):
+        self.assertTrue(os.path.isabs(BASH), BASH)
+        prompt = b"PROMPT> "
+        environment = {**self.environment, "PS1": prompt.decode(), "TERM": "dumb"}
+        environment.pop("PROMPT_COMMAND", None)
         shell, terminal = pty.fork()
         if shell == 0:
-            os.execve("/bin/bash", ["/bin/bash", "--noprofile", "--norc", "-i"],
-                      {**self.environment, "PS1": "PROMPT> ", "TERM": "dumb"})
+            try:
+                os.execve(BASH, [BASH, "--noprofile", "--norc", "-i"], environment)
+            except OSError as error:
+                try:
+                    os.write(2, f"Bash exec failed: {error}\n".encode())
+                finally:
+                    os._exit(127)
 
-        def expect(marker):
+        transcript = bytearray()
+
+        def expect(marker, seconds=5):
+            def matched():
+                if marker == prompt:
+                    return data == prompt or data.endswith(b"\n" + prompt)
+                return marker in data
+
             data = bytearray()
-            deadline = time.monotonic() + 5
-            while marker not in data and time.monotonic() < deadline:
-                if select.select([terminal], [], [], max(0, deadline - time.monotonic()))[0]:
-                    data.extend(os.read(terminal, 4096))
-            self.assertIn(marker, data)
+            deadline = time.monotonic() + seconds
+            while not matched() and time.monotonic() < deadline:
+                if not select.select([terminal], [], [], max(0, deadline - time.monotonic()))[0]:
+                    break
+                try:
+                    chunk = os.read(terminal, 4096)
+                except OSError as error:
+                    if error.errno != errno.EIO:
+                        raise
+                    chunk = b""
+                if not chunk:
+                    self.fail(f"PTY closed while waiting for {marker!r}")
+                data.extend(chunk)
+                transcript.extend(chunk)
+            self.assertTrue(matched(), f"PTY timed out while waiting for {marker!r}")
             return data
 
         def command(arguments):
@@ -134,27 +162,42 @@ for _ in range(250):
         def run(*arguments):
             command([BINARY, "jobs", "run", "--", *arguments])
 
+        def run_reader(stage):
+            script = """
+import os, signal, sys
+state, stage = sys.argv[1:]
+assert os.environ["AITOOLS_JOBS_TEST_STATE"] == state
+def foreground_marker(name):
+    assert os.tcgetpgrp(0) == os.getpgrp() == os.getpid()
+    print(name + "-ready", flush=True)
+if stage == "stop":
+    signal.signal(signal.SIGCONT, lambda *_: foreground_marker("resumed"))
+foreground_marker(stage)
+print(("got-" if stage == "read" else "resumed-") + input(), flush=True)
+"""
+            run(sys.executable, "-c", script, str(self.state), stage)
+
+        failure = None
         try:
-            expect(b"PROMPT> ")
-            run(*self.shell('printf "read-%s\\n" ready; read -r next; printf "got-%s\\n" "$next"'))
+            print(f"Bash startup: {bytes(expect(prompt))!r}", flush=True)
+            self.assertEqual(os.tcgetpgrp(terminal), shell)
+            run_reader("read")
             expect(b"read-ready")
             os.write(terminal, b"hello\n")
             expect(b"got-hello")
             run(*self.shell('printf "signal-%s\\n" ready; exec sleep 15'))
             expect(b"signal-ready")
             os.write(terminal, b"\x03")
-            expect(b"PROMPT> ")
+            expect(prompt)
             os.write(terminal, b"printf 'STATUS=%s\\n' $?\n")
             expect(b"STATUS=130")
-            run(*self.shell('printf "stop-%s\\n" ready; read -r next; printf "resumed-%s\\n" "$next"'))
+            run_reader("stop")
             expect(b"stop-ready")
             os.write(terminal, b"\x1a")
-            expect(b"PROMPT> ")
+            expect(prompt)
+            self.assertEqual(os.tcgetpgrp(terminal), shell)
             os.write(terminal, b"fg\n")
-            # Wait for the foreground handoff before delivering input.
-            deadline = time.monotonic() + 2
-            while os.tcgetpgrp(terminal) == shell and time.monotonic() < deadline:
-                time.sleep(.02)
+            expect(b"resumed-ready", seconds=2)
             os.write(terminal, b"after-fg\n")
             expect(b"resumed-after-fg")
             run(*self.shell('printf "cancel-%s\\n" ready; exec sleep 15'))
@@ -162,7 +205,7 @@ for _ in range(250):
             active, = self.result("list")["items"]
             outcome = self.result("cancel", active["id"], "--grace", "100ms")
             self.assertEqual((outcome["state"], outcome["changed"]), ("cancelled", True))
-            expect(b"PROMPT> ")
+            expect(prompt)
             os.write(terminal, b"printf 'CANCELLED=%s\\n' $?\n")
             expect(b"CANCELLED=143")
             run("/nonexistent/jobs-regression-command")
@@ -170,17 +213,23 @@ for _ in range(250):
             os.write(terminal, b"printf 'MISSING=%s\\n' $?\n")
             expect(b"MISSING=127")
             self.assertEqual(self.result("status")["used"], 0)
+        except Exception as error:
+            failure = error
+            raise
         finally:
             os.close(terminal)
             # Closing the master disconnects the shell. Bound its cleanup
             # even if a job-control failure left the shell stopped.
             deadline = time.monotonic() + 2
-            while not os.waitpid(shell, os.WNOHANG)[0]:
+            while not (result := os.waitpid(shell, os.WNOHANG))[0]:
                 if time.monotonic() >= deadline:
                     os.kill(shell, signal.SIGKILL)
-                    os.waitpid(shell, 0)
+                    result = os.waitpid(shell, 0)
                     break
                 time.sleep(.02)
+            if failure is not None:
+                failure.add_note(f"Bash exit: {os.waitstatus_to_exitcode(result[1])}")
+                failure.add_note(f"PTY transcript: {bytes(transcript)!r}")
 
     def test_complete_long_running_line(self):
         identifier = self.start_log(b"\rvisible-marker\n", size=LIMIT - 1, running=True)

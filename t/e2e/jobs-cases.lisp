@@ -10,12 +10,12 @@
   (it "reclaims dedicated groups and bounds complete-log waits through the real CLI"
     (call-with-workspace
      (lambda (workspace)
-       (let ((python (tool-path "python3"))
+       (let ((python (or (tool-path "python3") (error "Python 3 is required for jobs regressions.")))
+             (bash (or (tool-path "bash") (error "Bash is required for the jobs terminal regression.")))
              (suite (asdf:system-relative-pathname "aitools/test/process" "../../../t/e2e/jobs-regressions.py")))
-         (unless python (skip "Python 3 is required for the isolated job-control probes."))
          (let ((result (run-process (native python)
                                     (list "-I" (native suite) (native (aitools-binary))
-                                          (native (workspace-root workspace)))
+                                          (native (workspace-root workspace)) (native bash))
                                     :directory (workspace-root workspace)
                                     :environment (workspace-environment workspace))))
            (expect (if (zerop (result-exit-code result)) :passed (utf8 (result-stderr result)))

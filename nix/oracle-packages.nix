@@ -24,6 +24,7 @@ with pkgs;
   netcat
   bc
   python3
+  bash
   emacs-nox
 ]
 ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.nettools ]
