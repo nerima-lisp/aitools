@@ -40,6 +40,7 @@
           (cons :process-tcp-connectable-p (function %tcp-connectable-p))
           (cons :jobs-with-state (%jobs-state-boundary jobs-state-path))
           (cons :jobs-observe-state (%jobs-observe-state jobs-state-path))
+          (cons :jobs-peek-state (%jobs-peek-state jobs-state-path))
           (cons :jobs-read-log-snapshot
                 (lambda (id function) (%jobs-read-log-snapshot jobs-state-path id function)))
           (cons :jobs-online-cpus (function %jobs-online-cpus))
@@ -64,6 +65,9 @@
           (cons :jobs-with-terminal (function %jobs-with-child-terminal))
           (cons :jobs-read-log (lambda (id function) (%jobs-read-log jobs-state-path id function)))
           (cons :jobs-poll-child (function %jobs-poll-child))
+          (cons :jobs-observe-child (function %jobs-observe-child))
+          (cons :jobs-take-interrupt (function %jobs-take-interrupt))
+          (cons :jobs-forward-signal (function %jobs-forward-signal))
           (cons :jobs-stop-child (lambda (pid signal)
                                    (%jobs-stop-direct-child pid (ecase signal
                                                                   (:term sb-unix:sigterm)

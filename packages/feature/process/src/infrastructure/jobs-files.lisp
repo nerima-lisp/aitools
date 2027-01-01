@@ -104,6 +104,27 @@
                 (lambda (id) (%jobs-create-lifetime directory id))
                 (lambda (id) (%jobs-lifetime-ended-p directory id)))))))
 
+(defun %jobs-read-replaced-state (directory lock)
+  "Read the state while writers may replace it. A replacement between open and
+fstat leaves the opened file unlinked, so retry."
+  (loop for retries downfrom 7
+        do (handler-case (return (%jobs-read-state directory lock))
+             (aitools.process.application:process-port-error (condition)
+               (when (zerop retries)
+                 (error condition))))))
+
+(defun %jobs-peek-state (path)
+  "Read the state without its lock. Each write replaces the file atomically, so
+the reader sees one complete version."
+  (lambda ()
+    (%process-boundary-io ("observing jobs state")
+      (let ((directory (%jobs-open-directory (or path (%jobs-state-directory)))))
+        (unwind-protect
+             (let ((lock (%jobs-open-file directory "lock" sb-posix:o-rdwr)))
+               (unwind-protect (%jobs-read-replaced-state directory lock)
+                 (sb-posix:close lock)))
+          (sb-posix:close directory))))))
+
 (defun %jobs-observe-state (path)
   (lambda (deadline function)
     (%process-boundary-io ("observing jobs state")

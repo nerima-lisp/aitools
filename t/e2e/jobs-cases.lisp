@@ -6,20 +6,29 @@
                :environment (workspace-environment workspace)
                :input input))
 
+(defun %jobs-run-regression-class (workspace class)
+  "Run one unittest class of the jobs regressions against the built binary."
+  (let ((python (or (tool-path "python3") (error "Python 3 is required for jobs regressions.")))
+        (bash (or (tool-path "bash") (error "Bash is required for the jobs terminal regression.")))
+        (suite (asdf:system-relative-pathname "aitools/test/process" "../../../t/e2e/jobs-regressions.py")))
+    (let ((result (run-process (native python)
+                               (list "-I" (native suite) (native (aitools-binary))
+                                     (native (workspace-root workspace)) (native bash) class)
+                               :directory (workspace-root workspace)
+                               :environment (workspace-environment workspace))))
+      (expect (if (zerop (result-exit-code result)) :passed (utf8 (result-stderr result)))
+              :to-be :passed))))
+
 (describe "jobs CLI (e2e)"
   (it "reclaims dedicated groups and bounds complete-log waits through the real CLI"
     (call-with-workspace
      (lambda (workspace)
-       (let ((python (or (tool-path "python3") (error "Python 3 is required for jobs regressions.")))
-             (bash (or (tool-path "bash") (error "Bash is required for the jobs terminal regression.")))
-             (suite (asdf:system-relative-pathname "aitools/test/process" "../../../t/e2e/jobs-regressions.py")))
-         (let ((result (run-process (native python)
-                                    (list "-I" (native suite) (native (aitools-binary))
-                                          (native (workspace-root workspace)) (native bash))
-                                    :directory (workspace-root workspace)
-                                    :environment (workspace-environment workspace))))
-           (expect (if (zerop (result-exit-code result)) :passed (utf8 (result-stderr result)))
-                   :to-be :passed))))))
+       (%jobs-run-regression-class workspace "JobsRegressions"))))
+
+  (it "supervises through held locks, queue deadlines, caller signals, and descendants"
+    (call-with-workspace
+     (lambda (workspace)
+       (%jobs-run-regression-class workspace "SupervisionRegressions"))))
 
   (it "rejects mismatched isolation in the supervisor and worker before registration or execution"
     (call-with-workspace

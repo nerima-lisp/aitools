@@ -31,8 +31,7 @@
       (case event
         (:permit (setf (job-entry-started entry) now))
         (:finished
-         (unless (job-entry-run-ms entry)
-           (%record-job-exit entry now exit-code signal))))
+         (%record-job-exit entry now exit-code signal)))
       (setf (job-entry-state entry) next))
     changed))
 
@@ -128,9 +127,11 @@
          (%jobs-corrupt))
        (funcall function stored ledger now persist)))))
 
-(defun jobs-reserve (boundaries entry)
+(defun jobs-reserve (boundaries entry
+                     &optional (lock-deadline (aitools.process.domain:queued-job-deadline
+                                               (job-entry-request entry))))
   (%call-with-supervised-job
-   boundaries entry (aitools.process.domain:queued-job-deadline (job-entry-request entry))
+   boundaries entry lock-deadline
    (lambda (stored ledger now persist)
      (when (eq (%job-kind stored) :queued)
        (multiple-value-bind (used active) (%jobs-reservations ledger)
@@ -156,29 +157,47 @@
        (values stored permitted)))))
 
 (defun %record-job-exit (entry observed-at exit-code signal)
+  "Fix the run time at the child's exit. The status may arrive later, once the
+child is reaped."
   (let ((started (job-entry-started entry)))
-    (setf (job-entry-run-ms entry) (and started (max 0 (- observed-at started)))
-          (job-entry-exit-code entry) exit-code
-          (job-entry-signal entry) signal)))
+    (unless (job-entry-run-ms entry)
+      (setf (job-entry-run-ms entry) (and started (max 0 (- observed-at started)))))
+    (when (or exit-code signal)
+      (setf (job-entry-exit-code entry) exit-code
+            (job-entry-signal entry) signal))))
 
-(defun jobs-record-child-exit (boundaries entry observed-at exit-code signal)
+(defun jobs-record-child-exit (boundaries entry observed-at exit-code signal
+                               &optional lock-deadline)
   (%call-with-supervised-job
-   boundaries entry nil
+   boundaries entry lock-deadline
    (lambda (stored ledger now persist)
      (declare (ignore ledger now))
-     (unless (job-entry-run-ms stored)
-       (%record-job-exit stored observed-at exit-code signal)
-       (funcall persist)))))
+     (%record-job-exit stored observed-at exit-code signal)
+     (funcall persist))))
 
-(defun jobs-finish (boundaries entry event &key confirmed exit-code signal stop-refused)
+(defun jobs-finish (boundaries entry event
+                    &key confirmed exit-code signal stop-refused lock-deadline)
   (%call-with-supervised-job
-   boundaries entry nil
+   boundaries entry lock-deadline
    (lambda (stored ledger now persist)
      (declare (ignore ledger))
      (when (%job-transition stored event now :confirmed confirmed :exit-code exit-code :signal signal)
        (when stop-refused
          (setf (job-entry-stop-refused stored) t))
        (funcall persist))
+     stored)))
+
+(defun jobs-cancel-unstarted (boundaries entry)
+  "Record a cancel of a job whose command was never released. Both transitions
+are written at once, so no reader sees a stop without a grace period."
+  (%call-with-supervised-job
+   boundaries entry nil
+   (lambda (stored ledger now persist)
+     (declare (ignore ledger))
+     (let ((cancelled (%job-transition stored :cancel now :confirmed t))
+           (settled (%job-transition stored :launch-failed now :confirmed t)))
+       (when (or cancelled settled)
+         (funcall persist)))
      stored)))
 
 (defun jobs-request-cancel (boundaries number grace deadline)

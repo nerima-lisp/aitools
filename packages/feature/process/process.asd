@@ -21,6 +21,8 @@
                  (:file "signal-flow")
                  (:file "jobs-ledger")
                  (:file "jobs-flow")
+                 (:file "jobs-settle")
+                 (:file "jobs-reap")
                  (:file "jobs-supervisor")
                  (:file "jobs-query")
                  (:file "jobs-command-flow")))
@@ -31,7 +33,8 @@
                  (:file "signal-host")
                  (:file "runner")
                  (:file "jobs-host") (:file "jobs-files") (:file "jobs-environment")
-                 (:file "jobs-spawn") (:file "jobs-launcher") (:file "jobs-wait-worker") (:file "boundaries")))))
+                 (:file "jobs-spawn")
+                 (:file "jobs-signals") (:file "jobs-terminal") (:file "jobs-launcher") (:file "jobs-wait-worker") (:file "boundaries")))))
 
 (defsystem "aitools/feature/process/presentation"
   :description "Process CLI commands."
@@ -76,6 +79,9 @@
                    (:file "process-boundaries-test")
                    (:file "process-boundary-state-test")
                    (:file "process-jobs-test")
+                   (:file "process-jobs-supervision-test")
+                   (:file "process-jobs-interrupt-test")
+                   (:file "process-jobs-group-test")
                    (:file "process-jobs-lifecycle-test")
                    (:file "process-jobs-query-test")
                    (:file "process-boundary-contract-test")))

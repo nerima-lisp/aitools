@@ -128,6 +128,59 @@
       (unless (= (sb-posix:syscall-errno condition) sb-posix:eintr)
         (error condition)))))
 
+(sb-alien:define-alien-routine ("waitid" %jobs-waitid) sb-alien:int
+  (id-type sb-alien:int) (id sb-alien:unsigned-int)
+  (information sb-alien:system-area-pointer) (options sb-alien:int))
+
+(defun %jobs-child-exited-p (pid)
+  "Whether the child PID has exited, leaving it unreaped."
+  (sb-alien:with-alien ((information (array sb-alien:int 32)))
+    (loop
+      ;; si_pid stays zero when the child is still running.
+      (dotimes (index 32) (setf (sb-alien:deref information index) 0))
+      ;; P_PID is 1; WNOHANG, WEXITED, and WNOWAIT follow.
+      (when (zerop (%jobs-waitid 1 pid (sb-alien:alien-sap information)
+                                 (logior 1 4 #+linux #x01000000 #+darwin #x20)))
+        (return (/= 0 (sb-alien:deref information #+linux 4 #+darwin 3))))
+      (unless (= (sb-alien:get-errno) sb-posix:eintr)
+        (%jobs-errno "observing a jobs child" (sb-alien:get-errno))))))
+
+(defun %jobs-leader-alone-p (leader count first-member)
+  "Whether a group listing proves that only LEADER remains. A failed, truncated,
+or partial listing proves nothing, so the group stays in use."
+  (and (eql count 1) (eql first-member leader)))
+
+#+darwin
+(defun %jobs-group-lingering-p (leader)
+  "Whether the group of the exited, unreaped LEADER may have another member."
+  ;; proc_listpgrppids returns a PID count, 0 on failure, and truncates a full
+  ;; buffer without saying so, possibly leaving out the leader.
+  (sb-alien:with-alien ((members (array sb-alien:int 16)))
+    (setf (sb-alien:deref members 0) 0)
+    (let ((count (sb-alien:alien-funcall
+                  (sb-alien:extern-alien "proc_listpgrppids"
+                                         (function sb-alien:int sb-alien:int
+                                                   sb-alien:system-area-pointer sb-alien:int))
+                  leader (sb-alien:alien-sap members) (* 16 4))))
+      (not (%jobs-leader-alone-p leader count (sb-alien:deref members 0))))))
+
+#+linux
+(defun %jobs-group-lingering-p (leader)
+  "Whether the group of the exited, unreaped LEADER may have another member."
+  (handler-case
+      (loop for pid in (%host-list-pids)
+            thereis (and (/= pid leader)
+                         ;; A process gone since the listing may have left a child it omits.
+                         (handler-case (= leader (sb-posix:getpgid pid))
+                           (sb-posix:syscall-error () t))))
+    (aitools.process.application:process-port-error () t)))
+
+(defun %jobs-observe-child (pid)
+  "Whether the group leader PID has exited and, if it has, whether other members
+of its group remain."
+  (let ((exited (%jobs-child-exited-p pid)))
+    (values exited (and exited (%jobs-group-lingering-p pid)))))
+
 (defun %jobs-reap-owned-child (pid)
   (loop
     (handler-case (return (sb-posix:waitpid pid 0))

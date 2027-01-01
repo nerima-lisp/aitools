@@ -22,7 +22,22 @@ BASH = sys.argv.pop(1)
 LIMIT = 16 * 1024 * 1024
 
 
-class JobsRegressions(unittest.TestCase):
+def process_ended(pid):
+    """Whether PID has exited, reaped or not."""
+    if sys.platform == "darwin":
+        try:
+            os.getpgid(pid)
+        except ProcessLookupError:
+            return True
+        return False
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+    except (FileNotFoundError, ProcessLookupError):
+        return True
+    return stat.rsplit(")", 1)[1].split()[0] == "Z"
+
+
+class JobsHarness(unittest.TestCase):
     def setUp(self):
         self.state = Path(tempfile.mkdtemp(prefix="jobs-", dir=SCRATCH))
         self.environment = {**os.environ, "AITOOLS_JOBS_TEST_STATE": str(self.state)}
@@ -106,6 +121,9 @@ if running == 'True':
             fcntl.flock(lock, fcntl.LOCK_EX)
             yield
 
+
+
+class JobsRegressions(JobsHarness):
     def test_cancel_confirms_stop_when_term_empties_the_group(self):
         identifier = self.result(
             "start", "--", *self.shell('touch "$1/ready"; exec sleep 30'))["id"]
@@ -123,15 +141,6 @@ if running == 'True':
         self.wait_for((self.state / "pids").exists)
         supervisor, child = map(int, (self.state / "pids").read_text().split())
 
-        def child_is_unreaped():
-            if sys.platform == "darwin":
-                try:
-                    os.getpgid(child)
-                except ProcessLookupError:
-                    return True
-                return False
-            return Path(f"/proc/{child}/stat").read_text().rsplit(")", 1)[1].split()[0] == "Z"
-
         cancel = None
         for _ in range(5):
             os.kill(supervisor, signal.SIGSTOP)
@@ -142,7 +151,7 @@ if running == 'True':
                     except BlockingIOError:
                         continue
                 os.kill(child, signal.SIGTERM)
-                self.wait_for(child_is_unreaped)
+                self.wait_for(lambda: process_ended(child))
                 cancel = subprocess.Popen(
                     [BINARY, "jobs", "cancel", identifier, "--grace", "200ms"],
                     env=self.environment, stdin=subprocess.DEVNULL,
@@ -438,6 +447,249 @@ out.write(bytes.fromhex(sys.argv[2]))
         self.assertLess(elapsed, 4, (elapsed, envelope))
         if envelope["error"]["code"] == "environment.timeout":
             self.assertEqual(result.returncode, 1, result)
+
+
+class SupervisionRegressions(JobsHarness):
+    def recorded_pid(self, name):
+        path = self.state / name
+        self.wait_for(path.exists)
+        pid = int(path.read_text())
+        self.addCleanup(lambda: process_ended(pid) or os.kill(pid, signal.SIGKILL))
+        return pid
+
+    def record_pid(self, name, expression="$$"):
+        return f'echo {expression} > "$1/{name}.tmp"; mv "$1/{name}.tmp" "$1/{name}"; '
+
+    def popen(self, arguments, **options):
+        options = {"stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE,
+                   "stderr": subprocess.PIPE, "env": self.environment, **options}
+        process = subprocess.Popen(arguments, **options)
+
+        def end():
+            if process.poll() is None:
+                process.kill()
+            process.communicate(timeout=10)
+
+        self.addCleanup(end)
+        return process
+
+    def occupy(self):
+        capacity = str(self.result("status")["capacity"])
+        identifier = self.result("start", "--min-cpu", capacity, "--max-cpu", capacity, "--",
+                                 *self.shell("exec sleep 30"))["id"]
+        self.addCleanup(self.jobs, "cancel", identifier, "--grace", "100ms")
+        self.wait_for(lambda: self.result("show", identifier)["state"] == "running")
+
+    def queued_run(self, timeout):
+        process = self.popen([BINARY, "jobs", "run", "--queue-timeout", timeout, "--",
+                              *self.shell('touch "$1/ran"')])
+        self.wait_for(lambda: len(self.result("list")["items"]) == 2)
+        return process
+
+    def assert_never_started(self, state):
+        self.assertEqual(self.result("show", "job-2")["state"], state)
+        self.assertFalse((self.state / "ran").exists())
+
+    def test_held_lock_does_not_stretch_run_time(self):
+        process = self.start_gated_run()
+        with self.state_lock():
+            (self.state / "release").touch()
+            self.wait_for((self.state / "exiting").exists)
+            time.sleep(4)
+        self.assertEqual(process.wait(timeout=8), 7)
+        self.assertLess(self.result("show", "job-1")["run_ms"], 3000)
+
+    def test_held_lock_does_not_delay_kill(self):
+        identifier = self.result("start", "--", *self.shell(
+            'trap \'touch "$1/term"\' TERM; ' + self.record_pid("child") +
+            'step=0; while test $step -lt 500; do step=$((step+1)); sleep 0.02; done'))["id"]
+        self.addCleanup(self.jobs, "cancel", identifier, "--grace", "100ms")
+        child = self.recorded_pid("child")
+        cancel = self.popen([BINARY, "jobs", "cancel", identifier, "--grace", "500ms"])
+        self.wait_for((self.state / "term").exists)
+        with self.state_lock():
+            held = time.monotonic()
+            self.wait_for(lambda: process_ended(child), 10)
+            self.assertLess(time.monotonic() - held, 3)
+        stdout, stderr = cancel.communicate(timeout=15)
+        self.assertEqual(cancel.returncode, 0, stderr)
+        outcome = json.loads(stdout)
+        self.assertEqual((outcome["state"], outcome["signal"]), ("cancelled", signal.SIGKILL))
+
+    def test_lapsed_deadline_exits_124_while_lock_is_held(self):
+        self.occupy()
+        process = self.queued_run("2s")
+        with self.state_lock():
+            self.assertEqual(process.wait(timeout=6), 124, process.stderr.read())
+        self.assert_never_started("expired")
+
+    def test_recorded_cancel_outranks_lapsed_deadline(self):
+        self.occupy()
+        process = self.queued_run("3s")
+        with open(self.state / "lock", "r+b") as lock:
+            for _ in range(20):
+                os.kill(process.pid, signal.SIGSTOP)
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    os.kill(process.pid, signal.SIGCONT)
+                    time.sleep(.01)
+                    continue
+                fcntl.flock(lock, fcntl.LOCK_UN)
+                break
+            else:
+                self.fail("the supervisor held the state lock on every attempt")
+            try:
+                self.assertTrue(self.result("cancel", "job-2")["changed"])
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            finally:
+                os.kill(process.pid, signal.SIGCONT)
+            self.assertEqual(process.wait(timeout=8), 130, process.stderr.read())
+        self.assert_never_started("cancelled")
+
+    def test_terminal_interrupt_cancels_queued_run(self):
+        self.occupy()
+        child, terminal = pty.fork()
+        if child == 0:
+            arguments = [BINARY, "jobs", "run", "--", *self.shell('touch "$1/ran"')]
+            try:
+                os.execve(BINARY, arguments, self.environment)
+            finally:
+                os._exit(126)
+        status = []
+
+        def reaped():
+            # Darwin holds an exiting process until its terminal output is read.
+            if select.select([terminal], [], [], 0)[0]:
+                with contextlib.suppress(OSError):
+                    os.read(terminal, 4096)
+            if not status:
+                pid, result = os.waitpid(child, os.WNOHANG)
+                if pid:
+                    status.append(os.waitstatus_to_exitcode(result))
+            return bool(status)
+
+        def end():
+            running = not reaped()
+            if running:
+                os.kill(child, signal.SIGKILL)
+            os.close(terminal)
+            if running:
+                os.waitpid(child, 0)
+
+        self.addCleanup(end)
+        self.wait_for(lambda: len(self.result("list")["items"]) == 2)
+        os.write(terminal, b"\x03")
+        self.wait_for(reaped)
+        self.assertEqual(status, [130])
+        self.assert_never_started("cancelled")
+
+    def test_termination_request_cancels_queued_run(self):
+        self.occupy()
+        process = self.queued_run("20s")
+        process.send_signal(signal.SIGTERM)
+        self.assertEqual(process.wait(timeout=5), 130, process.stderr.read())
+        self.assert_never_started("cancelled")
+
+    def signalled_run(self, number, script):
+        (self.state / "child").unlink(missing_ok=True)
+        process = self.popen([BINARY, "jobs", "run", "--", *self.shell(
+            script[0] + self.record_pid("child") + script[1])])
+        child = self.recorded_pid("child")
+        process.send_signal(number)
+        return process.wait(timeout=5), child
+
+    def test_signals_to_run_reach_the_child(self):
+        for index, number in enumerate((signal.SIGTERM, signal.SIGINT, signal.SIGHUP), 1):
+            with self.subTest(signal=number):
+                code, child = self.signalled_run(number, ("", "exec sleep 20"))
+                self.assertEqual(code, -number)
+                self.assertTrue(process_ended(child))
+                shown = self.result("show", f"job-{index}")
+                self.assertEqual((shown["state"], shown["signal"]), ("exited", number))
+
+    def test_child_handling_a_forwarded_signal_chooses_the_status(self):
+        code, _ = self.signalled_run(signal.SIGTERM, (
+            "trap 'exit 3' TERM; ",
+            "step=0; while test $step -lt 500; do step=$((step+1)); sleep 0.02; done"))
+        self.assertEqual(code, 3)
+        self.assert_finished("job-1", "exited", 3)
+
+    def test_ignored_hangup_stays_ignored(self):
+        process = self.popen([
+            "/bin/sh", "-c", 'trap "" HUP; exec "$0" "$@"', BINARY, "jobs", "run", "--",
+            *self.shell(self.record_pid("child") +
+                        'while test ! -f "$1/release"; do sleep 0.02; done; exit 7')])
+        self.addCleanup((self.state / "release").touch)
+        self.recorded_pid("child")
+        process.send_signal(signal.SIGHUP)
+        time.sleep(.3)
+        self.assertIsNone(process.poll())
+        (self.state / "release").touch()
+        self.assertEqual(process.wait(timeout=8), 7)
+
+    def test_interrupt_ends_a_blocked_record_wait(self):
+        process = self.start_gated_run()
+        with self.state_lock():
+            (self.state / "release").touch()
+            self.wait_for((self.state / "exiting").exists)
+            time.sleep(.5)
+            process.send_signal(signal.SIGINT)
+            self.assertEqual(process.wait(timeout=5), 7)
+        shown = self.result("show", "job-1")
+        self.assertEqual((shown["state"], shown["allocated_cpu"]), ("lost", 0))
+
+    def start_orphaning(self, prelude, seconds):
+        """A background job whose direct child exits 3 and leaves a sleeper."""
+        identifier = self.result("start", "--", *self.shell(
+            prelude + f"sleep {seconds} & " + self.record_pid("descendant", "$!") +
+            self.record_pid("leader") + "exit 3"))["id"]
+        self.addCleanup(self.jobs, "cancel", identifier, "--grace", "100ms")
+        descendant = self.recorded_pid("descendant")
+        leader = self.recorded_pid("leader")
+        self.wait_for(lambda: process_ended(leader))
+        return identifier, descendant
+
+    def assert_cancel_stops_descendant(self, prelude):
+        identifier, descendant = self.start_orphaning(prelude, 14)
+        time.sleep(.3)
+        self.assertEqual(self.result("show", identifier)["state"], "running")
+        outcome = self.result("cancel", identifier, "--grace", "300ms")
+        self.assertEqual((outcome["state"], outcome["changed"], outcome["exit_code"]),
+                         ("cancelled", True, 3))
+        self.wait_for(lambda: process_ended(descendant), 2)
+        self.assert_finished(identifier, "cancelled", 3)
+
+    def test_cancel_terminates_descendants_of_an_exited_child(self):
+        self.assert_cancel_stops_descendant("")
+
+    def test_cancel_kills_descendants_that_ignore_termination(self):
+        self.assert_cancel_stops_descendant('trap "" TERM; ')
+
+    def test_cancel_reaches_more_descendants_than_one_listing_holds(self):
+        identifier = self.result("start", "--", *self.shell(
+            'i=0; while test $i -lt 40; do sleep 14 & echo $! >> "$1/descendants"; i=$((i+1)); done; ' +
+            self.record_pid("leader") + "exit 3"))["id"]
+        self.addCleanup(self.jobs, "cancel", identifier, "--grace", "100ms")
+        leader = self.recorded_pid("leader")
+        self.wait_for(lambda: process_ended(leader))
+        descendants = [int(line) for line in (self.state / "descendants").read_text().split()]
+        self.assertEqual(len(descendants), 40)
+        outcome = self.result("cancel", identifier, "--grace", "300ms")
+        self.assertEqual((outcome["state"], outcome["changed"]), ("cancelled", True))
+        self.wait_for(lambda: all(map(process_ended, descendants)), 2)
+        self.assert_finished(identifier, "cancelled", 3)
+
+    def test_job_runs_until_its_descendants_end(self):
+        identifier, descendant = self.start_orphaning("", 7)
+        time.sleep(5.5)
+        shown = self.result("show", identifier)
+        self.assertEqual(shown["state"], "running")
+        self.assertLess(shown["run_ms"], 3000)
+        outcome = self.result("wait", identifier, "--timeout", "5s")
+        self.assertEqual((outcome["state"], outcome["exit_code"]), ("exited", 3))
+        self.assertTrue(process_ended(descendant))
+        self.assert_finished(identifier, "exited", 3)
 
 
 if __name__ == "__main__":

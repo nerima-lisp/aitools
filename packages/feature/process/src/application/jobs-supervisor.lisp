@@ -1,68 +1,5 @@
 (in-package #:aitools.process.application)
 
-(defconstant +jobs-settle-budget-ms+ 30000)
-
-(defun %jobs-settle (boundaries deadline function)
-  "Call FUNCTION again while the jobs lock is busy. Past DEADLINE, leave the
-record to a later reconciliation. A NIL DEADLINE never gives up: a reaped
-child's result exists only in this process."
-  (loop
-    (handler-case (return (funcall function))
-      (jobs-busy ()
-        (when (and deadline (>= (process-boundary-call boundaries :jobs-now) deadline))
-          (return))))))
-
-(defun %jobs-await-reservation (boundaries entry)
-  (loop for stored = (jobs-reserve boundaries entry)
-        while (eq (%job-kind stored) :queued)
-        do (process-boundary-call boundaries :jobs-sleep 0.02)
-        finally (return stored)))
-
-(defun %jobs-child-state (boundaries entry)
-  "The stored entry and the current time, or NIL when the jobs lock stays busy."
-  (handler-case
-      (%call-with-supervised-job
-       boundaries entry nil
-       (lambda (stored ledger now persist)
-         (declare (ignore ledger persist))
-         (values stored now)))
-    (jobs-busy () nil)))
-
-(defun %jobs-reap-command (boundaries entry pid error-fd command-started resume)
-  (let ((reported nil) (launch-error nil))
-    (labels ((check-exec ()
-               (unless reported
-                 (multiple-value-bind (ready errno)
-                     (process-boundary-call boundaries :jobs-exec-status error-fd)
-                   (when ready
-                     (setf reported t launch-error errno)
-                     (unless errno (funcall command-started)))))))
-      (loop with group = (eq (job-entry-mode entry) :background)
-            with stop-key = (if group :jobs-stop-child-group :jobs-stop-child)
-            with kill-after = nil and kill-sent = nil
-            do (check-exec)
-               (multiple-value-bind (state now) (%jobs-child-state boundaries entry)
-                 (when (and state (eq (%job-kind state) :stopping) (null kill-after))
-                   (process-boundary-call boundaries stop-key pid :term)
-                   (setf kill-after (+ now (job-entry-cancel-grace state)))))
-               ;; Stopping never reverts while this supervisor lives, so a busy
-               ;; lock must not delay the escalation.
-               (when (and kill-after (not kill-sent)
-                          (>= (process-boundary-call boundaries :jobs-now) kill-after))
-                 (process-boundary-call boundaries stop-key pid :kill)
-                 (setf kill-sent t))
-               ;; The unreaped group leader keeps its PID allocated until escalation.
-               (unless (and group kill-after (not kill-sent))
-                 (multiple-value-bind (ended exit-code signal stopped)
-                     (process-boundary-call boundaries :jobs-poll-child pid (not (null resume)))
-                   (when ended
-                     (check-exec)
-                     (return (values exit-code signal launch-error
-                                     (process-boundary-call boundaries :jobs-now))))
-                   (when (and stopped resume (not kill-after))
-                     (funcall resume))))
-               (process-boundary-call boundaries :jobs-sleep 0.02)))))
-
 (defun %jobs-inherited-job (boundaries)
   (multiple-value-bind (id fd) (process-boundary-call boundaries :jobs-inherited-token)
     (when id
@@ -83,6 +20,8 @@ child's result exists only in this process."
     (unless (and (or (null minimum) (and (typep minimum '(integer 1 *)) (<= minimum cpus)))
                  (or (null maximum) (and (typep maximum '(integer 1 *)) (>= maximum cpus))))
       (error 'jobs-invalid :message "The inherited reservation does not fit the requested CPU bounds."))
+    (when (%jobs-interrupt boundaries)
+      (return-from %jobs-run-inherited (values :cancelled nil nil)))
     (multiple-value-bind (pid launch-error)
         (process-boundary-call boundaries :jobs-start-inherited argv (%job-id entry) cpus fd)
       (unless pid
@@ -92,15 +31,19 @@ child's result exists only in this process."
         (multiple-value-bind (ended exit-code signal)
             (process-boundary-call boundaries :jobs-poll-child pid)
           (when ended (return (values :finished exit-code signal))))
+        (let ((caller-signal (%jobs-interrupt boundaries)))
+          (when caller-signal
+            (process-boundary-call boundaries :jobs-forward-signal pid caller-signal nil)))
         (process-boundary-call boundaries :jobs-sleep 0.02)))))
 
-(defun %jobs-confirm-completed (boundaries entry)
-  (let* ((background (eq (job-entry-mode entry) :background))
-         (group (job-entry-group entry))
-         (deadline (+ (process-boundary-call boundaries :jobs-now) 5000)))
+(defun %jobs-confirm-completed (boundaries entry wait deadline)
+  "Whether the managed processes are gone. A background job is rechecked until
+DEADLINE, which stays fixed across lock retries; WAIT bounds one lock wait."
+  (let ((background (eq (job-entry-mode entry) :background))
+        (group (job-entry-group entry)))
     (loop
       (when (process-boundary-call
-             boundaries :jobs-with-state (and background deadline)
+             boundaries :jobs-with-state wait
              (lambda (read write create ended)
                (declare (ignore read write create))
                (and (job-entry-dedicated-group entry)
@@ -110,6 +53,42 @@ child's result exists only in this process."
       (let ((remaining (- deadline (process-boundary-call boundaries :jobs-now))))
         (unless (and background (plusp remaining)) (return nil))
         (process-boundary-call boundaries :jobs-sleep (/ (min remaining 20) 1000))))))
+
+(defun %jobs-record-and-finish (boundaries entry running lifetime-closer
+                                exit-code signal errno observed-at)
+  "Record a reaped child's result, then release its reservation once the managed
+processes are confirmed gone. A caller signal received while the lock is busy
+abandons the record, which reconciliation later settles as lost."
+  (let ((recorded
+          (or errno
+              (%jobs-settle
+               boundaries nil
+               (lambda (wait)
+                 (jobs-record-child-exit boundaries entry observed-at exit-code signal wait))
+               :interruptible t))))
+    (funcall lifetime-closer)
+    (when recorded
+      (let ((confirm-deadline (%jobs-deadline-in boundaries 5000)))
+        (%jobs-settle
+         boundaries nil
+         (lambda (wait)
+           (let ((confirmed (%jobs-confirm-completed boundaries running wait confirm-deadline)))
+             (jobs-finish boundaries entry
+                          (cond ((not confirmed) :owner-gone)
+                                (errno :launch-failed)
+                                (t :finished))
+                          :confirmed confirmed :exit-code exit-code :signal signal
+                          :lock-deadline wait)))
+         :interruptible t)))))
+
+(defun %jobs-abandon-unstarted (boundaries entry pid interrupted)
+  (process-boundary-call boundaries :jobs-discard-gated-worker pid)
+  ;; A busy lock must not replace the caller's status; the record is reconciled.
+  (handler-case
+      (if interrupted
+          (jobs-cancel-unstarted boundaries entry)
+          (jobs-finish boundaries entry :launch-failed :confirmed t))
+    (jobs-busy () nil)))
 
 (defun jobs-supervise (boundaries argv mode name minimum maximum timeout registered command-started)
   (when (eq mode :foreground)
@@ -122,60 +101,57 @@ child's result exists only in this process."
     (unwind-protect
          (progn
            (funcall registered entry)
-           (let ((held (%jobs-await-reservation boundaries entry)))
-             (unless (eq (%job-kind held) :held)
-               (return-from jobs-supervise (values (%job-kind held) nil nil)))
+           (multiple-value-bind (waited held) (%jobs-await-reservation boundaries entry)
+             (unless (eq waited :held)
+               (return-from jobs-supervise (values waited nil nil)))
              (multiple-value-bind (pid launch-error gate error-fd)
                  (process-boundary-call boundaries :jobs-prepare-command
                                         argv mode (%job-id held) (%job-cpus held) lifetime)
                (unless pid
                  (jobs-finish boundaries held :launch-failed :confirmed t)
                  (return-from jobs-supervise (values :failed nil nil launch-error)))
-               (let ((authorized nil) (running nil))
+               (let ((authorized nil) (running nil) (interrupted nil))
                  (unwind-protect
-                      (flet ((run-worker (resume)
-                               (multiple-value-bind (current permitted) (jobs-permit boundaries held pid)
-                                 (unless permitted
-                                   (return-from jobs-supervise (values (%job-kind current) nil nil)))
-                                 (setf running current authorized t)
-                                 (process-boundary-call boundaries :jobs-release-gate gate)
-                                 (handler-case
-                                     (%jobs-reap-command boundaries entry pid error-fd command-started resume)
-                                   (process-target-changed (condition)
-                                     (%jobs-settle
-                                      boundaries
-                                      (+ (process-boundary-call boundaries :jobs-now)
-                                         +jobs-settle-budget-ms+)
-                                      (lambda ()
-                                        (jobs-finish boundaries entry :owner-gone :stop-refused t)))
-                                     (error condition))))))
+                      (labels ((cancel-if-interrupted ()
+                                 (when (%jobs-interrupt boundaries)
+                                   (setf interrupted t)
+                                   (return-from jobs-supervise (values :cancelled nil nil))))
+                               (run-worker (resume)
+                                 (cancel-if-interrupted)
+                                 (multiple-value-bind (current permitted)
+                                     (jobs-permit boundaries held pid)
+                                   (unless permitted
+                                     (return-from jobs-supervise
+                                       (values (%job-kind current) nil nil)))
+                                   ;; A caller signal can arrive while the permit waits for the lock.
+                                   (cancel-if-interrupted)
+                                   (setf running current authorized t)
+                                   (process-boundary-call boundaries :jobs-release-gate gate)
+                                   (handler-case
+                                       (%jobs-reap-command boundaries entry pid error-fd
+                                                           command-started resume)
+                                     (process-target-changed (condition)
+                                       (%jobs-settle
+                                        boundaries
+                                        (%jobs-deadline-in boundaries +jobs-settle-budget-ms+)
+                                        (lambda (wait)
+                                          (jobs-finish boundaries entry :owner-gone
+                                                       :stop-refused t :lock-deadline wait)))
+                                       (error condition))))))
                         (multiple-value-bind (exit-code signal errno observed-at)
                             (if (eq mode :foreground)
                                 (process-boundary-call boundaries :jobs-with-terminal pid #'run-worker)
                                 (run-worker nil))
-                          (unless errno
-                            (%jobs-settle
-                             boundaries nil
-                             (lambda ()
-                               (jobs-record-child-exit
-                                boundaries entry observed-at exit-code signal))))
-                          (process-boundary-call boundaries :jobs-close-lifetime lifetime)
-                          (setf lifetime nil)
-                          (%jobs-settle
-                           boundaries nil
+                          (%jobs-record-and-finish
+                           boundaries entry running
                            (lambda ()
-                             (let ((confirmed (%jobs-confirm-completed boundaries running)))
-                               (jobs-finish boundaries entry
-                                            (cond ((not confirmed) :owner-gone)
-                                                  (errno :launch-failed)
-                                                  (t :finished))
-                                            :confirmed confirmed
-                                            :exit-code exit-code :signal signal))))
+                             (process-boundary-call boundaries :jobs-close-lifetime lifetime)
+                             (setf lifetime nil))
+                           exit-code signal errno observed-at)
                           (if errno (values :failed nil nil errno)
                               (values :finished exit-code signal))))
                    (process-boundary-call boundaries :jobs-close-lifetime gate)
                    (process-boundary-call boundaries :jobs-close-lifetime error-fd)
                    (unless authorized
-                     (process-boundary-call boundaries :jobs-discard-gated-worker pid)
-                     (jobs-finish boundaries held :launch-failed :confirmed t)))))))
+                     (%jobs-abandon-unstarted boundaries held pid interrupted)))))))
       (when lifetime (process-boundary-call boundaries :jobs-close-lifetime lifetime)))))
