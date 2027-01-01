@@ -15,6 +15,44 @@
   boundaries)
 
 (describe "jobs state and ownership (integration)"
+  (it "retains a reaped foreground job while its inherited lock survives and freezes its run time"
+    (call-with-jobs-test-boundaries
+     (lambda (boundaries path)
+       (declare (ignore path))
+       (let* ((now 100)
+              (owner-ended nil)
+              (boundaries (jobs-test-overlay
+                           boundaries
+                           :jobs-now (lambda () now)
+                           :jobs-owner-ended-p (lambda (&rest args) (declare (ignore args)) owner-ended)
+                           :jobs-group-ended-p (lambda (&rest args)
+                                                 (declare (ignore args))
+                                                 (error "The foreground terminal group was probed.")))))
+         (multiple-value-bind (job lifetime)
+             (aitools.process.application::jobs-register boundaries :foreground nil 1 1 10000)
+           (unwind-protect
+                (progn
+                  (aitools.process.application::jobs-reserve boundaries job)
+                  (aitools.process.application::jobs-permit
+                   boundaries job (aitools.process.application::job-entry-group job))
+                  (setf now 120)
+                  (aitools.process.application::jobs-record-child-exit boundaries job now 7 nil)
+                  (setf owner-ended t
+                        now 1000)
+                  (let ((retained (aitools.process.application::%jobs-entry
+                                   (aitools.process.application::jobs-snapshot boundaries) 1)))
+                    (expect (aitools.process.application::%job-kind retained) :to-be :unknown)
+                    (expect (aitools.process.application::%job-cpus retained) :to-be 1)
+                    (expect (aitools.process.application::job-entry-run-ms retained) :to-be 20))
+                  (call-capability boundaries :jobs-close-lifetime lifetime)
+                  (setf lifetime nil)
+                  (let ((released (aitools.process.application::%jobs-entry
+                                   (aitools.process.application::jobs-snapshot boundaries) 1)))
+                    (expect (aitools.process.application::%job-kind released) :to-be :lost)
+                    (expect (aitools.process.application::%job-cpus released) :to-be 0)
+                    (expect (aitools.process.application::job-entry-run-ms released) :to-be 20)))
+             (when lifetime (call-capability boundaries :jobs-close-lifetime lifetime))))))))
+
   (it "reuses a live inherited reservation and rejects a separate descriptor to the same file"
     (call-with-jobs-test-boundaries
      (lambda (boundaries path)

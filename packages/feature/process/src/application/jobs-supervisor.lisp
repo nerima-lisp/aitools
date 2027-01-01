@@ -122,6 +122,9 @@
                    (funcall command-started)
                    (multiple-value-bind (exit-code signal)
                        (%jobs-reap-command boundaries entry pid)
+                     (jobs-record-child-exit boundaries entry
+                                             (process-boundary-call boundaries :jobs-now)
+                                             exit-code signal)
                      (process-boundary-call boundaries :jobs-close-lifetime lifetime)
                      (setf lifetime nil)
                      (let ((confirmed (%jobs-confirm-completed boundaries entry pid)))

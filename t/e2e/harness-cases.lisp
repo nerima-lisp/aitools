@@ -17,6 +17,10 @@
 (defun workspace-jobs-state (workspace)
   (native (merge-pathnames "jobs" (workspace-state workspace))))
 
+(defun %jobs-isolated-shell (workspace body)
+  (list "sh" "-c" (concatenate 'string "test \"$AITOOLS_JOBS_TEST_STATE\" = \"$1\" || exit 98; " body)
+        "jobs-case" (workspace-jobs-state workspace)))
+
 (defun git-environment ()
   '(("GIT_CONFIG_GLOBAL" . "/dev/null")
     ("GIT_CONFIG_NOSYSTEM" . "1")

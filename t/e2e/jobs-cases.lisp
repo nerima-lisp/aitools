@@ -6,10 +6,6 @@
                :environment (workspace-environment workspace)
                :input input))
 
-(defun %jobs-isolated-shell (workspace body)
-  (list "sh" "-c" (concatenate 'string "test \"$AITOOLS_JOBS_TEST_STATE\" = \"$1\" || exit 98; " body)
-        "jobs-case" (workspace-jobs-state workspace)))
-
 (describe "jobs CLI (e2e)"
   (it "rejects mismatched isolation in the supervisor and worker before registration or execution"
     (call-with-workspace

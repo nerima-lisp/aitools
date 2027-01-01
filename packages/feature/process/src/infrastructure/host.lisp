@@ -27,6 +27,12 @@
             (aitools.process.domain:decode-output-octets
              (if (= count (length octets)) octets (subseq octets 0 count)))))))))
 
+(defun %open-private-output-fd (path extra-flags)
+  (let ((fd (sb-posix:open (uiop:native-namestring path)
+                           (logior extra-flags sb-posix:o-wronly sb-posix:o-nofollow)
+                           #o600)))
+    (sb-sys:make-fd-stream fd :output t :element-type '(unsigned-byte 8) :name (namestring path))))
+
 (defparameter +private-temp-attempts+ 8)
 
 (defun %random-temp-suffix ()

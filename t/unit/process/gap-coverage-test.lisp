@@ -30,7 +30,8 @@
      (lambda (directory)
        (let ((condition (handler-case
                             (progn
-                              (aitools.process.infrastructure::%file-size directory)
+                              (with-open-stream (stream (aitools.process.infrastructure::%open-input-file directory))
+                                (read-byte stream nil))
                               nil)
                           (error (condition) condition))))
          (expect condition :to-be-truthy)

@@ -30,11 +30,9 @@
            (setf (job-entry-cancel-grace entry) grace))))
       (case event
         (:permit (setf (job-entry-started entry) now))
-        ((:finished :launch-failed)
-         (let ((started (job-entry-started entry)))
-           (setf (job-entry-run-ms entry) (and started now (max 0 (- now started)))
-                 (job-entry-exit-code entry) exit-code
-                 (job-entry-signal entry) signal))))
+        (:finished
+         (unless (job-entry-run-ms entry)
+           (%record-job-exit entry now exit-code signal))))
       (setf (job-entry-state entry) next))
     changed))
 
@@ -58,6 +56,9 @@
                      :confirmed (or (eq kind :queued)
                                     (and (funcall lifetime-ended (%job-id entry))
                                          (or (eq kind :held)
+                                             (and (eq (job-entry-mode entry) :foreground)
+                                                  (job-entry-run-ms entry)
+                                                  (or (job-entry-exit-code entry) (job-entry-signal entry)))
                                              (process-boundary-call
                                               boundaries :jobs-group-ended-p
                                               (job-entry-group entry))))))))
@@ -152,6 +153,21 @@
          (setf (job-entry-group stored) group)
          (funcall persist))
        (values stored permitted)))))
+
+(defun %record-job-exit (entry observed-at exit-code signal)
+  (let ((started (job-entry-started entry)))
+    (setf (job-entry-run-ms entry) (and started (max 0 (- observed-at started)))
+          (job-entry-exit-code entry) exit-code
+          (job-entry-signal entry) signal)))
+
+(defun jobs-record-child-exit (boundaries entry observed-at exit-code signal)
+  (%call-with-supervised-job
+   boundaries entry nil
+   (lambda (stored ledger now persist)
+     (declare (ignore ledger now))
+     (unless (job-entry-run-ms stored)
+       (%record-job-exit stored observed-at exit-code signal)
+       (funcall persist)))))
 
 (defun jobs-finish (boundaries entry event &key confirmed exit-code signal)
   (%call-with-supervised-job

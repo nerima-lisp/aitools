@@ -173,7 +173,7 @@
          (aitools ,ws (list "jobs" "cancel" ,id-var "--grace" "100ms"))))))
 
 (define-row-case (39 "background command output is available through jobs" :foreign ("sleep")) (ws)
-  (with-background-job (id ws (list "sh" "-c" "echo one; echo two; sleep 30"))
+  (with-background-job (id ws (%jobs-isolated-shell ws "echo one; echo two; exec sleep 30"))
     (expect (jget (run-ok ws (list "jobs" "wait" id "--pattern" "two" "--timeout" "10s")) "line") :to-equal "two")
     (expect (jlist (jget (run-ok ws (list "jobs" "logs" id)) "lines")) :to-be-truthy)))
 
@@ -195,7 +195,7 @@
            (text (format nil "~{~A~%~}" (append lines (list marker-line))))
            (offset (mod offset-seed (length text))))
       (put ws "bg-log.txt" text)
-      (with-background-job (id ws (list "sh" "-c" "cat bg-log.txt; sleep 30"))
+      (with-background-job (id ws (%jobs-isolated-shell ws "cat bg-log.txt; exec sleep 30"))
         (expect (jget (run-ok ws (list "jobs" "wait" id "--pattern" marker-line
                                        "--timeout" "10s"))
                       "line")
@@ -212,7 +212,8 @@
 (define-row-case (39 "jobs logs --from at and past EOF" :foreign ("tail")) (ws)
   (let* ((text (format nil "alpha~%beta~%gamma~%")) (size (length text)))
     (put ws "bg-log.txt" text)
-    (let ((id (jget (run-ok ws '("jobs" "start" "--" "sh" "-c" "cat bg-log.txt")) "id")))
+    (let ((id (jget (run-ok ws (append '("jobs" "start" "--")
+                                       (%jobs-isolated-shell ws "cat bg-log.txt"))) "id")))
       (run-ok ws (list "jobs" "wait" id "--timeout" "10s"))
       (dolist (offset (list 0 size (1+ size) (+ size 4096)))
         (let ((expected (oracle ws '("tail")
