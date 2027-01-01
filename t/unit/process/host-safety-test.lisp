@@ -141,4 +141,3 @@
     (expect (aitools.process.infrastructure::%darwin-skip-argv-padding
              (make-array 3 :element-type '(unsigned-byte 8) :initial-element 0) 1)
             :to-be 3)))
-

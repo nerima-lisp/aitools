@@ -135,7 +135,7 @@
            (unwind-protect
                 (progn
                   (setf pid (aitools.process.infrastructure::%jobs-spawn
-                             (list "/bin/sleep" "5") (sb-ext:posix-environ)
+                             (list (program-on-path "sleep") "5") (sb-ext:posix-environ)
                              (list (cons 3 lifetime))))
                   (expect pid :not :to-be nil)
                   (call-capability boundaries :jobs-close-lifetime lifetime)

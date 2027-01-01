@@ -149,4 +149,3 @@
                               (list (cons 3 lifetime)))))
         (when log (sb-posix:close log))
         (when input (sb-posix:close input))))))
-

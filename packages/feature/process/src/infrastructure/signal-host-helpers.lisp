@@ -161,4 +161,3 @@
 #+darwin
 (defun %le (bytes offset width)
   (loop for index below width sum (ash (aref bytes (+ offset index)) (* 8 index))))
-

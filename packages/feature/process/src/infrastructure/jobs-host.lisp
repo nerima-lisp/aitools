@@ -223,4 +223,3 @@
     (when fd
       (unwind-protect (%jobs-try-lock fd)
         (sb-posix:close fd)))))
-

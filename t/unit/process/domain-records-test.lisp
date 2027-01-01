@@ -156,4 +156,3 @@
       (expect (aitools.process.domain:process-outcome-timed-out signaled) :to-be t)
       (expect (aitools.process.domain:process-outcome-stdout-capped signaled) :to-be t)
       (expect (aitools.process.domain:process-outcome-stdout signaled) :to-equal "out"))))
-

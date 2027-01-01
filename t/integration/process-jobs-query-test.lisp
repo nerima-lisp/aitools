@@ -1,6 +1,44 @@
 (in-package #:aitools.process.integration-test)
 
 (describe "jobs management errors and completed logs (integration)"
+  (it "preserves the stop refusal for a waiting cancellation after reconciliation"
+    (call-with-jobs-test-boundaries
+     (lambda (boundaries path)
+       (declare (ignore path))
+       (let* ((owner-ended nil)
+              (boundaries (jobs-test-overlay
+                           boundaries
+                           :jobs-owner-ended-p (lambda (&rest arguments)
+                                                 (declare (ignore arguments))
+                                                 owner-ended)
+                           :jobs-group-ended-p (constantly t))))
+         (multiple-value-bind (job lifetime)
+             (aitools.process.application::jobs-register boundaries :background nil 1 1 10000)
+           (unwind-protect
+                (progn
+                  (aitools.process.application::jobs-reserve boundaries job)
+                  (aitools.process.application::jobs-permit
+                   boundaries job (aitools.process.application::job-entry-group job))
+                  (aitools.process.application::jobs-request-cancel boundaries 1 100 nil)
+                  (let ((waiting
+                          (jobs-test-overlay
+                           boundaries :jobs-sleep
+                           (lambda (duration)
+                             (declare (ignore duration))
+                             (aitools.process.application::jobs-finish
+                              boundaries job :owner-gone :stop-refused t)
+                             (call-capability boundaries :jobs-close-lifetime lifetime)
+                             (setf lifetime nil owner-ended t)))))
+                    (expect (handler-case
+                                (aitools.process.application::%jobs-cancel waiting "job-1" 100)
+                              (aitools.process.application::jobs-command-error (condition)
+                                (aitools.process.application::jobs-error-code condition)))
+                            :to-equal "refusal.target-changed"))
+                  (let ((completed (aitools.process.application::%jobs-cancel boundaries "job-1" 100)))
+                    (expect (cdr (assoc "state" completed :test #'string=)) :to-equal "lost")
+                    (expect (cdr (assoc "changed" completed :test #'string=)) :to-be json-kit:+json-false+)))
+             (when lifetime (call-capability boundaries :jobs-close-lifetime lifetime))))))))
+
   (it "normalizes terminal escapes, preserves them on request and finds lines after exit"
     (aitools.test.support:call-with-temporary-directory
      (lambda (directory)

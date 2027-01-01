@@ -71,4 +71,3 @@
                             (sb-posix:syscall-error (condition) condition))))
            (expect condition :to-be-truthy)
            (expect (sb-posix:syscall-errno condition) :to-be sb-posix:enoent)))))))
-

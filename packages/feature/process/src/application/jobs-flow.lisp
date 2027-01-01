@@ -199,4 +199,3 @@
      (declare (ignore persist open-lifetime))
      (values ledger now boot))
    :partial partial))
-

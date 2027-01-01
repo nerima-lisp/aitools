@@ -38,5 +38,3 @@
         (expect (field fields :code) :to-equal code)
         (expect (repair-commands fields) :not :to-equal nil))
       (expect (fake-world-signals world) :to-equal nil))));
-
-
