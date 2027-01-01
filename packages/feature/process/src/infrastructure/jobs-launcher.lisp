@@ -184,12 +184,6 @@ reports one for an exited child."
            (unless (= fd null) (sb-posix:dup2 null fd)))
       (when (> null 2) (sb-posix:close null)))))
 
-(defun %jobs-propagate-signal (signal)
-  (unless (member signal (list sb-unix:sigkill sb-unix:sigstop))
-    (sb-sys:enable-interrupt signal :default))
-  (sb-posix:kill (sb-posix:getpid) signal)
-  (+ 128 signal))
-
 (defun %jobs-in-foreground (function)
   (flet ((receive-terminal-signal (number code context)
            (declare (ignore number code context))))
@@ -220,6 +214,39 @@ reports one for an exited child."
            (unless (zerop (%jobs-tcsetpgrp fd group))
              (%jobs-errno "setting the terminal foreground group" (sb-alien:get-errno)))
         (%jobs-spawn-check (%jobs-pthread-sigmask #+linux 2 #+darwin 3 previous null))))))
+
+(sb-alien:define-alien-routine ("signal" %jobs-libc-signal) sb-alien:system-area-pointer
+  (signal sb-alien:int) (handler sb-alien:system-area-pointer))
+(sb-alien:define-alien-routine ("setrlimit" %jobs-setrlimit) sb-alien:int
+  (resource sb-alien:int) (limit sb-alien:system-area-pointer))
+
+(defun %jobs-disable-core-dumps ()
+  (sb-alien:with-alien ((limit (array sb-alien:unsigned-long 2)))
+    (setf (sb-alien:deref limit 0) 0
+          (sb-alien:deref limit 1) 0)
+    ;; RLIMIT_CORE is 4 on both supported systems.
+    (unless (zerop (%jobs-setrlimit 4 (sb-alien:alien-sap limit)))
+      (%jobs-errno "disabling core dumps" (sb-alien:get-errno)))))
+
+(defun %jobs-unblock-signal (signal)
+  (sb-alien:with-alien ((signals (array sb-alien:unsigned-long 16)))
+    (let ((mask (sb-alien:alien-sap signals)))
+      (%jobs-sigemptyset mask)
+      (%jobs-sigaddset mask signal)
+      (%jobs-spawn-check
+       (%jobs-pthread-sigmask #+linux 1 #+darwin 2 mask (sb-sys:int-sap 0))))))
+
+(defun %jobs-propagate-signal (signal)
+  "Terminate this process with the child's SIGNAL."
+  ;; This process holds the command's arguments and environment in memory.
+  (%jobs-disable-core-dumps)
+  (unless (member signal (list sb-unix:sigkill sb-unix:sigstop))
+    ;; SB-SYS:ENABLE-INTERRUPT leaves the SBCL runtime's own sigaction in place
+    ;; for the signals the runtime handles, so restore SIG_DFL through libc.
+    (%jobs-libc-signal signal (sb-sys:int-sap 0))
+    (%jobs-unblock-signal signal))
+  (sb-posix:kill (sb-posix:getpid) signal)
+  (+ 128 signal))
 
 (defun %jobs-terminal-group (fd)
   (let ((group (%jobs-tcgetpgrp fd)))

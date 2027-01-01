@@ -9,6 +9,7 @@ import select
 import shlex
 import signal
 from pathlib import Path
+import resource
 import subprocess
 import sys
 import tempfile
@@ -176,6 +177,20 @@ if running == 'True':
             self.assertIsNone(process.poll(), "the supervisor gave up before recording the exit")
         self.assertEqual(process.wait(timeout=8), 7)
         self.assert_finished("job-1", "exited", 7)
+
+    def test_run_propagates_every_terminating_signal(self):
+        limits = resource.getrlimit(resource.RLIMIT_CORE)
+        resource.setrlimit(resource.RLIMIT_CORE, (0, limits[1]))
+        self.addCleanup(resource.setrlimit, resource.RLIMIT_CORE, limits)
+        # Signals whose default action does not terminate the process.
+        survivable = {signal.SIGSTOP, signal.SIGTSTP, signal.SIGTTIN, signal.SIGTTOU,
+                      signal.SIGCONT, signal.SIGCHLD, signal.SIGURG, signal.SIGWINCH}
+        if sys.platform == "darwin":
+            survivable |= {signal.SIGIO, signal.SIGINFO}
+        for number in sorted(signal.valid_signals() - survivable):
+            with self.subTest(signal=int(number)):
+                result = self.jobs("run", "--", *self.shell(f"kill -{int(number)} $$"))
+                self.assertEqual(result.returncode, -number, result)
 
     def test_shared_group_released(self):
         capacity = str(self.result("status")["capacity"])
