@@ -83,7 +83,29 @@
       (values (list (cons "items" (coerce items 'vector)) (cons "omitted" omitted))
               (plusp omitted)))))
 
-(defun %jobs-log (boundaries entry count from pattern strip)
+(defun %jobs-complete-log-line (boundaries read octets end size limit deadline)
+  (let ((chunks (list octets))
+        (length (length octets)))
+    (loop while (< end size)
+          do (unless (< (process-boundary-call boundaries :jobs-now) deadline)
+               (%jobs-error "environment.timeout" "The jobs wait deadline elapsed."))
+             (let* ((next (min size (+ end limit)))
+                    (chunk (funcall read end next))
+                    (newline (position 10 chunk)))
+               (unless (= (length chunk) (- next end))
+                 (%jobs-error "environment.io" "The completed jobs log changed while being read."))
+               (push (if newline (subseq chunk 0 (1+ newline)) chunk) chunks)
+               (incf length (if newline (1+ newline) (length chunk)))
+               (setf end (if newline (+ end (1+ newline)) next))
+               (when newline (return))))
+    (let ((line (make-array length :element-type '(unsigned-byte 8))))
+      (loop with offset = 0
+            for chunk in (nreverse chunks)
+            do (replace line chunk :start1 offset)
+               (incf offset (length chunk)))
+      (values line end))))
+
+(defun %jobs-log (boundaries entry count from pattern strip &key wait-deadline)
   (unless (eq (job-entry-mode entry) :background)
     (%jobs-error "argument.invalid" "Only background jobs have a log."))
   (process-boundary-call
@@ -94,10 +116,16 @@
      (let* ((limit (* 16 1024 1024))
             (context (if from (min from (* 64 1024)) 0))
             (start (or from (max 0 (- size limit))))
-            (end (min size (+ start (- limit context)))))
+            (end (min size (+ start (- limit context))))
+            (octets (funcall read (- start context) end))
+            (terminal (%jobs-terminal-p entry)))
+       (when (and wait-deadline terminal (< end size)
+                  (not (position 10 octets :start context)))
+         (multiple-value-setq (octets end)
+           (%jobs-complete-log-line boundaries read octets end size limit wait-deadline)))
        (aitools.process.domain:slice-log
-        (funcall read (- start context) end) start :context context :count count
-        :from-p (not (null from)) :final-p (and (%jobs-terminal-p entry) (= end size))
+        octets start :context context :count count
+        :from-p (not (null from)) :final-p (and terminal (= end size))
         :strip-p strip :pattern pattern
         :omitted-before-p (and (null from) (plusp start)) :more-after-p (< end size))))))
 
@@ -120,7 +148,7 @@
     (loop
       (let ((entry (%jobs-require-entry (jobs-snapshot boundaries :deadline deadline) number)))
         (if pattern
-            (let* ((slice (%jobs-log boundaries entry 1 offset pattern t))
+            (let* ((slice (%jobs-log boundaries entry 1 offset pattern t :wait-deadline deadline))
                    (line (first (aitools.process.domain:log-slice-lines slice)))
                    (next (aitools.process.domain:log-slice-next-offset slice)))
               (when line

@@ -1,6 +1,27 @@
 (in-package #:aitools.process.integration-test)
 
 (describe "jobs management errors and completed logs (integration)"
+  (it "finds a masked match after the read limit on a completed log line"
+    (aitools.test.support:call-with-temporary-directory
+     (lambda (directory)
+       (let ((log (merge-pathnames "long.log" directory))
+             (block (make-string 65536 :initial-element #\x)))
+         (with-open-file (output log :direction :output :external-format :utf-8)
+           (dotimes (index 255) (write-string block output))
+           (write-string block output :end (- (length block) 2))
+           (write-char #\Return output)
+           (write-string "界界界 token=sample-secret final-marker" output))
+         (call-with-completed-job-log
+          log (lambda (id state)
+                (multiple-value-bind (code envelope)
+                    (invoke (list "jobs" "wait" id "--pattern" "^界界界.*final-marker$")
+                            :jobs-state-path state)
+                  (expect (if (zerop code) :matched (value envelope "error" "code")) :to-be :matched)
+                  (expect (value envelope "line")
+                          :to-equal "界界界 token=[REDACTED_SECRET] final-marker")
+                  (expect (value envelope "redactions") :to-be 1))))))
+     :prefix "aitools-jobs-long-log"))
+
   (it "preserves the stop refusal for a waiting cancellation after reconciliation"
     (call-with-jobs-test-boundaries
      (lambda (boundaries path)
