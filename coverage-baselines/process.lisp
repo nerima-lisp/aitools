@@ -2,9 +2,7 @@
  :expression-covered 5610 :expression-total 5610
  :branch-covered 528 :branch-total 528
  :coverage-exclusions
- ((:kind :expression :package "AITOOLS.PROCESS.APPLICATION" :symbol "BG-LOGS/K"
-   :reason "SB-COVER does not mark omitted keyword defaults in the DEFINE-FLOW lambda list; flow tests invoke the command without those options and assert the resulting defaults." :expected-uncovered-count 2)
-  (:kind :expression :package "AITOOLS.PROCESS.APPLICATION" :symbol "%CALL-WITH-DURATION-MS"
+ ((:kind :expression :package "AITOOLS.PROCESS.APPLICATION" :symbol "%CALL-WITH-DURATION-MS"
    :reason "SB-COVER does not mark the omitted allow-zero default in the lambda list; duration tests omit the option and verify zero is accepted." :expected-uncovered-count 1)
   (:kind :branch :package "AITOOLS.PROCESS.APPLICATION" :symbol "RUN-REQUEST"
    :reason "SB-COVER does not instrument DEFSTRUCT-generated slot type checks; request tests exercise valid and invalid values for the declared slot types." :expected-uncovered-count 16)
@@ -14,8 +12,6 @@
    :reason "SB-COVER does not instrument DEFSTRUCT-generated slot type checks; wait request tests exercise valid and invalid values for the declared slot types." :expected-uncovered-count 10)
   (:kind :expression :package "AITOOLS.PROCESS.APPLICATION" :symbol "WAIT-REQUEST"
    :reason "SB-COVER does not mark the omitted timeout default in the DEFSTRUCT constructor; tests construct a request without options and assert the default." :expected-uncovered-count 1)
-  (:kind :branch :package "AITOOLS.PROCESS.DOMAIN" :symbol "BG-RECORD"
-   :reason "SB-COVER does not instrument DEFSTRUCT-generated slot type checks; record tests exercise valid and invalid name and pid values." :expected-uncovered-count 6)
   (:kind :branch :package "AITOOLS.PROCESS.DOMAIN" :symbol "LOG-SLICE"
    :reason "SB-COVER does not instrument DEFSTRUCT-generated slot type checks; log-slice tests exercise valid and invalid offset and redaction values." :expected-uncovered-count 4)
   (:kind :branch :package "AITOOLS.PROCESS.DOMAIN" :symbol "OUTPUT-REPORT"
