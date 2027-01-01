@@ -3,16 +3,14 @@
 (defconstant +jobs-settle-budget-ms+ 30000)
 
 (defun %jobs-settle (boundaries deadline function)
-  "Call FUNCTION again while the jobs lock is busy. Once DEADLINE passes, leave
-the record to a later reconciliation."
+  "Call FUNCTION again while the jobs lock is busy. Past DEADLINE, leave the
+record to a later reconciliation. A NIL DEADLINE never gives up: a reaped
+child's result exists only in this process."
   (loop
     (handler-case (return (funcall function))
       (jobs-busy ()
-        (unless (< (process-boundary-call boundaries :jobs-now) deadline)
+        (when (and deadline (>= (process-boundary-call boundaries :jobs-now) deadline))
           (return))))))
-
-(defun %jobs-settle-deadline (boundaries)
-  (+ (process-boundary-call boundaries :jobs-now) +jobs-settle-budget-ms+))
 
 (defun %jobs-await-reservation (boundaries entry)
   (loop for stored = (jobs-reserve boundaries entry)
@@ -145,7 +143,9 @@ the record to a later reconciliation."
                                      (%jobs-reap-command boundaries entry pid error-fd command-started resume)
                                    (process-target-changed (condition)
                                      (%jobs-settle
-                                      boundaries (%jobs-settle-deadline boundaries)
+                                      boundaries
+                                      (+ (process-boundary-call boundaries :jobs-now)
+                                         +jobs-settle-budget-ms+)
                                       (lambda ()
                                         (jobs-finish boundaries entry :owner-gone :stop-refused t)))
                                      (error condition))))))
@@ -153,25 +153,24 @@ the record to a later reconciliation."
                             (if (eq mode :foreground)
                                 (process-boundary-call boundaries :jobs-with-terminal pid #'run-worker)
                                 (run-worker nil))
-                          (let ((deadline (%jobs-settle-deadline boundaries)))
-                            (unless errno
-                              (%jobs-settle
-                               boundaries deadline
-                               (lambda ()
-                                 (jobs-record-child-exit
-                                  boundaries entry observed-at exit-code signal))))
-                            (process-boundary-call boundaries :jobs-close-lifetime lifetime)
-                            (setf lifetime nil)
+                          (unless errno
                             (%jobs-settle
-                             boundaries deadline
+                             boundaries nil
                              (lambda ()
-                               (let ((confirmed (%jobs-confirm-completed boundaries running)))
-                                 (jobs-finish boundaries entry
-                                              (cond ((not confirmed) :owner-gone)
-                                                    (errno :launch-failed)
-                                                    (t :finished))
-                                              :confirmed confirmed
-                                              :exit-code exit-code :signal signal)))))
+                               (jobs-record-child-exit
+                                boundaries entry observed-at exit-code signal))))
+                          (process-boundary-call boundaries :jobs-close-lifetime lifetime)
+                          (setf lifetime nil)
+                          (%jobs-settle
+                           boundaries nil
+                           (lambda ()
+                             (let ((confirmed (%jobs-confirm-completed boundaries running)))
+                               (jobs-finish boundaries entry
+                                            (cond ((not confirmed) :owner-gone)
+                                                  (errno :launch-failed)
+                                                  (t :finished))
+                                            :confirmed confirmed
+                                            :exit-code exit-code :signal signal))))
                           (if errno (values :failed nil nil errno)
                               (values :finished exit-code signal))))
                    (process-boundary-call boundaries :jobs-close-lifetime gate)
