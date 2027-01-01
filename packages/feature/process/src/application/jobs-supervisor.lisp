@@ -64,8 +64,9 @@
           (when ended (return (values :finished exit-code signal))))
         (process-boundary-call boundaries :jobs-sleep 0.02)))))
 
-(defun %jobs-confirm-completed (boundaries entry pid)
+(defun %jobs-confirm-completed (boundaries entry)
   (let* ((background (eq (job-entry-mode entry) :background))
+         (group (job-entry-group entry))
          (deadline (+ (process-boundary-call boundaries :jobs-now) 5000)))
     (loop
       (when (process-boundary-call
@@ -73,8 +74,10 @@
              (lambda (read write create ended)
                (declare (ignore read write create))
                (and (funcall ended (%job-id entry))
-                    (or (not background)
-                        (process-boundary-call boundaries :jobs-group-ended-p pid)))))
+                    (if background
+                        (process-boundary-call boundaries :jobs-group-ended-p group)
+                        (process-boundary-call boundaries :jobs-group-ended-p group
+                                               (job-entry-owner entry))))))
         (return t))
       (let ((remaining (- deadline (process-boundary-call boundaries :jobs-now))))
         (unless (and background (plusp remaining)) (return nil))
@@ -130,7 +133,7 @@
                                              exit-code signal)
                      (process-boundary-call boundaries :jobs-close-lifetime lifetime)
                      (setf lifetime nil)
-                     (let ((confirmed (%jobs-confirm-completed boundaries entry pid)))
+                     (let ((confirmed (%jobs-confirm-completed boundaries running)))
                        (jobs-finish boundaries entry (if confirmed :finished :owner-gone)
                                     :confirmed confirmed :exit-code exit-code :signal signal))
                      (values :finished exit-code signal)))))

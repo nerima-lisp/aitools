@@ -45,7 +45,7 @@
           (cons :jobs-self (function %jobs-self))
           (cons :jobs-owner-ended-p (function %jobs-owner-ended-p))
           (cons :jobs-owner-alive-p (function %jobs-owner-alive-p))
-          (cons :jobs-group-ended-p (lambda (group) (%jobs-absent-p (- group))))
+          (cons :jobs-group-ended-p (function %jobs-group-ended-p))
           (cons :jobs-close-lifetime (function sb-posix:close))
           (cons :jobs-start-command (lambda (argv mode id cpus lifetime)
                                        (%jobs-start-command jobs-state-path argv mode id cpus lifetime)))

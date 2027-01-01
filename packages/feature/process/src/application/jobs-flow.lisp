@@ -48,7 +48,9 @@
                    ((and (eq kind :queued)
                          (>= now (aitools.process.domain:queued-job-deadline
                                   (job-entry-request entry))))
-                    (%job-transition entry :expire now))
+                    (%job-transition entry :expire
+                                     (aitools.process.domain:queued-job-deadline
+                                      (job-entry-request entry))))
                    ((process-boundary-call boundaries :jobs-owner-ended-p
                                            (job-entry-owner entry) (job-entry-owner-start entry))
                     (%job-transition
@@ -56,9 +58,6 @@
                      :confirmed (or (eq kind :queued)
                                     (and (funcall lifetime-ended (%job-id entry))
                                          (or (eq kind :held)
-                                             (and (eq (job-entry-mode entry) :foreground)
-                                                  (job-entry-run-ms entry)
-                                                  (or (job-entry-exit-code entry) (job-entry-signal entry)))
                                              (process-boundary-call
                                               boundaries :jobs-group-ended-p
                                               (job-entry-group entry))))))))
