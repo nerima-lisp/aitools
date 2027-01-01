@@ -2,7 +2,7 @@
 
 (defun signal-child-script (&key stubborn)
   (format nil
-          "~:[while read line; do :; done~;trap '' TERM; : > \"$0\"; while read line; do :; done~]"
+          "~:[~;trap '' TERM; ~]: > \"$0\" || exit; while read line; do :; done"
           stubborn))
 
 (defun pid-alive-p (pid)
@@ -29,20 +29,27 @@
                             (uiop:ensure-directory-pathname root)))
          (script (signal-child-script :stubborn stubborn))
          (child
-           (sb-ext:run-program (program-on-path "sh")
+           (sb-ext:run-program (program-on-path "bash")
                                (list "-c" script (namestring ready-path) token)
-                               :wait nil :input :stream :output nil :error nil)))
-    ;; Process-table matching can see the child before its TERM handler is installed.
-    (when (and stubborn
-               (not (loop repeat 500
-                          when (probe-file ready-path) return t
-                          do (sleep 0.02))))
-      (finish-signal-child child)
-      (error "signal child did not install its TERM handler"))
-    (values child token)))
+                               :wait nil :input :stream :output nil :error nil))
+         (ready nil))
+    (unwind-protect
+         (progn
+           (setf ready (loop repeat 500
+                             while (sb-ext:process-alive-p child)
+                             when (probe-file ready-path) return t
+                             do (sleep 0.02)))
+           (unless ready
+             (error "signal child ~D did not report readiness" (sb-ext:process-pid child)))
+           (values child token))
+      (unless ready
+        (finish-signal-child child)))))
 
 (defun signal-child-pattern (token &key stubborn)
-  (format nil "^/[^ ]*/sh -c ~:[while.*~;trap.*~]~A$" stubborn token))
+  (format nil "^/[^ ]*/bash -c ~:[: >.*~;trap.*~]~A$" stubborn token))
+
+(defun expect-signal-code (code envelope expected)
+  (expect (if (= code expected) code (json-kit:stringify envelope)) :to-be expected))
 
 (defun matching-signal-child (token child)
   (loop repeat 500
@@ -83,12 +90,12 @@ The process-info and signal-process capabilities still use the production bounda
                                         "--expect-command"
                                         (aitools.process.domain:process-identity-command-line parent))))
                  (multiple-value-bind (code envelope) (invoke (cons "signal" bad))
-                   (expect code :to-be 2)
+                   (expect-signal-code code envelope 2)
                    (expect (value envelope "error" "code") :to-equal "refusal.target-changed"))
                  (expect (pid-alive-p pid) :to-be t))
                (multiple-value-bind (code envelope)
                    (invoke (list "signal" "--pid" pid-text "--expect-command" token))
-                 (expect code :to-be 0)
+                 (expect-signal-code code envelope 0)
                  (expect (value envelope "total") :to-be 1)))
           (expect (finish-signal-child supervisor) :to-be t))))
     :prefix "aitools-process"))
@@ -104,7 +111,7 @@ The process-info and signal-process capabilities still use the production bounda
                     pid
                     (list "signal" "--pattern" (signal-child-pattern token :stubborn t)
                           "--expect-count" "2"))
-                 (expect code :to-be 2)
+                 (expect-signal-code code envelope 2)
                  (expect (value envelope "error" "code")
                          :to-equal "selection.count-mismatch"))
                (expect (pid-alive-p pid) :to-be t)
@@ -113,7 +120,7 @@ The process-info and signal-process capabilities still use the production bounda
                      (invoke (list "signal" "--pid" (princ-to-string pid)
                                    "--expect-command" token
                                    "--grace" "300ms"))
-                   (expect code :to-be 0)
+                   (expect-signal-code code envelope 0)
                    (expect (value envelope "items" 0 "signal") :to-be 9))
                  (let ((ended (get-internal-real-time)))
                    (expect (>= (- ended started)
@@ -134,7 +141,7 @@ The process-info and signal-process capabilities still use the production bounda
                     pid
                     (list "signal" "--pattern" (signal-child-pattern token)
                           "--expect-count" "1"))
-                 (expect code :to-be 0)
+                 (expect-signal-code code envelope 0)
                  (expect (value envelope "total") :to-be 1)
                  (expect (value envelope "items" 0 "pid") :to-be pid)
                  (expect (value envelope "items" 0 "signal") :to-be 15)
@@ -153,7 +160,7 @@ The process-info and signal-process capabilities still use the production bounda
                (multiple-value-bind (code envelope)
                    (invoke (list "signal" "--pid" (princ-to-string pid)
                                  "--expect-start" (princ-to-string start) "--signal" "USR1"))
-                 (expect code :to-be 0)
+                 (expect-signal-code code envelope 0)
                  (expect (value envelope "items" 0 "signal")
                          :to-be #+darwin 30 #+linux 10)))
           (expect (finish-signal-child supervisor) :to-be t))))
