@@ -53,7 +53,10 @@ line."
 (defun strip-ansi-escapes (line)
   "LINE without ECMA-48 escape sequences (7-bit ESC forms and the 8-bit C1
 CSI)."
-  (if (not (find-if (lambda (char) (member (char-code char) (list +escape-code+ +c1-csi-code+))) line))
+  (if (not (find-if (lambda (char)
+                     (let ((code (char-code char)))
+                       (or (= code +escape-code+) (= code +c1-csi-code+))))
+                   line))
       line
       (let* ((length (length line))
              (starts (make-array length :element-type 'bit :initial-element 0))
