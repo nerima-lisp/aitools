@@ -49,7 +49,7 @@ The other limits catch growth faster than the input, for N = 500, 2,000, and 8,0
 The bytes per character depend on the SBCL string type:
 
 - The input texts are =character= strings, 4 bytes per character. They are built outside the measurement. A text without a line feed is its own only line, not a copy.
-- =replace= returns a =base-string=, 1 byte per character, when the text and every replacement hold only =base-char= characters (ASCII in SBCL), as in these cases. Otherwise it returns a =character= string.
+- A line where =replace= replaces at least one match comes back as a =base-string=, 1 byte per character, when the line and every inserted replacement hold only =base-char= characters (ASCII in SBCL), as in these cases. Otherwise that line comes back as a =character= string. A line with no replaced match stays the input string, so its type does not change.
 - Rendering copies the text through one =character= buffer of at most 65,536 characters, encodes it as UTF-8 (1 byte per ASCII character), and joins the encoded blocks into one octet vector.
 
 Each limit is a multiple of N and an upper bound, not the expected allocation:

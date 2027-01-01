@@ -4,9 +4,11 @@
 ;;;; search-allocation-timing.lisp after core-hotpath-allocation-test.lisp,
 ;;;; which defines MEASURE-ALLOCATION and loads the systems. The input texts are
 ;;;; CHARACTER strings (four bytes per character in SBCL) built outside the
-;;;; measurement. Replacing in ASCII text returns a BASE-STRING (one byte per
-;;;; character), and UTF-8 takes one byte per ASCII character. Each limit is a
-;;;; multiple of the length and an upper bound, not the expected allocation.
+;;;; measurement. A line of ASCII text where at least one match is replaced with
+;;;; ASCII text comes back as a BASE-STRING (one byte per character); a line with
+;;;; no replaced match stays the input string. UTF-8 takes one byte per ASCII
+;;;; character. Each limit is a multiple of the length and an upper bound, not
+;;;; the expected allocation.
 (in-package #:cl-user)
 
 (let* ((size 1048576)

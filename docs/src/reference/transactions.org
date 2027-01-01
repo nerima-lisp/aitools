@@ -36,7 +36,7 @@ File contents live in the workspace's shared =blobs/= directory, the same one th
 - A write with =--tx= is validated against the tx state (the staged content if there is one, otherwise the disk), exactly as a standalone write would be. =--expect-hash= compares with the tx state, so a hash from =read --tx= can guard the next write.
 - One exception to that rule: =link= with =--tx= refuses a target that passes through a symlink whose deletion is staged in the tx, because a commit applies writes before deletions.
 - A read with =--tx= returns the tx state. Scans (=find=, =search=, =code=, =overview=) show the disk with the tx's additions, deletions, and changes applied, and use the tx's own =.gitignore= files.
-- =git=, =snapshot=, =run=, =wait=, and =bg= do not see the tx. =mktemp= and =undo= do not accept =--tx=.
+- =snapshot=, =run=, =wait=, and =jobs= do not see the tx. A program started through =run=, =jobs run=, or =jobs start=, such as Git, sees the files on disk, not the staged changes. =mktemp= and =undo= do not accept =--tx=.
 
 * Isolation and conflicts
 A tx provides a staged view with optimistic checks on its write set and an explicit read set. It does not isolate the working tree from external writers.
