@@ -177,7 +177,7 @@ print(("got-" if stage == "read" else "resumed-") + input(), flush=True)
 """
             run(sys.executable, "-c", script, str(self.state), stage)
 
-        failure = None
+        failed = False
         try:
             print(f"Bash startup: {bytes(expect(prompt))!r}", flush=True)
             self.assertEqual(os.tcgetpgrp(terminal), shell)
@@ -213,8 +213,8 @@ print(("got-" if stage == "read" else "resumed-") + input(), flush=True)
             os.write(terminal, b"printf 'MISSING=%s\\n' $?\n")
             expect(b"MISSING=127")
             self.assertEqual(self.result("status")["used"], 0)
-        except Exception as error:
-            failure = error
+        except Exception:
+            failed = True
             raise
         finally:
             os.close(terminal)
@@ -227,9 +227,9 @@ print(("got-" if stage == "read" else "resumed-") + input(), flush=True)
                     result = os.waitpid(shell, 0)
                     break
                 time.sleep(.02)
-            if failure is not None:
-                failure.add_note(f"Bash exit: {os.waitstatus_to_exitcode(result[1])}")
-                failure.add_note(f"PTY transcript: {bytes(transcript)!r}")
+            if failed:
+                print(f"Bash exit: {os.waitstatus_to_exitcode(result[1])}\n"
+                      f"PTY transcript: {bytes(transcript)!r}", file=sys.stderr, flush=True)
 
     def test_complete_long_running_line(self):
         identifier = self.start_log(b"\rvisible-marker\n", size=LIMIT - 1, running=True)
