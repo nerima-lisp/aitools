@@ -143,6 +143,8 @@
     (multiple-value-bind (entry changed) (jobs-request-cancel boundaries number grace (+ start 5000))
       (unless entry (%jobs-error "input.not-found" "The job is not registered."))
       (loop
+        (when (and (job-entry-stop-refused entry) (or changed (not (%jobs-terminal-p entry))))
+          (%jobs-error "refusal.target-changed" "The supervisor refused to signal a changed target."))
         (when (%jobs-terminal-p entry)
           (return (append (%jobs-outcome entry)
                           (list (cons "changed" (aitools.protocol.domain:json-boolean

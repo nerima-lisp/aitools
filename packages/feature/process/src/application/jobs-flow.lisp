@@ -169,12 +169,14 @@
        (%record-job-exit stored observed-at exit-code signal)
        (funcall persist)))))
 
-(defun jobs-finish (boundaries entry event &key confirmed exit-code signal)
+(defun jobs-finish (boundaries entry event &key confirmed exit-code signal stop-refused)
   (%call-with-supervised-job
    boundaries entry nil
    (lambda (stored ledger now persist)
      (declare (ignore ledger))
      (when (%job-transition stored event now :confirmed confirmed :exit-code exit-code :signal signal)
+       (when stop-refused
+         (setf (job-entry-stop-refused stored) t))
        (funcall persist))
      stored)))
 

@@ -15,6 +15,44 @@
   boundaries)
 
 (describe "jobs state and ownership (integration)"
+  (it "reports a supervisor's refusal to signal a changed group and holds its reservation"
+    (call-with-jobs-test-boundaries
+     (lambda (boundaries path)
+       (let* ((number nil)
+              (signals nil)
+              (boundaries (jobs-test-overlay
+                           boundaries
+                           :jobs-prepare-background
+                           (lambda (&rest args) (declare (ignore args)) (values 42 nil nil nil))
+                           :jobs-start-background
+                           (lambda (&rest args)
+                             (declare (ignore args))
+                             (aitools.process.application::jobs-request-cancel boundaries number 100 nil)
+                             nil)
+                           :jobs-stop-child-group
+                           (lambda (pid signal)
+                             (push (list pid signal) signals)
+                             (error 'aitools.process.application::process-target-changed
+                                    :message "Changed group.")))))
+         (handler-case
+             (aitools.process.application:jobs-supervise
+              boundaries '("true") :background nil 1 1 10000
+              (lambda (job) (setf number (aitools.process.application::%job-number job)))
+              (constantly nil))
+           (aitools.process.application::process-target-changed () nil))
+         (expect signals :to-equal '((42 :term)))
+         (let* ((state (uiop:native-namestring path))
+                (id (aitools.process.domain:make-job-id number)))
+           (multiple-value-bind (code envelope)
+               (invoke (list "jobs" "cancel" id) :jobs-state-path state)
+             (expect code :to-be 2)
+             (expect (value envelope "error" "code") :to-equal "refusal.target-changed"))
+           (multiple-value-bind (code envelope)
+               (invoke (list "jobs" "show" id) :jobs-state-path state)
+             (expect code :to-be 0)
+             (expect (value envelope "allocated_cpu") :to-be 1)
+             (expect (value envelope "state") :to-equal "unknown")))))))
+
   (it "retains a reaped foreground job while its inherited lock survives and freezes its run time"
     (call-with-jobs-test-boundaries
      (lambda (boundaries path)

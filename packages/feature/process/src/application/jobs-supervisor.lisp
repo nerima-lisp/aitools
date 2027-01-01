@@ -121,7 +121,10 @@
                    (unless pid (launch-failed))
                    (funcall command-started)
                    (multiple-value-bind (exit-code signal)
-                       (%jobs-reap-command boundaries entry pid)
+                       (handler-case (%jobs-reap-command boundaries entry pid)
+                         (process-target-changed (condition)
+                           (jobs-finish boundaries entry :owner-gone :stop-refused t)
+                           (error condition)))
                      (jobs-record-child-exit boundaries entry
                                              (process-boundary-call boundaries :jobs-now)
                                              exit-code signal)

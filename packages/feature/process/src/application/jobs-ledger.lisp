@@ -17,7 +17,8 @@
   (run-ms nil :type (or null (integer 0 *)))
   (exit-code nil :type (or null (integer 0 255)))
   (signal nil :type (or null (integer 1 64)))
-  (cancel-grace nil :type (or null (integer 1 *))))
+  (cancel-grace nil :type (or null (integer 1 *)))
+  (stop-refused nil :type boolean))
 
 (defstruct job-ledger
   (capacity 0 :type (integer 0 *))
@@ -68,13 +69,15 @@
                 (job-entry-group entry) (job-entry-enqueued entry) (job-entry-started entry)
                 (job-entry-wait-ms entry) (job-entry-run-ms entry)
                 (job-entry-exit-code entry) (job-entry-signal entry)
-                (job-entry-cancel-grace entry))))))
+                (job-entry-cancel-grace entry)
+                (when (job-entry-stop-refused entry) "target-changed"))))))
 
 (defun %parse-job-record (line)
-  (let ((fields (%job-array line 19)))
+  (let ((fields (or (%job-array line 20) (%job-array line 19))))
     (when fields
       (destructuring-bind (number lower upper deadline kind cpus mode name boot owner owner-start
-                           group enqueued started wait-ms run-ms exit-code signal cancel-grace) fields
+                           group enqueued started wait-ms run-ms exit-code signal cancel-grace
+                           &optional stop-error) fields
         (let ((kind (%job-keyword kind '(:queued :held :running :stopping :unknown
                                         :cancelled :expired :failed :exited :lost)))
               (mode (%job-keyword mode '(:foreground :background))))
@@ -91,14 +94,17 @@
                      (typep wait-ms '(or null (integer 0 *))) (typep run-ms '(or null (integer 0 *)))
                      (typep exit-code '(or null (integer 0 255))) (typep signal '(or null (integer 1 64)))
                      (not (and exit-code signal))
-                     (typep cancel-grace '(or null (integer 1 *))))
+                     (typep cancel-grace '(or null (integer 1 *)))
+                     (or (null stop-error)
+                         (and (equal stop-error "target-changed") (member kind '(:unknown :lost)))))
             (let* ((request (aitools.process.domain:make-queued-job number lower upper deadline))
                    (state (aitools.process.domain:restore-job-state request kind cpus)))
               (when state
                 (make-job-entry :request request :state state :mode mode :name name :boot boot
                                 :owner owner :owner-start owner-start :group group :enqueued enqueued
                                 :started started :wait-ms wait-ms :run-ms run-ms
-                                :exit-code exit-code :signal signal :cancel-grace cancel-grace)))))))))
+                                :exit-code exit-code :signal signal :cancel-grace cancel-grace
+                                :stop-refused (not (null stop-error)))))))))))
 
 (defun %decode-job-ledger (lines present)
   (unless present
