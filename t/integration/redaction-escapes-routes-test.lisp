@@ -40,11 +40,12 @@
       (declare (ignore state-home))
       (%boundary-put-files *root* (%escape-lines))
       (aitools.process.integration-test::call-with-completed-job-log
-       "fixture.txt" (lambda (id state)
-                       (multiple-value-bind (code envelope)
-                           (aitools.process.integration-test::invoke
-                            (list "jobs" "logs" id "--tail" "200") :jobs-state-path state)
-                         (%expect-boundary-route "jobs logs" envelope code)))))))
+       (format nil "~A/fixture.txt" *root*)
+       (lambda (id state)
+         (multiple-value-bind (code envelope)
+             (aitools.process.integration-test::invoke
+              (list "jobs" "logs" id "--tail" "200") :jobs-state-path state)
+           (%expect-boundary-route "jobs logs" envelope code)))))))
 
 (defparameter *residual-prefixes*
   (list (format nil "x~C[32m" #\Escape) "x%0A" "x%0a" "x\\b" "x\\f" "x\\e[m"
@@ -97,7 +98,8 @@
                  (if (search "run" route)
                      (apply #'show "run" (append options '("--" "cat" "fixture.txt")))
                      (aitools.process.integration-test::call-with-completed-job-log
-                      "fixture.txt" (lambda (id state)
+                      (format nil "~A/fixture.txt" *root*)
+                      (lambda (id state)
                                       (multiple-value-bind (code envelope)
                                           (aitools.process.integration-test::invoke
                                            (list* "jobs" "logs" id options) :jobs-state-path state)
@@ -115,7 +117,8 @@
                    envelope)))
           (let* ((file (show "wait" "--file" "fixture.txt" "--pattern" "status" "--timeout" "30s"))
                  (job (aitools.process.integration-test::call-with-completed-job-log
-                       "fixture.txt" (lambda (id state)
+                       (format nil "~A/fixture.txt" *root*)
+                       (lambda (id state)
                                        (multiple-value-bind (code envelope)
                                            (aitools.process.integration-test::invoke
                                             (list "jobs" "wait" id "--pattern" "status") :jobs-state-path state)

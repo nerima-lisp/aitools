@@ -53,7 +53,8 @@
                    (aitools/cli:dispatch app registry (list* "aitools" arguments)
                                        :stdout out :stderr (make-broadcast-stream)))))
       (unless (member code '(0 3)) (error "Unexpected exit ~S for ~S" code arguments))
-      (length (aitools.test.support:string-bytes (get-output-stream-string out))))))
+      (let ((text (get-output-stream-string out)))
+        (values (length (aitools.test.support:string-bytes text)) text)))))
 
 (describe "output size limits"
   (it "keeps schema, hash, and path output within the byte limits"
@@ -66,8 +67,15 @@
           (expect (within-p 4000 *root* "schema" "org") :to-be-truthy)
           (expect (within-p 220 *root* "info" "README.org" "--fields" "hash") :to-be-truthy)
           (expect (within-p 220 *root* "info" "README.org") :to-be-falsy)
-          (expect (within-p 3000 source "find" "*" "packages" "--limit" "50" "--output" "paths") :to-be-truthy)
-          (expect (within-p 3000 source "find" "*" "packages" "--limit" "50" "--output" "flat") :to-be-falsy))))))
+          (flet ((find-output (format)
+                   (stdout-size source "--root" (uiop:native-namestring source)
+                                "find" "*" "packages" "--limit" "50" "--output" format)))
+            (multiple-value-bind (size text) (find-output "paths")
+              (expect size :to-be-less-than 3001)
+              (expect (length (value (json-kit:parse text) "paths")) :to-be 50))
+            (multiple-value-bind (size text) (find-output "flat")
+              (expect size :to-be-greater-than 3000)
+              (expect (length (value (json-kit:parse text) "items")) :to-be 50))))))))
 
 (describe "repairs for a missing path"
   (it "look for the file name of the path that is missing"
