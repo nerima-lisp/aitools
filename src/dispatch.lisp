@@ -20,22 +20,31 @@
        budget (lambda () (funcall *structured-envelope-capture* value)))
       (aitools.protocol.infrastructure:write-envelope value stream :budget budget))) (defun %write-error (command-name code message stderr
                      &key repairs candidates diagnostics conflicts recovered budget (trace-p t))
-  (let ((envelope (aitools.protocol.domain:make-error-envelope
-                   (or (%display-name command-name) "aitools") code message
-                   :repairs (or repairs (list (%generic-repair command-name)))
-                   :candidates candidates :diagnostics diagnostics :conflicts conflicts
-                   :recovered recovered
-                   :meta (when trace-p (%trace-envelope-meta :error)))))
+  (let ((envelope
+          (aitools.protocol.infrastructure:call-with-envelope-budget
+           budget
+           (lambda ()
+             (aitools.protocol.domain:make-error-envelope
+              (or (%display-name command-name) "aitools") code message
+              :repairs (or repairs (list (%generic-repair command-name)))
+              :candidates candidates :diagnostics diagnostics :conflicts conflicts
+              :recovered recovered
+              :meta (when trace-p (%trace-envelope-meta :error)))))))
     (%emit-envelope envelope stderr budget))
   (aitools.protocol.domain:error-code-exit-code code)))
 
 (defun %write-command-result (command-name result stdout stderr &key recovered)
   (ecase (aitools.protocol.application:command-result-kind result)
     (:ok
-     (%emit-envelope (aitools.protocol.domain:make-ok-envelope
-       (%display-name command-name) (aitools.protocol.application:command-result-fields result)
-       :recovered recovered :meta (%trace-envelope-meta :ok))
-      stdout (aitools.protocol.application:command-result-output-budget result))
+     (let* ((budget (aitools.protocol.application:command-result-output-budget result))
+            (envelope
+              (aitools.protocol.infrastructure:call-with-envelope-budget
+               budget
+               (lambda ()
+                 (aitools.protocol.domain:make-ok-envelope
+                  (%display-name command-name) (aitools.protocol.application:command-result-fields result)
+                  :recovered recovered :meta (%trace-envelope-meta :ok))))))
+       (%emit-envelope envelope stdout budget))
      0)
     (:partial
      (%emit-envelope (aitools.protocol.domain:make-ok-envelope
@@ -139,7 +148,7 @@ past its commit point, so its message says recovery will complete it."
       ;; WRITE-ENVELOPE signals this before writing anything, so standard
       ;; output stays empty and this error envelope is the only output.
       (aitools.protocol.infrastructure:envelope-deadline ()
-        (%write-error name "environment.timeout" "The jobs wait deadline elapsed." stderr))
+        (%write-error name "environment.timeout" "The jobs wait deadline elapsed." stderr :trace-p nil))
       (aitools.protocol.infrastructure:envelope-too-large (condition)
         (%write-error name "refusal.too-large" (princ-to-string condition) stderr
                       :repairs (list (repair "narrow-output"

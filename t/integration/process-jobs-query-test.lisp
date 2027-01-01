@@ -1,5 +1,27 @@
 (in-package #:aitools.process.integration-test)
 
+(describe "jobs wait response preparation (integration)"
+  (it "applies the wait deadline to redaction after selecting a terminal outcome"
+    (aitools.test.support:call-with-temporary-directory
+     (lambda (directory)
+       (call-with-completed-job-log
+        (write-file (merge-pathnames "source.log" directory) "finished")
+        (lambda (id state)
+          (let ((redact (symbol-function 'aitools.protocol.application:redact-json-value))
+                (injected nil))
+            (cl-weave:with-mocked-functions
+                (((symbol-function 'aitools.protocol.application:redact-json-value)
+                  (lambda (value)
+                    (unless injected
+                      (setf injected t)
+                      (sleep 0.75))
+                    (funcall redact value))))
+              (multiple-value-bind (code envelope)
+                  (invoke (list "jobs" "wait" id "--timeout" "500ms") :jobs-state-path state)
+                (expect injected :to-be t)
+                (expect (list code (and (value envelope "error") (value envelope "error" "code")))
+                        :to-equal '(1 "environment.timeout")))))))))))
+
 (describe "jobs management errors and completed logs (integration)"
   (it "finds a masked match after the read limit on a completed log line"
     (aitools.test.support:call-with-temporary-directory

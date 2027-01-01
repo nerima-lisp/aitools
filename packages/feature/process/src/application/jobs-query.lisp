@@ -135,16 +135,15 @@
 (defun %jobs-wait (boundaries id pattern timeout output-budget)
   (let ((number (%jobs-number id))
         (deadline (+ (process-boundary-call boundaries :jobs-now) timeout)))
+    (when output-budget
+      (funcall output-budget
+               (lambda () (/ (- deadline (process-boundary-call boundaries :jobs-now)) 1000d0))))
     (if pattern
-        (progn
-          (when output-budget
-            (funcall output-budget
-                     (lambda () (/ (- deadline (process-boundary-call boundaries :jobs-now)) 1000d0))))
-          (multiple-value-bind (line redactions code message)
-              (process-boundary-call boundaries :jobs-wait-query id pattern deadline)
-            (%jobs-check-wait-deadline boundaries deadline)
-            (when code (%jobs-error code message))
-            (list (cons "id" id) (cons "line" line) (cons "redactions" redactions))))
+        (multiple-value-bind (line redactions code message)
+            (process-boundary-call boundaries :jobs-wait-query id pattern deadline)
+          (%jobs-check-wait-deadline boundaries deadline)
+          (when code (%jobs-error code message))
+          (list (cons "id" id) (cons "line" line) (cons "redactions" redactions)))
         (loop for entry = (%jobs-wait-entry boundaries number deadline)
               when (%jobs-terminal-p entry) return (%jobs-outcome entry)
               do (%jobs-wait-sleep boundaries deadline)))))
