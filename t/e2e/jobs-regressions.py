@@ -192,6 +192,35 @@ if running == 'True':
                 result = self.jobs("run", "--", *self.shell(f"kill -{int(number)} $$"))
                 self.assertEqual(result.returncode, -number, result)
 
+    def test_run_acceptance_errors_exit_2(self):
+        command = self.shell('touch "$1/ran"')
+        rejected = [(*options, "--", *command) for options in (
+            ("--min-cpu", "0"), ("--max-cpu", "0"), ("--min-cpu", "-1"), ("--min-cpu", "1.5"),
+            ("--min-cpu", "abc"), ("--bogus",), ("--min-cpu",))]
+        for arguments in (*rejected, ("--min-cpu",)):
+            with self.subTest(arguments=arguments[:-len(command)] or arguments):
+                result = self.jobs("run", *arguments)
+                self.assertEqual((result.returncode, result.stdout), (2, b""), result)
+                self.assertTrue(result.stderr.startswith(b"aitools jobs run: "), result)
+        self.assertFalse((self.state / "ran").exists())
+        self.assertEqual(self.result("list", "--all")["items"], [])
+        # Only jobs run owns a raw exit status; the JSON commands keep theirs.
+        started = self.jobs("start", "--min-cpu", "0", "--", *command)
+        self.assertEqual(started.returncode, 1, started)
+        self.assertEqual(json.loads(started.stderr)["error"]["code"], "argument.invalid")
+        batched = subprocess.run(
+            [BINARY, "batch", "--stdin-data", '[["jobs","run","--min-cpu","0","--","true"]]'],
+            env=self.environment, cwd=self.state, stdin=subprocess.DEVNULL,
+            capture_output=True, timeout=8)
+        self.assertIn(b'"argument.invalid"', batched.stdout + batched.stderr, batched)
+        self.assertNotIn(b"aitools jobs run: ", batched.stdout + batched.stderr)
+        # Assembled here so the repository holds no token-shaped literal.
+        token = "ghp_" + "a1B2" * 9
+        leaked = self.jobs("run", "--min-cpu", token, "--", *command)
+        self.assertEqual(leaked.returncode, 2, leaked)
+        self.assertNotIn(token.encode(), leaked.stderr)
+        self.assertIn(b"[REDACTED_SECRET]", leaked.stderr)
+
     def test_shared_group_released(self):
         capacity = str(self.result("status")["capacity"])
         held = self.jobs("run", "--min-cpu", capacity, "--max-cpu", capacity, "--",

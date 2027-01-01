@@ -19,10 +19,14 @@
     (values argv name (option-value invocation :min-cpu) (option-value invocation :max-cpu)
             (aitools.process.application:jobs-duration (option-value invocation :queue-timeout)))))
 
+(defun report-foreground-job (message status)
+  "Write the jobs run diagnostic MESSAGE and return the exit STATUS."
+  (format *foreground-job-diagnostics* "aitools jobs run: ~A~%" message)
+  status)
+
 (defun %jobs-foreground-command (boundaries invocation)
   (flet ((diagnose (message status)
-           (format *foreground-job-diagnostics* "aitools jobs run: ~A~%" message)
-           status))
+           (report-foreground-job message status)))
     (handler-case
         (multiple-value-bind (argv name minimum maximum timeout) (%jobs-launch-arguments invocation)
           (multiple-value-bind (state status signal errno)

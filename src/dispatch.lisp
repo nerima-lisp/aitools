@@ -185,6 +185,11 @@ past its commit point, so its message says recovery will complete it."
                      :repairs (%unknown-command-repairs registry argv name app))))
     (cli-usage-error (condition)
       (let ((name (%usage-error-command-name registry (cli-usage-error-command condition))))
-        (%write-error name "argument.invalid" (cli-error-message condition) stderr)))
+        (if (and (equal name "jobs.run") (not *structured-envelope-capture*))
+            ;; jobs run owns its exit status, so a rejected request is plain text and 2.
+            (let ((aitools.process.presentation:*foreground-job-diagnostics* stderr))
+              (aitools.process.presentation:report-foreground-job
+               (values (aitools.protocol.domain:redact-secrets (cli-error-message condition))) 2))
+            (%write-error name "argument.invalid" (cli-error-message condition) stderr))))
     (error (condition)
       (%write-error nil "internal.unexpected" (princ-to-string condition) stderr))))))
