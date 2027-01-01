@@ -125,16 +125,26 @@
     (write-byte (min 255 (%jobs-run-exec (rest arguments))) status))
   126)
 
-(defun %jobs-signal-child-group (pid signal)
-  (handler-case
-      (unless (= (sb-posix:getpgid pid) pid)
-        (error 'aitools.process.application::process-target-changed
-               :message "The owned child no longer leads its managed group."))
+(defun %jobs-child-process-group (pid)
+  "The process group of the unreaped child PID, or NIL where the kernel no longer
+reports one for an exited child."
+  (handler-case (sb-posix:getpgid pid)
     (sb-posix:syscall-error (condition)
-      ;; The worker is issued by posix_spawn and is not reaped before escalation.
       (unless (= (sb-posix:syscall-errno condition) sb-posix:esrch)
-        (error condition))))
-  (%jobs-stop-direct-child (- pid) signal))
+        (error condition)))))
+
+(defun %jobs-signal-child-group (pid signal)
+  ;; The worker is issued by posix_spawn and is not reaped before escalation.
+  (let ((group (%jobs-child-process-group pid)))
+    (unless (or (null group) (= group pid))
+      (error 'aitools.process.application::process-target-changed
+             :message "The owned child no longer leads its managed group.")))
+  (handler-case (%jobs-stop-direct-child (- pid) signal)
+    (sb-posix:syscall-error (condition)
+      ;; Darwin answers EPERM for a group holding only its exited leader.
+      (unless (and (= (sb-posix:syscall-errno condition) sb-posix:eperm)
+                   (null (%jobs-child-process-group pid)))
+        (error condition)))))
 
 (defun %jobs-await-registration (worker output deadline)
   (loop

@@ -1,5 +1,6 @@
 """Run with an aitools executable, a scratch directory, and an absolute Bash path."""
 import errno
+import fcntl
 import json
 import os
 import pty
@@ -69,6 +70,71 @@ if running == 'True':
             time.sleep(.02)
         self.assertTrue((self.state / "ready").exists())
         return identifier
+
+    def wait_for(self, predicate, seconds=5):
+        deadline = time.monotonic() + seconds
+        while not predicate():
+            self.assertLess(time.monotonic(), deadline, "condition was not reached")
+            time.sleep(.02)
+
+    def assert_finished(self, identifier, state, exit_code):
+        shown = self.result("show", identifier)
+        self.assertEqual((shown["state"], shown["exit_code"], shown["allocated_cpu"]),
+                         (state, exit_code, 0))
+        self.assertEqual(self.result("status")["used"], 0)
+
+    def test_cancel_confirms_stop_when_term_empties_the_group(self):
+        identifier = self.result(
+            "start", "--", *self.shell('touch "$1/ready"; exec sleep 30'))["id"]
+        self.addCleanup(self.jobs, "cancel", identifier, "--grace", "100ms")
+        self.wait_for((self.state / "ready").exists)
+        outcome = self.result("cancel", identifier, "--grace", "1s")
+        self.assertEqual((outcome["state"], outcome["changed"], outcome["signal"]),
+                         ("cancelled", True, signal.SIGTERM))
+        self.assert_finished(identifier, "cancelled", None)
+
+    def test_cancel_after_child_exit_before_reap(self):
+        identifier = self.result("start", "--", *self.shell(
+            'echo "$PPID $$" > "$1/pids.tmp"; mv "$1/pids.tmp" "$1/pids"; exec sleep 30'))["id"]
+        self.addCleanup(self.jobs, "cancel", identifier, "--grace", "100ms")
+        self.wait_for((self.state / "pids").exists)
+        supervisor, child = map(int, (self.state / "pids").read_text().split())
+
+        def child_is_unreaped():
+            if sys.platform == "darwin":
+                try:
+                    os.getpgid(child)
+                except ProcessLookupError:
+                    return True
+                return False
+            return Path(f"/proc/{child}/stat").read_text().rsplit(")", 1)[1].split()[0] == "Z"
+
+        cancel = None
+        for _ in range(5):
+            os.kill(supervisor, signal.SIGSTOP)
+            try:
+                with open(self.state / "lock", "r+b") as lock:
+                    try:
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        continue
+                os.kill(child, signal.SIGTERM)
+                self.wait_for(child_is_unreaped)
+                cancel = subprocess.Popen(
+                    [BINARY, "jobs", "cancel", identifier, "--grace", "200ms"],
+                    env=self.environment, stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                self.wait_for(lambda: self.result("show", identifier)["state"] == "stopping")
+                break
+            finally:
+                os.kill(supervisor, signal.SIGCONT)
+        self.assertIsNotNone(cancel, "the supervisor held the state lock on every attempt")
+        stdout, stderr = cancel.communicate(timeout=15)
+        self.assertEqual(cancel.returncode, 0, stderr)
+        outcome = json.loads(stdout)
+        self.assertEqual((outcome["state"], outcome["changed"], outcome["signal"]),
+                         ("cancelled", True, signal.SIGTERM))
+        self.assert_finished(identifier, "cancelled", None)
 
     def test_shared_group_released(self):
         capacity = str(self.result("status")["capacity"])
