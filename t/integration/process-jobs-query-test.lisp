@@ -22,42 +22,19 @@
                   (expect (value envelope "redactions") :to-be 1))))))
      :prefix "aitools-jobs-long-log"))
 
-  (it "keeps the complete-line result and raw positions across redraw and escape boundaries"
-    (call-with-jobs-test-boundaries
-     (lambda (boundaries path)
-       (declare (ignore path))
-       (let ((boundaries (jobs-test-overlay boundaries :jobs-now (constantly 0)))
-             (pem-prefix (format nil "-----BEGIN PRIVATE KEY-----~%"))
-             (osc-prefix (format nil "heading~C]" #\Escape)))
-         (dolist (body (list (format nil "1234567~CToken=sample-secret~%rest" #\Return)
-                             (format nil "12345678~C]hidden~Cvalue~Cvisible" #\Escape #\Return (code-char 7))
-                             (format nil "1234567~C~%rest" #\Return)
-                             (format nil "12345678~Cvisible" #\Return)))
-           (dolist (context (list "" pem-prefix osc-prefix))
-             (let* ((raw (aitools.text.domain:encode-utf8 (concatenate 'string context body)))
-                    (start (length context))
-                    (initial-end (+ start 8))
-                    (end (let ((newline (position 10 raw :start start)))
-                           (if newline (1+ newline) (length raw))))
-                    (expected (aitools.process.domain:slice-log
-                               (subseq raw 0 end) start :context start :count 1 :from-p t
-                               :final-p (= end (length raw)) :strip-p t
-                               :more-after-p (< end (length raw)))))
-               (multiple-value-bind (octets next base)
-                   (aitools.process.application::%jobs-complete-log-line
-                    boundaries (lambda (from to) (subseq raw from to)) (subseq raw 0 initial-end)
-                    start start initial-end (length raw) 8 1 t)
-                 (let ((actual (aitools.process.domain:slice-log
-                                octets base :context start :count 1 :from-p t
-                                :final-p (= next (length raw)) :strip-p t
-                                :more-after-p (< next (length raw)))))
-                   (expect next :to-be end)
-                   (expect (aitools.process.domain:log-slice-next-offset actual)
-                           :to-be (aitools.process.domain:log-slice-next-offset expected))
-                   (expect (aitools.process.domain:log-slice-lines actual)
-                           :to-equal (aitools.process.domain:log-slice-lines expected))
-                   (expect (aitools.process.domain:log-slice-redactions actual)
-                           :to-be (aitools.process.domain:log-slice-redactions expected)))))))))))
+  (it "keeps pending PEM lines out of the filter until their disposition is known"
+    (let* ((filter (aitools.process.domain:make-log-line-filter))
+           (lines nil))
+      (flet ((emit (text count) (push (list text count) lines)))
+        (dolist (text '("ordinary status" "ABCD0123456789+/ABCD" "EFGH0123456789+/EFGH"))
+          (let ((bytes (aitools.text.domain:encode-utf8 text)))
+            (funcall filter bytes 0 (length bytes) #'emit)))
+        (expect lines :to-equal '(("ordinary status" 0)))
+        (let ((bytes (aitools.text.domain:encode-utf8 "-----END PRIVATE KEY-----")))
+          (funcall filter bytes 0 (length bytes) #'emit))
+        (expect (nreverse lines)
+                :to-equal '(("ordinary status" 0) ("[REDACTED_SECRET]" 1)
+                            ("[REDACTED_SECRET]" 1) ("[REDACTED_SECRET]" 1))))))
 
   (it "preserves the stop refusal for a waiting cancellation after reconciliation"
     (call-with-jobs-test-boundaries

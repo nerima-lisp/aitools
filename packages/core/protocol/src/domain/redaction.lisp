@@ -45,6 +45,51 @@ envelope writer saw them, which the writer cannot count again.")
 (defun premasked-count (object)
   (values (gethash object *premasked-counts* 0)))
 
+(defun %pem-reported-line (text spans numbers key-text kept)
+  (let ((keep (and spans (or kept key-text))))
+    (values (if keep (%replace-spans text (%merge-pem-spans text spans)) text)
+            (and keep numbers)
+            (or keep (and kept (every #'%pem-blank-p text))))))
+
+(defstruct (%pem-stream-line (:copier nil))
+  index text spans numbers key-text)
+
+(defun make-pem-line-filter ()
+  "Return a function of LINE and EMIT for one log. EMIT receives a resolved
+line and its key-block numbers, in order. Pass NIL at confirmed EOF. A line
+that could be masked by a later END marker stays buffered until resolved."
+  (let ((state (make-%pem-closed)) (index 0) (blocks 0) (kept nil)
+        (lines (make-hash-table)) (head nil) (tail nil))
+    (lambda (line emit)
+      (when line
+        (let* ((record (make-%pem-stream-line :index index :text line))
+               (node (list record)))
+          (setf (gethash index lines) record)
+          (if tail (setf (cdr tail) node) (setf head node))
+          (setf tail node
+                state (%scan-pem-line
+                       state index line 0 (length line)
+                       (lambda () (incf blocks))
+                       (lambda (masked from to header)
+                         (let ((target (gethash masked lines)))
+                           (push (cons from to) (%pem-stream-line-spans target))
+                           (pushnew blocks (%pem-stream-line-numbers target))
+                           (unless header (setf (%pem-stream-line-key-text target) t))))))
+          (incf index)))
+      (loop with first-pending = (and line (typep state '%pem-closed)
+                                     (%pem-closed-first-pending state))
+            for record = (first head)
+            while (and record (or (null first-pending) (< (%pem-stream-line-index record) first-pending)))
+            do (pop head)
+               (unless head (setf tail nil))
+               (remhash (%pem-stream-line-index record) lines)
+               (multiple-value-bind (masked numbers next-kept)
+                   (%pem-reported-line (%pem-stream-line-text record) (%pem-stream-line-spans record)
+                                       (%pem-stream-line-numbers record) (%pem-stream-line-key-text record)
+                                       kept)
+                 (setf kept next-kept)
+                 (funcall emit masked numbers))))))
+
 (defun redact-pem-lines (lines)
   "(VALUES MASKED-LINES LINE-BLOCKS) of LINES, all lines of one text in order.
 MASKED-LINES is a list, and LINE-BLOCKS lists for each line the numbers of the
@@ -58,13 +103,11 @@ before it, not counting blank ones, is."
             for line-spans across spans
             for numbers across line-blocks
             for key-text across key-texts
-            for keep = (and line-spans (or kept key-text))
-            do (setf kept (or keep (and kept (every #'%pem-blank-p text))))
-            collect (if keep
-                        (%replace-spans text (%merge-pem-spans text line-spans))
-                        text)
-              into masked
-            collect (and keep numbers) into kept-numbers
+            for (reported numbers-kept next-kept)
+              = (multiple-value-list (%pem-reported-line text line-spans numbers key-text kept))
+            do (setf kept next-kept)
+            collect reported into masked
+            collect numbers-kept into kept-numbers
             finally (return (values masked kept-numbers))))))
 
 (defun count-pem-blocks (line-blocks)

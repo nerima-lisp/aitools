@@ -173,8 +173,9 @@
          (aitools ,ws (list "jobs" "cancel" ,id-var "--grace" "100ms"))))))
 
 (define-row-case (39 "background command output is available through jobs" :foreign ("sleep")) (ws)
-  (with-background-job (id ws (%jobs-isolated-shell ws "echo one; echo two; exec sleep 30"))
-    (expect (jget (run-ok ws (list "jobs" "wait" id "--pattern" "two" "--timeout" "10s")) "line") :to-equal "two")
+  (with-background-job (id ws (%jobs-isolated-shell ws "echo one; echo two lines; exec sleep 30"))
+    (expect (jget (run-ok ws (list "jobs" "wait" id "--pattern" "^two lines$" "--timeout" "10s")) "line")
+            :to-equal "two lines")
     (expect (jlist (jget (run-ok ws (list "jobs" "logs" id)) "lines")) :to-be-truthy)))
 
 (describe "aitools e2e row 39 generated background output"

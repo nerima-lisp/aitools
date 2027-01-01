@@ -93,3 +93,15 @@ slice truncated. OMITTED-BEFORE-P also drops the first, partial line."
                         :redactions (+ (reduce #'+ selected :key #'third)
                                        (aitools.protocol.domain:count-pem-blocks
                                         (mapcar #'fourth selected))))))))
+
+(defun make-log-line-filter ()
+  "Return a filter for complete UTF-8 log lines and end-of-log (NIL octets)."
+  (let ((pem (aitools.protocol.domain:make-pem-line-filter))
+        (removed (make-hash-table :test #'eq :weakness :key)))
+    (lambda (octets start end emit)
+      (funcall pem (when octets (%reported-line
+                                 (decode-output-octets octets :start start :end end)
+                                 t removed))
+               (lambda (line blocks)
+                 (multiple-value-bind (text count) (%redact-reported-line line removed)
+                   (funcall emit text (+ count (length blocks)))))))))

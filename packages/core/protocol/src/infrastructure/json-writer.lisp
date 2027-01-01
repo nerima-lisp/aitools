@@ -99,17 +99,41 @@ MAX-OUTPUT-LENGTH, passed explicitly so the check and the write agree.")
             for tail on chunks
             do (write-string chunk stream :end (if (cdr tail) 65536 (envelope-buffer-used buffer))))))))
 
-(defun write-envelope (value stream)
-  "Redact VALUE and write one complete JSON envelope to STREAM."
-  (multiple-value-bind (redacted count) (aitools.protocol.application:redact-json-value value)
-    (let ((buffer (make-instance 'envelope-buffer))
-          (envelope (%with-redaction-count redacted count)))
-      (handler-case
-          (json-kit:write-json envelope buffer :max-output-length +envelope-max-length+)
-        (json-kit:json-serialization-error ()
-          (json-kit:write-json envelope (%discarding-character-stream) :max-output-length nil)
-          (error 'envelope-too-large :limit +envelope-max-length+)))
-      (flush-envelope-buffer buffer stream))
+(define-condition envelope-deadline (error) ())
+
+(defun %ensure-envelope-budget (budget)
+  (let ((remaining (funcall budget)))
+    (unless (plusp remaining) (error 'envelope-deadline))
+    remaining))
+
+(defun call-with-envelope-budget (budget function)
+  "Prepare a response before its absolute deadline. FUNCTION must not publish
+any output. BUDGET returns the seconds remaining or a non-positive value."
+  (if budget
+      (unwind-protect
+           (handler-case
+               (sb-ext:with-timeout (%ensure-envelope-budget budget) (funcall function))
+             (sb-ext:timeout () (error 'envelope-deadline)))
+        (%ensure-envelope-budget budget))
+      (funcall function)))
+
+(defun write-envelope (value stream &key budget)
+  "Redact VALUE and write one complete JSON envelope to STREAM. BUDGET, when
+present, covers preparation before any output is published."
+  (multiple-value-bind (buffer count)
+      (call-with-envelope-budget
+       budget
+       (lambda ()
+         (multiple-value-bind (redacted count) (aitools.protocol.application:redact-json-value value)
+           (let ((buffer (make-instance 'envelope-buffer))
+                 (envelope (%with-redaction-count redacted count)))
+             (handler-case
+                 (json-kit:write-json envelope buffer :max-output-length +envelope-max-length+)
+               (json-kit:json-serialization-error ()
+                 (json-kit:write-json envelope (%discarding-character-stream) :max-output-length nil)
+                 (error 'envelope-too-large :limit +envelope-max-length+)))
+             (values buffer count)))))
+    (flush-envelope-buffer buffer stream)
     (terpri stream)
     (finish-output stream)
     count))

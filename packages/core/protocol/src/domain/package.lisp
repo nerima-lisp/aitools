@@ -28,6 +28,7 @@
    #:premasked-count
    #:pem-body-line-p
    #:redact-pem-lines
+   #:make-pem-line-filter
    #:count-pem-blocks
    #:pem-line-masks
    #:mask-pem-lines

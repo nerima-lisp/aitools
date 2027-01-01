@@ -7,6 +7,20 @@
                :input input))
 
 (describe "jobs CLI (e2e)"
+  (it "reclaims dedicated groups and bounds complete-log waits through the real CLI"
+    (call-with-workspace
+     (lambda (workspace)
+       (let ((python (tool-path "python3"))
+             (suite (asdf:system-relative-pathname "aitools/test/process" "../../../t/e2e/jobs-regressions.py")))
+         (unless python (skip "Python 3 is required for the isolated job-control probes."))
+         (let ((result (run-process (native python)
+                                    (list "-I" (native suite) (native (aitools-binary))
+                                          (native (workspace-root workspace)))
+                                    :directory (workspace-root workspace)
+                                    :environment (workspace-environment workspace))))
+           (expect (if (zerop (result-exit-code result)) :passed (utf8 (result-stderr result)))
+                   :to-be :passed))))))
+
   (it "rejects mismatched isolation in the supervisor and worker before registration or execution"
     (call-with-workspace
      (lambda (workspace)
@@ -110,12 +124,12 @@
   (it "keeps a timed-out wait from terminating the background command"
     (call-with-workspace
      (lambda (workspace)
-       (let* ((script (format nil "printf 'ready~%'; step=0; while test \"$step\" -lt 100; do test ! -f proceed || exit 11; step=$((step+1)); sleep 0.05; done; exit 99"))
+       (let* ((script (format nil "printf 'ready!~%'; step=0; while test \"$step\" -lt 100; do test ! -f proceed || exit 11; step=$((step+1)); sleep 0.05; done; exit 99"))
               (id (jget (run-ok workspace (append '("jobs" "start" "--")
                                                   (%jobs-isolated-shell workspace script))) "id")))
          (unwind-protect
               (progn
-                (run-ok workspace (list "jobs" "wait" id "--pattern" "ready" "--timeout" "4s"))
+                (run-ok workspace (list "jobs" "wait" id "--pattern" "^ready!$" "--timeout" "4s"))
                 (let ((timeout (aitools workspace (list "jobs" "wait" id "--timeout" "50ms"))))
                   (expect (jget (aitools-envelope timeout) "error" "code") :to-equal "environment.timeout"))
                 (put workspace "proceed" "")
@@ -130,10 +144,10 @@
                               (append '("jobs" "start" "--")
                                       (%jobs-isolated-shell
                                        workspace
-                                       (format nil "(trap '' TERM; printf 'ready~%'; exec sleep 8) & wait")))) "id")))
+                                       (format nil "(trap '' TERM; printf 'ready!~%'; exec sleep 8) & wait")))) "id")))
          (unwind-protect
               (progn
-                (run-ok workspace (list "jobs" "wait" id "--pattern" "ready" "--timeout" "4s"))
+                (run-ok workspace (list "jobs" "wait" id "--pattern" "^ready!$" "--timeout" "4s"))
                 (let ((cancelled (run-ok workspace (list "jobs" "cancel" id "--grace" "100ms"))))
                   (expect (jget cancelled "changed") :to-be t)
                   (expect (jget cancelled "state") :to-equal "cancelled")))
@@ -146,12 +160,12 @@
               (occupant (jget (run-ok workspace
                                       (append (list "jobs" "start" "--min-cpu" capacity "--max-cpu" capacity "--")
                                               (%jobs-isolated-shell workspace
-                                                                   (format nil "printf 'ready~%'; exec sleep 8"))))
+                                                                   (format nil "printf 'ready!~%'; exec sleep 8"))))
                               "id"))
               (queued nil))
          (unwind-protect
               (progn
-                (run-ok workspace (list "jobs" "wait" occupant "--pattern" "^ready$" "--timeout" "4s"))
+                (run-ok workspace (list "jobs" "wait" occupant "--pattern" "^ready!$" "--timeout" "4s"))
                 (setf queued (jget (run-ok workspace
                                             (append '("jobs" "start" "--")
                                                     (%jobs-isolated-shell workspace "touch ran")))

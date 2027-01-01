@@ -13,11 +13,18 @@ boundary context. CWD, when given, wires in a production workspace host whose wo
 directory is CWD. Returns (VALUES EXIT-CODE ENVELOPE), ENVELOPE parsed from
 whichever stream the command wrote."
   (let ((registry (aitools.protocol.application:make-command-registry)))
-    (aitools.process.presentation:register-process-commands
-     registry
-     (aitools.process.composition::make-process-dependencies :state-directory-function (and state-directory (lambda () state-directory))
-      :jobs-state-path jobs-state-path
-      :workspace-host (and cwd (aitools.workspace.infrastructure:make-host-workspace-boundaries :current-directory (lambda () (string-right-trim "/" (namestring cwd)))))))
+    (let ((boundaries
+            (aitools.process.composition::make-process-dependencies
+             :state-directory-function (and state-directory (lambda () state-directory))
+             :jobs-state-path jobs-state-path
+             :workspace-host (and cwd (aitools.workspace.infrastructure:make-host-workspace-boundaries
+                                       :current-directory (lambda () (string-right-trim "/" (namestring cwd))))))))
+      (aitools.process.presentation:register-process-commands
+       registry
+       (cl-boundary-kit:boundary-context-with
+        boundaries :jobs-wait-query
+        (lambda (id pattern deadline)
+          (aitools.process.application::%jobs-scan-pattern boundaries id pattern deadline)))))
     (let* ((app (cl-cli:make-app :name "aitools" :commands (aitools/cli:finalize-app-commands registry)))
            (stdout (make-string-output-stream))
            (stderr (make-string-output-stream))

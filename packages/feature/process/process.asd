@@ -29,7 +29,7 @@
                  (:file "signal-host")
                  (:file "runner")
                  (:file "jobs-host") (:file "jobs-files") (:file "jobs-environment")
-                 (:file "jobs-spawn") (:file "jobs-launcher") (:file "boundaries")))))
+                 (:file "jobs-spawn") (:file "jobs-launcher") (:file "jobs-wait-worker") (:file "boundaries")))))
 
 (defsystem "aitools/feature/process/presentation"
   :description "Process CLI commands."

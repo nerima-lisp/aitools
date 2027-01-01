@@ -112,21 +112,45 @@
                     (make-option :name "timeout" :kind :value :default "60s" :description "Wait limit.")))
        (:cancel (list (make-option :name "grace" :kind :value :default "5s"
                                   :description "Grace period before forced termination."))))
-     :handler (lambda (invocation)
-                (if (eq operation :run)
-                    (%jobs-foreground-command boundaries invocation)
-                    (aitools.protocol.application:run-command-flow
-                     #'aitools.process.application:jobs-command/k boundaries operation
-                     (case operation
-                       (:start (list :launch (lambda () (%jobs-start boundaries invocation))))
-                       (:status nil)
-                       (:list (list :all (option-value invocation :all)))
-                       (:show (list :id (positional-value invocation :id)))
-                       (:logs (list :id (positional-value invocation :id)
-                                    :tail (option-value invocation :tail) :from (option-value invocation :from)
-                                    :grep (option-value invocation :grep) :strip (option-value invocation :strip-ansi)))
-                       (:wait (list :id (positional-value invocation :id)
-                                    :pattern (option-value invocation :pattern)
-                                    :timeout (option-value invocation :timeout)))
-                       (:cancel (list :id (positional-value invocation :id)
-                                      :grace (option-value invocation :grace))))))))))
+     :handler
+     (lambda (invocation)
+       (if (eq operation :run)
+           (%jobs-foreground-command boundaries invocation)
+           (let ((output-budget nil))
+             (aitools.protocol.application:command-result-with-output-budget
+              (aitools.protocol.application:run-command-flow
+               #'aitools.process.application:jobs-command/k boundaries operation
+               (case operation
+                 (:start (list :launch (lambda () (%jobs-start boundaries invocation))))
+                 (:status nil)
+                 (:list (list :all (option-value invocation :all)))
+                 (:show (list :id (positional-value invocation :id)))
+                 (:logs (list :id (positional-value invocation :id)
+                              :tail (option-value invocation :tail) :from (option-value invocation :from)
+                              :grep (option-value invocation :grep) :strip (option-value invocation :strip-ansi)))
+                 (:wait (list :id (positional-value invocation :id)
+                              :pattern (option-value invocation :pattern)
+                              :timeout (option-value invocation :timeout)
+                              :output-budget (lambda (budget) (setf output-budget budget))))
+                 (:cancel (list :id (positional-value invocation :id)
+                                :grace (option-value invocation :grace)))))
+              output-budget)))))))
+
+(defun jobs-query-main (boundaries arguments)
+  (destructuring-bind (expected-state id deadline &rest rest) arguments
+    (let ((limit (parse-integer deadline :junk-allowed t)))
+      (unless (and (null rest) limit (plusp limit)
+                   (string= expected-state (or (uiop:getenv "AITOOLS_JOBS_TEST_STATE") "")))
+        (return-from jobs-query-main 126))
+      (with-open-stream (input (sb-sys:make-fd-stream 0 :input t :auto-close t :external-format :utf-8))
+        (with-open-stream (output (sb-sys:make-fd-stream 1 :output t :auto-close t :external-format :utf-8))
+          (aitools.process.application:jobs-command/k
+           boundaries :wait (list :id id :pattern (uiop:slurp-stream-string input) :scan-deadline limit)
+           :on-ok (lambda (result)
+                    (format output "ok~%~D~%~A"
+                            (cdr (assoc "redactions" result :test #'string=))
+                            (cdr (assoc "line" result :test #'string=))))
+           :on-error (lambda (code message &key repairs)
+                       (declare (ignore repairs))
+                       (format output "error~%~A~%~A" code message)))))))
+  0)

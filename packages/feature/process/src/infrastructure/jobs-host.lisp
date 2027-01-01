@@ -112,16 +112,22 @@
       (%jobs-io-error "The jobs state has an unexpected owner, mode, or file type."))
     fd))
 
-(defun %jobs-open-directory (path)
+(defun %jobs-open-directory (path &optional existing)
   (setf path (string-right-trim "/" path))
   (unless (and (plusp (length path)) (char= #\/ (char path 0)))
     (%jobs-io-error "The jobs state directory must be an absolute private directory."))
-  (handler-case (sb-posix:mkdir path #o700)
-    (sb-posix:syscall-error (condition)
-      (unless (= (sb-posix:syscall-errno condition) sb-posix:eexist)
-        (error condition))))
-  (let ((fd (sb-posix:open path (logior sb-posix:o-rdonly sb-posix:o-nofollow
-                                        sb-posix:o-directory +jobs-close-on-exec+))))
+  (unless existing
+    (handler-case (sb-posix:mkdir path #o700)
+      (sb-posix:syscall-error (condition)
+        (unless (= (sb-posix:syscall-errno condition) sb-posix:eexist)
+          (error condition)))))
+  (let ((fd (handler-case
+                (sb-posix:open path (logior sb-posix:o-rdonly sb-posix:o-nofollow
+                                            sb-posix:o-directory +jobs-close-on-exec+))
+              (sb-posix:syscall-error (condition)
+                (when (and existing (= (sb-posix:syscall-errno condition) sb-posix:enoent))
+                  (return-from %jobs-open-directory nil))
+                (error condition)))))
     (handler-case (%jobs-check-fd fd t)
       (error (condition)
         (sb-posix:close fd)

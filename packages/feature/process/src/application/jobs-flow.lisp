@@ -64,9 +64,9 @@
                (setf changed t))
         finally (return changed)))
 
-(defun %call-with-job-ledger (boundaries deadline function &key partial)
+(defun %call-with-job-ledger (boundaries deadline function &key partial observe-only)
   (process-boundary-call
-   boundaries :jobs-with-state deadline
+   boundaries (if observe-only :jobs-observe-state :jobs-with-state) deadline
    (lambda (read write open-lifetime lifetime-ended)
      (let ((ledger (multiple-value-call #'%decode-job-ledger (funcall read)))
            (now (process-boundary-call boundaries :jobs-now))
@@ -76,7 +76,8 @@
            (progn
              (when (> (%jobs-reservations ledger) (job-ledger-capacity ledger))
                (%jobs-corrupt))
-             (when (%jobs-reconcile boundaries ledger now boot lifetime-ended)
+             (when (and (%jobs-reconcile boundaries ledger now boot lifetime-ended)
+                        (not observe-only))
                (funcall write (%encode-job-ledger ledger)))))
        (funcall function ledger now boot
                 (lambda () (funcall write (%encode-job-ledger ledger))) open-lifetime)))))
@@ -192,10 +193,10 @@
            (when changed (funcall persist))
            (values entry changed)))))))
 
-(defun jobs-snapshot (boundaries &key partial deadline)
+(defun jobs-snapshot (boundaries &key partial deadline observe-only)
   (%call-with-job-ledger
    boundaries deadline
    (lambda (ledger now boot persist open-lifetime)
      (declare (ignore persist open-lifetime))
      (values ledger now boot))
-   :partial partial))
+   :partial partial :observe-only observe-only))

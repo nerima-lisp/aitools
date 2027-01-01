@@ -78,7 +78,7 @@
    #:log-slice-next-offset
    #:log-slice-truncated
    #:log-slice-redactions
-   #:slice-log
+   #:make-log-line-filter #:slice-log
    ;; wait-condition.lisp
    #:wait-condition
    #:wait-condition-p

@@ -14,18 +14,19 @@
 
 (progn (defvar *structured-envelope-capture* nil)
 
-(defun %emit-envelope (value stream)
+(defun %emit-envelope (value stream &optional budget)
   (if *structured-envelope-capture*
-      (funcall *structured-envelope-capture* value)
-      (aitools.protocol.infrastructure:write-envelope value stream))) (defun %write-error (command-name code message stderr
-                     &key repairs candidates diagnostics conflicts recovered (trace-p t))
+      (aitools.protocol.infrastructure:call-with-envelope-budget
+       budget (lambda () (funcall *structured-envelope-capture* value)))
+      (aitools.protocol.infrastructure:write-envelope value stream :budget budget))) (defun %write-error (command-name code message stderr
+                     &key repairs candidates diagnostics conflicts recovered budget (trace-p t))
   (let ((envelope (aitools.protocol.domain:make-error-envelope
                    (or (%display-name command-name) "aitools") code message
                    :repairs (or repairs (list (%generic-repair command-name)))
                    :candidates candidates :diagnostics diagnostics :conflicts conflicts
                    :recovered recovered
                    :meta (when trace-p (%trace-envelope-meta :error)))))
-    (%emit-envelope envelope stderr))
+    (%emit-envelope envelope stderr budget))
   (aitools.protocol.domain:error-code-exit-code code)))
 
 (defun %write-command-result (command-name result stdout stderr &key recovered)
@@ -34,7 +35,7 @@
      (%emit-envelope (aitools.protocol.domain:make-ok-envelope
        (%display-name command-name) (aitools.protocol.application:command-result-fields result)
        :recovered recovered :meta (%trace-envelope-meta :ok))
-      stdout)
+      stdout (aitools.protocol.application:command-result-output-budget result))
      0)
     (:partial
      (%emit-envelope (aitools.protocol.domain:make-ok-envelope
@@ -47,7 +48,8 @@
        (%write-error command-name (getf fields :code) (getf fields :message) stderr
                      :repairs (getf fields :repairs) :candidates (getf fields :candidates)
                      :diagnostics (getf fields :diagnostics) :conflicts (getf fields :conflicts)
-                     :recovered recovered)))))
+                     :recovered recovered
+                     :budget (aitools.protocol.application:command-result-output-budget result))))))
 
 (defun %write-schema-envelope (registry name stdout)
   (let ((schema (and name (find-command-schema registry name)))
@@ -136,6 +138,8 @@ past its commit point, so its message says recovery will complete it."
       ;; ENVIRONMENT.UNAVAILABLE rather than escaping.
       ;; WRITE-ENVELOPE signals this before writing anything, so standard
       ;; output stays empty and this error envelope is the only output.
+      (aitools.protocol.infrastructure:envelope-deadline ()
+        (%write-error name "environment.timeout" "The jobs wait deadline elapsed." stderr))
       (aitools.protocol.infrastructure:envelope-too-large (condition)
         (%write-error name "refusal.too-large" (princ-to-string condition) stderr
                       :repairs (list (repair "narrow-output"

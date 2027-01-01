@@ -87,54 +87,7 @@
   (unless (< (process-boundary-call boundaries :jobs-now) deadline)
     (%jobs-error "environment.timeout" "The jobs wait deadline elapsed.")))
 
-(defun %jobs-complete-log-line (boundaries read octets start context end size limit deadline strip)
-  (unless (= (length octets) (+ context (- end start)))
-    (%jobs-error "environment.io" "The completed jobs log changed while being read."))
-  (let ((chunks nil)
-        (base start)
-        (plain (and strip (or (zerop context) (= (aref octets (1- context)) 10)))))
-    (flet ((keep (bytes begin stop offset)
-             (let ((line-end (if (= (aref bytes (1- stop)) 10) (1- stop) stop)))
-               (setf plain (and plain
-                                (not (position 27 bytes :start begin :end line-end))
-                                (not (position #x9b bytes :start begin :end line-end))))
-               ;; A visible ASCII byte after a ground-state CR proves the redraw,
-               ;; including when the CR was the last byte of the preceding window.
-               (when plain
-                 (let* ((visible (position-if (lambda (byte) (and (< byte 128) (/= byte 13)))
-                                              bytes :start begin :end line-end :from-end t))
-                        (cr (when visible (position 13 bytes :start begin :end visible :from-end t))))
-                   (cond
-                     (cr (setf chunks nil base (+ offset cr) begin cr))
-                     ((and visible chunks)
-                      (destructuring-bind (previous previous-start previous-end) (first chunks)
-                        (declare (ignore previous-start))
-                        (when (= (aref previous (1- previous-end)) 13)
-                          (setf chunks (list (list previous (1- previous-end) previous-end))
-                                base (1- offset)))))))))
-             (push (list bytes begin stop) chunks)))
-      (keep octets context (length octets) (- start context))
-      (loop while (< end size)
-            do (%jobs-check-wait-deadline boundaries deadline)
-               (let* ((next (min size (+ end limit)))
-                      (chunk (funcall read end next))
-                      (newline (position 10 chunk))
-                      (stop (if newline (1+ newline) (length chunk))))
-                 (unless (= (length chunk) (- next end))
-                   (%jobs-error "environment.io" "The completed jobs log changed while being read."))
-                 (keep chunk 0 stop end)
-                 (incf end stop)
-                 (when newline (return)))))
-    (%jobs-check-wait-deadline boundaries deadline)
-    (let ((line (make-array (+ context (- end base)) :element-type '(unsigned-byte 8))))
-      (replace line octets :end2 context)
-      (loop with offset = context
-            for (chunk begin stop) in (nreverse chunks)
-            do (replace line chunk :start1 offset :start2 begin :end2 stop)
-               (incf offset (- stop begin)))
-      (values line end base))))
-
-(defun %jobs-log (boundaries entry count from pattern strip &key wait-deadline)
+(defun %jobs-log (boundaries entry count from pattern strip)
   (unless (eq (job-entry-mode entry) :background)
     (%jobs-error "argument.invalid" "Only background jobs have a log."))
   (process-boundary-call
@@ -146,21 +99,11 @@
             (context (if from (min from (* 64 1024)) 0))
             (start (or from (max 0 (- size limit))))
             (end (min size (+ start (- limit context))))
-            (octets (funcall read (- start context) end))
-            (terminal (%jobs-terminal-p entry))
-            (complete (and wait-deadline terminal (< end size)
-                           (not (position 10 octets :start context)))))
-       (when complete
-         (multiple-value-setq (octets end start)
-           (%jobs-complete-log-line boundaries read octets start context end size limit
-                                    wait-deadline strip)))
-       (prog1 (aitools.process.domain:slice-log
-               octets start :context context :count count
-               :from-p (not (null from)) :final-p (and terminal (= end size))
-               :strip-p strip :pattern pattern
-               :omitted-before-p (and (null from) (plusp start)) :more-after-p (< end size))
-         (when complete
-           (%jobs-check-wait-deadline boundaries wait-deadline)))))))
+            (octets (funcall read (- start context) end)))
+       (aitools.process.domain:slice-log
+        octets start :context context :count count :from-p (not (null from))
+        :final-p (and (%jobs-terminal-p entry) (= end size)) :strip-p strip :pattern pattern
+        :omitted-before-p (and (null from) (plusp start)) :more-after-p (< end size))))))
 
 (defun %jobs-logs (boundaries id count from pattern strip)
   (let* ((number (%jobs-number id))
@@ -174,28 +117,114 @@
                   (cons "truncated" (aitools.protocol.domain:json-boolean truncated)))
             truncated)))
 
-(defun %jobs-wait (boundaries id pattern timeout)
-  (let ((deadline (+ (process-boundary-call boundaries :jobs-now) timeout))
-        (number (%jobs-number id))
-        (offset 0))
-    (loop
-      (let ((entry (%jobs-require-entry (jobs-snapshot boundaries :deadline deadline) number)))
-        (if pattern
-            (let* ((slice (%jobs-log boundaries entry 1 offset pattern t :wait-deadline deadline))
-                   (line (first (aitools.process.domain:log-slice-lines slice)))
-                   (next (aitools.process.domain:log-slice-next-offset slice)))
-              (when line
-                (return (list (cons "id" id) (cons "line" line)
-                              (cons "redactions" (aitools.process.domain:log-slice-redactions slice)))))
-              (when (and (%jobs-terminal-p entry)
-                         (or (= next offset) (not (aitools.process.domain:log-slice-truncated slice))))
-                (%jobs-error "input.not-found" "The completed job has no matching line."))
-              (setf offset next))
-            (when (%jobs-terminal-p entry) (return (%jobs-outcome entry)))))
-      (let ((remaining (- deadline (process-boundary-call boundaries :jobs-now))))
-        (unless (plusp remaining)
-          (%jobs-error "environment.timeout" "The jobs wait deadline elapsed."))
-        (process-boundary-call boundaries :jobs-sleep (/ (min 20 remaining) 1000))))))
+(defun %jobs-wait-sleep (boundaries deadline)
+  (%jobs-check-wait-deadline boundaries deadline)
+  (process-boundary-call boundaries :jobs-sleep
+                         (/ (max 0 (min 20 (- deadline (process-boundary-call boundaries :jobs-now))))
+                            1000)))
+
+(defun %jobs-wait-entry (boundaries number deadline &key observe-only)
+  (handler-case
+      (prog1 (%jobs-require-entry
+              (jobs-snapshot boundaries :deadline deadline :observe-only observe-only) number)
+        (%jobs-check-wait-deadline boundaries deadline))
+    (jobs-busy (condition)
+      (%jobs-check-wait-deadline boundaries deadline)
+      (error condition))))
+
+(defun %jobs-wait (boundaries id pattern timeout output-budget)
+  (let ((number (%jobs-number id))
+        (deadline (+ (process-boundary-call boundaries :jobs-now) timeout)))
+    (if pattern
+        (progn
+          (when output-budget
+            (funcall output-budget
+                     (lambda () (/ (- deadline (process-boundary-call boundaries :jobs-now)) 1000d0))))
+          (multiple-value-bind (line redactions code message)
+              (process-boundary-call boundaries :jobs-wait-query id pattern deadline)
+            (%jobs-check-wait-deadline boundaries deadline)
+            (when code (%jobs-error code message))
+            (list (cons "id" id) (cons "line" line) (cons "redactions" redactions))))
+        (loop for entry = (%jobs-wait-entry boundaries number deadline)
+              when (%jobs-terminal-p entry) return (%jobs-outcome entry)
+              do (%jobs-wait-sleep boundaries deadline)))))
+
+(defun %jobs-join-line (chunks length)
+  (let ((line (make-array length :element-type '(unsigned-byte 8))))
+    (loop with offset = 0
+          for (bytes start end) in (nreverse chunks)
+          do (replace line bytes :start1 offset :start2 start :end2 end)
+             (incf offset (- end start)))
+    line))
+
+(defun %jobs-visible-log-start (line)
+  ;; An ASCII byte after a ground-state CR proves that the redraw discarded
+  ;; everything before that CR. Escape introducers defeat this shortcut.
+  (or (and (not (position 27 line)) (not (position #x9b line))
+           (let ((visible (position-if (lambda (byte) (and (< byte 128) (/= byte 13)))
+                                       line :from-end t)))
+             (when visible (position 13 line :end visible :from-end t))))
+      0))
+
+(defun %jobs-scan-pattern (boundaries id source deadline)
+  (%jobs-check-wait-deadline boundaries deadline)
+  (let ((number (%jobs-number id))
+        (pattern (%jobs-line-pattern source))
+        (filter (aitools.process.domain:make-log-line-filter))
+        (offset 0) (observed-size 0) (observation nil) (chunks nil) (line-size 0))
+    (labels ((emit (line count)
+               (when (aitools.process.domain:line-pattern-matches-p pattern line)
+                 (%jobs-check-wait-deadline boundaries deadline)
+                 (throw 'matched (cons line count))))
+             (report (bytes start end)
+               (funcall filter bytes start end #'emit))
+             (keep (bytes start end)
+               (when (< start end)
+                 (push (list bytes start end) chunks)
+                 (incf line-size (- end start))))
+             (finish-pending ()
+               (let ((line (%jobs-join-line chunks line-size)))
+                 (setf chunks nil line-size 0)
+                 (report line (%jobs-visible-log-start line) (length line))))
+             (scan-window (bytes)
+               (loop with end = (length bytes)
+                     for start = 0 then (1+ lf)
+                     while (< start end)
+                     for lf = (position 10 bytes :start start)
+                     do (cond
+                          ((null lf) (keep bytes start end) (return))
+                          (chunks (keep bytes start lf) (finish-pending))
+                          (t (report bytes start lf))))))
+      (loop
+        (let* ((entry (%jobs-wait-entry boundaries number deadline :observe-only t))
+               (terminal (%jobs-terminal-p entry)))
+          (unless (eq (job-entry-mode entry) :background)
+            (%jobs-error "argument.invalid" "Only background jobs have a log."))
+          (let ((match
+                  (process-boundary-call
+                   boundaries :jobs-read-log-snapshot id
+                   (lambda (actual size read)
+                     (when (or (< size observed-size)
+                               (and observation
+                                    (or (not (equal (first observation) (first actual)))
+                                        (and (= size observed-size)
+                                             (not (equal observation actual))))))
+                       (%jobs-error "environment.io" "The jobs log changed while being read."))
+                     (setf observation actual observed-size size)
+                     (catch 'matched
+                       (loop while (< offset size)
+                             for end = (min size (+ offset (* 16 1024 1024)))
+                             do (%jobs-check-wait-deadline boundaries deadline)
+                                (scan-window (funcall read offset end))
+                                (setf offset end))
+                       (when terminal
+                         (when chunks (finish-pending))
+                         (report nil 0 0))
+                       nil)))))
+            (%jobs-check-wait-deadline boundaries deadline)
+            (when match (return (values (car match) (cdr match))))
+            (when terminal (%jobs-error "input.not-found" "The completed job has no matching line."))))
+        (%jobs-wait-sleep boundaries deadline)))))
 
 (defun %jobs-cancel (boundaries id grace)
   (let* ((start (process-boundary-call boundaries :jobs-now))
@@ -233,9 +262,16 @@
                                  (getf options :from)
                                  (%jobs-line-pattern (getf options :grep))
                                  (getf options :strip)))
-              (:wait (%jobs-wait boundaries (getf options :id)
-                                 (%jobs-line-pattern (getf options :pattern))
-                                 (jobs-duration (getf options :timeout))))
+              (:wait (let ((id (getf options :id))
+                           (source (getf options :pattern))
+                           (deadline (getf options :scan-deadline)))
+                       (if deadline
+                           (multiple-value-bind (line count)
+                               (%jobs-scan-pattern boundaries id source deadline)
+                             (list (cons "line" line) (cons "redactions" count)))
+                           (%jobs-wait boundaries id source
+                                       (jobs-duration (getf options :timeout))
+                                       (getf options :output-budget)))))
               (:cancel (%jobs-cancel boundaries (getf options :id) (jobs-duration (getf options :grace))))
               (:start (funcall (getf options :launch))))
           (funcall (if partial on-partial on-ok) result))

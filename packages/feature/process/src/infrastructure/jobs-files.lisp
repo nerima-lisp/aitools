@@ -4,7 +4,7 @@
   (let ((directory (%jobs-open-directory (or path (%jobs-state-directory)))))
     (unwind-protect
          (%jobs-open-file directory (concatenate 'string id ".log")
-                          (logior sb-posix:o-wronly sb-posix:o-creat sb-posix:o-excl))
+                          (logior sb-posix:o-wronly sb-posix:o-append sb-posix:o-creat sb-posix:o-excl))
       (sb-posix:close directory))))
 
 (defun %jobs-read-log (path id function)
@@ -25,6 +25,45 @@
                  (funcall function 0 (lambda (start end)
                                        (declare (ignore start end))
                                        (make-array 0 :element-type '(unsigned-byte 8))))))
+        (sb-posix:close directory)))))
+
+(defun %jobs-log-observation (stat)
+  (list (cons (sb-posix:stat-dev stat) (sb-posix:stat-ino stat))
+        (sb-posix:stat-mtime stat) (sb-posix:stat-ctime stat)))
+
+(defun %jobs-read-log-snapshot (path id function)
+  (%process-boundary-io ("reading a jobs log snapshot")
+    (let ((directory (%jobs-open-directory (or path (%jobs-state-directory))))
+          (name (concatenate 'string id ".log")))
+      (unwind-protect
+           (let ((fd (%jobs-open-file directory name sb-posix:o-rdonly :missing sb-posix:enoent)))
+             (if fd
+                 (with-open-stream (stream (sb-sys:make-fd-stream fd :input t :auto-close t
+                                                                        :element-type '(unsigned-byte 8)))
+                   (let* ((stat (sb-posix:fstat fd))
+                          (size (sb-posix:stat-size stat))
+                          (observed (%jobs-log-observation stat)))
+                     (multiple-value-prog1
+                         (funcall function observed size
+                                  (lambda (start end)
+                                    (unless (file-position stream start)
+                                      (%jobs-io-error "Could not seek within the jobs log."))
+                                    (let ((bytes (make-array (- end start) :element-type '(unsigned-byte 8))))
+                                      (unless (= (length bytes) (%read-input-sequence bytes stream))
+                                        (%jobs-io-error "The jobs log changed while being read."))
+                                      bytes)))
+                       (let ((current (%jobs-open-file directory name sb-posix:o-rdonly)))
+                         (unwind-protect
+                              (let* ((actual (sb-posix:fstat current))
+                                     (current-size (sb-posix:stat-size actual))
+                                     (current-observation (%jobs-log-observation actual)))
+                                (unless (and (equal (first observed) (first current-observation))
+                                             (or (< size current-size)
+                                                 (and (= size current-size)
+                                                      (equal observed current-observation))))
+                                  (%jobs-io-error "The jobs log changed while being read.")))
+                           (sb-posix:close current))))))
+                 (funcall function nil 0 nil)))
         (sb-posix:close directory)))))
 
 (defun %jobs-inherited-token ()
@@ -64,3 +103,21 @@
                 (lambda (lines) (%jobs-write-state directory lock lines))
                 (lambda (id) (%jobs-create-lifetime directory id))
                 (lambda (id) (%jobs-lifetime-ended-p directory id)))))))
+
+(defun %jobs-observe-state (path)
+  (lambda (deadline function)
+    (%process-boundary-io ("observing jobs state")
+      (let* ((directory (%jobs-open-directory (or path (%jobs-state-directory)) t))
+             (lock nil))
+        (unwind-protect
+             (progn
+               (when directory
+                 (setf lock (%jobs-open-file directory "lock" sb-posix:o-rdwr :missing sb-posix:enoent)))
+               (if lock
+                   (progn
+                     (%jobs-acquire-lock lock deadline)
+                     (funcall function (lambda () (%jobs-read-state directory lock)) nil nil
+                              (lambda (id) (%jobs-lifetime-ended-p directory id))))
+                   (funcall function (constantly nil) nil nil (constantly nil))))
+          (when lock (sb-posix:close lock))
+          (when directory (sb-posix:close directory)))))))

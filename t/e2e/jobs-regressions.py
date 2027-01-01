@@ -1,0 +1,244 @@
+"""Focused real-CLI regressions. Run with an aitools executable and a scratch directory."""
+import json
+import os
+import pty
+import select
+import shlex
+import signal
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+BINARY = str(Path(sys.argv.pop(1)).resolve())
+SCRATCH = Path(sys.argv.pop(1)).resolve()
+LIMIT = 16 * 1024 * 1024
+
+
+class JobsRegressions(unittest.TestCase):
+    def setUp(self):
+        self.state = Path(tempfile.mkdtemp(prefix="jobs-", dir=SCRATCH))
+        self.environment = {**os.environ, "AITOOLS_JOBS_TEST_STATE": str(self.state)}
+        for key in ("AITOOLS_JOB_ID", "AITOOLS_JOB_LIFETIME_FD"):
+            self.environment.pop(key, None)
+
+    def jobs(self, *args, timeout=8):
+        return subprocess.run(
+            [BINARY, "jobs", *args], env=self.environment,
+            stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
+        )
+
+    def result(self, *args):
+        process = self.jobs(*args)
+        self.assertEqual(process.returncode, 0, process)
+        return json.loads(process.stdout)
+
+    def shell(self, script):
+        return ("/bin/sh", "-c", 'test "$AITOOLS_JOBS_TEST_STATE" = "$1" || exit 98; ' + script,
+                "regression", str(self.state))
+
+    def start_log(self, suffix, *, size, running, after=b""):
+        script = """
+import os, pathlib, sys, time
+state, size, suffix, running, after = sys.argv[1:]
+assert os.environ["AITOOLS_JOBS_TEST_STATE"] == state
+out = sys.stdout.buffer
+out.write(b'x' * int(size))
+out.write(bytes.fromhex(suffix))
+out.flush()
+pathlib.Path(state, 'ready').touch()
+if running == 'True':
+    for _ in range(800):
+        if pathlib.Path(state, 'proceed').exists():
+            break
+        time.sleep(.02)
+    out.write(bytes.fromhex(after))
+    out.flush()
+"""
+        identifier = self.result(
+            "start", "--max-cpu", "1", "--", sys.executable, "-c", script,
+            str(self.state), str(size), suffix.hex(), str(running), after.hex(),
+        )["id"]
+        self.addCleanup((self.state / "proceed").touch)
+        deadline = time.monotonic() + 5
+        while not (self.state / "ready").exists() and time.monotonic() < deadline:
+            time.sleep(.02)
+        self.assertTrue((self.state / "ready").exists())
+        return identifier
+
+    def test_shared_group_released(self):
+        capacity = str(self.result("status")["capacity"])
+        held = self.jobs("run", "--min-cpu", capacity, "--max-cpu", capacity, "--",
+                         *self.shell("exit 7"))
+        self.assertEqual(held.returncode, 7, held)
+        followup = self.jobs("run", "--queue-timeout", "300ms", "--", *self.shell("exit 0"))
+        self.assertEqual(followup.returncode, 0, followup)
+        self.assertEqual(self.result("status")["used"], 0)
+
+    def test_pipe_signal_survives_the_launch_gate(self):
+        result = self.jobs("run", "--", *self.shell("kill -PIPE $$; exit 77"))
+        self.assertEqual(result.returncode, -signal.SIGPIPE, result)
+
+    def test_closed_descriptor_descendant_holds_reservation(self):
+        script = """
+import os, pathlib, sys, time
+state = pathlib.Path(sys.argv[1])
+assert os.environ["AITOOLS_JOBS_TEST_STATE"] == str(state)
+if os.fork():
+    os._exit(7)
+os.closerange(0, 256)
+(state / 'ready').touch()
+for _ in range(250):
+    if (state / 'proceed').exists():
+        break
+    time.sleep(.02)
+"""
+        self.addCleanup((self.state / "proceed").touch)
+        run = self.jobs("run", "--max-cpu", "1", "--", sys.executable,
+                        "-c", script, str(self.state))
+        self.assertEqual(run.returncode, 7, run)
+        deadline = time.monotonic() + 2
+        while not (self.state / "ready").exists() and time.monotonic() < deadline:
+            time.sleep(.02)
+        self.assertTrue((self.state / "ready").exists())
+        held = self.result("show", "job-1")
+        self.assertEqual((held["state"], held["allocated_cpu"]), ("unknown", 1))
+        (self.state / "proceed").touch()
+        deadline = time.monotonic() + 2
+        while self.result("status")["used"] and time.monotonic() < deadline:
+            time.sleep(.02)
+        released = self.result("show", "job-1")
+        self.assertEqual((released["state"], released["allocated_cpu"], released["exit_code"]),
+                         ("lost", 0, 7))
+
+    def test_controlling_terminal_handoff(self):
+        shell, terminal = pty.fork()
+        if shell == 0:
+            os.execve("/bin/bash", ["/bin/bash", "--noprofile", "--norc", "-i"],
+                      {**self.environment, "PS1": "PROMPT> ", "TERM": "dumb"})
+
+        def expect(marker):
+            data = bytearray()
+            deadline = time.monotonic() + 5
+            while marker not in data and time.monotonic() < deadline:
+                if select.select([terminal], [], [], max(0, deadline - time.monotonic()))[0]:
+                    data.extend(os.read(terminal, 4096))
+            self.assertIn(marker, data)
+            return data
+
+        def command(arguments):
+            os.write(terminal, (shlex.join(arguments) + "\n").encode())
+
+        def run(*arguments):
+            command([BINARY, "jobs", "run", "--", *arguments])
+
+        try:
+            expect(b"PROMPT> ")
+            run(*self.shell('printf "read-%s\\n" ready; read -r next; printf "got-%s\\n" "$next"'))
+            expect(b"read-ready")
+            os.write(terminal, b"hello\n")
+            expect(b"got-hello")
+            run(*self.shell('printf "signal-%s\\n" ready; exec sleep 15'))
+            expect(b"signal-ready")
+            os.write(terminal, b"\x03")
+            expect(b"PROMPT> ")
+            os.write(terminal, b"printf 'STATUS=%s\\n' $?\n")
+            expect(b"STATUS=130")
+            run(*self.shell('printf "stop-%s\\n" ready; read -r next; printf "resumed-%s\\n" "$next"'))
+            expect(b"stop-ready")
+            os.write(terminal, b"\x1a")
+            expect(b"PROMPT> ")
+            os.write(terminal, b"fg\n")
+            # Wait for the foreground handoff before delivering input.
+            deadline = time.monotonic() + 2
+            while os.tcgetpgrp(terminal) == shell and time.monotonic() < deadline:
+                time.sleep(.02)
+            os.write(terminal, b"after-fg\n")
+            expect(b"resumed-after-fg")
+            run(*self.shell('printf "cancel-%s\\n" ready; exec sleep 15'))
+            expect(b"cancel-ready")
+            active, = self.result("list")["items"]
+            outcome = self.result("cancel", active["id"], "--grace", "100ms")
+            self.assertEqual((outcome["state"], outcome["changed"]), ("cancelled", True))
+            expect(b"PROMPT> ")
+            os.write(terminal, b"printf 'CANCELLED=%s\\n' $?\n")
+            expect(b"CANCELLED=143")
+            run("/nonexistent/jobs-regression-command")
+            expect(b"The command could not be started.")
+            os.write(terminal, b"printf 'MISSING=%s\\n' $?\n")
+            expect(b"MISSING=127")
+            self.assertEqual(self.result("status")["used"], 0)
+        finally:
+            os.close(terminal)
+            # Closing the master disconnects the shell. Bound its cleanup
+            # even if a job-control failure left the shell stopped.
+            deadline = time.monotonic() + 2
+            while not os.waitpid(shell, os.WNOHANG)[0]:
+                if time.monotonic() >= deadline:
+                    os.kill(shell, signal.SIGKILL)
+                    os.waitpid(shell, 0)
+                    break
+                time.sleep(.02)
+
+    def test_complete_long_running_line(self):
+        identifier = self.start_log(b"\rvisible-marker\n", size=LIMIT - 1, running=True)
+        result = self.result("wait", identifier, "--pattern", "^visible-marker$", "--timeout", "2s")
+        self.assertEqual(result["line"], "visible-marker")
+        self.assertEqual(self.result("show", identifier)["state"], "running")
+
+    def test_completed_long_line_after_short_line_and_raw_offset(self):
+        # Split an escape across the first window. Put a short line before the
+        # large line so the first window contains both a LF and an unfinished line.
+        script = """
+import os, sys
+assert os.environ["AITOOLS_JOBS_TEST_STATE"] == sys.argv[1]
+out = sys.stdout.buffer
+out.write(b'first\\n' + b'x' * (16 * 1024 * 1024 - 7))
+out.write(bytes.fromhex(sys.argv[2]))
+"""
+        suffix = b"\x1b[31m\r" + "界 final-marker\n".encode() + b"next-line\n"
+        identifier = self.result(
+            "start", "--max-cpu", "1", "--", sys.executable, "-c", script, str(self.state), suffix.hex(),
+        )["id"]
+        self.assertEqual(self.result("wait", identifier, "--timeout", "4s")["state"], "exited")
+        match = self.result("wait", identifier, "--pattern", "^界 final-marker$", "--timeout", "4s")
+        self.assertEqual(match["line"], "界 final-marker")
+        start = LIMIT - 1 + suffix.index(b"next-line")
+        tail = self.result("logs", identifier, "--from", str(start))
+        self.assertEqual(tail["lines"], ["next-line"])
+        self.assertEqual(tail["next_offset"], LIMIT - 1 + len(suffix))
+
+    def test_wait_never_matches_pending_pem(self):
+        candidate = "ABCD0123456789+/ABCD"
+        identifier = self.start_log(
+            ("ordinary status\n" + candidate + "\n").encode(),
+            size=0, running=True, after=b"-----END PRIVATE KEY-----\n",
+        )
+        result = self.result("wait", identifier, "--pattern", "^ordinary status$", "--timeout", "1s")
+        self.assertEqual(result["line"], "ordinary status")
+        result = self.jobs("wait", identifier, "--pattern", "^ABCD", "--timeout", "200ms")
+        self.assertEqual(result.returncode, 1, result)
+        self.assertEqual(json.loads(result.stderr)["error"]["code"], "environment.timeout")
+        self.assertEqual(self.result("show", identifier)["state"], "running")
+        (self.state / "proceed").touch()
+        result = self.result("wait", identifier, "--pattern", "REDACTED_SECRET", "--timeout", "2s")
+        self.assertEqual((result["line"], result["redactions"]), ("[REDACTED_SECRET]", 1))
+        self.assertNotIn(candidate, str(result))
+
+    def test_long_completed_line_deadline(self):
+        identifier = self.start_log(b" plain-marker\n", size=2 * LIMIT, running=False)
+        self.assertEqual(self.result("wait", identifier, "--timeout", "4s")["state"], "exited")
+        start = time.monotonic()
+        result = self.jobs("wait", identifier, "--pattern", "^NO-MATCH$", "--timeout", "3s")
+        elapsed = time.monotonic() - start
+        envelope = json.loads(result.stderr)
+        self.assertIn(envelope["error"]["code"], ("environment.timeout", "input.not-found"))
+        self.assertLess(elapsed, 4, (elapsed, envelope))
+        if envelope["error"]["code"] == "environment.timeout":
+            self.assertEqual(result.returncode, 1, result)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

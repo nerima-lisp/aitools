@@ -7,6 +7,8 @@
    #:command-result
    #:command-result-kind
    #:command-result-fields
+   #:command-result-output-budget
+   #:command-result-with-output-budget
    #:normalize-command-continuations
    #:call-with-command-result/k #:run-command-flow
    ;; command-registry.lisp

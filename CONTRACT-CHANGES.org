@@ -2,7 +2,9 @@
 * Managed jobs
 
 - =jobs run= preserves the child's standard streams, exit status, and terminating signal. Its output bypasses JSON and secret masking. Schema and help still use JSON. Batch rejects execution of =jobs run=.
+- A foreground =jobs run= starts in a dedicated process group. When the shell gives =jobs run= the controlling terminal, it hands the terminal to the command and returns it on exit or suspension. Use the shell's =fg= to resume a suspended command and let its supervisor process cancellation. Other processes in the same pipeline share the caller's group and can be treated as background terminal users during the handoff. Restoration depends on the supervisor surviving and the terminal still belonging to the command's group.
 - =jobs start= returns a registration ID before CPU slots are available. Its private combined log can contain secrets. =jobs logs= and =jobs wait --pattern= mask known secrets in JSON responses.
+- =jobs wait --pattern= can match a complete line while the command is still running, including lines longer than one read window. A line that may belong to a private key stays pending until its masking is determined. The wait deadline includes matching and leaves the writer running when it expires.
 - Replace =bg start= with =jobs start=, =bg logs= with =jobs logs=, =bg status= with =jobs list= or =jobs show ID=, and =bg stop= with =jobs cancel=. Replace =wait --bg ID --exit= with =jobs wait ID= and =wait --bg ID --pattern RE= with =jobs wait ID --pattern RE=. Finish queued and running work with the old tools before switching. Existing job records stay with those tools.
 - CPU slots are shared per host and effective user ID. Jobs reserve no memory. Use =--max-cpu= to constrain parallelism for memory-intensive work. Schedule all new work through the same tool after the switch.
 

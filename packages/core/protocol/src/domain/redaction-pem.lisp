@@ -13,6 +13,7 @@
 (defstruct (%pem-closed (:copier nil) (:predicate nil))
   (after nil :type (member nil :short :candidate :anchored) :read-only t)
   (pending nil :type list :read-only t)
+  (first-pending nil :type (or null (integer 0 *)) :read-only t)
   (evidence nil :type boolean :read-only t))
 
 (defstruct (%pem-open (:copier nil) (:predicate nil))
@@ -46,6 +47,7 @@
       ((:plain :decorated)
        (make-%pem-closed :after after
                          :pending (cons (list index start end nil) (%pem-closed-pending state))
+                         :first-pending (or (%pem-closed-first-pending state) index)
                          :evidence (or evidence (%pem-closed-evidence state))))
       (:held (if (%pem-closed-after state) state (make-%pem-closed)))
       ((:header :blank :other) (make-%pem-closed)))))
@@ -86,6 +88,16 @@
     (%pem-closed (%pem-closed-step state index text start end))
     (%pem-open (%pem-open-step state index text start end))))
 
+(defun %scan-pem-line (state index text start end new-block add-mask)
+  (loop with position = start
+        do (multiple-value-bind (next stop masks opens-block)
+               (%pem-step state index text position end)
+             (when opens-block (funcall new-block))
+             (dolist (mask masks) (apply add-mask mask))
+             (setf state next position stop))
+        while (< position end))
+  state)
+
 (defun %pem-private-key-spans (texts)
   "(VALUES SPANS BLOCKS LINE-BLOCKS KEY-TEXTS). SPANS holds, for each string of
 the vector TEXTS, the (START . END) line spans that belong to a PEM private key,
@@ -103,16 +115,13 @@ once however many strings it spans."
         (blocks 0)
         (state (make-%pem-closed)))
     (flet ((scan-line (index text start end)
-             (loop with position = start
-                   do (multiple-value-bind (next stop masks new-block)
-                          (%pem-step state index text position end)
-                        (when new-block (incf blocks))
-                        (loop for (line from to header) in masks
-                              do (push (cons from to) (aref spans line))
-                                 (pushnew blocks (aref line-blocks line))
-                                 (unless header (setf (aref key-texts line) t)))
-                        (setf state next position stop))
-                   while (< position end))))
+             (setf state
+                   (%scan-pem-line state index text start end
+                                   (lambda () (incf blocks))
+                                   (lambda (line from to header)
+                                     (push (cons from to) (aref spans line))
+                                     (pushnew blocks (aref line-blocks line))
+                                     (unless header (setf (aref key-texts line) t)))))))
       (when (some (lambda (text) (search "-----" text)) texts)
         (loop for text across texts
               for index from 0

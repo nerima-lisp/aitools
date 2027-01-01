@@ -26,6 +26,20 @@
     (let ((text (%written-envelope (list (cons "lines" (list "ordinary text"))))))
       (expect text :not :to-contain "redactions"))))
 
+(describe "aitools.protocol.infrastructure write-envelope deadline"
+  (it "publishes nothing when preparation consumes the remaining budget"
+    (let ((out (make-string-output-stream))
+          (checks 0)
+          (envelope (make-ok-envelope "jobs wait" (list (cons "line" "ready!")))))
+      (expect (handler-case
+                  (progn
+                    (aitools.protocol.infrastructure:write-envelope
+                     envelope out :budget (lambda () (if (= (incf checks) 1) 10 0)))
+                    nil)
+                (aitools.protocol.infrastructure:envelope-deadline () t))
+              :to-be t)
+      (expect (get-output-stream-string out) :to-equal ""))))
+
 (describe "aitools.protocol.infrastructure write-envelope output limit"
   (it "signals envelope-too-large and writes nothing when the envelope is past the limit"
     (let* ((out (make-string-output-stream))

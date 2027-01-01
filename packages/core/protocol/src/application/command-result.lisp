@@ -12,7 +12,7 @@
 (in-package #:aitools.protocol.application)
 
 (defstruct (command-result
-            (:constructor %make-command-result (kind fields))
+            (:constructor %make-command-result (kind fields &optional output-budget))
             (:copier nil)
             (:predicate nil))
   "KIND is :OK, :PARTIAL, or :ERROR. FIELDS is the plist of arguments the
@@ -20,7 +20,16 @@ flow passed to whichever continuation fired: for :OK/:PARTIAL, the result
 plist/alist the flow built; for :ERROR, (:CODE :MESSAGE :CANDIDATES
 :DIAGNOSTICS :CONFLICTS :REPAIRS)."
   (kind nil :type (member :ok :partial :error) :read-only t)
-  (fields nil :type list :read-only t))
+  (fields nil :type list :read-only t)
+  (output-budget nil :type (or null function) :read-only t))
+
+(defun command-result-with-output-budget (result budget)
+  "Attach the remaining preparation budget, except to its timeout response."
+  (let ((kind (command-result-kind result)) (fields (command-result-fields result)))
+    (if (and budget
+             (not (and (eq kind :error) (equal (getf fields :code) "environment.timeout"))))
+        (%make-command-result kind fields budget)
+        result)))
 
 (defun normalize-command-continuations (&rest continuations)
   "Return the canonical keyword continuation plist.

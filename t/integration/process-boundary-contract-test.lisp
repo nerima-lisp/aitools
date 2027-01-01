@@ -27,6 +27,9 @@
                                               :jobs-discard-gated-worker
                                               :jobs-with-terminal
                                               :jobs-start-inherited
+                                              :jobs-observe-state
+                                              :jobs-read-log-snapshot
+                                              :jobs-wait-query
                                               :jobs-stop-child-group
                                               :jobs-launch-supervisor
                                               :process-read-file-text)
@@ -56,5 +59,5 @@
                              (t (expect (functionp capability) :to-be t)))
                            key))
                        keys)))
-                (expect (length keys) :to-be 20)
+                (expect (length keys) :to-be 23)
                 (expect provided :to-equal keys))))

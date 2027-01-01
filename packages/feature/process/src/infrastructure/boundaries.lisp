@@ -39,6 +39,9 @@
           #+linux (cons :process-pidfd-send-signal (function %linux-pidfd-send-signal))
           (cons :process-tcp-connectable-p (function %tcp-connectable-p))
           (cons :jobs-with-state (%jobs-state-boundary jobs-state-path))
+          (cons :jobs-observe-state (%jobs-observe-state jobs-state-path))
+          (cons :jobs-read-log-snapshot
+                (lambda (id function) (%jobs-read-log-snapshot jobs-state-path id function)))
           (cons :jobs-online-cpus (function %jobs-online-cpus))
           (cons :jobs-boot-id (function %jobs-boot-id))
           (cons :jobs-now (function %jobs-now))
@@ -54,6 +57,7 @@
                                        argv mode id cpus lifetime)))
           (cons :jobs-release-gate (function %jobs-release-gate))
           (cons :jobs-exec-status (function %jobs-exec-status))
+          (cons :jobs-wait-query (function %jobs-wait-query))
           (cons :jobs-discard-gated-worker (function %jobs-discard-gated-worker))
           (cons :jobs-with-terminal (function %jobs-with-child-terminal))
           (cons :jobs-read-log (lambda (id function) (%jobs-read-log jobs-state-path id function)))
