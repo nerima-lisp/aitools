@@ -7,7 +7,7 @@
 (defparameter *dummy-token* "ghp_abcdefghijklmnopqrstuvwxyz0123456789"
   "A GitHub-token-shaped dummy value in a format redaction detects, not a real secret.")
 
-(defun invoke (argv &key state-directory cwd)
+(defun invoke (argv &key state-directory cwd jobs-state-path)
   "Dispatch `aitools ARGV` against the process commands with production
 boundary context. CWD, when given, wires in a production workspace host whose working
 directory is CWD. Returns (VALUES EXIT-CODE ENVELOPE), ENVELOPE parsed from
@@ -16,6 +16,7 @@ whichever stream the command wrote."
     (aitools.process.presentation:register-process-commands
      registry
      (aitools.process.composition::make-process-dependencies :state-directory-function (and state-directory (lambda () state-directory))
+      :jobs-state-path jobs-state-path
       :workspace-host (and cwd (aitools.workspace.infrastructure:make-host-workspace-boundaries :current-directory (lambda () (string-right-trim "/" (namestring cwd)))))))
     (let* ((app (cl-cli:make-app :name "aitools" :commands (aitools/cli:finalize-app-commands registry)))
            (stdout (make-string-output-stream))

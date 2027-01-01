@@ -8,17 +8,6 @@
                ("reading ~A" path)
                (open path))))))
       (expect (first expansion) :to-be (quote handler-case))))
-  (it "rejects an invalid process group identifier before probing"
-    (let ((probed nil))
-      (cl-weave:with-mocked-functions
-          (((symbol-function
-             (quote aitools.process.infrastructure::%kill-probe-p))
-            (lambda (pid)
-              (declare (ignore pid))
-              (setf probed t))))
-        (expect (aitools.process.infrastructure::%group-alive-p "invalid")
-                :to-be nil)
-        (expect probed :to-be nil))))
   (it "fails closed when the current process identity has no argv"
     (let* ((uid (sb-posix:getuid))
            (pid (1+ (sb-posix:getpid)))
@@ -46,88 +35,6 @@
         (expect (aitools.process.infrastructure::%safe-target-p expected)
                 :to-be nil)
         (expect ancestor-checked :to-be nil)))))
-
-(describe "aitools process infrastructure file boundary"
-  (it "reads octets and maps a missing input file to a port error"
-    (aitools.test.support:call-with-temporary-directory
-     (lambda (directory)
-       (let ((path (merge-pathnames "input.bin" directory))
-             (missing (merge-pathnames "missing.bin" directory)))
-         (with-open-file (stream path :direction :output
-                                      :element-type '(unsigned-byte 8))
-           (write-sequence #(65 0 255) stream))
-         (expect (coerce (aitools.process.infrastructure::%read-octets path 1 9) 'list)
-                 :to-equal '(0 255))
-         (expect (aitools.process.infrastructure::%open-input-file
-                  missing :if-does-not-exist nil)
-                 :to-be nil)
-         (signals aitools.process.application:process-port-error
-           (aitools.process.infrastructure::%read-octets missing 0 1)))))))
-
-(describe "aitools process supervisor tracking"
-  (it "remembers and reaps an exited launched supervisor"
-    (let ((pid (gensym "SUPERVISOR-"))
-          (handle (gensym "HANDLE-"))
-          (waited nil))
-      (unwind-protect
-           (progn
-             (cl-weave:with-mocked-functions
-                 (((symbol-function 'process-kit:process-id)
-                   (lambda (process) (declare (ignore process)) pid))
-                  ((symbol-function 'process-kit:process-try-wait)
-                   (lambda (process)
-                     (setf waited (eq process handle)))))
-               (aitools.process.infrastructure::%remember-supervisor handle)
-               (expect (gethash pid aitools.process.infrastructure::*launched-supervisors*)
-                       :to-be handle)
-               (aitools.process.infrastructure::%reap-launched-supervisor pid)
-               (expect waited :to-be t)
-               (expect (gethash pid aitools.process.infrastructure::*launched-supervisors*)
-                       :to-be nil)))
-        (remhash pid aitools.process.infrastructure::*launched-supervisors*)))))
-
-(describe "aitools process group signal probes"
-  (it "reports a live group while its leader remains in the session"
-  (let ((pid 812345) (session-probed nil))
-    (cl-weave:with-mocked-functions
-        (((symbol-function 'aitools.process.infrastructure::%kill-probe-p)
-          (lambda (target) (declare (ignore target)) t))
-         ((symbol-function 'aitools.process.infrastructure::%session-leader-p)
-          (lambda (target)
-            (declare (ignore target))
-            (setf session-probed t)
-            t)))
-      (expect (aitools.process.infrastructure::%group-alive-p pid) :to-be t)
-      (expect session-probed :to-be t))))
-  (it "treats a missing leader as stopped" (let ((pid 812346) (session-probed nil)) (cl-weave:with-mocked-functions (((symbol-function (quote aitools.process.infrastructure::%kill-probe-p)) (lambda (target) (= target (- pid)))) ((symbol-function (quote aitools.process.infrastructure::%session-leader-p)) (lambda (target) (declare (ignore target)) (setf session-probed t) nil))) (expect (aitools.process.infrastructure::%group-alive-p pid) :to-be nil) (expect session-probed :to-be nil))))
-  (it "reports a vanished group when its group probe returns ESRCH"
-  (let ((pid 812347) (session-probed nil))
-    (cl-weave:with-mocked-functions
-        (((symbol-function 'aitools.process.infrastructure::%kill-probe-p)
-          (lambda (target) (plusp target)))
-         ((symbol-function 'aitools.process.infrastructure::%session-leader-p)
-          (lambda (target)
-            (declare (ignore target))
-            (setf session-probed t)
-            t)))
-      (expect (aitools.process.infrastructure::%group-alive-p pid) :to-be nil)
-      (expect session-probed :to-be nil))))
-  (it "handles successful and failed host probes"
-  (let ((pid (sb-posix:getpid)))
-    (expect (aitools.process.infrastructure::%kill-probe-p pid) :to-be t)
-    (expect (aitools.process.infrastructure::%kill-probe-p 2147483647) :to-be nil)
-    (expect (aitools.process.infrastructure::%session-leader-p pid)
-            :to-be (= (sb-posix:getsid pid) pid))
-    (expect (aitools.process.infrastructure::%session-leader-p -1) :to-be nil)))
-  (it "treats ESRCH as a vanished group and wraps other signal failures"
-  (let ((pgid (sb-posix:getpgid 0)))
-    (cl-weave:with-mocked-functions
-        (((symbol-function 'aitools.process.infrastructure::%group-alive-p)
-          (lambda (pid) (declare (ignore pid)) t)))
-      (expect (aitools.process.infrastructure::%signal-group 2147483647 15)
-              :to-be nil)
-      (signals aitools.process.application:process-port-error
-        (aitools.process.infrastructure::%signal-group pgid 99999))))))
 
 #+linux
 (progn

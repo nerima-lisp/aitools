@@ -1,5 +1,5 @@
 ;;;;
-;;;; `bg logs`: the caller, not aitools, holds the read position (a
+;;;; `jobs logs`: the caller holds the read position (a
 ;;;; server-side cursor loses data across agents and context resets), so
 ;;;; every slice reports `next_offset`, the byte position the next `--from`
 ;;;; should start at.

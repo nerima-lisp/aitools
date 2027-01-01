@@ -1,0 +1,37 @@
+(in-package #:aitools.process.integration-test)
+
+(describe "jobs management errors and completed logs (integration)"
+  (it "normalizes terminal escapes, preserves them on request and finds lines after exit"
+    (aitools.test.support:call-with-temporary-directory
+     (lambda (directory)
+       (let ((log (merge-pathnames "source.log" directory))
+             (colored (format nil "~C[31mred~C[0m" #\Escape #\Escape)))
+         (with-open-file (output log :direction :output)
+           (write-line colored output))
+         (call-with-completed-job-log
+          log (lambda (id state)
+                (dolist (options (list nil '("--no-strip-ansi")))
+                  (multiple-value-bind (code envelope)
+                      (invoke (list* "jobs" "logs" id options) :jobs-state-path state)
+                    (expect code :to-be 0)
+                    (expect (lines envelope "lines") :to-equal (list (if options colored "red")))))
+                (multiple-value-bind (code envelope)
+                    (invoke (list "jobs" "wait" id "--pattern" "^red$") :jobs-state-path state)
+                  (expect code :to-be 0)
+                  (expect (value envelope "line") :to-equal "red"))
+                (multiple-value-bind (code envelope)
+                    (invoke (list "jobs" "cancel" id) :jobs-state-path state)
+                  (expect code :to-be 0)
+                  (expect (value envelope "changed") :to-be json-kit:+json-false+))
+                (dolist (case (list (list "input.not-found" "jobs" "wait" id "--pattern" "^missing$")
+                                    (list "input.syntax-error" "jobs" "logs" id "--grep" "(")
+                                    (list "argument.invalid" "jobs" "logs" id "--from" "10000")
+                                    (list "argument.invalid" "jobs" "cancel" id "--grace" "soon")
+                                    '("argument.invalid" "jobs" "logs" "../job-1")
+                                    '("argument.invalid" "jobs" "cancel" "1")
+                                    '("input.not-found" "jobs" "cancel" "job-2")))
+                  (destructuring-bind (expected &rest argv) case
+                    (multiple-value-bind (code envelope) (invoke argv :jobs-state-path state)
+                      (expect code :not :to-be 0)
+                      (expect (value envelope "error" "code") :to-equal expected))))))))
+     :prefix "aitools-jobs-query")))

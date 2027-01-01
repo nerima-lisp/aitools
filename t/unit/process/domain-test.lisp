@@ -176,42 +176,6 @@
         (expect (typep condition 'aitools.process.domain:invalid-line-pattern) :to-be t)
         (expect (integerp (search "limit" (princ-to-string condition))) :to-be t)))))
 
-(describe "aitools.process.domain bg ids"
-  (it-each (("bg-1") ("bg-42") ("bg-123456789"))
-      "accepts ~S"
-      (id)
-    (expect (aitools.process.domain:bg-id-p id) :to-be t))
-  (it-property "background record filenames round-trip canonical generated ids"
-               ((number (gen-integer :min 1 :max 999999999)))
-               (let ((id (format nil "bg-~D" number)))
-                 (expect (aitools.process.domain:bg-id-p id) :to-be t)
-                 (expect (aitools.process.domain:bg-id-number id) :to-be number)
-                 (expect
-                  (aitools.process.domain:bg-record-id-from-file-name
-                   (aitools.process.domain:bg-record-file-name id))
-                  :to-equal id)))
-
-  (it-each (("bg-0") ("bg-01") ("bg-") ("bg-1/../x") ("../bg-1") ("bg-1.json")
-            ("BG-1") ("bg-１") ("bg-1234567890") (""))
-      "rejects ~S"
-      (id)
-    (expect (aitools.process.domain:bg-id-p id) :to-be nil))
-
-  (it "allocates the id after the highest one in use, ignoring other files"
-    (expect (aitools.process.domain:next-bg-id '("bg-2" "bg-10" "notes")) :to-equal "bg-11")
-    (expect (aitools.process.domain:next-bg-id '()) :to-equal "bg-1"))
-
-  (it "reads ids from any of a process's files but records only from .json"
-    (expect (aitools.process.domain:bg-file-id "bg-3.log") :to-equal "bg-3")
-    (expect (aitools.process.domain:bg-record-id-from-file-name "bg-3.log") :to-be nil)
-    (expect (aitools.process.domain:bg-record-id-from-file-name "bg-3.json") :to-equal "bg-3")
-    (expect (aitools.process.domain:bg-file-id ".bg-3.tmp-1") :to-be nil))
-
-  (it-each (("x") (".json") ("bg-01.log") ("bg-1.txt") ("bg-1.json.bak"))
-      "reads no id from the file name ~S"
-      (file-name)
-    (expect (aitools.process.domain:bg-file-id file-name) :to-be nil)))
-
 (describe "aitools.process.domain wait-condition boundaries"
   (it "accepts inclusive port endpoints and a zero duration"
     (dolist (port (list 1 65535))
@@ -243,7 +207,7 @@
     (signals type-error
       (apply (function aitools.process.domain::make-output-report) arguments)))
   (it-each (((:kind :unknown)) ((:path 1)) ((:pattern 1)) ((:port 0))
-            ((:port 65536)) ((:bg-id 1)) ((:duration-text 1)) ((:duration-ms -1)))
+            ((:port 65536)) ((:duration-text 1)) ((:duration-ms -1)))
       "rejects invalid wait-condition fields ~S"
       (arguments)
     (signals type-error

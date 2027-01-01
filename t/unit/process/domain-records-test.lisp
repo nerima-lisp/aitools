@@ -3,65 +3,6 @@
 ;;;; and run-result fields.
 (in-package #:aitools.process.test)
 
-(defun sample-record (&key (id "bg-1") stop-signal)
-  (aitools.process.domain:make-bg-record :id id :name "web" :argv '("sleep" "60") :pid 4242
-                                         :started "2026-09-26T00:00:00Z" :stop-signal stop-signal))
-
-(defun record-rejected-p (text id) (let ((document (ignore-errors (json-kit:parse text)))) (when (hash-table-p document) (setf (gethash "start_time" document) 10 text (json-kit:stringify document))) (handler-case (progn (aitools.process.domain:parse-bg-record text id) nil) (aitools.process.domain:invalid-bg-record () t))))
-
-(describe "aitools.process.domain bg records"
-  (it "round-trips through its JSON form"
-    (let ((parsed (aitools.process.domain:parse-bg-record
-                   (aitools.process.domain:serialize-bg-record (sample-record :stop-signal 9)) "bg-1")))
-      (expect (aitools.process.domain:bg-record-argv parsed) :to-equal '("sleep" "60"))
-      (expect (aitools.process.domain:bg-record-pid parsed) :to-be 4242)
-      (expect (aitools.process.domain:bg-record-name parsed) :to-equal "web")
-      (expect (aitools.process.domain:bg-record-stop-signal parsed) :to-be 9)))
-
-  (it "rejects a record read under another id"
-    (expect (record-rejected-p (aitools.process.domain:serialize-bg-record (sample-record)) "bg-2") :to-be t))
-
-  (it-each (("not JSON" "not json")
-            ("a non-object" "[]")
-            ("a missing key" "{\"id\":\"bg-1\",\"name\":null,\"argv\":[\"a\"],\"pid\":10,\"started\":\"x\"}")
-            ("an unknown key" "{\"id\":\"bg-1\",\"name\":null,\"argv\":[\"a\"],\"pid\":10,\"started\":\"x\",\"stop_signal\":null,\"cmd\":\"rm\"}")
-            ("an empty argv" "{\"id\":\"bg-1\",\"name\":null,\"argv\":[],\"pid\":10,\"started\":\"x\",\"stop_signal\":null}")
-            ("pid 1" "{\"id\":\"bg-1\",\"name\":null,\"argv\":[\"a\"],\"pid\":1,\"started\":\"x\",\"stop_signal\":null}")
-            ("a negative pid" "{\"id\":\"bg-1\",\"name\":null,\"argv\":[\"a\"],\"pid\":-5,\"started\":\"x\",\"stop_signal\":null}")
-            ("a string pid" "{\"id\":\"bg-1\",\"name\":null,\"argv\":[\"a\"],\"pid\":\"10\",\"started\":\"x\",\"stop_signal\":null}")
-            ("a numeric id" "{\"id\":1,\"name\":null,\"argv\":[\"a\"],\"pid\":10,\"started\":\"x\",\"stop_signal\":null}")
-            ("a numeric name" "{\"id\":\"bg-1\",\"name\":5,\"argv\":[\"a\"],\"pid\":10,\"started\":\"x\",\"stop_signal\":null}")
-            ("a non-string argv entry" "{\"id\":\"bg-1\",\"name\":null,\"argv\":[\"a\",1],\"pid\":10,\"started\":\"x\",\"stop_signal\":null}")
-            ("a numeric start time" "{\"id\":\"bg-1\",\"name\":null,\"argv\":[\"a\"],\"pid\":10,\"started\":5,\"stop_signal\":null}")
-            ("stop_signal 0" "{\"id\":\"bg-1\",\"name\":null,\"argv\":[\"a\"],\"pid\":10,\"started\":\"x\",\"stop_signal\":0}")
-            ("stop_signal 65" "{\"id\":\"bg-1\",\"name\":null,\"argv\":[\"a\"],\"pid\":10,\"started\":\"x\",\"stop_signal\":65}")
-            ("a string stop_signal" "{\"id\":\"bg-1\",\"name\":null,\"argv\":[\"a\"],\"pid\":10,\"started\":\"x\",\"stop_signal\":\"9\"}"))
-      "rejects a record with ~A"
-      (description text)
-    (declare (ignore description))
-    (expect (record-rejected-p text "bg-1") :to-be t))
-
-  (it "says which field it rejected when reported" (let ((condition (nth-value 1 (ignore-errors (aitools.process.domain:parse-bg-record "{\"id\":\"bg-1\",\"name\":null,\"argv\":[\"a\"],\"pid\":1,\"started\":\"x\",\"start_time\":10,\"stop_signal\":null}" "bg-1"))))) (expect (typep condition (quote aitools.process.domain:invalid-bg-record)) :to-be t) (expect (princ-to-string condition) :to-equal "bg record bg-1 has an invalid pid")))
-
-  (it "reads a null name and stop_signal as absent" (let ((parsed (aitools.process.domain:parse-bg-record "{\"id\":\"bg-1\",\"name\":null,\"argv\":[\"a\"],\"pid\":10,\"started\":\"x\",\"start_time\":10,\"stop_signal\":null}" "bg-1"))) (expect (aitools.process.domain:bg-record-name parsed) :to-be nil) (expect (aitools.process.domain:bg-record-stop-signal parsed) :to-be nil)))
-
-  (it "reads a shell exit status, mapping 128+N to signal N"
-    (expect (multiple-value-list (aitools.process.domain:parse-exit-status (format nil "0~%"))) :to-equal '(0 nil))
-    (expect (multiple-value-list (aitools.process.domain:parse-exit-status "3")) :to-equal '(3 nil))
-    (expect (multiple-value-list (aitools.process.domain:parse-exit-status "143")) :to-equal '(nil 15))
-    (expect (multiple-value-list (aitools.process.domain:parse-exit-status "")) :to-equal '(nil nil))
-    (expect (multiple-value-list (aitools.process.domain:parse-exit-status "abc")) :to-equal '(nil nil)))
-
-  (it "formats start times as UTC RFC 3339"
-    (expect (aitools.process.domain:format-utc-timestamp (encode-universal-time 5 4 3 2 1 2026 0))
-            :to-equal "2026-01-02T03:04:05Z"))
-
-  (it "validates --name labels"
-    (expect (aitools.process.domain:bg-name-valid-p "web server") :to-be t)
-    (expect (aitools.process.domain:bg-name-valid-p "") :to-be nil)
-    (expect (aitools.process.domain:bg-name-valid-p (format nil "a~%b")) :to-be nil)
-    (expect (aitools.process.domain:bg-name-valid-p (make-string 65 :initial-element #\a)) :to-be nil)))
-
 (defun slice (text base &rest options)
   (apply #'aitools.process.domain:slice-log (string-bytes text) base
          (append options (list :strip-p t))))
@@ -110,8 +51,6 @@
 (describe "aitools.process.domain wait conditions"
   (it-each (((:file "a.log" :pattern "ready") :file-pattern)
             ((:port 8080) :port)
-            ((:bg "bg-1" :pattern "up") :bg-pattern)
-            ((:bg "bg-1" :exit t) :bg-exit)
             ((:duration-text "2s" :duration-ms 2000) :duration))
       "accepts ~S as ~S"
       (arguments kind)
@@ -122,9 +61,6 @@
             ((:file "a" :pattern "x" :port 80))
             ((:file "a"))
             ((:pattern "x"))
-            ((:bg "bg-1"))
-            ((:bg "bg-1" :pattern "x" :exit t))
-            ((:port 80 :exit t))
             ((:port 80 :pattern "x")))
       "rejects ~S"
       (arguments)
@@ -134,16 +70,15 @@
 
   (it "renders a condition back into its flags"
     (expect (aitools.process.domain:wait-condition-arguments
-             (aitools.process.domain:make-wait-condition :bg "bg-2" :pattern "a b"))
-            :to-equal '("--bg" "bg-2" "--pattern" "a b")))
+             (aitools.process.domain:make-wait-condition :file "a b" :pattern "a b"))
+            :to-equal '("--file" "a b" "--pattern" "a b")))
 
   (it "names the misplaced --pattern in its rejection"
     (expect (nth-value 1 (aitools.process.domain:make-wait-condition :port 80 :pattern "x"))
-            :to-equal "--pattern only applies to --file or --bg"))
+            :to-equal "--pattern only applies to --file"))
 
   (it-each (((:file "a.log" :pattern "ready") ("--file" "a.log" "--pattern" "ready"))
             ((:port 8080) ("--port" "8080"))
-            ((:bg "bg-1" :exit t) ("--bg" "bg-1" "--exit"))
             ((:duration-text "2s" :duration-ms 2000) ("--duration" "2s")))
       "renders ~S as ~S"
       (arguments flags)
@@ -222,10 +157,3 @@
       (expect (aitools.process.domain:process-outcome-stdout-capped signaled) :to-be t)
       (expect (aitools.process.domain:process-outcome-stdout signaled) :to-equal "out"))))
 
-(describe "aitools.process.domain bg-record slot types"
-  (it-each (((:id 1)) ((:name 1)) ((:argv "sleep"))
-            ((:pid 0)) ((:started 1)) ((:stop-signal 0)))
-      "rejects invalid bg-record fields ~S"
-      (arguments)
-    (signals type-error
-      (apply (function aitools.process.domain:make-bg-record) arguments))))

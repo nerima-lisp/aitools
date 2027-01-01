@@ -37,10 +37,6 @@
             (signals aitools.process.application::process-target-changed
               (aitools.process.infrastructure::%signal-process target 15)))
           (expect called :to-be nil))))
-    (it "rejects invalid group ids before probing or signalling"
-      (expect (aitools.process.infrastructure::%group-alive-p 1) :to-be nil)
-      (expect (aitools.process.infrastructure::%signal-group 1 15) :to-be nil)
-      (expect (aitools.process.infrastructure::%signal-group 0 15) :to-be nil))
     (it "closes a pidfd through the helper outside cleanup"
       (let ((source-fd (sb-posix:open "/dev/null" sb-posix:o-rdonly))
             (fd nil))

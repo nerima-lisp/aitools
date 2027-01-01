@@ -46,37 +46,6 @@
                          t)))
                    (fake-world-scheduled-files world))))
 
-(defun %process-exit (world pid status)
-  (let ((process (gethash pid (fake-world-processes world))))
-    (setf (getf process :alive) nil)
-    (when status
-      (setf (fake-file world (getf process :exit-path)) (format nil "~D~%" status)))
-    (setf (gethash pid (fake-world-processes world)) process)))
-
-(defun %fake-signal (world pid signal)
-  (let ((process (gethash pid (fake-world-processes world))))
-    (when (and process (getf process :alive))
-      (push (cons pid signal) (fake-world-signals world))
-      (cond ((and (= signal 9) (not (eq (getf process :on-kill) :ignore))) (%process-exit world pid nil))
-            ((eq (getf process :on-term) :orphan)
-             (setf (getf process :orphans) t
-                   (gethash pid (fake-world-processes world)) process)
-             (%process-exit world pid 143))
-            ((eq (getf process :on-term) :exit) (%process-exit world pid nil)))
-      t)))
-
-(defun %fake-signal-remaining (world pid signal)
-  "The group's members, with or without its leader. `:orphans` marks members
-that outlived the leader and only SIGKILL removes."
-  (let ((process (gethash pid (fake-world-processes world))))
-    (cond ((getf process :alive) (or (eql signal 0) (%fake-signal world pid signal)))
-          ((getf process :orphans)
-           (unless (eql signal 0)
-             (push (cons pid signal) (fake-world-signals world)))
-           (when (eql signal 9)
-             (setf (getf (gethash pid (fake-world-processes world)) :orphans) nil))
-           t))))
-
 (defun make-test-process-boundaries (&rest capabilities)
   (let ((context (cl-boundary-kit:make-boundary-context)))
     (loop for (key value) on capabilities by #'cddr
@@ -106,72 +75,13 @@ that outlived the leader and only SIGKILL removes."
                            :timed-out t arguments)))
            (:unavailable (values :unavailable "not found" (first argv)))
            (:exists (values :exists)))))
-     :process-bg-directory (lambda () (fake-world-bg-directory world))
-     :process-launch-detached
-     (lambda (argv log-path exit-path)
-       (push (list argv log-path exit-path) (fake-world-launches world))
-       (ecase (fake-world-launch-behavior world)
-         (:unavailable
-          (values :unavailable "no trampoline" "cl-process-kit-spawn"))
-         ((:start :ignore-term :ignore-kill :orphan-on-term)
-          (let ((pid (incf (fake-world-next-pid world))))
-            (setf (gethash pid (fake-world-processes world))
-                  (list :alive t :exit-path (namestring exit-path)
-                        :on-term (case (fake-world-launch-behavior world)
-                                   (:start :exit)
-                                   (:orphan-on-term :orphan)
-                                   (t :ignore))
-                        :on-kill (if (eq (fake-world-launch-behavior world) :ignore-kill)
-                                     :ignore :exit)))
-            (values :started pid)))))
-     :process-list-directory
-     (lambda (directory)
-       (loop for path being the hash-keys of (fake-world-files world)
-             when (string= (namestring directory) (directory-namestring path))
-             collect (file-namestring path)))
      :process-read-file-text
      (lambda (path)
        (push (namestring path) (fake-world-reads world))
        (fake-file world path))
-     :process-read-file-octets
-     (lambda (path start end)
-       (push (namestring path) (fake-world-reads world))
-       (subseq (string-bytes (or (fake-file world path) "")) start end))
-     :process-file-size
-     (lambda (path)
-       (let ((text (fake-file world path)))
-         (and text (length (string-bytes text)))))
-     :process-create-file-exclusive
-     (lambda (path text)
-       (unless (or (fake-world-create-fails world) (fake-file world path))
-         (setf (fake-file world path) text)
-         t))
-     :process-replace-file
-     (lambda (path text)
-       (when (fake-world-replace-fails world)
-         (error 'aitools.process.application:process-port-error
-                :message (format nil "writing ~A failed: No space left on device" path)))
-       (setf (fake-file world path) text))
-     :process-remove-file
-     (lambda (path)
-       (remhash (namestring path) (fake-world-files world)))
-     :process-group-alive-p
-     (lambda (pid)
-       (let ((status (getf (gethash pid (fake-world-processes world)) :exit-on-probe)))
-         ;; The supervisor writes its exit file just as the probe finds the group gone.
-         (when status
-           (%process-exit world pid status)))
-       (getf (gethash pid (fake-world-processes world)) :alive))
-     :process-signal-group (lambda (pid signal) (%fake-signal world pid signal))
-     :process-signal-remaining-group
-     (lambda (pid signal) (%fake-signal-remaining world pid signal))
      :process-list-pids #'missing-capability
-     :process-process-info
-     (lambda (pid)
-       (when (getf (gethash pid (fake-world-processes world)) :alive)
-         (aitools.process.domain:make-process-identity
-          :pid pid :ppid 1 :pgid pid :uid 1 :ruid 1 :start (getf (gethash pid (fake-world-processes world)) :start pid) :command-line "fixture")))
-     :process-safe-target-p (lambda (identity) (not (null identity)))
+     :process-process-info #'missing-capability
+     :process-safe-target-p #'missing-capability
      :process-signal-process #'missing-capability
      :process-tcp-connectable-p
      (lambda (port) (member port (fake-world-open-ports world)))

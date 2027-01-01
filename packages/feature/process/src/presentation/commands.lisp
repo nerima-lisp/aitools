@@ -78,8 +78,6 @@
                   (make-option :name "pattern" :kind :value :value-name "RE" :description "Line pattern.")
                   (make-option :name "port" :kind :value :type :integer :min 1 :max 65535
                                :description "TCP port on the loopback.")
-                  (make-option :name "bg" :kind :value :value-name "ID" :description "bg ID.")
-                  (make-option :name "exit" :kind :flag :description "With --bg: wait for it to end.")
                   (make-option :name "duration" :kind :value :value-name "DURATION" :description "Wait this long.")
                   (make-option :name "timeout" :kind :value :value-name "DURATION" :default "60s"
                                :description "Give up after this long."))
@@ -89,62 +87,8 @@
                           :file (option-value invocation :file)
                           :pattern (option-value invocation :pattern)
                           :port (option-value invocation :port)
-                          :bg (option-value invocation :bg)
-                          :exit (and (option-value invocation :exit) t)
                           :duration (option-value invocation :duration)
-                          :timeout (option-value invocation :timeout)
-                          :root (option-value invocation :root))))))
-
-(defun %bg-start-command (boundaries)
-  (make-command
-   :name "start" :description (%summary "bg.start")
-   :positionals (list (%argv-positional))
-   :options (list (make-option :name "name" :kind :value :value-name "LABEL" :description "Label for bg status."))
-   :handler (lambda (invocation)
-              (aitools.protocol.application:run-command-flow #'aitools.process.application:bg-start/k boundaries
-                         (positional-value invocation :argv)
-                         (option-value invocation :name)
-                         :root (option-value invocation :root)))))
-
-(defun %bg-logs-command (boundaries)
-  (make-command
-   :name "logs" :description (%summary "bg.logs")
-   :positionals (list (%id-positional t))
-   :options (list (make-option :name "tail" :kind :value :type :integer :min 1 :default 100
-                               :description "Lines returned.")
-                  (make-option :name "from" :kind :value :type :integer :min 0
-                               :description "Byte offset to read from.")
-                  (%grep-option)
-                  (%strip-ansi-option))
-   :handler (lambda (invocation)
-              (aitools.protocol.application:run-command-flow #'aitools.process.application:bg-logs/k boundaries
-                         (positional-value invocation :id)
-                         :tail (option-value invocation :tail)
-                         :from (option-value invocation :from)
-                         :grep (option-value invocation :grep)
-                         :strip-ansi (and (option-value invocation :strip-ansi) t)
-                         :root (option-value invocation :root)))))
-
-(defun %bg-status-command (boundaries)
-  (make-command
-   :name "status" :description (%summary "bg.status")
-   :positionals (list (%id-positional nil))
-   :handler (lambda (invocation)
-              (aitools.protocol.application:run-command-flow #'aitools.process.application:bg-status/k boundaries
-                         (positional-value invocation :id)
-                         :root (option-value invocation :root)))))
-
-(defun %bg-stop-command (boundaries)
-  (make-command
-   :name "stop" :description (%summary "bg.stop")
-   :positionals (list (%id-positional t))
-   :options (list (make-option :name "grace" :kind :value :value-name "DURATION" :default "5s"
-                               :description "Time between SIGTERM and SIGKILL."))
-   :handler (lambda (invocation)
-              (aitools.protocol.application:run-command-flow #'aitools.process.application:bg-stop/k boundaries
-                         (positional-value invocation :id)
-                         :grace (option-value invocation :grace)
-                         :root (option-value invocation :root)))))
+                          :timeout (option-value invocation :timeout))))))
 
 (defun %signal-command (boundaries)
   (make-command
@@ -174,11 +118,12 @@
                          :grace (option-value invocation :grace)))))
 
 (defun register-process-commands (registry boundaries)
-  "Register `run`, `wait`, and `bg start|logs|status|stop` on REGISTRY, each
+  "Register `run`, `wait`, `signal`, and the `jobs` group on REGISTRY, each
 handler running against the process boundary context."
   (aitools.protocol.application:register-command-declarations
    registry
-   (list
+   (append
+    (list
     (aitools.protocol.application:define-command
      "run"
      (:command-builder #'%run-command
@@ -190,25 +135,10 @@ handler running against the process boundary context."
     (aitools.protocol.application:define-command
      "signal"
      (:command-builder #'%signal-command
-      :schema (%schema "signal")))
-    (aitools.protocol.application:define-command
-     "bg.start"
-     (:group "bg"
-      :command-builder #'%bg-start-command
-      :schema (%schema "bg.start")))
-    (aitools.protocol.application:define-command
-     "bg.logs"
-     (:group "bg"
-      :command-builder #'%bg-logs-command
-      :schema (%schema "bg.logs")))
-    (aitools.protocol.application:define-command
-     "bg.status"
-     (:group "bg"
-      :command-builder #'%bg-status-command
-      :schema (%schema "bg.status")))
-    (aitools.protocol.application:define-command
-     "bg.stop"
-     (:group "bg"
-      :command-builder #'%bg-stop-command
-      :schema (%schema "bg.stop"))))
+      :schema (%schema "signal"))))
+    (loop for operation in '(:run :start :status :list :show :logs :wait :cancel)
+          for name = (format nil "jobs.~A" (string-downcase operation))
+          collect (aitools.protocol.application:define-command
+                   name (:group "jobs" :command-builder (%jobs-command-builder operation)
+                         :schema (%schema name)))))
    boundaries))

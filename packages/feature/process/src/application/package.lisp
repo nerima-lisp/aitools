@@ -1,5 +1,5 @@
 ;;;;
-;;;; Use cases for `run`, `wait`, and `bg`. Every side effect uses a process
+;;;; Use cases for `run`, `wait`, `jobs`, and `signal`. Every side effect uses a process
 ;;;; boundary context supplied by the caller (production adapters from the
 ;;;; infrastructure layer, fakes in unit tests); every flow reports through
 ;;;; the command-result contract's on-ok / on-partial / on-error.
@@ -11,6 +11,10 @@
   (:export
    process-port-error
    process-port-error-message
+   #:jobs-busy
+   #:jobs-command/k
+   #:jobs-supervise
+   #:jobs-duration
    #:run-request
    #:make-run-request
    #:run-command/k
@@ -18,8 +22,4 @@
    #:make-wait-request
    #:wait-until/k
    #:wait-command/k
-   #:bg-start/k
-   #:bg-logs/k
-   #:bg-status/k
-   #:bg-stop/k
    #:signal-command/k))

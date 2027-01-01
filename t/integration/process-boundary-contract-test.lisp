@@ -20,18 +20,13 @@
           (it "registers every required application capability in composition"
               (let* ((keys
                       (append
-                       '(:process-run-program :process-bg-directory
-                                              :process-launch-detached
-                                              :process-list-directory
-                                              :process-read-file-text
-                                              :process-read-file-octets
-                                              :process-file-size
-                                              :process-create-file-exclusive
-                                              :process-replace-file
-                                              :process-remove-file
-                                              :process-group-alive-p)
-                       '(:process-signal-group :process-signal-remaining-group
-                                               :process-list-pids
+                       '(:process-run-program :jobs-with-state
+                                              :jobs-prepare-background
+                                              :jobs-start-background
+                                              :jobs-stop-child-group
+                                              :jobs-launch-supervisor
+                                              :process-read-file-text)
+                       '(:process-list-pids
                                                :process-process-info
                                                :process-safe-target-p
                                                :process-signal-process
@@ -57,5 +52,5 @@
                              (t (expect (functionp capability) :to-be t)))
                            key))
                        keys)))
-                (expect (length keys) :to-be 22)
+                (expect (length keys) :to-be 16)
                 (expect provided :to-equal keys))))

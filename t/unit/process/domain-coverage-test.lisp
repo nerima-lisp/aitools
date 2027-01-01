@@ -1,11 +1,5 @@
 (in-package #:aitools.process.test)
 (describe "process coverage of inline domain predicates"
-  (it "executes the ASCII digit predicate directly"
-    (let ((digit-p (symbol-function (quote aitools.process.domain::%ascii-digit-p))))
-      (expect (funcall digit-p #\0) :to-be t)
-      (expect (funcall digit-p #\9) :to-be t)
-      (expect (funcall digit-p #\/) :to-be nil)
-      (expect (funcall digit-p #\:) :to-be nil)))
   (it "executes terminal byte range checks directly"
     (let ((code-in-p (symbol-function (quote aitools.process.domain::%code-in-p))))
       (expect (funcall code-in-p #\0 #x30 #x3f) :to-be t)
@@ -14,12 +8,6 @@
       (expect (funcall code-in-p #\@ #x30 #x3f) :to-be nil))))
 
 (describe "aitools.process.domain constructor defaults"
-  (it "leaves optional bg-record fields absent when omitted"
-    (let ((record (aitools.process.domain:make-bg-record
-                   :id "bg-10" :argv '("sleep") :pid 4242 :started "now")))
-      (expect (aitools.process.domain:bg-record-name record) :to-be nil)
-      (expect (aitools.process.domain:bg-record-stop-signal record) :to-be nil)))
-
   (it "uses the documented log-slice defaults"
     (let ((slice (aitools.process.domain::make-log-slice)))
       (expect (aitools.process.domain:log-slice-lines slice) :to-be nil)
@@ -54,16 +42,17 @@
       (expect (aitools.process.domain:wait-condition-kind condition) :to-be :port)
       (expect (aitools.process.domain:wait-condition-path condition) :to-be nil)
       (expect (aitools.process.domain:wait-condition-pattern condition) :to-be nil)
-      (expect (aitools.process.domain:wait-condition-bg-id condition) :to-be nil)
       (expect (aitools.process.domain:wait-condition-duration-text condition) :to-be nil)
       (expect (aitools.process.domain:wait-condition-duration-ms condition) :to-be nil))))
 
 (describe "aitools.process.domain ASCII digits and signals"
-  (it "accepts ASCII digit endpoints and rejects adjacent punctuation in bg IDs"
-    (dolist (id '("bg-9" "bg-10"))
-      (expect (aitools.process.domain:bg-id-p id) :to-be t))
-    (dolist (id '("bg-/1" "bg-:1"))
-      (expect (aitools.process.domain:bg-id-p id) :to-be nil)))
+  (it "round-trips positive job IDs and rejects noncanonical spellings"
+    (dolist (number '(1 9 10 123456789 12345678901234567890))
+      (expect (aitools.process.domain:job-id-number (aitools.process.domain:make-job-id number))
+              :to-be number))
+    (dolist (id '("job-0" "job-01" "job-9/../x" "../job-1" "job-1.json" "JOB-1"
+                  "job-１" "job-1/" "job-1:" "job-"))
+      (expect (aitools.process.domain:job-id-number id) :to-be nil)))
 
   (it "normalizes signal names and rejects unsupported input"
     (expect (aitools.process.domain:signal-number "term") :to-be 15)

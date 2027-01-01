@@ -18,7 +18,7 @@
         (expect code :to-be 1)
         (expect (repair-commands envelope)
                 :to-equal
-                (list "aitools bg status" "aitools tx status")))
+                (list "aitools jobs status" "aitools tx status")))
       (multiple-value-bind (code envelope)
           (run-plain "uuid")
         (expect code :to-be 1)

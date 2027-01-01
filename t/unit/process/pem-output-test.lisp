@@ -37,34 +37,34 @@
               (key-log 9) (aitools.process.domain:compile-line-pattern "REDACTED") nil))
             :to-equal '("[REDACTED_SECRET]" 1))))
 
-(describe "aitools.process.application bg-logs/k of a private key"
+(defun slice-key-log (log &key (from 0) (tail 100) grep tail-mode)
+  (aitools.process.domain:slice-log
+   (sb-ext:string-to-octets log :external-format :utf-8) from
+   :context from :count tail :from-p (not tail-mode) :final-p t :strip-p t
+   :pattern (and grep (aitools.process.domain:compile-line-pattern grep))))
+
+(describe "aitools.process.domain background log slices of a private key"
   (it "masks body lines from every --from offset, though the BEGIN line is before it"
-    (let* ((log (key-log 4))
-           (world (world-with-log log)))
-      (%process-exit world 1001 0)
+    (let ((log (key-log 4)))
       (loop for from from 0 to (search "-----END" log)
-            do (multiple-value-bind (kind fields) (bg-logs world "bg-1" :from from :tail 2)
-                 (declare (ignore kind))
-                 (expect (list from (search "PAYLOAD" (prin1-to-string (field fields "lines"))))
+            do (let ((slice (slice-key-log log :from from :tail 2)))
+                 (expect (list from (search "PAYLOAD" (prin1-to-string (aitools.process.domain:log-slice-lines slice))))
                          :to-equal (list from nil))
                  (when (> from (length "start"))
-                   (expect (field fields "redactions") :to-be 1))))))
+                   (expect (aitools.process.domain:log-slice-redactions slice) :to-be 1))))))
 
   (it "continues at the same offsets as for other lines"
     (let* ((log (key-log 4))
            (from (search "CANARYPAYLOAD0002" log))
-           (world (world-with-log log)))
-      (%process-exit world 1001 0)
-      (multiple-value-bind (kind fields) (bg-logs world "bg-1" :from from :tail 1)
-        (expect kind :to-be :partial)
-        (expect (field fields "next_offset") :to-be (search "CANARYPAYLOAD0003" log)))
-      (multiple-value-bind (kind fields) (bg-logs world "bg-1" :from (- (length log) 3))
-        (expect kind :to-be :ok)
-        (expect (field fields "lines") :to-equal '("ne")))))
+           (first (slice-key-log log :from from :tail 1))
+           (last (slice-key-log log :from (- (length log) 3))))
+      (expect (aitools.process.domain:log-slice-truncated first) :to-be t)
+      (expect (aitools.process.domain:log-slice-next-offset first) :to-be (search "CANARYPAYLOAD0003" log))
+      (expect (aitools.process.domain:log-slice-truncated last) :to-be nil)
+      (expect (aitools.process.domain:log-slice-lines last) :to-equal '("ne"))))
 
   (it "masks body lines under --tail and --grep"
-    (let ((world (world-with-log (key-log 9))))
-      (%process-exit world 1001 0)
-      (expect (field (nth-value 1 (bg-logs world "bg-1" :tail 3)) "lines")
+    (let ((log (key-log 9)))
+      (expect (aitools.process.domain:log-slice-lines (slice-key-log log :from 0 :tail 3 :tail-mode t))
               :to-equal '("[REDACTED_SECRET]" "[REDACTED_SECRET]" "done"))
-      (expect (field (nth-value 1 (bg-logs world "bg-1" :grep "CANARY")) "lines") :to-equal '()))))
+      (expect (aitools.process.domain:log-slice-lines (slice-key-log log :grep "CANARY")) :to-equal '()))))

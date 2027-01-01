@@ -4,4 +4,4 @@
   (:use #:cl)
   (:import-from #:cl-cli #:make-command #:make-option #:make-positional #:option-value #:positional-value)
   (:export
-   #:register-process-commands))
+   #:register-process-commands #:jobs-supervisor-main #:*foreground-job-diagnostics*))

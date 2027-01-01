@@ -1,5 +1,5 @@
 ;;;;
-;;;; `run --grep`, `bg logs --grep`, and `wait --pattern` all match one line
+;;;; `run --grep`, `jobs logs --grep`, and `wait --pattern` all match one line
 ;;;; at a time (without `--multiline` a pattern never spans a
 ;;;; newline), so a compiled pattern is only ever applied to a single line.
 (in-package #:aitools.process.domain)

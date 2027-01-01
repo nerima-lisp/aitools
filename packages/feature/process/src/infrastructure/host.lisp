@@ -12,35 +12,9 @@
 
 ;;; ---------------------------------------------------------------- files
 
-(defun %list-directory (directory)
-  (%process-boundary-io ("listing ~A" directory)
-    ;; DIRECTORY returns NIL for a directory it cannot read, which would make
-    ;; `bg status` report no processes; opening it first surfaces the error.
-    (sb-posix:closedir (sb-posix:opendir (uiop:native-namestring directory)))
-    (mapcar #'file-namestring
-            (remove-if (lambda (path) (null (pathname-name path)))
-                       (directory (merge-pathnames uiop:*wild-file-for-directory* directory)
-                                  :resolve-symlinks nil)))))
-
 (defun %read-input-sequence (sequence stream) (read-sequence sequence stream))
 
 (defun %open-input-file (path &key (if-does-not-exist (values :error))) (let ((fd (handler-case (sb-posix:open (if (pathnamep path) (uiop:native-namestring path) path) (logior sb-posix:o-rdonly sb-posix:o-nonblock)) (sb-posix:syscall-error (condition) (if (and (null if-does-not-exist) (member (sb-posix:syscall-errno condition) (list sb-posix:enoent sb-posix:enotdir))) (return-from %open-input-file nil) (error condition)))))) (handler-case (if (sb-posix:s-isreg (sb-posix:stat-mode (sb-posix:fstat fd))) (sb-sys:make-fd-stream fd :input t :element-type (quote (unsigned-byte 8)) :auto-close t) (error "Input is not a regular file.")) (error (condition) (sb-posix:close fd) (error condition)))))
-
-(defun %read-octets (path start end)
-  (%process-boundary-io ("reading ~A" path)
-    (with-open-stream (in (%open-input-file path))
-      (let* ((end (min end (sb-posix:stat-size (sb-posix:fstat (sb-sys:fd-stream-fd in)))))
-             (octets (make-array (max 0 (- end start)) :element-type '(unsigned-byte 8))))
-        (sb-posix:lseek (sb-sys:fd-stream-fd in) start sb-posix:seek-set)
-        (%read-input-sequence octets in)
-        octets))))
-
-(defun %file-size (path)
-  (%process-boundary-io ("inspecting ~A" path)
-    (let ((stream (%open-input-file path :if-does-not-exist nil)))
-      (when stream
-        (with-open-stream (in stream)
-          (sb-posix:stat-size (sb-posix:fstat (sb-sys:fd-stream-fd in))))))))
 
 (defun %read-file-text (path)
   (%process-boundary-io ("reading ~A" path)
@@ -53,46 +27,10 @@
             (aitools.process.domain:decode-output-octets
              (if (= count (length octets)) octets (subseq octets 0 count)))))))))
 
-(defun %write-text (stream text)
-  (write-sequence (sb-ext:string-to-octets text :external-format :utf-8) stream))
-
-(defun %open-private-output-fd (path extra-flags)
-  "Open PATH for writing as mode 0600 with O_WRONLY|O_NOFOLLOW plus EXTRA-FLAGS
-(O_CREAT, O_EXCL, O_APPEND). O_NOFOLLOW refuses a symlink at PATH, so a bg log
-or record is never written through one. Returns a byte stream owning the fd;
-signals sb-posix:syscall-error on failure."
-  (let ((fd (sb-posix:open (uiop:native-namestring path)
-                           (logior extra-flags sb-posix:o-wronly sb-posix:o-nofollow)
-                           #o600)))
-    (sb-sys:make-fd-stream fd :output t :element-type '(unsigned-byte 8) :name (namestring path))))
-
-(defun call-with-bg-log (path function)
-  "Reopen the bg log at PATH for append and call FUNCTION with the owning byte
-stream, closing the fd on any exit from FUNCTION. PATH was created 0600 when
-the id was reserved; the reopen keeps O_APPEND|O_NOFOLLOW at 0600 so a
-symlink swapped in at the path is refused rather than written through."
-  (let ((log (%open-private-output-fd path (logior sb-posix:o-creat sb-posix:o-append))))
-    (unwind-protect (funcall function log)
-      (close log))))
-
-(defun %create-file-exclusive (path text)
-  "Create PATH as a new 0600 regular file and write TEXT. Returns T, or NIL
-when PATH already exists (a regular file or a symlink alike): O_CREAT|O_EXCL
-makes the check and create one step and refuses a pre-existing symlink."
-  (handler-case
-      (let ((out (%open-private-output-fd path (logior sb-posix:o-creat sb-posix:o-excl))))
-        (unwind-protect (progn (%write-text out text) t)
-          (close out)))
-    (sb-posix:syscall-error (condition)
-      (if (= (sb-posix:syscall-errno condition) sb-posix:eexist)
-          nil
-          (error 'aitools.process.application:process-port-error
-                 :message (format nil "creating ~A failed: ~A" path condition))))))
-
 (defparameter +private-temp-attempts+ 8)
 
 (defun %random-temp-suffix ()
-  "An unpredictable name suffix from /dev/urandom, so a bg record's temp file
+  "An unpredictable name suffix from /dev/urandom, so a jobs state temp file
 cannot be guessed and pre-created; falls back to pid and clock if unreadable."
   (handler-case
       (with-open-file (in "/dev/urandom" :element-type '(unsigned-byte 8))
@@ -101,85 +39,6 @@ cannot be guessed and pre-created; falls back to pid and clock if unreadable."
           (with-output-to-string (out)
             (loop for byte across bytes do (format out "~2,'0X" byte)))))
     (error () (format nil "~36R-~36R" (sb-posix:getpid) (get-internal-real-time)))))
-
-(defun %replace-file (path text)
-  "Write TEXT to a fresh private temp beside PATH and rename it over PATH, so a
-concurrent reader sees the old record or the new one, never a partial one. The
-temp is created O_CREAT|O_EXCL|O_NOFOLLOW 0600 under an unpredictable name, so a
-symlink or a guessed name planted at the temp path is refused, not written."
-  (%process-boundary-io ("writing ~A" path)
-    (loop for attempt from 1
-          for temporary = (make-pathname :name (format nil ".~A.tmp-~A" (pathname-name path)
-                                                       (%random-temp-suffix))
-                                         :defaults path)
-          for out = (handler-case (%open-private-output-fd temporary (logior sb-posix:o-creat sb-posix:o-excl))
-                      (sb-posix:syscall-error (condition)
-                        (if (and (= (sb-posix:syscall-errno condition) sb-posix:eexist)
-                                 (< attempt +private-temp-attempts+))
-                            nil
-                            (error condition))))
-          when out
-            do (unwind-protect (%write-text out text) (close out))
-               (sb-posix:rename (uiop:native-namestring temporary) (uiop:native-namestring path))
-               (return))))
-
-(defun %remove-file (path)
-  (%process-boundary-io ("removing ~A" path)
-    (when (probe-file path)
-      (delete-file path))))
-
-;;; -------------------------------------------------------------- signals
-
-(defvar *launched-supervisors* (make-hash-table)
-  "PID -> process-kit handle of each bg supervisor this process launched and
-has not yet seen terminate. The supervisor is this process's child, so only
-this process can reap it.")
-
-(defvar *launched-supervisors-lock* (cl-concurrent-kit:make-lock :name "aitools bg supervisors"))
-
-(defun %remember-supervisor (handle)
-  (cl-concurrent-kit:with-lock-held (*launched-supervisors-lock*)
-    (setf (gethash (process-kit:process-id handle) *launched-supervisors*) handle)))
-
-(defun %reap-launched-supervisor (pid)
-  "Reap PID if it is a supervisor this process launched and it has exited.
-On Linux kill(2) still reaches a zombie, so an unreaped supervisor keeps its
-group reported alive for as long as this process runs (a `batch` that starts
-and stops a bg process, or a test), and SBCL's asynchronous SIGCHLD reaping
-is not guaranteed to have run by then."
-  (let ((handle (cl-concurrent-kit:with-lock-held (*launched-supervisors-lock*)
-                  (gethash pid *launched-supervisors*))))
-    (when (and handle (process-kit:process-try-wait handle))
-      (cl-concurrent-kit:with-lock-held (*launched-supervisors-lock*)
-        (remhash pid *launched-supervisors*)))))
-
-(defun %kill-probe-p (pid)
-  (handler-case (progn (sb-posix:kill pid 0) t)
-    (sb-posix:syscall-error () nil)))
-(defun %session-leader-p (pid) (handler-case (= (sb-posix:getsid pid) pid) (sb-posix:syscall-error () nil)))
-(defun %group-alive-p (pid) "True only while the group and its session leader are alive; a zombie is not." (when (and (integerp pid) (>= pid 2))
-    (%reap-launched-supervisor pid)
-    (let* ((group-alive (%kill-probe-p (- pid)))
-           (leader-alive (%kill-probe-p pid))
-           (alive (and group-alive
-                       (and leader-alive (%session-leader-p pid) (not (%zombie-p pid))))))
-      ;; Darwin already answers EPERM for a group whose last member is exiting
-      ;; or a zombie, so the supervisor may still be unreaped after a "gone"
-      ;; answer; reap it now if it is already waitable, else on a later probe.
-      (unless alive
-        (%reap-launched-supervisor pid))
-      alive)))
-
-(defun %signal-group (pid signal)
-  (and (integerp pid)
-       (>= pid 2)
-       (%group-alive-p pid)
-       (handler-case (progn (sb-posix:kill (- pid) signal) t)
-         (sb-posix:syscall-error (condition)
-           (if (= (sb-posix:syscall-errno condition) sb-posix:esrch)
-               nil
-               (error 'aitools.process.application:process-port-error
-                      :message (format nil "signalling process group ~D failed: ~A" pid condition)))))))
 
 ;;; -------------------------------------------------------------- sockets
 

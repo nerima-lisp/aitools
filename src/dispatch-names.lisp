@@ -188,7 +188,7 @@ correspondence table."
 (defun %usage-error-command-name (registry command)
   "The dotted dispatch name of the command in scope for a usage error. A
 group subcommand keeps its group (`bg.logs`, not `logs`) so the envelope and
-its `aitools schema bg logs` repair name the command the agent actually
+its `aitools schema jobs logs` repair name the command the agent actually
 invoked. NIL when no command was in scope."
   (when command
     (let ((group (%command-group registry command)))

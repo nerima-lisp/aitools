@@ -18,5 +18,4 @@
                 (expect (wait-for-pid-gone pid) :to-be t)
                 (expect (funcall signal-process target 15) :to-be nil)
                 (expect (pid-alive-p pid) :to-be nil))
-           (kill-group supervisor)
-           (expect (wait-for-group-gone supervisor) :to-be t)))))))
+           (expect (finish-signal-child supervisor) :to-be t)))))))

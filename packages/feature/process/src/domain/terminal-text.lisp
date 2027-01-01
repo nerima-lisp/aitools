@@ -1,5 +1,5 @@
 ;;;;
-;;;; `run` and `bg logs` drop ANSI escape sequences and keep
+;;;; `run` and `jobs logs` drop ANSI escape sequences and keep
 ;;;; only the last redraw of a `\r`-overwritten progress line, unless
 ;;;; `--no-strip-ansi` is given. Both rules work on one already-split line.
 (in-package #:aitools.process.domain)
@@ -84,7 +84,7 @@ remaining CR is discarded."
           (t (values (subseq line (1+ last-cr) trimmed-end) (1+ last-cr))))))
 
 (defun normalize-terminal-line (line strip-p)
-  "LINE as `run`/`bg logs` report it: escape sequences removed and CR
+  "LINE as `run` and `jobs logs` report it: escape sequences removed and CR
 redraws collapsed when STRIP-P, else LINE unchanged."
   (if strip-p
       (multiple-value-bind (plain starts) (strip-ansi-escapes line)

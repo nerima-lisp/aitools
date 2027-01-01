@@ -63,3 +63,10 @@
     (when id
       (list (format nil "AITOOLS_JOB_ID=~A" id)
             (format nil "AITOOLS_JOB_LIFETIME_FD=~D" lifetime))))))
+
+(defun %jobs-verify-spawn-state (environment)
+  (let* ((prefix "AITOOLS_JOBS_TEST_STATE=")
+         (expected (sb-posix:getenv "AITOOLS_JOBS_TEST_STATE"))
+         (entries (remove-if-not (lambda (entry) (%jobs-env-prefix-p prefix entry)) environment)))
+    (unless (equal entries (when expected (list (concatenate 'string prefix expected))))
+      (%jobs-io-error "The jobs child environment contains a different state directory."))))

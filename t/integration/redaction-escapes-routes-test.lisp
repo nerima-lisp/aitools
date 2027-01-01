@@ -39,13 +39,12 @@
     (aitools.test.support:with-workspace (*root* state-home :chdir t)
       (declare (ignore state-home))
       (%boundary-put-files *root* (%escape-lines))
-      (flet ((show (&rest arguments)
-               (multiple-value-bind (code envelope) (%gap-dispatch *root* arguments)
-                 (expect (list arguments code) :to-equal (list arguments 0))
-                 envelope)))
-        (let ((id (%gap-value (show "bg" "start" "--" "cat" "fixture.txt") "id")))
-          (show "wait" "--bg" id "--exit" "--timeout" "30s")
-          (%expect-boundary-route "bg logs" (show "bg" "logs" id "--tail" "200") 0))))))
+      (aitools.process.integration-test::call-with-completed-job-log
+       "fixture.txt" (lambda (id state)
+                       (multiple-value-bind (code envelope)
+                           (aitools.process.integration-test::invoke
+                            (list "jobs" "logs" id "--tail" "200") :jobs-state-path state)
+                         (%expect-boundary-route "jobs logs" envelope code)))))))
 
 (defparameter *residual-prefixes*
   (list (format nil "x~C[32m" #\Escape) "x%0A" "x%0a" "x\\b" "x\\f" "x\\e[m"
@@ -83,7 +82,7 @@
             collect (list index :uuid))))
 
 (describe "process output after a control sequence or a spelled escape"
-  (it-each (("run") ("run-raw") ("bg") ("bg-raw"))
+  (it-each (("run") ("run-raw") ("jobs") ("jobs-unstripped"))
       "masks tokens and preserves hashes and UUIDs in ~A" (route)
     (aitools.test.support:with-workspace (*root* state-home :chdir t)
       (declare (ignore state-home))
@@ -92,13 +91,18 @@
                (multiple-value-bind (code envelope) (%gap-dispatch *root* arguments)
                  (expect (list route code) :to-equal (list route 0))
                  envelope)))
-        (let* ((options (when (search "-raw" route) '("--no-strip-ansi")))
+        (let* ((options (when (member route '("run-raw" "jobs-unstripped") :test #'string=)
+                          '("--no-strip-ansi")))
                (output
                  (if (search "run" route)
                      (apply #'show "run" (append options '("--" "cat" "fixture.txt")))
-                     (let ((id (%gap-value (show "bg" "start" "--" "cat" "fixture.txt") "id")))
-                       (show "wait" "--bg" id "--exit" "--timeout" "30s")
-                       (apply #'show "bg" "logs" id options)))))
+                     (aitools.process.integration-test::call-with-completed-job-log
+                      "fixture.txt" (lambda (id state)
+                                      (multiple-value-bind (code envelope)
+                                          (aitools.process.integration-test::invoke
+                                           (list* "jobs" "logs" id options) :jobs-state-path state)
+                                        (expect code :to-be 0)
+                                        envelope))))))
           (expect (list route (%residual-failures output)) :to-equal (list route nil))))))
   (it "masks a token in both wait pattern routes"
     (aitools.test.support:with-workspace (*root* state-home :chdir t)
@@ -109,9 +113,14 @@
                  (multiple-value-bind (code envelope) (%gap-dispatch *root* arguments)
                    (expect code :to-be 0)
                    envelope)))
-          (let* ((id (%gap-value (show "bg" "start" "--" "cat" "fixture.txt") "id"))
-                 (file (show "wait" "--file" "fixture.txt" "--pattern" "status" "--timeout" "30s"))
-                 (bg (show "wait" "--bg" id "--pattern" "status" "--timeout" "30s")))
-            (dolist (envelope (list file bg))
+          (let* ((file (show "wait" "--file" "fixture.txt" "--pattern" "status" "--timeout" "30s"))
+                 (job (aitools.process.integration-test::call-with-completed-job-log
+                       "fixture.txt" (lambda (id state)
+                                       (multiple-value-bind (code envelope)
+                                           (aitools.process.integration-test::invoke
+                                            (list "jobs" "wait" id "--pattern" "status") :jobs-state-path state)
+                                         (expect code :to-be 0)
+                                         envelope)))))
+            (dolist (envelope (list file job))
               (expect (search token (%gap-value envelope "line")) :to-be nil)
               (expect (search "[REDACTED_SECRET]" (%gap-value envelope "line")) :not :to-be nil))))))))

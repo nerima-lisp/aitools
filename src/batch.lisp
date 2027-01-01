@@ -65,6 +65,9 @@ parse error when the element runs)."
 (defun %element-problem (app argv index atomic)
   "The reason element INDEX (0-based) cannot run inside a batch, or NIL."
   (let ((invocation (%element-invocation app argv)))
+    (when (and invocation (eq (invocation-action invocation) :dispatch)
+               (equal (%full-command-name invocation) "jobs.run"))
+      (return-from %element-problem (format nil "element ~D runs jobs run inside batch" index)))
     (cond ((and invocation (equal (%full-command-name invocation) "batch")) (format nil "element ~D is a batch; batches do not nest" index)) ((and atomic invocation (option-value invocation :tx)) (format nil "element ~D has --tx; batch --atomic runs every element in its own tx" index)) ((and atomic invocation (notany (lambda (option) (member "tx" (cl-cli:option-names option) :test (function string=))) (cl-cli:command-options (invocation-command invocation)))) (format nil "element ~D (~{~A~^ ~}) does not support --tx under batch --atomic" index (mapcar (function command-name) (invocation-command-path invocation)))) ((and invocation (option-value invocation :stdin))
      (format nil "element ~D reads --stdin, which batch has consumed; pass the input inline (--content, --stdin-data)"
              index)))))

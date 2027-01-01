@@ -1,8 +1,7 @@
 ;;;;
 ;;;; Production adapters installed in AITOOLS.PROCESS.APPLICATION boundary contexts:
-;;;; process-kit for `run` and `bg start`, sb-posix for process-group
-;;;; signals, sb-bsd-sockets for `wait --port`, and plain CL file I/O for the
-;;;; `bg/` directory.
+;;;; process-kit for `run` and detached job supervisors, sb-posix for
+;;;; process signals, and sb-bsd-sockets for `wait --port`.
 (in-package #:cl-user)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -12,7 +11,7 @@
 (defpackage #:aitools.process.infrastructure
   (:use #:cl)
   (:export
-   ;; bg-launcher.lisp
-   #:find-spawn-trampoline
+   ;; jobs-launcher.lisp
+   #:find-spawn-trampoline #:jobs-worker-main
    ;; boundaries.lisp
    #:make-production-process-capabilities))

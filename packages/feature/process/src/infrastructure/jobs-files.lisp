@@ -1,0 +1,66 @@
+(in-package #:aitools.process.infrastructure)
+
+(defun %jobs-open-log (path id)
+  (let ((directory (%jobs-open-directory (or path (%jobs-state-directory)))))
+    (unwind-protect
+         (%jobs-open-file directory (concatenate 'string id ".log")
+                          (logior sb-posix:o-wronly sb-posix:o-creat sb-posix:o-excl))
+      (sb-posix:close directory))))
+
+(defun %jobs-read-log (path id function)
+  (%process-boundary-io ("reading a jobs log")
+    (let ((directory (%jobs-open-directory (or path (%jobs-state-directory)))))
+      (unwind-protect
+           (let ((fd (%jobs-open-file directory (concatenate 'string id ".log")
+                                      sb-posix:o-rdonly :missing sb-posix:enoent)))
+             (if fd
+                 (with-open-stream (stream (sb-sys:make-fd-stream
+                                            fd :input t :auto-close t :element-type '(unsigned-byte 8)))
+                   (funcall function (sb-posix:stat-size (sb-posix:fstat fd))
+                            (lambda (start end)
+                              (sb-posix:lseek fd start sb-posix:seek-set)
+                              (let* ((bytes (make-array (- end start) :element-type '(unsigned-byte 8)))
+                                     (count (%read-input-sequence bytes stream)))
+                                (if (= count (length bytes)) bytes (subseq bytes 0 count))))))
+                 (funcall function 0 (lambda (start end)
+                                       (declare (ignore start end))
+                                       (make-array 0 :element-type '(unsigned-byte 8))))))
+        (sb-posix:close directory)))))
+
+(defun %jobs-inherited-token ()
+  (let ((id (sb-posix:getenv "AITOOLS_JOB_ID"))
+        (fd (sb-posix:getenv "AITOOLS_JOB_LIFETIME_FD")))
+    (when (and (aitools.process.domain:job-id-number id)
+               fd (<= 1 (length fd) 10) (every (lambda (char) (char<= #\0 char #\9)) fd))
+      (let ((number (parse-integer fd)))
+        (when (<= 3 number #x7fffffff)
+          (values id number))))))
+
+(defun %jobs-verify-inheritance (path id inherited)
+  (let ((directory (%jobs-open-directory (or path (%jobs-state-directory)))))
+    (unwind-protect
+         (let ((opened (%jobs-open-file directory (concatenate 'string id ".alive")
+                                        sb-posix:o-rdwr :missing sb-posix:enoent)))
+           (when opened
+             (unwind-protect
+                  (handler-case
+                      (let ((reference (sb-posix:fstat opened))
+                            (actual (sb-posix:fstat inherited)))
+                        (and (= (sb-posix:stat-dev actual) (sb-posix:stat-dev reference))
+                             (= (sb-posix:stat-ino actual) (sb-posix:stat-ino reference))
+                             (not (%jobs-try-lock opened))
+                             (%jobs-try-lock inherited)))
+                    (sb-posix:syscall-error () nil))
+               (sb-posix:close opened))))
+      (sb-posix:close directory))))
+
+(defun %jobs-state-boundary (path)
+  (lambda (deadline function)
+    (%call-with-jobs-state
+     (or path (%jobs-state-directory)) deadline
+     (lambda (directory lock)
+       (funcall function
+                (lambda () (%jobs-read-state directory lock))
+                (lambda (lines) (%jobs-write-state directory lock lines))
+                (lambda (id) (%jobs-create-lifetime directory id))
+                (lambda (id) (%jobs-lifetime-ended-p directory id)))))))

@@ -1,7 +1,5 @@
 ;;;;
-;;;; Run-command and bg-start flows use the fake world. Background log, status
-;;;; and stop tests are in t/unit/process/flows-bg-control-test.lisp; wait tests
-;;;; are in t/unit/process/flows-bg-wait-control-test.lisp.
+;;;; Run-command flows use the fake world.
 (in-package #:aitools.process.test)
 
 (defun run-request (&rest arguments &key (argv '("make")) &allow-other-keys)
@@ -108,71 +106,6 @@
       (expect (repair-commands fields) :to-equal '("aitools schema run")))))
 
 ;;; ------------------------------------------------------------------ bg
-
-(defun bg-start (world &optional (argv '("sleep" "60")) name)
-  (run-flow #'aitools.process.application:bg-start/k (make-fake-process-boundaries world) argv name))
-
-(defun bg-path (name)
-  (merge-pathnames name #p"/state/ws/bg/"))
-
-(describe "aitools.process.application bg-start/k"
-  (it "records the process under a fresh id and returns id, pid, and log"
-    (let ((world (make-fake-world)))
-      (multiple-value-bind (kind fields) (bg-start world '("sleep" "60") "web")
-        (expect kind :to-be :ok)
-        (expect (field fields "id") :to-equal "bg-1")
-        (expect (field fields "pid") :to-be 1001)
-        (expect (field fields "log") :to-equal "/state/ws/bg/bg-1.log")
-        (let ((record (aitools.process.domain:parse-bg-record (fake-file world (bg-path "bg-1.json")) "bg-1")))
-          (expect (aitools.process.domain:bg-record-argv record) :to-equal '("sleep" "60"))
-          (expect (aitools.process.domain:bg-record-name record) :to-equal "web")))
-      (expect (field (nth-value 1 (bg-start world)) "id") :to-equal "bg-2")))
-
-  (it "skips an id whose log file already exists"
-    (let ((world (make-fake-world)))
-      (setf (fake-file world (bg-path "bg-1.log")) "")
-      (expect (field (nth-value 1 (bg-start world)) "id") :to-equal "bg-2")))
-
-  (it "fails with environment.unavailable, leaving no files, when the launcher is missing"
-    (let ((world (make-fake-world :launch-behavior :unavailable)))
-      (multiple-value-bind (kind fields) (bg-start world)
-        (expect kind :to-be :error)
-        (expect (field fields :code) :to-equal "environment.unavailable")
-        (expect (repair-commands fields) :to-equal '("aitools sys tools cl-process-kit-spawn"))
-        (expect (hash-table-count (fake-world-files world)) :to-be 0))))
-
-  (it "fails with environment.unavailable when no state directory is wired"
-    (let ((world (make-fake-world :bg-directory nil)))
-      (multiple-value-bind (kind fields) (bg-start world)
-        (expect kind :to-be :error)
-        (expect (field fields :code) :to-equal "environment.unavailable")
-        (expect (fake-world-launches world) :to-equal '()))))
-
-  (it "rejects an empty argv and a control character in --name"
-    (let ((world (make-fake-world)))
-      (expect (field (nth-value 1 (bg-start world '())) :code) :to-equal "argument.invalid")
-      (expect (field (nth-value 1 (bg-start world '("true") (format nil "a~%b"))) :code)
-              :to-equal "argument.invalid")
-      (expect (fake-world-launches world) :to-equal '())))
-
-  (it "fails with environment.busy, launching nothing, when every ID it tries is already taken"
-    (let ((world (make-fake-world :create-fails t)))
-      (multiple-value-bind (kind fields) (bg-start world)
-        (expect kind :to-be :error)
-        (expect (field fields :code) :to-equal "environment.busy")
-        (expect (repair-commands fields) :to-equal '("aitools bg start -- sleep 60")))
-      (expect (fake-world-launches world) :to-equal '())))
-
-  (it "kills a started process whose record cannot be written, so nothing untracked keeps running"
-    (let ((world (make-fake-world :replace-fails t)))
-      (multiple-value-bind (kind fields) (bg-start world)
-        (expect kind :to-be :error)
-        (expect (field fields :code) :to-equal "environment.io")
-        (expect (field fields :message)
-                :to-equal "writing /state/ws/bg/bg-1.json failed: No space left on device; the process was killed because it could not be recorded")
-        (expect (repair-commands fields) :to-equal '("aitools bg status")))
-      (expect (fake-world-signals world) :to-equal '((1001 . 9)))
-      (expect (getf (gethash 1001 (fake-world-processes world)) :alive) :to-be nil))))
 
 (describe "aitools.process.application run-request report policy"
   (it "keeps zero tail and raw terminal text when stripping is disabled"

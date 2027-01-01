@@ -34,12 +34,10 @@
      :error-codes ("argument.invalid" "input.syntax-error" "refusal.outside-workspace" "refusal.exists"
                    "environment.unavailable" "environment.io"))
     (:name "wait"
-     :summary "Block until one condition holds: a file line, an open port, a bg log line, a bg exit, or a duration."
+     :summary "Block until a file line matches, a port opens, or a duration passes."
      :args ((:name "--file" :type "string" :description "File to watch; with --pattern.")
-            (:name "--pattern" :type "regex" :description "Line pattern for --file or --bg.")
+            (:name "--pattern" :type "regex" :description "Line pattern for --file.")
             (:name "--port" :type "integer" :description "TCP port that must accept a connection on 127.0.0.1 or ::1.")
-            (:name "--bg" :type "string" :description "bg ID; with --pattern (log line) or --exit.")
-            (:name "--exit" :type "flag" :description "With --bg: wait for the process to end.")
             (:name "--duration" :type "duration" :description "Wait this long.")
             (:name "--timeout" :type "duration" :default "60s" :description "Give up after this long with environment.timeout."))
      :output-fields ((:name "matched" :description "Always true on success.")
@@ -47,8 +45,6 @@
                      (:name "line" :description "The first matching line (pattern conditions).")
                      (:name "redactions" :description "Secrets masked in line (pattern conditions).")
                      (:name "port" :description "The port that accepted (--port).")
-                     (:name "exit_code" :description "Exit code, or null (--bg --exit).")
-                     (:name "signal" :description "Ending signal, or null (--bg --exit).")
                      (:name "duration_ms" :description "The duration waited (--duration)."))
      :error-codes ("argument.invalid" "input.syntax-error" "input.not-found" "environment.timeout"
                    "environment.unavailable" "environment.io"))
@@ -66,49 +62,93 @@
                      (:name "total" :description "Number of selected processes."))
      :error-codes ("argument.invalid" "input.syntax-error" "selection.count-mismatch"
                    "refusal.target-changed" "environment.io"))
-    (:name "bg.start"
-     :summary "Start a program detached from aitools, logging stdout and stderr to the workspace state directory."
-     :description "The process gets its own session and keeps running after aitools exits. A small sh supervisor records its exit status; argv reaches it only as \"$@\" and is never parsed by a shell."
-     :args ((:name "argv" :kind "positional" :type "string" :required t :description "Program and arguments, after --.")
-            (:name "--name" :type "string" :description "Label shown by bg status (1-64 characters)."))
-     :output-fields ((:name "id" :description "bg ID (bg-<n>) for bg logs/status/stop and wait --bg.")
-                     (:name "name" :description "The --name label, or null.")
-                     (:name "pid" :description "PID of the supervisor, which leads the process's session and process group.")
-                     (:name "log" :description "Absolute path of the combined stdout/stderr log."))
-     :error-codes ("argument.invalid" "environment.unavailable" "environment.busy" "environment.io"))
-    (:name "bg.logs"
-     :summary "Read a bg process's log: the last lines, or the lines from a byte offset."
-     :description "Without --from, the last --tail lines. With --from, up to --tail lines starting at that byte offset; next_offset continues exactly after the last returned line. The read position is kept by the caller only."
-     :args ((:name "id" :kind "positional" :type "string" :required t :description "bg ID.")
-            (:name "--tail" :type "integer" :default 100 :description "Lines returned.")
-            (:name "--from" :type "integer" :description "Byte offset to read from, usually a previous next_offset.")
-            (:name "--grep" :type "regex" :description "Only lines matching this pattern.")
-            (:name "--no-strip-ansi" :type "flag" :description "Keep ANSI escapes and \\r redraws."))
-     :output-fields ((:name "id" :description "bg ID.")
-                     (:name "running" :description "True or false: whether the process is still running. Null when the record has no start time (an earlier aitools wrote it) and its process group is alive, so aitools cannot confirm it.")
-                     (:name "lines" :description "Log lines.")
-                     (:name "truncated" :description "True when lines were left out (status partial, exit 3).")
-                     (:name "next_offset" :description "Byte offset for the next --from.")
-                     (:name "redactions" :description "Secrets masked in lines."))
-     :error-codes ("argument.invalid" "input.syntax-error" "input.not-found" "environment.unavailable" "environment.io"))
-    (:name "bg.status"
-     :summary "List the bg processes aitools started in this workspace, or one of them."
-     :description "A listing with invalid or disappeared records is partial (exit 3); omitted identifies those records without exposing their contents. A specific ID retains input.not-found or environment.io errors."
-     :args ((:name "id" :kind "positional" :type "string" :description "Only this bg ID."))
-     :output-fields ((:name "items" :description "[{id,name,pid,argv,running,exit_code,signal,started}]; running is true, false, or null as in bg logs; started is UTC RFC 3339.")
-                     (:name "total" :description "Number of valid returned items.")
-                     (:name "observed_total" :description "Number of record IDs observed before reading; equals total plus omitted count, not a count of host processes.")
-                     (:name "omitted" :description "[{id,reason}] excluded from a listing; reason is invalid-record or record-unavailable. Empty when complete."))
-     :error-codes ("input.not-found" "environment.unavailable" "environment.io"))
-    (:name "bg.stop"
-     :summary "Stop a bg process: SIGTERM to its process group, SIGKILL if it outlives --grace."
-     :args ((:name "id" :kind "positional" :type "string" :required t :description "bg ID.")
-            (:name "--grace" :type "duration" :default "5s" :description "Time between SIGTERM and SIGKILL."))
-     :output-fields ((:name "id" :description "bg ID.")
-                     (:name "stopped" :description "False when the process had already ended.")
-                     (:name "exit_code" :description "Exit code, or null.")
-                     (:name "signal" :description "Ending signal (15 or 9 when stopped here), or null."))
-     :error-codes ("argument.invalid" "input.not-found" "refusal.target-changed" "environment.unavailable" "environment.io")))
+    (:name "jobs.run"
+     :summary "Run a command with reserved CPUs and raw terminal and stream I/O."
+     :args ((:name "argv" :type "string" :kind "positional" :required t :description "Program and arguments, after --.")
+            (:name "--min-cpu" :type "integer" :description "Minimum CPU allocation.")
+            (:name "--max-cpu" :type "integer" :description "Maximum CPU allocation.")
+            (:name "--name" :type "string" :description "Label of 1 to 64 characters.")
+            (:name "--queue-timeout" :type "duration" :default "30m" :description "Maximum queue time."))
+     :output-fields ()
+     :error-codes ("argument.invalid" "environment.busy" "environment.io"))
+    (:name "jobs.start"
+     :summary "Queue a background command and return its ID before it runs."
+     :args ((:name "argv" :type "string" :kind "positional" :required t :description "Program and arguments, after --.")
+            (:name "--min-cpu" :type "integer" :description "Minimum CPU allocation.")
+            (:name "--max-cpu" :type "integer" :description "Maximum CPU allocation.")
+            (:name "--name" :type "string" :description "Label of 1 to 64 characters.")
+            (:name "--queue-timeout" :type "duration" :default "30m" :description "Maximum queue time."))
+     :output-fields ((:name "id" :description "Registered job identifier.")
+                     (:name "state" :description "Current job state."))
+     :error-codes ("argument.invalid" "environment.busy" "environment.io" "environment.unavailable"))
+    (:name "jobs.status"
+     :summary "Report CPU usage and the head of the shared queue."
+     :args ()
+     :output-fields ((:name "capacity" :description "Online CPU capacity.")
+                     (:name "used" :description "CPUs with unreleased reservations.")
+                     (:name "free" :description "Unreserved CPU capacity.")
+                     (:name "queued" :description "Queued job count.")
+                     (:name "running" :description "Running job count.")
+                     (:name "head_id" :description "Oldest queued job ID, or null.")
+                     (:name "blocked_reason" :description "insufficient_cpu, or null."))
+     :error-codes ("argument.invalid" "environment.busy" "environment.io"))
+    (:name "jobs.list"
+     :summary "List queued and unreleased jobs in registration order."
+     :args ((:name "--all" :type "flag" :description "Include terminal records."))
+     :output-fields ((:name "items" :description "Job records in registration order.")
+                     (:name "omitted" :description "Unreadable records excluded from the listing."))
+     :error-codes ("argument.invalid" "environment.busy" "environment.io"))
+    (:name "jobs.show"
+     :summary "Show a job's position, CPU allocation, timing, and exit status."
+     :args ((:name "id" :type "string" :kind "positional" :required t :description "Registered job identifier."))
+     :output-fields ((:name "id" :description "Registered job identifier.")
+                     (:name "state" :description "Current job state.")
+                     (:name "exit_code" :description "Process exit status, or null.")
+                     (:name "signal" :description "Ending signal, or null.")
+                     (:name "name" :description "Job label, or null.")
+                     (:name "mode" :description "Foreground or background.")
+                     (:name "min_cpu" :description "Requested minimum.")
+                     (:name "max_cpu" :description "Requested maximum.")
+                     (:name "allocated_cpu" :description "Reserved CPUs, or zero when unallocated.")
+                     (:name "queue_position" :description "One-based position, or null.")
+                     (:name "wait_ms" :description "Queue time in milliseconds, or null.")
+                     (:name "run_ms" :description "Execution time in milliseconds, or null."))
+     :error-codes ("argument.invalid" "environment.busy" "environment.io" "input.not-found"))
+    (:name "jobs.logs"
+     :summary "Read a bounded slice of a background job's redacted log."
+     :args ((:name "id" :type "string" :kind "positional" :required t :description "Registered job identifier.")
+            (:name "--tail" :type "integer" :default 100 :description "Maximum lines to return.")
+            (:name "--from" :type "integer" :description "Starting byte offset.")
+            (:name "--grep" :type "regex" :description "Match lines after normalization and redaction.")
+            (:name "--no-strip-ansi" :type "flag" :description "Preserve terminal control sequences."))
+     :output-fields ((:name "id" :description "Registered job identifier.")
+                     (:name "lines" :description "Redacted log lines.")
+                     (:name "next_offset" :description "Byte offset for the next read.")
+                     (:name "redactions" :description "Number of masked secrets.")
+                     (:name "truncated" :description "Whether the log slice was truncated."))
+     :error-codes ("argument.invalid" "environment.busy" "environment.io" "input.not-found" "input.syntax-error"))
+    (:name "jobs.wait"
+     :summary "Wait for job completion or a matching background log line."
+     :args ((:name "id" :type "string" :kind "positional" :required t :description "Registered job identifier.")
+            (:name "--pattern" :type "regex" :description "Return a matching log line.")
+            (:name "--timeout" :type "duration" :default "60s" :description "Maximum time to wait."))
+     :output-fields ((:name "id" :description "Registered job identifier.")
+                     (:name "state" :description "Current job state.")
+                     (:name "exit_code" :description "Process exit status, or null.")
+                     (:name "signal" :description "Ending signal, or null.")
+                     (:name "line" :description "Matching log line.")
+                     (:name "redactions" :description "Number of masked secrets."))
+     :error-codes ("argument.invalid" "environment.busy" "environment.io" "input.not-found" "input.syntax-error" "environment.timeout"))
+    (:name "jobs.cancel"
+     :summary "Cancel a queued job or stop a running job."
+     :args ((:name "id" :type "string" :kind "positional" :required t :description "Registered job identifier.")
+            (:name "--grace" :type "duration" :default "5s" :description "Time between TERM and KILL."))
+     :output-fields ((:name "id" :description "Registered job identifier.")
+                     (:name "state" :description "Current job state.")
+                     (:name "exit_code" :description "Process exit status, or null.")
+                     (:name "signal" :description "Ending signal, or null.")
+                     (:name "changed" :description "Whether this request effected a cancellation."))
+     :error-codes ("argument.invalid" "environment.busy" "environment.io" "input.not-found" "environment.unavailable" "refusal.target-changed")))
   "One plist per process-context command: :NAME, :SUMMARY, :DESCRIPTION,
 :ARGS, :OUTPUT-FIELDS, :ERROR-CODES, in COMMAND-SCHEMA terms.")
 

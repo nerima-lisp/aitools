@@ -103,11 +103,14 @@ and the sign is alphanumeric in Latin-1, which `--as hex` reads bytes as."
                  envelope)))
         (let* ((encoded (aitools.util.domain:encode-octets "base64" (sb-ext:string-to-octets (format nil "~{~A~%~}" (%boundary-lines))
                                                   :external-format :utf-8)))
-               (decoded (show "util" "decode" "base64" "--content" encoded))
-               (id (%gap-value (show "bg" "start" "--" "cat" "fixture.txt") "id")))
+               (decoded (show "util" "decode" "base64" "--content" encoded)))
           (%expect-boundary-route "util decode" decoded 0)
-          (show "wait" "--bg" id "--exit" "--timeout" "30s")
-          (%expect-boundary-route "bg logs" (show "bg" "logs" id "--tail" "200") 0)))))
+          (aitools.process.integration-test::call-with-completed-job-log
+           "fixture.txt" (lambda (id state)
+                           (multiple-value-bind (code envelope)
+                               (aitools.process.integration-test::invoke
+                                (list "jobs" "logs" id "--tail" "200") :jobs-state-path state)
+                             (%expect-boundary-route "jobs logs" envelope code))))))))
 
   (it "masks one in a command line that is stored and in a line that is waited for"
     (aitools.test.support:with-workspace (*root* state-home :chdir t)

@@ -16,15 +16,6 @@
         (expect (field fields :code) :to-equal "refusal.target-changed"))
       (expect (funcall sent) :to-equal (quote ())))))
 
-(defun flow-coverage-bg-world (text &rest options)
-  (let ((world (apply #'make-fake-world options)))
-    (run-flow #'aitools.process.application:bg-start/k
-              (make-fake-process-boundaries world)
-              '("sleep" "60")
-              nil)
-    (setf (fake-file world #p"/state/ws/bg/bg-1.log") text)
-    world))
-
 (defun flow-coverage-signal (boundaries &rest options)
   (apply #'run-flow #'aitools.process.application:signal-command/k boundaries options))
 
@@ -91,79 +82,15 @@
              (aitools.process.application::run-request-env request))
        :to-equal '(nil "120s" 50 150 nil 50 t nil nil nil nil nil nil nil))))
 
-  (it "uses the default tail and ANSI stripping for background logs"
-    (let* ((escape (code-char 27))
-           (world (flow-coverage-bg-world
-                   (format nil "~C[31mready~C[0m~%" escape escape))))
-      (multiple-value-bind (kind fields)
-          (run-flow #'aitools.process.application:bg-logs/k
-                    (make-fake-process-boundaries world) "bg-1")
-        (expect kind :to-be :ok)
-        (expect (field fields "lines") :to-equal '("ready"))
-        (expect (field fields "running") :to-be t))))
-
-  (it "uses bg-stop's default grace before escalating to SIGKILL"
-    (let ((world (flow-coverage-bg-world "" :launch-behavior :ignore-term)))
-      (multiple-value-bind (kind fields)
-          (run-flow #'aitools.process.application:bg-stop/k
-                    (make-fake-process-boundaries world) "bg-1")
-        (expect kind :to-be :ok)
-        (expect (field fields "signal") :to-be 9)
-        (expect (fake-world-clock world) :to-be 5000)
-        (expect (reverse (fake-world-signals world))
-                :to-equal '((1001 . 15) (1001 . 9))))))
-
-  (it "maps a target change during background log access to a refusal"
-    (let* ((world (flow-coverage-bg-world "line"))
-           (base (make-fake-process-boundaries world))
-           (boundaries
-             (cl-boundary-kit:boundary-context-with
-              base :process-file-size
-              (lambda (path)
-                (declare (ignore path))
-                (error 'aitools.process.application::process-target-changed
-                       :message "changed")))))
-      (multiple-value-bind (kind fields)
-          (run-flow #'aitools.process.application:bg-logs/k boundaries "bg-1")
-        (expect kind :to-be :error)
-        (expect (field fields :code) :to-equal "refusal.target-changed")
-        (expect (field fields :message) :to-equal "changed"))))
-
-  (it "reports a matching-budget failure after reading background log bytes"
-    (let ((world
-            (flow-coverage-bg-world
-             (format nil "~Ab~%" (make-string 40 :initial-element #\a)))))
-      (multiple-value-bind (kind fields)
-          (run-flow #'aitools.process.application:bg-logs/k
-                    (make-fake-process-boundaries world) "bg-1"
-                    :grep "^(a+)+\\1$")
-        (expect kind :to-be :error)
-        (expect (field fields :code) :to-equal "input.syntax-error")
-        (expect (member "/state/ws/bg/bg-1.log" (fake-world-reads world)
-                        :test #'string=)
-                :to-be-truthy))))
-
   (it "uses wait-request defaults when no fields are supplied"
     (let ((request (aitools.process.application:make-wait-request)))
       (expect
        (list (aitools.process.application::wait-request-file request)
              (aitools.process.application::wait-request-pattern request)
              (aitools.process.application::wait-request-port request)
-             (aitools.process.application::wait-request-bg request)
-             (aitools.process.application::wait-request-exit request)
              (aitools.process.application::wait-request-duration request)
              (aitools.process.application::wait-request-timeout request))
-       :to-equal '(nil nil nil nil nil nil "60s"))))
-
-  (it "reports a missing bg directory from wait as unavailable"
-    (let ((world (make-fake-world :bg-directory nil)))
-      (multiple-value-bind (kind fields)
-          (run-flow #'aitools.process.application:wait-command/k
-                    (make-fake-process-boundaries world)
-                    (aitools.process.application:make-wait-request
-                     :bg "bg-1" :exit t))
-        (expect kind :to-be :error)
-        (expect (field fields :code) :to-equal "environment.unavailable"))))
+       :to-equal '(nil nil nil nil "60s"))))
 
   (it "reports disappeared and unsafe PID targets without signalling"
     (multiple-value-bind (boundaries sent)

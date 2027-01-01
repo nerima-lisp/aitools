@@ -14,6 +14,9 @@
 
 (defstruct workspace root state)
 
+(defun workspace-jobs-state (workspace)
+  (native (merge-pathnames "jobs" (workspace-state workspace))))
+
 (defun git-environment ()
   '(("GIT_CONFIG_GLOBAL" . "/dev/null")
     ("GIT_CONFIG_NOSYSTEM" . "1")
@@ -24,6 +27,7 @@
   (environment-with
    (append extra
            `(("XDG_STATE_HOME" . ,(native (workspace-state workspace)))
+             ("AITOOLS_JOBS_TEST_STATE" . ,(workspace-jobs-state workspace))
              ("LC_ALL" . "C")
              ("AITOOLS_E2E_BINARY" . nil))
            (git-environment))))

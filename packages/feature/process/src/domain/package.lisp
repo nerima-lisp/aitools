@@ -1,7 +1,7 @@
 ;;;;
-;;;; Pure rules for `run`, `wait`, and `bg`: terminal-output
+;;;; Pure rules for `run`, `wait`, and `jobs`: terminal-output
 ;;;; normalization (ANSI escapes, `\r` progress lines), head/tail truncation,
-;;;; `--grep` over the full output, the bg record format and its identifiers,
+;;;; `--grep` over the full output, job identifiers and CPU allocation,
 ;;;; log slicing by byte offset, and the `wait` condition model. Nothing here
 ;;;; starts a process or touches the filesystem.
 (in-package #:cl-user)
@@ -11,7 +11,7 @@
   (:import-from #:aitools.protocol.domain
                 #:json-object #:json-object-from-alist #:json-boolean #:json-or-null)
   (:import-from #:aitools.text.domain #:decode-utf8)
-  (:export #:bg-record-start-time #:json-or-null
+  (:export #:json-or-null
    ;; line-pattern.lisp
    #:invalid-line-pattern
    #:invalid-line-pattern-message
@@ -51,33 +51,6 @@
    #:process-outcome-stdout-bytes
    #:run-result-fields
    #:run-result-fields-matches-only
-   ;; bg-record.lisp
-   #:bg-record
-   #:make-bg-record
-   #:bg-record-p
-   #:bg-record-id
-   #:bg-record-name
-   #:bg-record-argv
-   #:bg-record-pid
-   #:bg-record-started
-   #:bg-record-stop-signal
-   #:copy-bg-record-with-stop-signal
-   #:invalid-bg-record
-   #:invalid-bg-record-message
-   #:bg-id-p
-   #:bg-id-number
-   #:bg-name-valid-p
-   #:next-bg-id
-   #:bg-record-file-name
-   #:bg-log-file-name
-   #:bg-exit-file-name
-   #:bg-record-id-from-file-name
-   #:bg-file-id
-   #:serialize-bg-record
-   #:parse-bg-record
-   #:parse-exit-status
-   #:format-utc-timestamp
-   #:bg-status-item
    #:job-id-number
    #:make-job-id
    #:job-cpu-limits
@@ -113,7 +86,6 @@
    #:wait-condition-path
    #:wait-condition-pattern
    #:wait-condition-port
-   #:wait-condition-bg-id
    #:wait-condition-duration-text
    #:wait-condition-duration-ms
    #:make-wait-condition

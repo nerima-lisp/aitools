@@ -1,8 +1,8 @@
 (in-package #:aitools.integration.structure-test)
 
 (defparameter *detached-spawn-exception*
-  (list "packages/feature/process/src/infrastructure/bg-launcher.lisp"
-        "The supervisor must outlive aitools and record the detached target exit status."))
+  (list "packages/feature/process/src/infrastructure/jobs-launcher.lisp"
+        "The detached jobs supervisor must retain custody of its child after jobs start returns."))
 
 (defun timeout-source-violations (root &optional require-detached-exception)
   (setf root (uiop:ensure-directory-pathname root))
@@ -132,7 +132,7 @@
                violations)))))
       (when require-detached-exception
         (unless (and (string= (first *detached-spawn-exception*)
-                              "packages/feature/process/src/infrastructure/bg-launcher.lisp")
+                              "packages/feature/process/src/infrastructure/jobs-launcher.lisp")
                      (stringp (second *detached-spawn-exception*))
                      (plusp (length (second *detached-spawn-exception*)))
                      (= detached-count 1))
@@ -233,6 +233,6 @@
     (expect
      (first *detached-spawn-exception*)
      :to-equal
-     "packages/feature/process/src/infrastructure/bg-launcher.lisp")
+     "packages/feature/process/src/infrastructure/jobs-launcher.lisp")
     (expect (plusp (length (second *detached-spawn-exception*))) :to-be t)
     (expect (timeout-source-violations (repository-root) t) :to-equal nil)))

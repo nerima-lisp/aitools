@@ -22,6 +22,27 @@
            :message (format nil "process ~D disappeared before signalling"
                             (aitools.process.domain:process-identity-pid target)))))
 
+(defparameter +stop-poll-ms+ 50)
+(defconstant +sigterm+ 15)
+(defconstant +sigkill+ 9)
+
+(defun %wait-for-exit (boundaries alive-p budget-ms)
+  (let ((start (%monotonic-ms boundaries)))
+    (loop
+      (unless (funcall alive-p)
+        (return t))
+      (let ((elapsed (- (%monotonic-ms boundaries) start)))
+        (when (>= elapsed budget-ms)
+          (return nil))
+        (%sleep-ms boundaries (min +stop-poll-ms+ (- budget-ms elapsed)))))))
+
+(defun %terminate-with-grace (boundaries alive-p send grace-ms)
+  "Return the last signal sent. SEND handles its own safety checks."
+  (funcall send +sigterm+)
+  (if (%wait-for-exit boundaries alive-p grace-ms)
+      +sigterm+
+      (progn (funcall send +sigkill+) +sigkill+)))
+
 (defun %signal-target-signal (boundaries target number grace-ms)
   (if grace-ms
       (%terminate-with-grace

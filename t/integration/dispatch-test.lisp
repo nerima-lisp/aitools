@@ -133,10 +133,10 @@ file is prepared and before the commit point, which recovery discards."
     (aitools.test.support:with-workspace
       (*root* state-home)
       (declare (ignore state-home))
-      (multiple-value-bind (code envelope) (run-aitools "bg" "logs")
+      (multiple-value-bind (code envelope) (run-aitools "jobs" "logs")
         (expect code :to-be 1)
-        (expect envelope :to-match-envelope "command" "bg logs" "status" "error")
-        (expect (repair-commands envelope) :to-equal '("aitools schema bg logs")))))
+        (expect envelope :to-match-envelope "command" "jobs logs" "status" "error")
+        (expect (repair-commands envelope) :to-equal '("aitools schema jobs logs")))))
 
   (it "gives a group without its subcommand a repair that lists the group's subcommands"
     (aitools.test.support:with-workspace

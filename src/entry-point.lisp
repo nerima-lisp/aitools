@@ -20,4 +20,13 @@ resolved at dispatch time."
 
 (defun image-entry-point (&key (main-function #'main))
   (setf *default-pathname-defaults* (uiop:getcwd))
-  (funcall main-function))
+  (let* ((arguments (current-process-argv))
+         (internal (second arguments)))
+    (cond
+      ((equal internal "--internal-jobs-worker")
+       (uiop:quit (aitools.process.infrastructure:jobs-worker-main (cddr arguments))))
+      ((equal internal "--internal-jobs-supervisor")
+       (uiop:quit
+        (aitools.process.presentation:jobs-supervisor-main
+         (aitools.process.composition::make-process-dependencies) (cddr arguments))))
+      (t (funcall main-function)))))

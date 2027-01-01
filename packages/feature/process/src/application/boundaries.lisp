@@ -16,6 +16,8 @@
   (process-port-error)
   ())
 
+(define-condition jobs-busy (process-port-error) ())
+
 (defmacro process-boundary-call (boundaries key &rest arguments)
   `(funcall (cl-boundary-kit:boundary-context-require ,boundaries ,key)
             ,@arguments))

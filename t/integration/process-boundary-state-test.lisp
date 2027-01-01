@@ -19,63 +19,26 @@ directory) or 0600 after, so the temporary tree can always be deleted."
 
 (describe-skip-if (zerop (sb-posix:geteuid))
     "aitools process production boundaries: permission failures (integration; skipped as root)"
-  (it "reports an unreadable bg directory as a port error instead of listing nothing"
-    (aitools.test.support:call-with-temporary-directory (lambda (directory)
-      (let ((bg (merge-pathnames "bg/" directory)))
-        (ensure-directories-exist bg)
-        (write-file (merge-pathnames "bg-1.json" bg) "{}")
-        (call-with-mode bg #o300 (lambda ()
-          (expect (starts-with-p (format nil "listing ~A failed: " bg)
-                                 (boundary-error-message
-                                  (lambda ()
-                                    (call-capability (production-boundaries) :process-list-directory bg))))
-                  :to-be t)))))
-    :prefix "aitools-process"))
-
-  (it "fails bg status with environment.io when the bg directory cannot be listed"
+  (it "fails jobs status with environment.io when the state directory cannot be read"
     (aitools.test.support:call-with-temporary-directory (lambda (state)
-      (let ((bg (merge-pathnames "bg/" state)))
-        (ensure-directories-exist bg)
-        (call-with-mode bg #o300 (lambda ()
-          (multiple-value-bind (code envelope) (invoke (list "bg" "status") :state-directory state)
+      (let ((jobs (merge-pathnames "jobs/" state)))
+        (ensure-directories-exist jobs)
+        (call-with-mode jobs #o300 (lambda ()
+          (multiple-value-bind (code envelope)
+              (invoke '("jobs" "status") :jobs-state-path (uiop:native-namestring jobs))
             (expect code :to-be 1)
-            (expect (value envelope "error" "code") :to-equal "environment.io")
-            (expect (starts-with-p "listing " (value envelope "error" "message")) :to-be t))))))
+            (expect (value envelope "error" "code") :to-equal "environment.io"))))))
     :prefix "aitools-process"))
 
-  (it "reports port errors when it cannot inspect a log or remove a file"
-    (aitools.test.support:call-with-temporary-directory (lambda (directory)
-      (let ((boundaries (production-boundaries))
-            (log (write-file (merge-pathnames "bg-1.log" directory) "x"))
-            (locked (merge-pathnames "locked/" directory)))
-        (call-with-mode log 0 (lambda ()
-          (expect (starts-with-p (format nil "inspecting ~A failed: " log)
-                                 (boundary-error-message
-                                  (lambda () (call-capability boundaries :process-file-size log))))
-                  :to-be t)))
-        (ensure-directories-exist locked)
-        (let ((inside (write-file (merge-pathnames "bg-1.exit" locked) "0")))
-          (call-with-mode locked #o500 (lambda ()
-          (expect (starts-with-p (format nil "removing ~A failed: " inside)
-                                   (boundary-error-message
-                                    (lambda ()
-                                      (call-capability boundaries :process-remove-file inside))))
-                    :to-be t)))
-          (expect (uiop:read-file-string inside) :to-equal "0"))))
-    :prefix "aitools-process")))
-
+)
 (describe "aitools process production boundaries: state directory (integration)"
-  (it "has no bg or temporary directory without a state directory"
+  (it "has no temporary directory without a state directory"
     (let ((boundaries (production-boundaries)))
-      (expect (call-capability boundaries :process-bg-directory) :to-be nil)
       (expect (call-capability boundaries :process-temporary-directory) :to-be nil)))
 
-  (it "creates bg/ on first use and names the mktemp area without a trailing slash"
+  (it "names the mktemp area without a trailing slash"
     (aitools.test.support:call-with-temporary-directory (lambda (state)
-      (let* ((boundaries (production-boundaries state))
-             (bg (call-capability boundaries :process-bg-directory)))
-        (expect (namestring bg) :to-equal (namestring (merge-pathnames "bg/" state)))
-        (expect (uiop:directory-exists-p bg) :not :to-be nil)
+      (let ((boundaries (production-boundaries state)))
         (expect (call-capability boundaries :process-temporary-directory)
                 :to-equal (concatenate 'string (uiop:native-namestring state) "tmp"))))
     :prefix "aitools-process"))
@@ -83,11 +46,10 @@ directory) or 0600 after, so the temporary tree can always be deleted."
   (it "reports a state directory that is a regular file as a port error"
     (aitools.test.support:call-with-temporary-directory (lambda (directory)
       (let ((state (write-file (merge-pathnames "state" directory) "")))
-        (expect (starts-with-p (format nil "creating ~A failed: " (merge-pathnames "state/bg/" directory))
-                               (boundary-error-message
-                                (lambda ()
-                                  (call-capability (production-boundaries (uiop:ensure-directory-pathname state)) :process-bg-directory))))
-                :to-be t)))
+        (multiple-value-bind (code envelope)
+            (invoke '("jobs" "status") :jobs-state-path (uiop:native-namestring state))
+          (expect code :to-be 1)
+          (expect (value envelope "error" "code") :to-equal "environment.io"))))
     :prefix "aitools-process")))
 
 (describe "aitools process production boundaries: sockets and clock (integration)"

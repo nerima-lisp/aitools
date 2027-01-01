@@ -2,8 +2,25 @@
 
 (defun signal-child-script (&key stubborn)
   (format nil
-          "~:[while :; do sleep 1; done~;trap '' TERM; : > \"$0\"; while :; do sleep 1; done~]"
+          "~:[while read line; do :; done~;trap '' TERM; : > \"$0\"; while read line; do :; done~]"
           stubborn))
+
+(defun pid-alive-p (pid)
+  (handler-case (progn (sb-posix:kill pid 0) t)
+    (sb-posix:syscall-error () nil)))
+
+(defun wait-for-pid-gone (pid)
+  (loop repeat 500
+        unless (pid-alive-p pid) return t
+        do (sleep 0.02)))
+
+(defun finish-signal-child (child)
+  (unwind-protect
+       (progn
+         (when (sb-ext:process-alive-p child)
+           (sb-ext:process-kill child sb-unix:sigkill))
+         (wait-for-pid-gone (sb-ext:process-pid child)))
+    (sb-ext:process-close child)))
 
 (defun signal-child (root &key stubborn)
   (let* ((token (format nil "aitools-signal-~36R" (random (expt 36 12) (make-random-state t))))
@@ -11,32 +28,27 @@
            (merge-pathnames "signal-child.ready"
                             (uiop:ensure-directory-pathname root)))
          (script (signal-child-script :stubborn stubborn))
-         (supervisor
-           (value (start-bg root "sh" "-c" script (namestring ready-path) token)
-                  "pid")))
+         (child
+           (sb-ext:run-program (program-on-path "sh")
+                               (list "-c" script (namestring ready-path) token)
+                               :wait nil :input :stream :output nil :error nil)))
     ;; Process-table matching can see the child before its TERM handler is installed.
     (when (and stubborn
                (not (loop repeat 500
                           when (probe-file ready-path) return t
                           do (sleep 0.02))))
-      (kill-group supervisor)
+      (finish-signal-child child)
       (error "signal child did not install its TERM handler"))
-    (values supervisor token)))
+    (values child token)))
 
 (defun signal-child-pattern (token &key stubborn)
   (format nil "^/[^ ]*/sh -c ~:[while.*~;trap.*~]~A$" stubborn token))
 
-(defun matching-signal-child (token supervisor)
+(defun matching-signal-child (token child)
   (loop repeat 500
-        for found = (loop for pid in (aitools.process.infrastructure::%host-list-pids)
-                          for info = (aitools.process.infrastructure::%safe-process-info pid)
-                          when (and info (/= pid supervisor)
-                                    (let ((command-line
-                                            (aitools.process.domain:process-identity-command-line info)))
-                                      (and (stringp command-line)
-                                           (search token command-line))))
-                            collect info)
-        when (= (length found) 1) return (first found)
+        for info = (aitools.process.infrastructure::%safe-process-info (sb-ext:process-pid child))
+        for command-line = (and info (aitools.process.domain:process-identity-command-line info))
+        when (and command-line (search token command-line)) return info
         do (sleep 0.02)))
 
 (defun invoke-signal-with-pid-only (pid argv)
@@ -48,8 +60,7 @@ The process-info and signal-process capabilities still use the production bounda
       (invoke argv))))
 
 #+(or darwin linux)
-(describe-skip-if (null (aitools.process.infrastructure:find-spawn-trampoline))
-    "aitools signal (integration)"
+(describe "aitools signal (integration)"
   (it "reaches a guarded PID and rejects changed guards and protected PIDs"
     (aitools.test.support:call-with-temporary-directory (lambda (root)
       (multiple-value-bind (supervisor token) (signal-child root)
@@ -79,8 +90,7 @@ The process-info and signal-process capabilities still use the production bounda
                    (invoke (list "signal" "--pid" pid-text "--expect-command" token))
                  (expect code :to-be 0)
                  (expect (value envelope "total") :to-be 1)))
-          (kill-group supervisor)
-          (expect (wait-for-group-gone supervisor) :to-be t))))
+          (expect (finish-signal-child supervisor) :to-be t))))
     :prefix "aitools-process"))
 
   (it "rejects incomplete or mismatched pattern selection and sends KILL after grace"
@@ -109,8 +119,7 @@ The process-info and signal-process capabilities still use the production bounda
                    (expect (>= (- ended started)
                                (* 0.3 internal-time-units-per-second))
                            :to-be t))))
-          (kill-group supervisor)
-          (expect (wait-for-group-gone supervisor) :to-be t))))
+          (expect (finish-signal-child supervisor) :to-be t))))
     :prefix "aitools-process"))
 
   (it "signals its own child through a unique argv marker in pattern mode"
@@ -130,8 +139,7 @@ The process-info and signal-process capabilities still use the production bounda
                  (expect (value envelope "items" 0 "pid") :to-be pid)
                  (expect (value envelope "items" 0 "signal") :to-be 15)
                  (expect (wait-for-pid-gone pid) :to-be t)))
-          (kill-group supervisor)
-          (expect (wait-for-group-gone supervisor) :to-be t))))
+          (expect (finish-signal-child supervisor) :to-be t))))
     :prefix "aitools-process"))
 
   (it "accepts a start-time guard and sends the host USR1 number"
@@ -148,8 +156,7 @@ The process-info and signal-process capabilities still use the production bounda
                  (expect code :to-be 0)
                  (expect (value envelope "items" 0 "signal")
                          :to-be #+darwin 30 #+linux 10)))
-          (kill-group supervisor)
-          (expect (wait-for-group-gone supervisor) :to-be t))))
+          (expect (finish-signal-child supervisor) :to-be t))))
     :prefix "aitools-process")))
 
 (progn

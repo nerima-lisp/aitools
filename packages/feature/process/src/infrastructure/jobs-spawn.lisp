@@ -28,6 +28,9 @@
   (pid (* sb-alien:int)) (program sb-alien:c-string)
   (actions sb-alien:system-area-pointer) (attributes sb-alien:system-area-pointer)
   (argv sb-alien:system-area-pointer) (envp sb-alien:system-area-pointer))
+(sb-alien:define-alien-routine ("execve" %jobs-execve) sb-alien:int
+  (path sb-alien:c-string) (argv sb-alien:system-area-pointer)
+  (envp sb-alien:system-area-pointer))
 (sb-alien:define-alien-routine ("sigemptyset" %jobs-sigemptyset) sb-alien:int
   (signals sb-alien:system-area-pointer))
 (sb-alien:define-alien-routine ("sigfillset" %jobs-sigfillset) sb-alien:int
@@ -86,6 +89,7 @@
                                           (1+ (reduce #'max mappings :key #'car :initial-value 2)))))
 
 (defun %jobs-spawn (argv environment mappings &key isolated)
+  (%jobs-verify-spawn-state environment)
   ;; Both supported 64-bit libcs initialize their opaque spawn types in place.
   (sb-alien:with-alien ((attributes (array sb-alien:unsigned-long 64))
                        (actions (array sb-alien:unsigned-long 64))
@@ -145,3 +149,4 @@
                               (list (cons 3 lifetime)))))
         (when log (sb-posix:close log))
         (when input (sb-posix:close input))))))
+

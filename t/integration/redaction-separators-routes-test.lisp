@@ -72,11 +72,12 @@ of the kept lines are looked for."
     (aitools.test.support:with-workspace (*root* state-home :chdir t)
       (declare (ignore state-home))
       (%put-separator-files *root* encoding)
-      (let ((id (%gap-value (nth-value 1 (%gap-dispatch *root* '("bg" "start" "--" "cat" "fixture.txt")))
-                            "id")))
-        (%gap-dispatch *root* (list "wait" "--bg" id "--exit" "--timeout" "30s"))
-        (multiple-value-bind (code envelope) (%gap-dispatch *root* (list "bg" "logs" id "--tail" "200"))
-          (%expect-separator-route (list encoding "bg logs") envelope code)))))
+      (aitools.process.integration-test::call-with-completed-job-log
+       "fixture.txt" (lambda (id state)
+                       (multiple-value-bind (code envelope)
+                           (aitools.process.integration-test::invoke
+                            (list "jobs" "logs" id "--tail" "200") :jobs-state-path state)
+                         (%expect-separator-route (list encoding "jobs logs") envelope code))))))
 
   (it "masks them in decoded text, and all of a decoded line that is not UTF-8"
     (aitools.test.support:with-workspace (*root* state-home :chdir t)
