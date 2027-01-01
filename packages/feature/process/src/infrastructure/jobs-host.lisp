@@ -96,6 +96,9 @@
          (= (sb-posix:geteuid) (aitools.process.domain:process-identity-uid info))
          (equal started (aitools.process.domain:process-identity-start info)))))
 
+(defun %jobs-state-matches-p (expected)
+  (string= expected (or (sb-posix:getenv "AITOOLS_JOBS_TEST_STATE") "")))
+
 (defun %jobs-state-directory ()
   (or (sb-posix:getenv "AITOOLS_JOBS_TEST_STATE")
       (format nil "~A/aitools-jobs-~D" #+linux "/var/tmp" #+darwin "/private/var/tmp"

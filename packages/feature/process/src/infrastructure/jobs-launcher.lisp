@@ -136,6 +136,17 @@
         (error condition))))
   (%jobs-stop-direct-child (- pid) signal))
 
+(defun %jobs-await-registration (worker output deadline)
+  (loop
+    (when (or (listen output) (process-kit:process-try-wait worker))
+      (let ((line (read-line output nil)))
+        (return (if (aitools.process.domain:job-id-number line)
+                    (values line nil)
+                    (values nil (or line "environment.unavailable"))))))
+    (unless (< (%jobs-now) deadline)
+      (return (values nil "environment.busy")))
+    (sleep 0.02)))
+
 (defun %jobs-launch-supervisor (argv)
   (let ((trampoline (find-spawn-trampoline)))
     (unless trampoline
@@ -152,15 +163,7 @@
                (output (process-kit:process-output worker))
                (deadline (+ (%jobs-now) 5000)))
           (unwind-protect
-               (loop
-                 (when (or (listen output) (process-kit:process-try-wait worker))
-                   (let ((line (read-line output nil)))
-                     (if (aitools.process.domain:job-id-number line)
-                         (return (values line nil))
-                         (return (values nil (or line "environment.unavailable"))))))
-                 (unless (< (%jobs-now) deadline)
-                   (return (values nil "environment.busy")))
-                 (sleep 0.02))
+               (%jobs-await-registration worker output deadline)
             (process-kit:close-process-streams worker)))
       (process-kit:process-error () (values nil "environment.unavailable")))))
 

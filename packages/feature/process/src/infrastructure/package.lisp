@@ -13,5 +13,6 @@
   (:export
    ;; jobs-launcher.lisp
    #:find-spawn-trampoline #:jobs-worker-main
+   #:jobs-query-main
    ;; boundaries.lisp
    #:make-production-process-capabilities))

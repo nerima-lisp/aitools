@@ -51,7 +51,7 @@ envelope writer saw them, which the writer cannot count again.")
             (and keep numbers)
             (or keep (and kept (every #'%pem-blank-p text))))))
 
-(defstruct (%pem-stream-line (:copier nil))
+(defstruct (%pem-stream-line (:copier nil) (:predicate nil))
   index text spans numbers key-text)
 
 (defun make-pem-line-filter ()

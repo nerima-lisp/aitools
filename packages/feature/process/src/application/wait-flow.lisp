@@ -99,26 +99,25 @@ a condition known to turn true at that moment."
                   :pattern (wait-request-pattern request)
                   :port (wait-request-port request)
                   :duration-text duration-text :duration-ms duration-ms)
-               (unless condition
-                 (return-from wait-command/k
+               (if condition
+                   (aitools.kernel.domain:flow-call
+                    (%call-with-duration-ms (wait-request-timeout request) "--timeout" "wait")
+                    (:on-value (timeout-ms)
+                      (aitools.kernel.domain:flow-call
+                       (%call-with-line-pattern (aitools.process.domain:wait-condition-pattern condition) "wait")
+                       (:on-pattern (pattern)
+                         (%reporting-boundary-errors "wait"
+                           (aitools.kernel.domain:flow-call
+                            (%wait-for-condition boundaries condition pattern timeout-ms)
+                            (:on-ok (fields) (aitools.kernel.domain:flow-continue :on-ok fields))
+                            (:on-error (code message &key repairs)
+                              (aitools.kernel.domain:flow-continue :on-error code message :repairs repairs)))))
+                       (:on-error (code message &key repairs)
+                         (aitools.kernel.domain:flow-continue :on-error code message :repairs repairs))))
+                    (:on-error (code message &key repairs)
+                      (aitools.kernel.domain:flow-continue :on-error code message :repairs repairs)))
                    (aitools.kernel.domain:flow-continue :on-error "argument.invalid" message
-                     :repairs (list (%schema-repair "wait")))))
-               (aitools.kernel.domain:flow-call
-                (%call-with-duration-ms (wait-request-timeout request) "--timeout" "wait")
-                (:on-value (timeout-ms)
-                  (aitools.kernel.domain:flow-call
-                   (%call-with-line-pattern (aitools.process.domain:wait-condition-pattern condition) "wait")
-                   (:on-pattern (pattern)
-                     (%reporting-boundary-errors "wait"
-                       (aitools.kernel.domain:flow-call
-                        (%wait-for-condition boundaries condition pattern timeout-ms)
-                        (:on-ok (fields) (aitools.kernel.domain:flow-continue :on-ok fields))
-                        (:on-error (code message &key repairs)
-                          (aitools.kernel.domain:flow-continue :on-error code message :repairs repairs)))))
-                   (:on-error (code message &key repairs)
-                     (aitools.kernel.domain:flow-continue :on-error code message :repairs repairs))))
-                (:on-error (code message &key repairs)
-                  (aitools.kernel.domain:flow-continue :on-error code message :repairs repairs))))))
+                     :repairs (list (%schema-repair "wait")))))))
       (if duration-text
           (aitools.kernel.domain:flow-call
            (%call-with-duration-ms duration-text "--duration" "wait")

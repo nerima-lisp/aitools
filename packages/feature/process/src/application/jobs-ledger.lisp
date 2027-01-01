@@ -1,6 +1,6 @@
 (in-package #:aitools.process.application)
 
-(defstruct job-entry
+(defstruct (job-entry (:copier nil) (:predicate nil))
   (request (error "Job request is required.") :type aitools.process.domain:queued-job)
   (state (error "Job state is required.")
    :type (or aitools.process.domain:queued-job aitools.process.domain:job-reservation
@@ -21,7 +21,7 @@
   (cancel-grace nil :type (or null (integer 1 *)))
   (stop-refused nil :type boolean))
 
-(defstruct job-ledger
+(defstruct (job-ledger (:copier nil) (:predicate nil))
   (capacity 0 :type (integer 0 *))
   (last 0 :type (integer 0 *))
   (entries nil :type list)
@@ -47,35 +47,27 @@
        (every (lambda (char) (not (or (< (char-code char) 32) (<= 127 (char-code char) 159))))
               label)))
 
-(defun %job-array (line size)
-  (let ((value (handler-case (json-kit:parse line :max-input-length 16384)
-                 (json-kit:json-kit-error () nil))))
-    (when (and (vectorp value) (not (stringp value)) (= (length value) size))
-      (map 'list (lambda (field) (unless (json-kit:json-null-p field) field))
-           value))))
-
 (defun %job-keyword (text keys)
   (find text keys :test (lambda (value key) (and (stringp value) (string-equal value key)))))
 
 (defun %job-record (entry)
   (let ((request (job-entry-request entry)))
-    (json-kit:stringify
-     (map 'vector #'aitools.protocol.domain:json-or-null
-          (list (%job-number entry) (aitools.process.domain:queued-job-min-cpu request)
-                (aitools.process.domain:queued-job-max-cpu request)
-                (aitools.process.domain:queued-job-deadline request)
-                (string-downcase (%job-kind entry)) (%job-cpus entry)
-                (string-downcase (job-entry-mode entry)) (job-entry-name entry)
-                (job-entry-boot entry) (job-entry-owner entry) (job-entry-owner-start entry)
-                (job-entry-group entry) (job-entry-enqueued entry) (job-entry-started entry)
-                (job-entry-wait-ms entry) (job-entry-run-ms entry)
-                (job-entry-exit-code entry) (job-entry-signal entry)
-                (job-entry-cancel-grace entry)
-                (when (job-entry-stop-refused entry) "target-changed")
-                (when (job-entry-dedicated-group entry) "dedicated"))))))
+    (aitools.process.domain::encode-job-record
+     (list (%job-number entry) (aitools.process.domain:queued-job-min-cpu request)
+           (aitools.process.domain:queued-job-max-cpu request)
+           (aitools.process.domain:queued-job-deadline request)
+           (string-downcase (%job-kind entry)) (%job-cpus entry)
+           (string-downcase (job-entry-mode entry)) (job-entry-name entry)
+           (job-entry-boot entry) (job-entry-owner entry) (job-entry-owner-start entry)
+           (job-entry-group entry) (job-entry-enqueued entry) (job-entry-started entry)
+           (job-entry-wait-ms entry) (job-entry-run-ms entry)
+           (job-entry-exit-code entry) (job-entry-signal entry)
+           (job-entry-cancel-grace entry)
+           (when (job-entry-stop-refused entry) "target-changed")
+           (when (job-entry-dedicated-group entry) "dedicated")))))
 
 (defun %parse-job-record (line)
-  (let ((fields (or (%job-array line 21) (%job-array line 20) (%job-array line 19))))
+  (let ((fields (aitools.process.domain::decode-job-record line '(19 20 21))))
     (when fields
       (destructuring-bind (number lower upper deadline kind cpus mode name boot owner owner-start
                            group enqueued started wait-ms run-ms exit-code signal cancel-grace
@@ -113,7 +105,7 @@
 (defun %decode-job-ledger (lines present)
   (unless present
     (return-from %decode-job-ledger (make-job-ledger)))
-  (let ((header (when lines (%job-array (first lines) 4))))
+  (let ((header (when lines (aitools.process.domain::decode-job-record (first lines) '(4)))))
     (unless header (%jobs-corrupt))
     (destructuring-bind (version capacity last count) header
       (unless (and (eql version 1)
@@ -144,7 +136,7 @@
         ledger))))
 
 (defun %encode-job-ledger (ledger)
-  (cons (json-kit:stringify
-         (vector 1 (job-ledger-capacity ledger) (job-ledger-last ledger)
-                 (length (job-ledger-entries ledger))))
+  (cons (aitools.process.domain::encode-job-record
+         (list 1 (job-ledger-capacity ledger) (job-ledger-last ledger)
+               (length (job-ledger-entries ledger))))
         (mapcar #'%job-record (job-ledger-entries ledger))))

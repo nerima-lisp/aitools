@@ -1,0 +1,61 @@
+(in-package #:aitools.process.application)
+
+(defun %jobs-cancel (boundaries id grace)
+  (let* ((start (process-boundary-call boundaries :jobs-now))
+         (deadline (+ start grace 10000))
+         (number (%jobs-number id)))
+    (multiple-value-bind (entry changed) (jobs-request-cancel boundaries number grace (+ start 5000))
+      (unless entry (%jobs-error "input.not-found" "The job is not registered."))
+      (loop with initially-terminal = (%jobs-terminal-p entry)
+        when (and (job-entry-stop-refused entry) (not initially-terminal))
+          do (%jobs-error "refusal.target-changed" "The supervisor refused to signal a changed target.")
+        when (%jobs-terminal-p entry)
+          return (append (%jobs-outcome entry)
+                         (list (cons "changed" (aitools.protocol.domain:json-boolean
+                                                (and changed (eq (%job-kind entry) :cancelled))))))
+        do (let ((remaining (- deadline (process-boundary-call boundaries :jobs-now))))
+             (when (or (eq (%job-kind entry) :unknown) (not (plusp remaining)))
+               (%jobs-error "environment.unavailable" "The supervisor did not confirm the stop."))
+             (process-boundary-call boundaries :jobs-sleep (/ (min 20 remaining) 1000)))
+           (setf entry (%jobs-require-entry (jobs-snapshot boundaries :deadline deadline) number))))))
+
+(aitools.kernel.domain:define-flow
+    (jobs-command/k boundaries operation options &key on-ok on-partial on-error)
+  (flet ((report (code message)
+           (aitools.kernel.domain:flow-continue :on-error code message
+             :repairs (list (schema-repair (aitools.protocol.domain:command-line
+                                           "aitools" "schema" "jobs" (string-downcase operation)))))))
+    (handler-case
+        (multiple-value-bind (result partial)
+            (ecase operation
+              (:status (%jobs-status boundaries))
+              (:list (%jobs-list boundaries (getf options :all)))
+              (:show (let ((number (%jobs-number (getf options :id))))
+                       (multiple-value-bind (ledger now boot) (jobs-snapshot boundaries)
+                         (%jobs-item (%jobs-require-entry ledger number) ledger now boot))))
+              (:logs (%jobs-logs boundaries (getf options :id) (getf options :tail)
+                                 (getf options :from)
+                                 (%jobs-line-pattern (getf options :grep))
+                                 (getf options :strip)))
+              (:wait (let ((id (getf options :id))
+                           (source (getf options :pattern))
+                           (deadline (getf options :scan-deadline)))
+                       (if deadline
+                           (multiple-value-bind (line count)
+                               (%jobs-scan-pattern boundaries id source deadline)
+                             (list (cons "line" line) (cons "redactions" count)))
+                           (%jobs-wait boundaries id source
+                                       (jobs-duration (getf options :timeout))
+                                       (getf options :output-budget)))))
+              (:cancel (%jobs-cancel boundaries (getf options :id) (jobs-duration (getf options :grace))))
+              (:start (funcall (getf options :launch))))
+          (if partial
+              (aitools.kernel.domain:flow-continue :on-partial result)
+              (aitools.kernel.domain:flow-continue :on-ok result)))
+      (jobs-command-error (condition) (report (jobs-error-code condition) (jobs-error-detail condition)))
+      (jobs-invalid (condition) (report "argument.invalid" (jobs-invalid-message condition)))
+      (jobs-busy (condition) (report "environment.busy" (process-port-error-message condition)))
+      (process-target-changed (condition) (report "refusal.target-changed" (process-port-error-message condition)))
+      (process-port-error (condition) (report "environment.io" (process-port-error-message condition)))
+      (aitools.process.domain:invalid-line-pattern (condition)
+        (report "input.syntax-error" (aitools.process.domain:invalid-line-pattern-message condition))))))

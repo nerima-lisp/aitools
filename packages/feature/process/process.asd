@@ -2,7 +2,7 @@
 
 (defsystem "aitools/feature/process"
   :description "Foreground and background process features."
-  :depends-on ("aitools/data" "aitools/core/protocol" "aitools/core/text" "cl-boundary-kit" "cl-json-kit" "cl-host-kit" "cl-process-kit")
+  :depends-on ("aitools/data" "aitools/core/protocol" "aitools/core/text" "cl-boundary-kit" "cl-json-kit" "cl-host-kit" "cl-process-kit" "cl-concurrent-kit")
   :pathname "src/"
   :components
   ((:module "domain"
@@ -10,7 +10,8 @@
                  (:file "terminal-text") (:file "output-report")
                  (:file "process-outcome")
                  (:file "log-slice") (:file "wait-condition")
-                 (:file "signal-target") (:file "jobs-policy" :depends-on ("package"))))
+                 (:file "signal-target") (:file "jobs-policy" :depends-on ("package"))
+                 (:file "job-record-json" :depends-on ("package"))))
    (:module "application" :serial t
     :components ((:file "package")
                  (:file "boundaries")
@@ -21,7 +22,8 @@
                  (:file "jobs-ledger")
                  (:file "jobs-flow")
                  (:file "jobs-supervisor")
-                 (:file "jobs-query")))
+                 (:file "jobs-query")
+                 (:file "jobs-command-flow")))
    (:module "infrastructure" :serial t
     :components ((:file "package") (:file "host")
                  (:file "signal-host-helpers")
@@ -74,6 +76,7 @@
                    (:file "process-boundaries-test")
                    (:file "process-boundary-state-test")
                    (:file "process-jobs-test")
+                   (:file "process-jobs-lifecycle-test")
                    (:file "process-jobs-query-test")
                    (:file "process-boundary-contract-test")))
      (:module "e2e" :pathname "e2e/" :serial t

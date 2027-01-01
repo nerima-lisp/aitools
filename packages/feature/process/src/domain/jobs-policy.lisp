@@ -3,17 +3,17 @@
 (deftype positive-job-integer () '(integer 1 *))
 (deftype job-time () '(integer 0 *))
 
-(defstruct (queued-job (:constructor %make-queued-job))
+(defstruct (queued-job (:constructor %make-queued-job) (:copier nil) (:predicate nil))
   (number 1 :type positive-job-integer :read-only t)
   (min-cpu 1 :type positive-job-integer :read-only t)
   (max-cpu 1 :type positive-job-integer :read-only t)
   (deadline 0 :type job-time :read-only t))
 
-(defstruct (job-reservation (:constructor %make-job-reservation (kind cpus)))
+(defstruct (job-reservation (:constructor %make-job-reservation (kind cpus)) (:copier nil))
   (kind :held :type (member :held :running :stopping :unknown) :read-only t)
   (cpus 1 :type positive-job-integer :read-only t))
 
-(defstruct (job-terminal (:constructor %make-job-terminal (kind)))
+(defstruct (job-terminal (:constructor %make-job-terminal (kind)) (:copier nil) (:predicate nil))
   (kind :lost :type (member :cancelled :expired :failed :exited :lost) :read-only t))
 
 (defun job-state-kind (state)

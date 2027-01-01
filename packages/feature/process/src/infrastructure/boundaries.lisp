@@ -57,6 +57,8 @@
                                        argv mode id cpus lifetime)))
           (cons :jobs-release-gate (function %jobs-release-gate))
           (cons :jobs-exec-status (function %jobs-exec-status))
+          (cons :jobs-launch-exit-code (lambda (errno) (if (eql errno sb-posix:enoent) 127 126)))
+          (cons :jobs-state-matches-p (function %jobs-state-matches-p))
           (cons :jobs-wait-query (function %jobs-wait-query))
           (cons :jobs-discard-gated-worker (function %jobs-discard-gated-worker))
           (cons :jobs-with-terminal (function %jobs-with-child-terminal))

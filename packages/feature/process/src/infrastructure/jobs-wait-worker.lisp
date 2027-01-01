@@ -87,8 +87,19 @@
     (%jobs-stop-direct-child pid sb-unix:sigkill)
     (unless (%jobs-poll-child pid)
       ;; Only this thread now owns the unreaped direct child.
-      (sb-thread:make-thread (lambda () (%jobs-reap-owned-child pid))
+      (cl-concurrent-kit:make-thread (lambda () (%jobs-reap-owned-child pid))
                              :name "jobs query reaper"))))
+
+(defun %jobs-await-query-worker (child deadline reaped)
+  (loop
+    (%jobs-query-remaining deadline)
+    (multiple-value-bind (ended code signal) (%jobs-poll-child child)
+      (when ended
+        (funcall reaped)
+        (unless (eql code 0)
+          (%jobs-io-error (if signal "The jobs query worker was interrupted."
+                              "The jobs query worker failed.")))
+        (return)))))
 
 (defun %jobs-wait-query (id pattern deadline)
   (%process-boundary-io ("running the jobs query worker")
@@ -115,17 +126,30 @@
                (setf peer nil)
                (%jobs-query-send parent request deadline)
                (let ((response (%jobs-query-receive parent deadline)))
-                 (loop
-                   (%jobs-query-remaining deadline)
-                   (multiple-value-bind (ended code signal) (%jobs-poll-child child)
-                     (when ended
-                       (setf child nil)
-                       (unless (eql code 0)
-                         (%jobs-io-error (if signal "The jobs query worker was interrupted."
-                                             "The jobs query worker failed.")))
-                       (return))))
+                 (%jobs-await-query-worker child deadline (lambda () (setf child nil)))
                  (%jobs-query-result response deadline)))
           (sb-posix:close parent)
           (when peer (sb-posix:close peer))
           (when null (sb-posix:close null))
           (when child (%jobs-query-cleanup child)))))))
+
+(defun jobs-query-main (boundaries arguments)
+  (destructuring-bind (expected-state id deadline &rest rest) arguments
+    (let ((limit (parse-integer deadline :junk-allowed t)))
+      (unless (and (null rest) limit (plusp limit)
+                   (%jobs-state-matches-p expected-state))
+        (return-from jobs-query-main 126))
+      (with-open-stream (input (sb-sys:make-fd-stream 0 :input t :auto-close t :external-format :utf-8))
+        (with-open-stream (output (sb-sys:make-fd-stream 1 :output t :auto-close t :external-format :utf-8))
+          (flet ((write-result (result)
+                   (format output "ok~%~D~%~A"
+                           (cdr (assoc "redactions" result :test #'string=))
+                           (cdr (assoc "line" result :test #'string=)))))
+            (aitools.process.application:jobs-command/k
+             boundaries :wait (list :id id :pattern (uiop:slurp-stream-string input) :scan-deadline limit)
+             :on-ok #'write-result
+             :on-partial #'write-result
+             :on-error (lambda (code message &key repairs)
+                         (declare (ignore repairs))
+                         (format output "error~%~A~%~A" code message))))))))
+  0)

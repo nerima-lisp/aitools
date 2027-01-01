@@ -122,8 +122,7 @@
 handler running against the process boundary context."
   (aitools.protocol.application:register-command-declarations
    registry
-   (append
-    (list
+   (list
     (aitools.protocol.application:define-command
      "run"
      (:command-builder #'%run-command
@@ -135,10 +134,45 @@ handler running against the process boundary context."
     (aitools.protocol.application:define-command
      "signal"
      (:command-builder #'%signal-command
-      :schema (%schema "signal"))))
-    (loop for operation in '(:run :start :status :list :show :logs :wait :cancel)
-          for name = (format nil "jobs.~A" (string-downcase operation))
-          collect (aitools.protocol.application:define-command
-                   name (:group "jobs" :command-builder (%jobs-command-builder operation)
-                         :schema (%schema name)))))
+      :schema (%schema "signal")))
+    (aitools.protocol.application:define-command
+     "jobs.run"
+     (:group "jobs"
+      :command-builder (lambda (context) (%jobs-command context :run))
+      :schema (%schema "jobs.run")))
+    (aitools.protocol.application:define-command
+     "jobs.start"
+     (:group "jobs"
+      :command-builder (lambda (context) (%jobs-command context :start))
+      :schema (%schema "jobs.start")))
+    (aitools.protocol.application:define-command
+     "jobs.status"
+     (:group "jobs"
+      :command-builder (lambda (context) (%jobs-command context :status))
+      :schema (%schema "jobs.status")))
+    (aitools.protocol.application:define-command
+     "jobs.list"
+     (:group "jobs"
+      :command-builder (lambda (context) (%jobs-command context :list))
+      :schema (%schema "jobs.list")))
+    (aitools.protocol.application:define-command
+     "jobs.show"
+     (:group "jobs"
+      :command-builder (lambda (context) (%jobs-command context :show))
+      :schema (%schema "jobs.show")))
+    (aitools.protocol.application:define-command
+     "jobs.logs"
+     (:group "jobs"
+      :command-builder (lambda (context) (%jobs-command context :logs))
+      :schema (%schema "jobs.logs")))
+    (aitools.protocol.application:define-command
+     "jobs.wait"
+     (:group "jobs"
+      :command-builder (lambda (context) (%jobs-command context :wait))
+      :schema (%schema "jobs.wait")))
+    (aitools.protocol.application:define-command
+     "jobs.cancel"
+     (:group "jobs"
+      :command-builder (lambda (context) (%jobs-command context :cancel))
+      :schema (%schema "jobs.cancel"))))
    boundaries))

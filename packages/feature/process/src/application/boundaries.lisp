@@ -22,9 +22,6 @@
   `(funcall (cl-boundary-kit:boundary-context-require ,boundaries ,key)
             ,@arguments))
 
-(defun %universal-now (boundaries)
-  (cl-boundary-kit:clock-now (cl-boundary-kit:boundary-context-require boundaries :clock)))
-
 (defun %monotonic-ms (boundaries)
   (/ (* 1000 (cl-boundary-kit:clock-monotonic
               (cl-boundary-kit:boundary-context-require boundaries :clock)))

@@ -27,7 +27,7 @@ resolved at dispatch time."
        (uiop:quit (aitools.process.infrastructure:jobs-worker-main (cddr arguments))))
       ((equal internal "--internal-jobs-query")
        (uiop:quit
-        (aitools.process.presentation:jobs-query-main
+        (aitools.process.infrastructure:jobs-query-main
          (aitools.process.composition::make-process-dependencies) (cddr arguments))))
       ((equal internal "--internal-jobs-supervisor")
        (uiop:quit

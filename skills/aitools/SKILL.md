@@ -38,7 +38,7 @@ Every journaled write is an operation. `undo OP_ID` reverts it, unless later cha
 
 ## Patterns
 
-Read a bounded set of paths and request only the hash when that is all the next call needs:
+Bound path searches and request hashes alone when needed:
 
 ```sh
 aitools find '*' packages --depth 1 --output paths
@@ -48,7 +48,7 @@ aitools read README.org --range 1:40
 aitools search 'pattern' packages --output files
 ```
 
-Read, edit, and verify. `$HASH` is the hash from the same target's read:
+Read, edit, and verify using the target's `$HASH`:
 
 ```sh
 aitools code outline src/app.lisp
@@ -58,7 +58,7 @@ aitools edit src/app.lisp --symbol build-app --new '(defun build-app () (make-ap
 aitools check src/app.lisp
 ```
 
-Count before replacing, and group related writes under the returned `$TX`:
+Preview replacements and group writes under `$TX`:
 
 ```sh
 aitools replace 'old-name' 'new-name' src --word --dry-run
@@ -71,7 +71,7 @@ aitools tx commit "$TX"
 aitools undo "$OP_ID" --dry-run
 ```
 
-For self-contained input use `--stdin-data` or `--content`. Inline data appears in shell history. Use `jobs run` for direct execution with CPU allocation and unmasked streams. Use `run` for captured JSON and inspect its child result. Both take arguments after `--`. Use a trusted `sh -c` for shell syntax.
+Inline `--stdin-data` and `--content` appear in shell history. `jobs run` allocates CPUs and passes streams through unmasked. `run` captures JSON with the child result. Both take commands after `--`. Use a trusted `sh -c` for shell syntax.
 
 ```sh
 aitools batch --stdin-data '[["read","README.org"]]'
@@ -83,6 +83,4 @@ aitools jobs wait job-1 --pattern 'Serving HTTP' --timeout 30s
 aitools jobs cancel job-1
 ```
 
-Use `jobs status` for host CPU availability and `jobs show ID` for one job. A job continues independently of a timed-out wait. Stored background logs and `run --stdout-to` may contain unmasked secrets. Use `--max-cpu` for memory-intensive work because the scheduler reserves CPU slots only.
-
-Use `find` and `overview` for paths, `code` for definitions, `doc` for structured data, `md` and `org` for documents, `archive` for archives, and `net` for HTTP or DNS.
+Use `jobs status` for CPU availability, `jobs list` for jobs, and `jobs show ID` for details. `jobs logs ID` masks background output. Stored logs and `run --stdout-to` can contain secrets. Wait timeouts leave jobs running. Limit memory-intensive jobs with `--max-cpu` because only CPU slots are reserved.
