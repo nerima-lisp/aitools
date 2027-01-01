@@ -98,12 +98,16 @@ The meaning and exit code of each error code are in [[file:../errors.org][Errors
 | [[file:journal.org::#tx-commit][=tx commit=]] | journal | Write a whole tx to the working tree as one journaled op, or report its conflicts. |
 | [[file:journal.org::#tx-abort][=tx abort=]] | journal | Discard a tx without touching the working tree. |
 | [[file:process.org::#run][=run=]] | process | Run a program without a shell and report its exit, timing, and trimmed output. |
-| [[file:process.org::#wait][=wait=]] | process | Block until one condition holds: a file line, an open port, a bg log line, a bg exit, or a duration. |
+| [[file:process.org::#wait][=wait=]] | process | Block until a file line matches, a port opens, or a duration passes. |
 | [[file:process.org::#signal][=signal=]] | process | Signal same-UID processes selected by PID or command-line pattern. |
-| [[file:process.org::#bg-start][=bg start=]] | process | Start a program detached from aitools, logging stdout and stderr to the workspace state directory. |
-| [[file:process.org::#bg-logs][=bg logs=]] | process | Read a bg process's log: the last lines, or the lines from a byte offset. |
-| [[file:process.org::#bg-status][=bg status=]] | process | List the bg processes aitools started in this workspace, or one of them. |
-| [[file:process.org::#bg-stop][=bg stop=]] | process | Stop a bg process: SIGTERM to its process group, SIGKILL if it outlives --grace. |
+| [[file:process.org::#jobs-run][=jobs run=]] | process | Run a command with reserved CPUs and raw terminal and stream I/O. |
+| [[file:process.org::#jobs-start][=jobs start=]] | process | Queue a background command and return its ID before it runs. |
+| [[file:process.org::#jobs-status][=jobs status=]] | process | Report CPU usage and the head of the shared queue. |
+| [[file:process.org::#jobs-list][=jobs list=]] | process | List queued and unreleased jobs in registration order. |
+| [[file:process.org::#jobs-show][=jobs show=]] | process | Show a job's position, CPU allocation, timing, and exit status. |
+| [[file:process.org::#jobs-logs][=jobs logs=]] | process | Read a bounded slice of a background job's redacted log. |
+| [[file:process.org::#jobs-wait][=jobs wait=]] | process | Wait for job completion or a matching background log line. |
+| [[file:process.org::#jobs-cancel][=jobs cancel=]] | process | Cancel a queued job or stop a running job. |
 | [[file:org.org::#org-outline][=org outline=]] | org | List Org headings and named or unnamed source and example blocks. |
 | [[file:org.org::#org-query][=org query=]] | org | Find Org headings that match an Org match expression. |
 | [[file:org.org::#org-export][=org export=]] | org | Export an Org file as HTML, GFM, or ASCII text. |

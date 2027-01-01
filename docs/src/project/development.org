@@ -82,7 +82,7 @@ nix build ".#packages.$system.docs" --no-link --print-build-logs
 nix build                    # -> ./result/bin/aitools
 #+end_src
 
-=packages.default= also carries =cl-process-kit-spawn=, the helper that =bg start= uses to detach, next to =bin/aitools=.
+=packages.default= also carries =cl-process-kit-spawn= next to =bin/aitools=. =jobs start= uses the helper to detach its supervisor.
 
 * Building the binary
 =nix build= produces the delivered binary in two SBCL processes. The =overrideOutputs= definition in =flake.nix= imports =nix/delivery-overrides.nix= to set up this build:

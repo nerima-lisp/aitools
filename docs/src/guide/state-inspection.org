@@ -10,19 +10,19 @@ Choose the observation scope before interpreting an empty result. No command enu
 | Workspace layout               | =overview [PATH]=                      | File/language/build overview and top-level entries; not every modification or filesystem attribute.                                                               |
 | Git changes                    | =run -- git status=                    | External Git working-tree state.                                                                                                                                  |
 | Jujutsu changes and operations | =run -- jj status=, =run -- jj op log= | Revision and operation state; use jj's own commands for details.                                                                                                  |
-| Managed jobs                   | =bg status [ID]=                       | Jobs registered in this workspace, not every host process. List results identify unreadable or invalid records in =omitted=.                                      |
-| Job output                     | =bg logs ID=                           | Bounded log windows; follow the returned offset to continue.                                                                                                      |
+| Managed jobs                   | =jobs status=, =jobs list=, =jobs show ID= | Jobs registered by this user on the host. Inspect capacity, queue position, and job state.                                      |
+| Job output                     | =jobs logs ID=                           | Bounded log windows; follow the returned offset to continue.                                                                                                      |
 | Transactions                   | =tx status [ID]=, =tx diff ID=         | Open staged operations, recorded reads, drift, and a bounded proposed diff.                                                                                       |
 | Committed writes               | =history --limit 20=                   | Aitools journal operations only, not external program writes. When truncated, =next_commands= continues with =--offset= and the same =--limit=.                   |
 | File baseline                  | =snapshot create=, =snapshot diff=     | Persistent workspace comparison, separate from =sys snapshot=; creating the baseline writes state.                                                                |
 
-Use =aitools schema COMMAND= for arguments and output fields, for example =aitools schema bg status=.
+Use =aitools schema COMMAND= for arguments and output fields, for example =aitools schema jobs status=.
 
 * Collect workspace observations
 To request several independent observations in one invocation:
 
 #+begin_src sh
-printf '%s\n' '[["overview"],["bg","status"],["tx","status"],["history","--limit","20"]]' |
+printf '%s\n' '[["overview"],["jobs","status"],["tx","status"],["history","--limit","20"]]' |
   aitools batch --stdin --continue-on-error
 #+end_src
 
@@ -35,6 +35,6 @@ On Linux, inspect socket =coverage= and =source_unavailable=. If either TCP fami
 
 =sys metrics= resolves =ps= through PATH on Linux and uses the native =/bin/ps= on macOS. Aggregate CPU usage is sampled over one second; process CPU percentages use the separately reported =process_cpu_basis= and are not the same interval measurement. Linux documents that =iowait= can decrease; such a decrease contributes zero to the sampled interval. Other decreasing CPU counters and intervals without advancing counters remain unavailable. See the [[https://www.kernel.org/doc/html/latest/filesystems/proc.html][Linux proc documentation]].
 
-For =bg status=, =total= counts valid returned records and =observed_total= counts identifiers seen during listing. Each omitted identifier has a reason; an all-invalid listing is partial, not a normal empty list. Concurrent job changes can still make observations stale immediately after collection.
+=jobs list= reports the count of invalid or unreadable records in =omitted= and returns a partial result. If reserved CPU slots cannot be counted, =jobs status= returns =environment.io=.
 
 Normal aitools dispatch can perform journal recovery before the requested handler runs. An invocation cannot provide a pre-recovery forensic view; failed recovery can prevent the observation. External filesystem writes, permissions, ignored paths, and command-specific limits also constrain coverage.

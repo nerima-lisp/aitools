@@ -1,7 +1,7 @@
 #+TITLE: aitools
 [[https://github.com/nerima-lisp/aitools/actions/workflows/ci.yml][https://github.com/nerima-lisp/aitools/actions/workflows/ci.yml/badge.svg?branch=main]] [[file:LICENSE][https://img.shields.io/badge/License-MIT-blue.svg]] [[https://nerima-lisp.github.io/aitools/][https://img.shields.io/badge/docs-orgsite-0a7a5a]]
 
-A command-line tool for AI agents. Built-in commands handle files, text, structured documents, Markdown, host inspection, HTTP requests, and DNS lookups. Use them instead of =cat=, =grep=, =sed=, =find=, =jq=, or =tar=; =aitools run= invokes other installed programs. Every call prints one JSON object. File reads support bounded windows and continuation. Text and position-based edits can use expected text, file hashes, or match counts as guards; journaled writes support crash recovery and guarded undo. Known secret formats are masked in JSON output. Errors include suggested aitools repairs. Some repair suggestions need additional arguments, so review them before use. It has no features for people (no color, prompts, or completion). Written in Common Lisp for SBCL.
+A command-line tool for AI agents. Built-in commands handle files, text, structured documents, Markdown, host inspection, HTTP requests, and DNS lookups. =aitools run= captures external program output as JSON. =aitools jobs run= shares CPU slots while passing the program's streams directly through. File reads support bounded windows and continuation. Guarded, journaled edits support crash recovery and undo. JSON output masks known secret formats and includes repair suggestions for errors. Written in Common Lisp for SBCL.
 
 * Quick Start
 Set =AITOOLS_URL= to an absolute HTTP(S) URL and =AITOOLS_HOST= to a DNS name before running the network examples.
@@ -27,14 +27,22 @@ For guarded edits and undo, follow the [[file:docs/src/guide/agents.org][write w
 aitools run -- sh -c 'grep "aitools" README.org | sort -u'
 #+end_src
 
-External programs keep their normal filesystem and network access. Their writes are not guarded or journaled by aitools and cannot be reverted with =aitools undo=. =--root= is not a sandbox. Inspect =exit_code=, =signal=, and =timed_out= in the result: a child failure or timeout does not make =run= fail. It returns exit code 0, or 3 when =--grep= results exceed =--grep-limit=. Other output trimming still returns 0. =--stdout-to= writes unmodified stdout to a new file without secret masking.
+External programs keep their normal filesystem and network access. Their writes bypass the aitools journal and undo. For captured execution, inspect =exit_code=, =signal=, and =timed_out= in the =run= result. =--stdout-to= writes unmodified stdout to a new file without secret masking.
 
-Success goes to standard output with exit code 0, or 3 for a partial result. Errors go to standard error with exit code 1, or 2 when the file was not in the state the call assumed:
+JSON commands send a success envelope to standard output with exit code 0 or 3 for a partial result. They send errors to standard error with exit code 1 or 2.
 
 #+begin_src console
 $ aitools cat README.org
 {"schema_version":2,"status":"error","command":"cat","error":{"code":"argument.invalid","message":"unknown command cat","exit_code":1,"repairs":[{"action":"run-instead","detail":"Read a file with line numbers and range control.","command":"aitools read"}]}}
 #+end_src
+
+* Managed jobs
+
+Use =aitools jobs run --max-cpu 3 -- make= to queue a foreground command alongside jobs from other workspaces on the same host and user account. It preserves streams, terminal behavior, and the child's exit status or terminating signal. Its output is unmasked. Use =aitools run -- make= for captured JSON with masked text and a separate child exit status.
+
+Use =jobs start= to register a background command. It returns a job ID before CPU slots become available. Use =jobs logs ID= to read its output, =jobs wait ID= to await the result, and =jobs cancel ID= to withdraw or stop it. Stored background logs may contain secrets. Text returned in JSON uses the usual masking.
+
+CPU allocations guide tool parallelism. Jobs reserve no memory. Set =--max-cpu= for memory-intensive commands. Before switching from the old background commands or a separate CPU scheduler, stop submitting to the old tools and finish their queued and running work. See the [[file:CONTRACT-CHANGES.org::*Managed jobs][command migration table]] for replacements.
 
 * Install
 From a checkout:
@@ -44,7 +52,7 @@ nix build              # -> ./result/bin/aitools
 ./result/bin/aitools --version
 #+end_src
 
-=flake.nix= declares =x86_64-linux= and =aarch64-darwin=. CI runs the Linux test suite and evaluates both systems. Run the Darwin checks locally. See [[https://nerima-lisp.github.io/aitools/project/development/][development]] for the commands. The package's =bin/= also holds =cl-process-kit-spawn=, the helper =bg start= uses to detach a process; aitools looks for it next to its own executable, so copy both together.
+=flake.nix= declares =x86_64-linux= and =aarch64-darwin=. CI runs the Linux test suite and evaluates both systems. Run the Darwin checks locally. See [[https://nerima-lisp.github.io/aitools/project/development/][development]] for the commands. Keep =cl-process-kit-spawn= next to =aitools= when copying the packaged executables. =jobs start= uses the helper to detach its supervisor.
 
 * Documentation
 - [[https://nerima-lisp.github.io/aitools/getting-started/][Getting started]]

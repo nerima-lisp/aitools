@@ -7,7 +7,7 @@ metadata:
 
 # aitools
 
-`aitools` reads and changes files, queries documents, inspects the host, and runs programs. Each call returns one JSON envelope. Use `aitools schema` to list commands and `aitools schema COMMAND` for one command's arguments, fields, errors, and rules. The live schema takes precedence over this guide.
+`aitools` reads and changes files, queries documents, inspects the host, and runs programs. Use `aitools schema COMMAND` for arguments, fields, errors, and rules. Most commands return one JSON envelope. Execution of `jobs run` passes the child's streams and exit status through.
 
 ## Results
 
@@ -71,14 +71,18 @@ aitools tx commit "$TX"
 aitools undo "$OP_ID" --dry-run
 ```
 
-For self-contained input use `--stdin-data` or `--content`; inline data appears in shell history. `run` and `bg start` take argv after `--` without a shell. Use a trusted `sh -c` only for shell syntax; `run` has no terminal. Limit output without losing match counts, and inspect the child result:
+For self-contained input use `--stdin-data` or `--content`. Inline data appears in shell history. Use `jobs run` for direct execution with CPU allocation and unmasked streams. Use `run` for captured JSON and inspect its child result. Both take arguments after `--`. Use a trusted `sh -c` for shell syntax.
 
 ```sh
 aitools batch --stdin-data '[["read","README.org"]]'
 aitools run --timeout 900s --grep 'error' --matches-only -- make
-aitools bg start --name web -- python3 -m http.server 8080
-aitools wait --port 8080 --timeout 30s
-aitools bg stop bg-1
+aitools jobs run --max-cpu 3 -- make
+aitools jobs start --name web -- python3 -u -m http.server 8080
+# Substitute the id returned by jobs start.
+aitools jobs wait job-1 --pattern 'Serving HTTP' --timeout 30s
+aitools jobs cancel job-1
 ```
 
-Use `find` and `overview` for paths, `code` for definitions, `doc` for structured data, `md` and `org` for documents, `archive` for archives, and `net` for HTTP or DNS. `run -- PROGRAM` covers other programs; `--stdout-to` saves unmasked bytes to a new file.
+Use `jobs status` for host CPU availability and `jobs show ID` for one job. A job continues independently of a timed-out wait. Stored background logs and `run --stdout-to` may contain unmasked secrets. Use `--max-cpu` for memory-intensive work because the scheduler reserves CPU slots only.
+
+Use `find` and `overview` for paths, `code` for definitions, `doc` for structured data, `md` and `org` for documents, `archive` for archives, and `net` for HTTP or DNS.

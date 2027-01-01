@@ -1,4 +1,11 @@
 #+TITLE: Contract change list
+* Managed jobs
+
+- =jobs run= preserves the child's standard streams, exit status, and terminating signal. Its output bypasses JSON and secret masking. Schema and help still use JSON. Batch rejects execution of =jobs run=.
+- =jobs start= returns a registration ID before CPU slots are available. Its private combined log can contain secrets. =jobs logs= and =jobs wait --pattern= mask known secrets in JSON responses.
+- Replace =bg start= with =jobs start=, =bg logs= with =jobs logs=, =bg status= with =jobs list= or =jobs show ID=, and =bg stop= with =jobs cancel=. Replace =wait --bg ID --exit= with =jobs wait ID= and =wait --bg ID --pattern RE= with =jobs wait ID --pattern RE=. Finish queued and running work with the old tools before switching. Existing job records stay with those tools.
+- CPU slots are shared per host and effective user ID. Jobs reserve no memory. Use =--max-cpu= to constrain parallelism for memory-intensive work. Schedule all new work through the same tool after the switch.
+
 * Foundation contracts
 1. *Command declarations*: protocol application exposes =define-command=, =command-declaration=, and declaration registration functions. A declaration carries a string name, optional group, command builder, and schema. =define-command= takes the command name and an options list with =:group=, =:command-builder=, and =:schema=. The separate =register-command-declarations= function receives the constructed dependency value. The context-registration macro =define-context-command-registration= accepts an opaque per-context dependency constructor; changing its returned value from ports to boundary objects does not change the registration contract.
 2. *Continuation convention*: functions that can produce an =ok=, =partial=, or =error= result accept the canonical =:on-ok=, =:on-partial=, and =:on-error= keyword continuations. Positional continuation arguments are rejected. Pure functions that return one value remain direct-return functions. The structural tests in =t/structure/cps-contract-*= enforce this convention.

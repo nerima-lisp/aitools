@@ -151,7 +151,7 @@ aitools run --stdin-file README.org -- wc -l
 aitools run --cwd docs --env LC_ALL=C -- find . -name '*.org'
 #+end_src
 
-These input, directory, and environment options apply to =run=, not =bg start=.
+These input, directory, and environment options apply to =run=. Use =jobs run -- PROGRAM= to share CPU slots while preserving the terminal, pipes, raw output, and the child's exit status. Use =jobs start= for background execution and =jobs logs= to inspect the masked JSON view of its stored output.
 
 Check the child's =exit_code=, =signal=, and =timed_out= separately: a child failure or timeout does not make aitools fail. For example, =grep= returns 1 for no matches while aitools returns 0. If =--grep= results exceed [[file:../reference/commands/process.org::#run][=--grep-limit=]], aitools returns 3 with =status:"partial"=; the child has already run, so do not blindly retry a command that can have side effects. The default output keeps the first 50 and last 150 lines of each stream. Head/tail trimming and capture caps do not change the aitools exit code. Inspect =truncated= and =capture_capped= before treating output as complete.
 

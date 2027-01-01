@@ -43,15 +43,13 @@ Errors: =argument.invalid=, =input.syntax-error=, =refusal.outside-workspace=, =
 :PROPERTIES:
 :CUSTOM_ID: wait
 :END:
-Block until one condition holds: a file line, an open port, a bg log line, a bg exit, or a duration.
+Block until a file line matches, a port opens, or a duration passes.
 
 | Argument | Type | Default | Description |
 |---+---+---+---|
 | =--file= | string |  | File to watch; with --pattern. |
-| =--pattern= | regex |  | Line pattern for --file or --bg. |
+| =--pattern= | regex |  | Line pattern for --file. |
 | =--port= | integer |  | TCP port that must accept a connection on 127.0.0.1 or ::1. |
-| =--bg= | string |  | bg ID; with --pattern (log line) or --exit. |
-| =--exit= | flag |  | With --bg: wait for the process to end. |
 | =--duration= | duration |  | Wait this long. |
 | =--timeout= | duration | =60s= | Give up after this long with environment.timeout. |
 
@@ -62,8 +60,6 @@ Block until one condition holds: a file line, an open port, a bg log line, a bg 
 | =line= | The first matching line (pattern conditions). |
 | =redactions= | Secrets masked in line (pattern conditions). |
 | =port= | The port that accepted (--port). |
-| =exit_code= | Exit code, or null (--bg --exit). |
-| =signal= | Ending signal, or null (--bg --exit). |
 | =duration_ms= | The duration waited (--duration). |
 
 Errors: =argument.invalid=, =input.syntax-error=, =input.not-found=, =environment.timeout=, =environment.unavailable=, =environment.io=.
@@ -93,92 +89,169 @@ PID targets require an expected command-line substring or start identity. Patter
 
 Errors: =argument.invalid=, =input.syntax-error=, =selection.count-mismatch=, =refusal.target-changed=, =environment.io=.
 
-** =bg start=
+** =jobs run=
 :PROPERTIES:
-:CUSTOM_ID: bg-start
+:CUSTOM_ID: jobs-run
 :END:
-Start a program detached from aitools, logging stdout and stderr to the workspace state directory.
-
-The process gets its own session and keeps running after aitools exits. A small sh supervisor records its exit status; argv reaches it only as "$@" and is never parsed by a shell.
+Run a command with reserved CPUs and raw terminal and stream I/O.
 
 | Argument | Type | Default | Description |
 |---+---+---+---|
 | =argv= (positional, required) | string |  | Program and arguments, after --. |
-| =--name= | string |  | Label shown by bg status (1-64 characters). |
+| =--min-cpu= | integer |  | Minimum CPU allocation. |
+| =--max-cpu= | integer |  | Maximum CPU allocation. |
+| =--name= | string |  | Label of 1 to 64 characters. |
+| =--queue-timeout= | duration | =30m= | Maximum queue time. |
 
-| Output field | Description |
-|---+---|
-| =id= | bg ID (bg-<n>) for bg logs/status/stop and wait --bg. |
-| =name= | The --name label, or null. |
-| =pid= | PID of the supervisor, which leads the process's session and process group. |
-| =log= | Absolute path of the combined stdout/stderr log. |
+Errors: =argument.invalid=, =environment.busy=, =environment.io=.
 
-Errors: =argument.invalid=, =environment.unavailable=, =environment.busy=, =environment.io=.
-
-** =bg logs=
+** =jobs start=
 :PROPERTIES:
-:CUSTOM_ID: bg-logs
+:CUSTOM_ID: jobs-start
 :END:
-Read a bg process's log: the last lines, or the lines from a byte offset.
-
-Without --from, the last --tail lines. With --from, up to --tail lines starting at that byte offset; next_offset continues exactly after the last returned line. The read position is kept by the caller only.
+Queue a background command and return its ID before it runs.
 
 | Argument | Type | Default | Description |
 |---+---+---+---|
-| =id= (positional, required) | string |  | bg ID. |
-| =--tail= | integer | =100= | Lines returned. |
-| =--from= | integer |  | Byte offset to read from, usually a previous next_offset. |
-| =--grep= | regex |  | Only lines matching this pattern. |
-| =--no-strip-ansi= | flag |  | Keep ANSI escapes and =\r= redraws. |
+| =argv= (positional, required) | string |  | Program and arguments, after --. |
+| =--min-cpu= | integer |  | Minimum CPU allocation. |
+| =--max-cpu= | integer |  | Maximum CPU allocation. |
+| =--name= | string |  | Label of 1 to 64 characters. |
+| =--queue-timeout= | duration | =30m= | Maximum queue time. |
 
 | Output field | Description |
 |---+---|
-| =id= | bg ID. |
-| =running= | True or false: whether the process is still running. Null when the record has no start time (an earlier aitools wrote it) and its process group is alive, so aitools cannot confirm it. |
-| =lines= | Log lines. |
-| =truncated= | True when lines were left out (status partial, exit 3). |
-| =next_offset= | Byte offset for the next --from. |
-| =redactions= | Secrets masked in lines. |
+| =id= | Registered job identifier. |
+| =state= | Current job state. |
 
-Errors: =argument.invalid=, =input.syntax-error=, =input.not-found=, =environment.unavailable=, =environment.io=.
+Errors: =argument.invalid=, =environment.busy=, =environment.io=, =environment.unavailable=.
 
-** =bg status=
+** =jobs status=
 :PROPERTIES:
-:CUSTOM_ID: bg-status
+:CUSTOM_ID: jobs-status
 :END:
-List the bg processes aitools started in this workspace, or one of them.
+Report CPU usage and the head of the shared queue.
 
-A listing with invalid or disappeared records is partial (exit 3); omitted identifies those records without exposing their contents. A specific ID retains input.not-found or environment.io errors.
+| Output field | Description |
+|---+---|
+| =capacity= | Online CPU capacity. |
+| =used= | CPUs with unreleased reservations. |
+| =free= | Unreserved CPU capacity. |
+| =queued= | Queued job count. |
+| =running= | Running job count. |
+| =head_id= | Oldest queued job ID, or null. |
+| =blocked_reason= | insufficient_cpu, or null. |
+
+Errors: =argument.invalid=, =environment.busy=, =environment.io=.
+
+** =jobs list=
+:PROPERTIES:
+:CUSTOM_ID: jobs-list
+:END:
+List queued and unreleased jobs in registration order.
 
 | Argument | Type | Default | Description |
 |---+---+---+---|
-| =id= (positional) | string |  | Only this bg ID. |
+| =--all= | flag |  | Include terminal records. |
 
 | Output field | Description |
 |---+---|
-| =items= | [{id,name,pid,argv,running,exit_code,signal,started}]; running is true, false, or null as in bg logs; started is UTC RFC 3339. |
-| =total= | Number of valid returned items. |
-| =observed_total= | Number of record IDs observed before reading; equals total plus omitted count, not a count of host processes. |
-| =omitted= | [{id,reason}] excluded from a listing; reason is invalid-record or record-unavailable. Empty when complete. |
+| =items= | Job records in registration order. |
+| =omitted= | Unreadable records excluded from the listing. |
 
-Errors: =input.not-found=, =environment.unavailable=, =environment.io=.
+Errors: =argument.invalid=, =environment.busy=, =environment.io=.
 
-** =bg stop=
+** =jobs show=
 :PROPERTIES:
-:CUSTOM_ID: bg-stop
+:CUSTOM_ID: jobs-show
 :END:
-Stop a bg process: SIGTERM to its process group, SIGKILL if it outlives --grace.
+Show a job's position, CPU allocation, timing, and exit status.
 
 | Argument | Type | Default | Description |
 |---+---+---+---|
-| =id= (positional, required) | string |  | bg ID. |
-| =--grace= | duration | =5s= | Time between SIGTERM and SIGKILL. |
+| =id= (positional, required) | string |  | Registered job identifier. |
 
 | Output field | Description |
 |---+---|
-| =id= | bg ID. |
-| =stopped= | False when the process had already ended. |
-| =exit_code= | Exit code, or null. |
-| =signal= | Ending signal (15 or 9 when stopped here), or null. |
+| =id= | Registered job identifier. |
+| =state= | Current job state. |
+| =exit_code= | Process exit status, or null. |
+| =signal= | Ending signal, or null. |
+| =name= | Job label, or null. |
+| =mode= | Foreground or background. |
+| =min_cpu= | Requested minimum. |
+| =max_cpu= | Requested maximum. |
+| =allocated_cpu= | Reserved CPUs, or zero when unallocated. |
+| =queue_position= | One-based position, or null. |
+| =wait_ms= | Queue time in milliseconds, or null. |
+| =run_ms= | Execution time in milliseconds, or null. |
 
-Errors: =argument.invalid=, =input.not-found=, =refusal.target-changed=, =environment.unavailable=, =environment.io=.
+Errors: =argument.invalid=, =environment.busy=, =environment.io=, =input.not-found=.
+
+** =jobs logs=
+:PROPERTIES:
+:CUSTOM_ID: jobs-logs
+:END:
+Read a bounded slice of a background job's redacted log.
+
+| Argument | Type | Default | Description |
+|---+---+---+---|
+| =id= (positional, required) | string |  | Registered job identifier. |
+| =--tail= | integer | =100= | Maximum lines to return. |
+| =--from= | integer |  | Starting byte offset. |
+| =--grep= | regex |  | Match lines after normalization and redaction. |
+| =--no-strip-ansi= | flag |  | Preserve terminal control sequences. |
+
+| Output field | Description |
+|---+---|
+| =id= | Registered job identifier. |
+| =lines= | Redacted log lines. |
+| =next_offset= | Byte offset for the next read. |
+| =redactions= | Number of masked secrets. |
+| =truncated= | Whether the log slice was truncated. |
+
+Errors: =argument.invalid=, =environment.busy=, =environment.io=, =input.not-found=, =input.syntax-error=.
+
+** =jobs wait=
+:PROPERTIES:
+:CUSTOM_ID: jobs-wait
+:END:
+Wait for job completion or a matching background log line.
+
+| Argument | Type | Default | Description |
+|---+---+---+---|
+| =id= (positional, required) | string |  | Registered job identifier. |
+| =--pattern= | regex |  | Return a matching log line. |
+| =--timeout= | duration | =60s= | Maximum time to wait. |
+
+| Output field | Description |
+|---+---|
+| =id= | Registered job identifier. |
+| =state= | Current job state. |
+| =exit_code= | Process exit status, or null. |
+| =signal= | Ending signal, or null. |
+| =line= | Matching log line. |
+| =redactions= | Number of masked secrets. |
+
+Errors: =argument.invalid=, =environment.busy=, =environment.io=, =input.not-found=, =input.syntax-error=, =environment.timeout=.
+
+** =jobs cancel=
+:PROPERTIES:
+:CUSTOM_ID: jobs-cancel
+:END:
+Cancel a queued job or stop a running job.
+
+| Argument | Type | Default | Description |
+|---+---+---+---|
+| =id= (positional, required) | string |  | Registered job identifier. |
+| =--grace= | duration | =5s= | Time between TERM and KILL. |
+
+| Output field | Description |
+|---+---|
+| =id= | Registered job identifier. |
+| =state= | Current job state. |
+| =exit_code= | Process exit status, or null. |
+| =signal= | Ending signal, or null. |
+| =changed= | Whether this request effected a cancellation. |
+
+Errors: =argument.invalid=, =environment.busy=, =environment.io=, =input.not-found=, =environment.unavailable=, =refusal.target-changed=.

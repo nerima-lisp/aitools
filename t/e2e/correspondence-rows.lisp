@@ -46,7 +46,7 @@
     "| `tar -tf`、`unzip -l`、`zcat`、`unzip -p`、`tar -xOf` | `archive list`、`archive read` |"
     "| `tar -xzf`、`unzip`、`tar -czf`、`zip -r`、`gzip` | `archive extract --to`、`archive create` |"
     "| `cmd \\| grep`、`cmd \\| head`、`cmd \\| tail`、`cmd > file`、ANSI 色の除去 | `run --grep`、`--head`、`--tail`、`--stdout-to`、既定の ANSI 除去 |"
-    "| `cmd &`、`nohup`、`tail -f`、`sleep`、ポートの待機、`timeout` | `bg start`、`bg logs --from`、`wait`、`run --timeout` |"
+    "| `cmd &`、`nohup`、`tail -f`、`sleep`、ポートの待機、`timeout` | `jobs start`、`jobs logs --from`、`jobs wait`、`wait`、`run --timeout` |"
     "| `git status`、`git log`、`git diff`、`git blame`、`git show rev:path` | `run -- git …` |"
     "| `uname`、`whoami`、`hostname`、`nproc`、`env`、`which`、`ps`、`lsof -i` | `sys info`、`sys env`、`sys tools`、`sys procs`、`sys ports` |"
     "| `curl`、`WebFetch` | `net get`、`net head` |"

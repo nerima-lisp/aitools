@@ -1,5 +1,5 @@
 ;;;;
-;;;; Schema text for `run`, `wait`, and the `bg` group, one entry per
+;;;; Schema text for `run`, `wait`, `signal`, and the `jobs` group, one entry per
 ;;;; command. AITOOLS.PROCESS.PRESENTATION builds each
 ;;;; COMMAND-SCHEMA from this table; the cl-cli option definitions live beside
 ;;;; the handlers.

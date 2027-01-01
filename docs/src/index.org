@@ -1,7 +1,7 @@
 #+TITLE: aitools
 aitools is a command-line tool for AI agents. Built-in commands handle files, text, structured documents, Markdown, host inspection, HTTP requests, and DNS lookups. The =run= command invokes installed programs such as =awk=, =sed=, and =grep=. aitools has no color, prompts, or shell completion.
 
-- *One JSON object per call.* Success goes to standard output, errors go to standard error. Exit code 0 marks success; 2 marks a precondition failure, 3 a partial result, and 1 another error.
+- *JSON results.* Success goes to standard output and errors go to standard error. Exit code 0 marks success, 2 a precondition failure, 3 a partial result, and 1 another error. =jobs run= passes through the child's streams and exit status.
 - *Bounded reads.* Every read has a limit. A cut result says so and carries the command that reads the next part.
 - *Guarded writes.* A guarded edit names the text it replaces or the hash and count it expects, and writes nothing when the file differs.
 - *Journaled writes with recovery and undo.* On a later run, recovery finishes or discards an interrupted write when safe. If a checkpoint cannot be reopened safely, it retains the intent for operator recovery. Use =aitools undo <op_id>= to revert a completed operation.
