@@ -1,5 +1,19 @@
 (in-package #:aitools.process.application)
 
+(defconstant +jobs-settle-budget-ms+ 30000)
+
+(defun %jobs-settle (boundaries deadline function)
+  "Call FUNCTION again while the jobs lock is busy. Once DEADLINE passes, leave
+the record to a later reconciliation."
+  (loop
+    (handler-case (return (funcall function))
+      (jobs-busy ()
+        (unless (< (process-boundary-call boundaries :jobs-now) deadline)
+          (return))))))
+
+(defun %jobs-settle-deadline (boundaries)
+  (+ (process-boundary-call boundaries :jobs-now) +jobs-settle-budget-ms+))
+
 (defun %jobs-await-reservation (boundaries entry)
   (loop for stored = (jobs-reserve boundaries entry)
         while (eq (%job-kind stored) :queued)
@@ -7,11 +21,14 @@
         finally (return stored)))
 
 (defun %jobs-child-state (boundaries entry)
-  (%call-with-supervised-job
-   boundaries entry nil
-   (lambda (stored ledger now persist)
-     (declare (ignore ledger persist))
-     (values stored now))))
+  "The stored entry and the current time, or NIL when the jobs lock stays busy."
+  (handler-case
+      (%call-with-supervised-job
+       boundaries entry nil
+       (lambda (stored ledger now persist)
+         (declare (ignore ledger persist))
+         (values stored now)))
+    (jobs-busy () nil)))
 
 (defun %jobs-reap-command (boundaries entry pid error-fd command-started resume)
   (let ((reported nil) (launch-error nil))
@@ -27,14 +44,15 @@
             with kill-after = nil and kill-sent = nil
             do (check-exec)
                (multiple-value-bind (state now) (%jobs-child-state boundaries entry)
-                 (when (eq (%job-kind state) :stopping)
-                   (cond
-                     ((null kill-after)
-                      (process-boundary-call boundaries stop-key pid :term)
-                      (setf kill-after (+ now (job-entry-cancel-grace state))))
-                     ((and (not kill-sent) (>= now kill-after))
-                      (process-boundary-call boundaries stop-key pid :kill)
-                      (setf kill-sent t)))))
+                 (when (and state (eq (%job-kind state) :stopping) (null kill-after))
+                   (process-boundary-call boundaries stop-key pid :term)
+                   (setf kill-after (+ now (job-entry-cancel-grace state)))))
+               ;; Stopping never reverts while this supervisor lives, so a busy
+               ;; lock must not delay the escalation.
+               (when (and kill-after (not kill-sent)
+                          (>= (process-boundary-call boundaries :jobs-now) kill-after))
+                 (process-boundary-call boundaries stop-key pid :kill)
+                 (setf kill-sent t))
                ;; The unreaped group leader keeps its PID allocated until escalation.
                (unless (and group kill-after (not kill-sent))
                  (multiple-value-bind (ended exit-code signal stopped)
@@ -126,21 +144,34 @@
                                  (handler-case
                                      (%jobs-reap-command boundaries entry pid error-fd command-started resume)
                                    (process-target-changed (condition)
-                                     (jobs-finish boundaries entry :owner-gone :stop-refused t)
+                                     (%jobs-settle
+                                      boundaries (%jobs-settle-deadline boundaries)
+                                      (lambda ()
+                                        (jobs-finish boundaries entry :owner-gone :stop-refused t)))
                                      (error condition))))))
                         (multiple-value-bind (exit-code signal errno observed-at)
                             (if (eq mode :foreground)
                                 (process-boundary-call boundaries :jobs-with-terminal pid #'run-worker)
                                 (run-worker nil))
-                          (unless errno (jobs-record-child-exit boundaries entry observed-at exit-code signal))
-                          (process-boundary-call boundaries :jobs-close-lifetime lifetime)
-                          (setf lifetime nil)
-                          (let ((confirmed (%jobs-confirm-completed boundaries running)))
-                            (jobs-finish boundaries entry
-                                         (cond ((not confirmed) :owner-gone)
-                                               (errno :launch-failed)
-                                               (t :finished))
-                                         :confirmed confirmed :exit-code exit-code :signal signal))
+                          (let ((deadline (%jobs-settle-deadline boundaries)))
+                            (unless errno
+                              (%jobs-settle
+                               boundaries deadline
+                               (lambda ()
+                                 (jobs-record-child-exit
+                                  boundaries entry observed-at exit-code signal))))
+                            (process-boundary-call boundaries :jobs-close-lifetime lifetime)
+                            (setf lifetime nil)
+                            (%jobs-settle
+                             boundaries deadline
+                             (lambda ()
+                               (let ((confirmed (%jobs-confirm-completed boundaries running)))
+                                 (jobs-finish boundaries entry
+                                              (cond ((not confirmed) :owner-gone)
+                                                    (errno :launch-failed)
+                                                    (t :finished))
+                                              :confirmed confirmed
+                                              :exit-code exit-code :signal signal)))))
                           (if errno (values :failed nil nil errno)
                               (values :finished exit-code signal))))
                    (process-boundary-call boundaries :jobs-close-lifetime gate)

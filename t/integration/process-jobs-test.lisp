@@ -161,3 +161,96 @@
                     (expect (aitools.process.application::%job-kind entry) :to-be :lost)
                     (expect (aitools.process.application::%job-cpus entry) :to-be 0)))
              (when lifetime (call-capability boundaries :jobs-close-lifetime lifetime)))))))))
+
+(describe "jobs supervision while the state lock stays busy (integration)"
+  (it "returns the child status after the settle budget and releases the slot later"
+    (call-with-jobs-test-boundaries
+     (lambda (boundaries path)
+       (declare (ignore path))
+       (let* ((now 100)
+              (busy nil)
+              (attempts 0)
+              (supervisor
+                (jobs-test-overlay
+                 boundaries
+                 :jobs-now (lambda () now)
+                 :jobs-with-state
+                 (lambda (deadline function)
+                   (when busy
+                     (incf attempts)
+                     (incf now 5000)
+                     (error 'aitools.process.application::jobs-busy :message "Busy."))
+                   (call-capability boundaries :jobs-with-state deadline function))
+                 :jobs-prepare-command
+                 (lambda (&rest args) (declare (ignore args)) (values 42 nil 90004 90005))
+                 :jobs-with-terminal
+                 (lambda (pid function) (declare (ignore pid)) (funcall function nil))
+                 :jobs-close-lifetime
+                 (lambda (fd) (unless (member fd '(90004 90005)) (sb-posix:close fd)))
+                 :jobs-release-gate (constantly nil)
+                 :jobs-exec-status (constantly t)
+                 :jobs-poll-child
+                 (lambda (&rest args) (declare (ignore args)) (setf busy t) (values t 7 nil)))))
+         (expect (multiple-value-list
+                  (aitools.process.application:jobs-supervise
+                   supervisor '("true") :foreground nil 1 1 10000 #'identity (constantly nil)))
+                 :to-equal '(:finished 7 nil))
+         ;; Six attempts fill the 30 s budget, then one last attempt to finish.
+         (expect attempts :to-be 7)
+         (let ((entry (aitools.process.application::%jobs-entry
+                       (aitools.process.application::jobs-snapshot
+                        (jobs-test-overlay boundaries
+                                           :jobs-owner-ended-p (constantly t)
+                                           :jobs-group-ended-p (constantly t)))
+                       1)))
+           (expect (aitools.process.application::%job-kind entry) :to-be :lost)
+           (expect (aitools.process.application::%job-cpus entry) :to-be 0))))))
+
+  (it "escalates a requested stop to KILL while the lock stays busy"
+    (call-with-jobs-test-boundaries
+     (lambda (boundaries path)
+       (declare (ignore path))
+       (let* ((now 100)
+              (busy nil)
+              (refusals 0)
+              (number nil)
+              (signals nil)
+              (supervisor
+                (jobs-test-overlay
+                 boundaries
+                 :jobs-now (lambda () now)
+                 :jobs-sleep (lambda (seconds) (declare (ignore seconds)) (incf now 50))
+                 :jobs-with-state
+                 (lambda (deadline function)
+                   ;; The refusal limit ends the test if KILL waits for the lock.
+                   (when (and busy (< refusals 20))
+                     (incf refusals)
+                     (error 'aitools.process.application::jobs-busy :message "Busy."))
+                   (setf busy nil)
+                   (call-capability boundaries :jobs-with-state deadline function))
+                 :jobs-prepare-command
+                 (lambda (&rest args) (declare (ignore args)) (values 42 nil 90004 90005))
+                 :jobs-close-lifetime
+                 (lambda (fd) (unless (member fd '(90004 90005)) (sb-posix:close fd)))
+                 :jobs-release-gate
+                 (lambda (fd)
+                   (declare (ignore fd))
+                   (aitools.process.application::jobs-request-cancel boundaries number 100 nil))
+                 :jobs-exec-status (constantly t)
+                 :jobs-stop-child-group
+                 (lambda (pid signal)
+                   (declare (ignore pid))
+                   (push (list signal busy) signals)
+                   (setf busy (eq signal :term)))
+                 :jobs-poll-child
+                 (lambda (&rest args) (declare (ignore args)) (values t nil sb-unix:sigkill))
+                 :jobs-group-ended-p (constantly t))))
+         (aitools.process.application:jobs-supervise
+          supervisor '("true") :background nil 1 1 10000
+          (lambda (job) (setf number (aitools.process.application::%job-number job)))
+          (constantly nil))
+         (expect (reverse signals) :to-equal '((:term nil) (:kill t)))
+         (let ((entry (aitools.process.application::%jobs-entry
+                       (aitools.process.application::jobs-snapshot boundaries) number)))
+           (expect (aitools.process.application::%job-kind entry) :to-be :cancelled)
+           (expect (aitools.process.application::%job-cpus entry) :to-be 0)))))))

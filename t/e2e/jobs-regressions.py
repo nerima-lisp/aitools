@@ -1,4 +1,5 @@
 """Run with an aitools executable, a scratch directory, and an absolute Bash path."""
+import contextlib
 import errno
 import fcntl
 import json
@@ -83,6 +84,27 @@ if running == 'True':
                          (state, exit_code, 0))
         self.assertEqual(self.result("status")["used"], 0)
 
+    def start_gated_run(self):
+        """Run a foreground child that exits 7 once the release file appears."""
+        script = ('touch "$1/ready"; step=0; '
+                  'while test ! -f "$1/release"; do step=$((step+1)); test $step -lt 1000 || exit 99; '
+                  'sleep 0.02; done; touch "$1/exiting"; exit 7')
+        process = subprocess.Popen(
+            [BINARY, "jobs", "run", "--", *self.shell(script)], env=self.environment,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        self.addCleanup(process.wait, 60)
+        self.addCleanup((self.state / "release").touch)
+        self.wait_for((self.state / "ready").exists)
+        self.assertEqual(self.result("show", "job-1")["state"], "running")
+        return process
+
+    @contextlib.contextmanager
+    def state_lock(self):
+        with open(self.state / "lock", "r+b") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
+
     def test_cancel_confirms_stop_when_term_empties_the_group(self):
         identifier = self.result(
             "start", "--", *self.shell('touch "$1/ready"; exec sleep 30'))["id"]
@@ -135,6 +157,25 @@ if running == 'True':
         self.assertEqual((outcome["state"], outcome["changed"], outcome["signal"]),
                          ("cancelled", True, signal.SIGTERM))
         self.assert_finished(identifier, "cancelled", None)
+
+    def test_state_lock_contention_keeps_supervision(self):
+        process = self.start_gated_run()
+        with self.state_lock():
+            time.sleep(6)
+            self.assertIsNone(process.poll(), "the supervisor abandoned its running child")
+        (self.state / "release").touch()
+        self.assertEqual(process.wait(timeout=8), 7)
+        self.assert_finished("job-1", "exited", 7)
+
+    def test_child_exit_during_lock_contention_keeps_status(self):
+        process = self.start_gated_run()
+        with self.state_lock():
+            (self.state / "release").touch()
+            self.wait_for((self.state / "exiting").exists)
+            time.sleep(6)
+            self.assertIsNone(process.poll(), "the supervisor gave up before recording the exit")
+        self.assertEqual(process.wait(timeout=8), 7)
+        self.assert_finished("job-1", "exited", 7)
 
     def test_shared_group_released(self):
         capacity = str(self.result("status")["capacity"])
