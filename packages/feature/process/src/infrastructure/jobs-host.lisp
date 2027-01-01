@@ -79,30 +79,8 @@
     (sb-posix:syscall-error (condition)
       (= (sb-posix:syscall-errno condition) sb-posix:esrch))))
 
-#+darwin
-(defun %jobs-group-only-owner-p (group owner)
-  (let ((members (make-array 8 :element-type '(unsigned-byte 8))))
-    (sb-sys:with-pinned-objects (members)
-      (and (= 4 (sb-alien:alien-funcall
-                 (sb-alien:extern-alien "proc_listpids"
-                   (function sb-alien:int sb-alien:unsigned-int sb-alien:unsigned-int
-                             sb-alien:system-area-pointer sb-alien:int))
-                 2 group (sb-sys:vector-sap members) (length members)))
-           (= owner (%le members 0 4))))))
-
-#+linux
-(defun %jobs-group-only-owner-p (group owner)
-  (handler-case
-      (every (lambda (pid)
-               (or (= pid owner) (/= group (sb-posix:getpgid pid))))
-             (%host-list-pids))
-    (aitools.process.application:process-port-error () nil)
-    (sb-posix:syscall-error () nil)))
-
-(defun %jobs-group-ended-p (group &optional owner)
-  (or (%jobs-absent-p (- group))
-      (and owner (= owner (sb-posix:getpid)) (= group (sb-posix:getpgid 0))
-           (%jobs-group-only-owner-p group owner))))
+(defun %jobs-group-ended-p (group)
+  (%jobs-absent-p (- group)))
 
 (defun %jobs-owner-ended-p (pid started)
   (let ((info (%safe-process-info pid)))

@@ -23,27 +23,31 @@
   (sb-posix:fcntl fd sb-posix:f-setfd 1)
   fd)
 
-(defun %jobs-gated-command (path program argv id cpus lifetime)
-  (%process-boundary-io ("starting the background job worker")
+(defun %jobs-gated-command (path program argv mode id cpus lifetime)
+  (%process-boundary-io ("starting the jobs worker")
     (let ((fds nil))
       (labels ((own (fd) (push fd fds) fd)
                (transfer (fd) (setf fds (delete fd fds)) fd))
         (unwind-protect
-             (let ((log (own (%jobs-open-log path id)))
-                   (input (own (sb-posix:open "/dev/null"
-                                             (logior sb-posix:o-rdonly +jobs-close-on-exec+)))))
+             (let* ((background (eq mode :background))
+                    (log (when background (own (%jobs-open-log path id))))
+                    (input (when background
+                             (own (sb-posix:open "/dev/null"
+                                                 (logior sb-posix:o-rdonly +jobs-close-on-exec+))))))
                (multiple-value-bind (gate-read gate-write) (sb-posix:pipe)
                  (own gate-read)
                  (own gate-write)
                  (multiple-value-bind (error-read error-write) (sb-posix:pipe)
                    (own error-read)
                    (own error-write)
+                   (sb-posix:fcntl error-read sb-posix:f-setfl sb-posix:o-nonblock)
                    (mapc #'%jobs-close-on-exec (list gate-read gate-write error-read error-write))
                    (let ((mappings
                            (loop for fd in (list input log log lifetime gate-read error-write)
                                  for target from 0
-                                 collect (cons target (%jobs-close-on-exec
-                                                       (own (sb-posix:fcntl fd sb-posix:f-dupfd 6)))))))
+                                 when fd collect
+                                   (cons target (%jobs-close-on-exec
+                                                 (own (sb-posix:fcntl fd sb-posix:f-dupfd 6)))))))
                      (multiple-value-bind (pid errno)
                          (%jobs-spawn (list* program "--internal-jobs-worker"
                                              (or (sb-posix:getenv "AITOOLS_JOBS_TEST_STATE") "")
@@ -54,16 +58,32 @@
                            (values nil errno)))))))
           (dolist (fd fds) (sb-posix:close fd)))))))
 
-(defun %jobs-start-gated-worker (gate error-fd)
-  (with-open-stream (permission (sb-sys:make-fd-stream gate :output t :auto-close t
-                                                            :element-type '(unsigned-byte 8)))
-    (write-byte 1 permission)
-    (finish-output permission))
-  (with-open-stream (status (sb-sys:make-fd-stream error-fd :input t :auto-close t
-                                                         :external-format :ascii))
-    (let ((line (read-line status nil)))
-      (when line
-        (or (parse-integer line :junk-allowed t) sb-posix:eio)))))
+(defun %jobs-release-gate (gate)
+  (%process-boundary-io ("authorizing the jobs worker")
+    (let ((permission (make-array 1 :element-type '(unsigned-byte 8) :initial-element 1)))
+      (sb-sys:with-pinned-objects (permission)
+        (loop
+          (multiple-value-bind (count errno)
+              (sb-unix:unix-write gate (sb-sys:vector-sap permission) 0 1)
+            (cond ((eql count 1) (return))
+                  ((eql errno sb-posix:epipe) (return))
+                  ((not (eql errno sb-posix:eintr))
+                   (%jobs-errno "authorizing the jobs worker" errno)))))))))
+
+(defun %jobs-exec-status (fd)
+  (let ((status (make-array 1 :element-type '(unsigned-byte 8))))
+    (sb-sys:with-pinned-objects (status)
+      (multiple-value-bind (count errno) (sb-unix:unix-read fd (sb-sys:vector-sap status) 1)
+        (case count
+          (0 (values t nil))
+          (1 (values t (aref status 0)))
+          (otherwise
+           (unless (member errno (list sb-posix:eagain sb-posix:ewouldblock sb-posix:eintr))
+             (%jobs-errno "reading jobs worker startup status" errno))))))))
+
+(defun %jobs-discard-gated-worker (pid)
+  (%jobs-stop-direct-child pid sb-unix:sigkill)
+  (%jobs-reap-owned-child pid))
 
 (defun %jobs-run-exec (argv)
   (let ((program (first argv))
@@ -98,8 +118,11 @@
                                                          :element-type '(unsigned-byte 8)))
     (unless (eql 1 (read-byte permission nil))
       (return-from jobs-worker-main 130)))
-  (with-open-stream (status (sb-sys:make-fd-stream 5 :output t :auto-close t :external-format :ascii))
-    (format status "~D~%" (%jobs-run-exec (rest arguments))))
+  ;; An ignored disposition survives execve. Restore the command's SIGPIPE.
+  (sb-sys:enable-interrupt sb-unix:sigpipe :default)
+  (with-open-stream (status (sb-sys:make-fd-stream 5 :output t :auto-close t
+                                                     :element-type '(unsigned-byte 8)))
+    (write-byte (min 255 (%jobs-run-exec (rest arguments))) status))
   126)
 
 (defun %jobs-signal-child-group (pid signal)
@@ -162,3 +185,62 @@
       (unwind-protect (funcall function)
         (sb-sys:enable-interrupt sb-unix:sigint (or int :default))
         (sb-sys:enable-interrupt sb-unix:sigquit (or quit :default))))))
+
+(sb-alien:define-alien-routine ("tcgetpgrp" %jobs-tcgetpgrp) sb-alien:int
+  (fd sb-alien:int))
+(sb-alien:define-alien-routine ("tcsetpgrp" %jobs-tcsetpgrp) sb-alien:int
+  (fd sb-alien:int) (group sb-alien:int))
+(sb-alien:define-alien-routine ("sigaddset" %jobs-sigaddset) sb-alien:int
+  (signals sb-alien:system-area-pointer) (signal sb-alien:int))
+(sb-alien:define-alien-routine ("pthread_sigmask" %jobs-pthread-sigmask) sb-alien:int
+  (how sb-alien:int) (signals sb-alien:system-area-pointer) (old sb-alien:system-area-pointer))
+
+(defun %jobs-set-terminal-group (fd group)
+  (sb-alien:with-alien ((signals (array sb-alien:unsigned-long 16))
+                       (old (array sb-alien:unsigned-long 16)))
+    (let ((mask (sb-alien:alien-sap signals)) (previous (sb-alien:alien-sap old))
+          (null (sb-sys:int-sap 0)))
+      (%jobs-sigemptyset mask)
+      (%jobs-sigaddset mask sb-unix:sigttou)
+      (%jobs-spawn-check (%jobs-pthread-sigmask #+linux 0 #+darwin 1 mask previous))
+      (unwind-protect
+           (unless (zerop (%jobs-tcsetpgrp fd group))
+             (%jobs-errno "setting the terminal foreground group" (sb-alien:get-errno)))
+        (%jobs-spawn-check (%jobs-pthread-sigmask #+linux 2 #+darwin 3 previous null))))))
+
+(defun %jobs-terminal-group (fd)
+  (let ((group (%jobs-tcgetpgrp fd)))
+    (cond ((not (minusp group)) group)
+          ((= (sb-alien:get-errno) sb-posix:enotty) nil)
+          (t (%jobs-errno "reading the terminal foreground group" (sb-alien:get-errno))))))
+
+(defun %jobs-open-terminal ()
+  (handler-case
+      (sb-posix:open "/dev/tty" (logior sb-posix:o-rdwr sb-posix:o-noctty +jobs-close-on-exec+))
+    (sb-posix:syscall-error (condition)
+      (unless (member (sb-posix:syscall-errno condition)
+                      (list sb-posix:enxio sb-posix:enodev sb-posix:enotty))
+        (error condition)))))
+
+(defun %jobs-with-child-terminal (pid function)
+  (%process-boundary-io ("managing the jobs controlling terminal")
+    (let ((fd (%jobs-open-terminal)))
+      (unless fd (return-from %jobs-with-child-terminal (funcall function nil)))
+      (let ((original (sb-posix:getpgid 0)) (transferred nil))
+        (labels ((transfer ()
+                   (when (eql original (%jobs-terminal-group fd))
+                     (%jobs-set-terminal-group fd pid)
+                     (setf transferred t)))
+                 (restore ()
+                   (when transferred
+                     (setf transferred nil)
+                     (when (eql pid (%jobs-terminal-group fd))
+                       (%jobs-set-terminal-group fd original))))
+                 (resume ()
+                   (restore)
+                   (sb-posix:kill (sb-posix:getpid) sb-unix:sigstop)
+                   (transfer)
+                   (%jobs-signal-child-group pid sb-unix:sigcont)))
+          (unwind-protect
+               (progn (transfer) (funcall function #'resume))
+            (unwind-protect (restore) (sb-posix:close fd))))))))

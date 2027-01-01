@@ -21,8 +21,12 @@
               (let* ((keys
                       (append
                        '(:process-run-program :jobs-with-state
-                                              :jobs-prepare-background
-                                              :jobs-start-background
+                                              :jobs-prepare-command
+                                              :jobs-release-gate
+                                              :jobs-exec-status
+                                              :jobs-discard-gated-worker
+                                              :jobs-with-terminal
+                                              :jobs-start-inherited
                                               :jobs-stop-child-group
                                               :jobs-launch-supervisor
                                               :process-read-file-text)
@@ -52,5 +56,5 @@
                              (t (expect (functionp capability) :to-be t)))
                            key))
                        keys)))
-                (expect (length keys) :to-be 16)
+                (expect (length keys) :to-be 20)
                 (expect provided :to-equal keys))))

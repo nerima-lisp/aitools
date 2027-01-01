@@ -116,16 +116,24 @@
                (%jobs-spawn-actions-destroy actions)))
         (%jobs-spawn-attr-destroy attributes)))))
 
-(defun %jobs-poll-child (pid)
+(defun %jobs-poll-child (pid &optional observe-stops)
   (handler-case
-      (multiple-value-bind (waited status) (sb-posix:waitpid pid sb-posix:wnohang)
+      (multiple-value-bind (waited status)
+          (sb-posix:waitpid pid (logior sb-posix:wnohang (if observe-stops sb-posix:wuntraced 0)))
         (when (= waited pid)
-          (values t
-                  (when (sb-posix:wifexited status) (sb-posix:wexitstatus status))
-                  (when (sb-posix:wifsignaled status) (sb-posix:wtermsig status)))))
+          (cond ((sb-posix:wifexited status) (values t (sb-posix:wexitstatus status) nil))
+                ((sb-posix:wifsignaled status) (values t nil (sb-posix:wtermsig status)))
+                ((sb-posix:wifstopped status) (values nil nil nil t)))))
     (sb-posix:syscall-error (condition)
       (unless (= (sb-posix:syscall-errno condition) sb-posix:eintr)
         (error condition)))))
+
+(defun %jobs-reap-owned-child (pid)
+  (loop
+    (handler-case (return (sb-posix:waitpid pid 0))
+      (sb-posix:syscall-error (condition)
+        (unless (= (sb-posix:syscall-errno condition) sb-posix:eintr)
+          (error condition))))))
 
 (defun %jobs-stop-direct-child (pid signal)
   (handler-case
@@ -134,18 +142,6 @@
       (unless (= (sb-posix:syscall-errno condition) sb-posix:esrch)
         (error condition)))))
 
-(defun %jobs-start-command (path argv mode id cpus lifetime)
-  (%process-boundary-io ("starting the managed command")
-    (let ((log nil)
-          (input nil))
-      (unwind-protect
-           (progn
-             (when (eq mode :background)
-               (setf log (%jobs-open-log path id)
-                     input (sb-posix:open "/dev/null"
-                                          (logior sb-posix:o-rdonly +jobs-close-on-exec+))))
-             (%jobs-spawn argv (%jobs-environment cpus id 3)
-                          (if log (list (cons 0 input) (cons 1 log) (cons 2 log) (cons 3 lifetime))
-                              (list (cons 3 lifetime)))))
-        (when log (sb-posix:close log))
-        (when input (sb-posix:close input))))))
+(defun %jobs-start-inherited (argv id cpus lifetime)
+  (%process-boundary-io ("starting the inherited command")
+    (%jobs-spawn argv (%jobs-environment cpus id 3) (list (cons 3 lifetime)))))

@@ -22,13 +22,15 @@
               (signals nil)
               (boundaries (jobs-test-overlay
                            boundaries
-                           :jobs-prepare-background
-                           (lambda (&rest args) (declare (ignore args)) (values 42 nil nil nil))
-                           :jobs-start-background
-                           (lambda (&rest args)
-                             (declare (ignore args))
-                             (aitools.process.application::jobs-request-cancel boundaries number 100 nil)
-                             nil)
+                           :jobs-prepare-command
+                           (lambda (&rest args) (declare (ignore args)) (values 42 nil 90004 90005))
+                           :jobs-close-lifetime
+                           (lambda (fd) (unless (member fd '(90004 90005)) (sb-posix:close fd)))
+                           :jobs-release-gate
+                           (lambda (fd)
+                             (declare (ignore fd))
+                             (aitools.process.application::jobs-request-cancel boundaries number 100 nil))
+                           :jobs-exec-status (constantly t)
                            :jobs-stop-child-group
                            (lambda (pid signal)
                              (push (list pid signal) signals)
@@ -102,11 +104,16 @@
        (let* ((group-probed nil)
               (boundaries (jobs-test-overlay
                            boundaries
-                           :jobs-start-command (lambda (&rest args) (declare (ignore args)) 42)
-                           :jobs-poll-child (lambda (pid) (declare (ignore pid)) (values t 7 nil))
-                           :jobs-group-ended-p (lambda (group &optional owner)
-                                                 (setf group-probed (list group owner))
-                                                 nil))))
+                           :jobs-prepare-command
+                           (lambda (&rest args) (declare (ignore args)) (values 42 nil 90004 90005))
+                           :jobs-with-terminal
+                           (lambda (pid function) (declare (ignore pid)) (funcall function nil))
+                           :jobs-close-lifetime
+                           (lambda (fd) (unless (member fd '(90004 90005)) (sb-posix:close fd)))
+                           :jobs-release-gate (constantly nil)
+                           :jobs-exec-status (constantly t)
+                           :jobs-poll-child (lambda (&rest args) (declare (ignore args)) (values t 7 nil))
+                           :jobs-group-ended-p (lambda (group) (setf group-probed group) nil))))
          (expect (multiple-value-list
                   (aitools.process.application:jobs-supervise
                    boundaries '("true") :foreground nil 1 1 10000 #'identity (constantly nil)))
@@ -115,9 +122,45 @@
                 (entry (aitools.process.application::%jobs-entry ledger 1)))
            (expect (aitools.process.application::%job-cpus entry) :to-be 1)
            (expect (aitools.process.application::%job-kind entry) :to-be :unknown)
-           (expect group-probed
-                   :to-equal (list (aitools.process.application::job-entry-group entry)
-                                   (aitools.process.application::job-entry-owner entry))))))))
+           (expect group-probed :to-be 42)
+           (expect (aitools.process.application::job-entry-dedicated-group entry) :to-be t))))))
+
+  (it "retains an older foreground record when a process group with its number exists"
+    (call-with-jobs-test-boundaries
+     (lambda (boundaries path)
+       (declare (ignore path))
+       (let* ((owner-ended nil) (group-ended nil) (checked nil)
+              (boundaries (jobs-test-overlay
+                           boundaries
+                           :jobs-owner-ended-p (lambda (&rest args) (declare (ignore args)) owner-ended)
+                           :jobs-group-ended-p (lambda (group) (setf checked group) group-ended))))
+         (multiple-value-bind (job lifetime)
+             (aitools.process.application::jobs-register boundaries :foreground nil 1 1 10000)
+           (unwind-protect
+                (progn
+                  (aitools.process.application::jobs-reserve boundaries job)
+                  (aitools.process.application::jobs-permit boundaries job 42)
+                  (call-capability
+                   boundaries :jobs-with-state nil
+                   (lambda (read write create ended)
+                     (declare (ignore create ended))
+                     (let ((lines (funcall read)))
+                       (funcall write (list (first lines)
+                                            (json-kit:stringify (subseq (json-kit:parse (second lines)) 0 20)))))))
+                  (call-capability boundaries :jobs-close-lifetime lifetime)
+                  (setf lifetime nil owner-ended t)
+                  (let* ((ledger (aitools.process.application::jobs-snapshot boundaries))
+                         (entry (aitools.process.application::%jobs-entry ledger 1)))
+                    (expect checked :to-be 42)
+                    (expect (aitools.process.application::job-entry-dedicated-group entry) :to-be nil)
+                    (expect (aitools.process.application::%job-kind entry) :to-be :unknown)
+                    (expect (aitools.process.application::%job-cpus entry) :to-be 1))
+                  (setf group-ended t)
+                  (let ((entry (aitools.process.application::%jobs-entry
+                                (aitools.process.application::jobs-snapshot boundaries) 1)))
+                    (expect (aitools.process.application::%job-kind entry) :to-be :lost)
+                    (expect (aitools.process.application::%job-cpus entry) :to-be 0)))
+             (when lifetime (call-capability boundaries :jobs-close-lifetime lifetime))))))))
 
   (it "uses the queue deadline for expiry discovered during reconciliation"
     (call-with-jobs-test-boundaries

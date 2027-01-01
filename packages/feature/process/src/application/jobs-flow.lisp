@@ -149,7 +149,8 @@
      (declare (ignore ledger))
      (let ((permitted (%job-transition stored :permit now)))
        (when permitted
-         (setf (job-entry-group stored) group)
+         (setf (job-entry-group stored) group
+               (job-entry-dedicated-group stored) t)
          (funcall persist))
        (values stored permitted)))))
 

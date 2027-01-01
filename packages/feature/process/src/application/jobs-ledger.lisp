@@ -11,6 +11,7 @@
   (owner 2 :type (integer 2 *))
   (owner-start "" :type (or string (integer 0 *)))
   (group 2 :type (integer 2 *))
+  (dedicated-group nil :type boolean)
   (enqueued 0 :type (integer 0 *))
   (started nil :type (or null (integer 0 *)))
   (wait-ms nil :type (or null (integer 0 *)))
@@ -70,14 +71,15 @@
                 (job-entry-wait-ms entry) (job-entry-run-ms entry)
                 (job-entry-exit-code entry) (job-entry-signal entry)
                 (job-entry-cancel-grace entry)
-                (when (job-entry-stop-refused entry) "target-changed"))))))
+                (when (job-entry-stop-refused entry) "target-changed")
+                (when (job-entry-dedicated-group entry) "dedicated"))))))
 
 (defun %parse-job-record (line)
-  (let ((fields (or (%job-array line 20) (%job-array line 19))))
+  (let ((fields (or (%job-array line 21) (%job-array line 20) (%job-array line 19))))
     (when fields
       (destructuring-bind (number lower upper deadline kind cpus mode name boot owner owner-start
                            group enqueued started wait-ms run-ms exit-code signal cancel-grace
-                           &optional stop-error) fields
+                           &optional stop-error group-kind) fields
         (let ((kind (%job-keyword kind '(:queued :held :running :stopping :unknown
                                         :cancelled :expired :failed :exited :lost)))
               (mode (%job-keyword mode '(:foreground :background))))
@@ -90,6 +92,7 @@
                      (stringp boot) (= (length boot) 36)
                      (typep owner '(integer 2 *)) (typep owner-start '(or string (integer 0 *)))
                      (typep group '(integer 2 *))
+                     (or (null group-kind) (equal group-kind "dedicated"))
                      (typep started '(or null (integer 0 *)))
                      (typep wait-ms '(or null (integer 0 *))) (typep run-ms '(or null (integer 0 *)))
                      (typep exit-code '(or null (integer 0 255))) (typep signal '(or null (integer 1 64)))
@@ -102,6 +105,7 @@
               (when state
                 (make-job-entry :request request :state state :mode mode :name name :boot boot
                                 :owner owner :owner-start owner-start :group group :enqueued enqueued
+                                :dedicated-group (not (null group-kind))
                                 :started started :wait-ms wait-ms :run-ms run-ms
                                 :exit-code exit-code :signal signal :cancel-grace cancel-grace
                                 :stop-refused (not (null stop-error)))))))))))
