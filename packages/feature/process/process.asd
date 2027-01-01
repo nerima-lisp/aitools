@@ -10,7 +10,7 @@
                  (:file "terminal-text") (:file "output-report")
                  (:file "process-outcome") (:file "bg-record")
                  (:file "log-slice") (:file "wait-condition")
-                 (:file "signal-target")))
+                 (:file "signal-target") (:file "jobs-policy" :depends-on ("package"))))
    (:module "application" :serial t
     :components ((:file "package")
                  (:file "boundaries")
@@ -47,6 +47,7 @@
      (:file "unit/process/fakes")
      (:file "unit/process/domain-test")
      (:file "unit/process/domain-records-test")
+     (:file "unit/process/jobs-policy-test")
      (:file "unit/process/domain-coverage-test")
      (:file "unit/process/flows-test")
      (:file "unit/process/flows-bg-control-test")

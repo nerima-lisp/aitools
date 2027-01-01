@@ -78,6 +78,23 @@
    #:parse-exit-status
    #:format-utc-timestamp
    #:bg-status-item
+   #:job-id-number
+   #:make-job-id
+   #:job-cpu-limits
+   #:queued-job
+   #:make-queued-job
+   #:queued-job-number
+   #:queued-job-min-cpu
+   #:queued-job-max-cpu
+   #:queued-job-deadline
+   #:job-queue-head
+   #:reserve-job
+   #:job-reservation
+   #:job-reservation-kind
+   #:job-reservation-cpus
+   #:job-terminal
+   #:job-terminal-kind
+   #:advance-job
    ;; log-slice.lisp
    #:log-slice
    #:log-slice-p
