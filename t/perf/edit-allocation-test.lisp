@@ -2,9 +2,11 @@
 ;;;; `replace` on a file without line breaks copies the text only where its
 ;;;; content changes, and rendering allocates nothing per line. Loaded by
 ;;;; search-allocation-timing.lisp after core-hotpath-allocation-test.lisp,
-;;;; which defines MEASURE-ALLOCATION and loads the systems. A character takes
-;;;; four bytes in a string and an ASCII one a single byte in UTF-8, so every
-;;;; limit is a multiple of the length.
+;;;; which defines MEASURE-ALLOCATION and loads the systems. The input texts are
+;;;; CHARACTER strings (four bytes per character in SBCL) built outside the
+;;;; measurement. Replacing in ASCII text returns a BASE-STRING (one byte per
+;;;; character), and UTF-8 takes one byte per ASCII character. Each limit is a
+;;;; multiple of the length and an upper bound, not the expected allocation.
 (in-package #:cl-user)
 
 (let* ((size 1048576)

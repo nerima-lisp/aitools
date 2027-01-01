@@ -44,7 +44,15 @@ The other limits catch growth faster than the input, for N = 500, 2,000, and 8,0
 | Depth-1 scan with N files in a subdirectory           | The subdirectory is never listed |
 
 ** Replace
-=t/perf/edit-allocation-test.lisp= is a script outside the test suite that measures the text steps of =replace= without =--multiline= on N = 1,048,576 ASCII characters without a line break, and rendering also on N line feeds. Each figure is the least of five runs after one warm-up run. The script exits with an error when a figure exceeds its limit. A string takes 4 bytes per character:
+=t/perf/edit-allocation-test.lisp= is a script outside the test suite that measures the text steps of =replace= without =--multiline= on N = 1,048,576 ASCII characters without a line break, and rendering also on N line feeds. Each figure is the least of five runs after one warm-up run. The script exits with an error when a figure exceeds its limit.
+
+The bytes per character depend on the SBCL string type:
+
+- The input texts are =character= strings, 4 bytes per character. They are built outside the measurement. A text without a line feed is its own only line, not a copy.
+- =replace= returns a =base-string=, 1 byte per character, when the text and every replacement hold only =base-char= characters (ASCII in SBCL), as in these cases. Otherwise it returns a =character= string.
+- Rendering copies the text through one =character= buffer of at most 65,536 characters, encodes it as UTF-8 (1 byte per ASCII character), and joins the encoded blocks into one octet vector.
+
+Each limit is a multiple of N and an upper bound, not the expected allocation:
 
 | Operation                       | Limit       |
 |---------------------------------+-------------|
@@ -105,6 +113,6 @@ These are issues aitools met in its dependencies. Current =flake.nix= pins cl-re
 | cl-regex-kit   | Before v2.1.1, a byte regex using =\b= cost time and memory proportional to the whole buffer on every scan, regardless of =:start= and =:end=. | =search= would pay whole-file cost on every candidate line.                    | =scan-line= (=packages/feature/search/src/domain/matcher.lisp=) scans the candidate line in place, bounded by =:end=, rather than copying it. |
 | cl-regex-kit   | Before v2.1.1, the Pike VM allocated per input byte for a pattern with no required literal.                                                    | Allocation grew with file size for such patterns.                              | None needed. The =[0-9]{5}= allocation case above is a normal passing spec.                                                                   |
 | cl-regex-kit   | =(?:[^x]*r)?P= did not match ="P x"= in v2.1.0.                                                                                                | Broke the Rust =impl= pattern in the language table and a search matcher spec. | The matcher specs blocked on this now run as normal specs under v2.2.0.                                                                       |
-| cl-process-kit | Before v3.3.1, =spawn-native :session t= lost a setsid/process-group race on a fraction of Darwin launches.                                    | =bg start= could fail before the program execs.                                | =bg start= launches once; a genuine failure is reported (=packages/feature/process/src/infrastructure/bg-launcher.lisp=).                     |
+| cl-process-kit | Before v3.3.1, =spawn-native :session t= lost a setsid/process-group race on a fraction of Darwin launches.                                    | =jobs start= could fail before its supervisor execs.                           | =jobs start= launches its supervisor once; a failed launch is reported (=packages/feature/process/src/infrastructure/jobs-launcher.lisp=).    |
 | cl-cli         | =:rest-p= positionals consumed later options in v1.3.0.                                                                                        | =search= had to declare optional path positionals.                             | =search= uses one rest positional for paths with the pinned version.                                                                                     |
 | cl-nix-forge   | Before the iterative =.asd= reader, it recursed once per character, so a =.asd= of a few tens of kilobytes exceeded Nix's default =max-call-depth=.  | Evaluating =flake.nix=, which reads the version from =aitools.asd=, failed.    | None needed. The current reader walks the file iteratively.                                                                                               |
