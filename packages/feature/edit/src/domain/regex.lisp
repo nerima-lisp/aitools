@@ -117,11 +117,17 @@ matching file."
 TEXT[FROM,TO). The result is the only string allocated. An edit reaching before
 START or into the previous edit, as `\\K` in a lookbehind can report, fails the
 bounds check of REPLACE."
-  (let ((result (make-string (+ (length text)
-                                (loop for (from to replacement) in edits
-                                      sum (- (length replacement) (- to from))))))
-        (source start)
-        (target start))
+  (let* ((length (+ (length text)
+                    (loop for (from to replacement) in edits
+                          sum (- (length replacement) (- to from)))))
+         (element-type (if (and (every (lambda (char) (typep char 'base-char)) text)
+                                (loop for edit in edits
+                                      always (every (lambda (char) (typep char 'base-char)) (third edit))))
+                           'base-char
+                           'character))
+         (result (make-string length :element-type element-type))
+         (source start)
+         (target start))
     (replace result text :end2 start)
     (loop for (from to replacement) in edits
           do (replace result text :start1 target :start2 source :end2 from)
