@@ -16,6 +16,25 @@
 (defstruct (job-terminal (:constructor %make-job-terminal (kind)))
   (kind :lost :type (member :cancelled :expired :failed :exited :lost) :read-only t))
 
+(defun job-state-kind (state)
+  (etypecase state
+    (queued-job :queued)
+    (job-reservation (job-reservation-kind state))
+    (job-terminal (job-terminal-kind state))))
+
+(defun job-state-cpus (state)
+  (if (job-reservation-p state) (job-reservation-cpus state) 0))
+
+(defun restore-job-state (request kind cpus)
+  (case kind
+    (:queued (when (eql cpus 0) request))
+    ((:held :running :stopping :unknown)
+     (when (and (typep cpus 'positive-job-integer)
+                (<= (queued-job-min-cpu request) cpus (queued-job-max-cpu request)))
+       (%make-job-reservation kind cpus)))
+    ((:cancelled :expired :failed :exited :lost)
+     (when (eql cpus 0) (%make-job-terminal kind)))))
+
 (defun job-id-number (id)
   (when (and (stringp id) (< 4 (length id))
              (string= id "job-" :end1 4)

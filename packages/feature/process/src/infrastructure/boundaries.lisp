@@ -22,7 +22,7 @@
                                 (merge-pathnames "tmp/" (uiop:ensure-directory-pathname
                                                          (funcall state-directory-function))))))))
 
-(defun make-production-process-capabilities (&key state-directory-function workspace-host with-span
+(defun make-production-process-capabilities (&key state-directory-function workspace-host with-span jobs-state-path
                                                (clock (cl-boundary-kit:make-clock))
                                                (sleeper (cl-boundary-kit:make-sleeper))
                                                &allow-other-keys)
@@ -62,6 +62,27 @@
           #+linux (cons :process-pidfd-open (function %linux-pidfd-open))
           #+linux (cons :process-pidfd-send-signal (function %linux-pidfd-send-signal))
           (cons :process-tcp-connectable-p (function %tcp-connectable-p))
+          (cons :jobs-with-state (%jobs-state-boundary jobs-state-path))
+          (cons :jobs-online-cpus (function %jobs-online-cpus))
+          (cons :jobs-boot-id (function %jobs-boot-id))
+          (cons :jobs-now (function %jobs-now))
+          (cons :jobs-self (function %jobs-self))
+          (cons :jobs-owner-ended-p (function %jobs-owner-ended-p))
+          (cons :jobs-owner-alive-p (function %jobs-owner-alive-p))
+          (cons :jobs-group-ended-p (lambda (group) (%jobs-absent-p (- group))))
+          (cons :jobs-close-lifetime (function sb-posix:close))
+          (cons :jobs-start-command (lambda (argv mode id cpus lifetime)
+                                       (%jobs-start-command jobs-state-path argv mode id cpus lifetime)))
+          (cons :jobs-read-log (lambda (id function) (%jobs-read-log jobs-state-path id function)))
+          (cons :jobs-poll-child (function %jobs-poll-child))
+          (cons :jobs-stop-child (lambda (pid signal)
+                                   (%jobs-stop-direct-child pid (ecase signal
+                                                                  (:term sb-unix:sigterm)
+                                                                  (:kill sb-unix:sigkill)))))
+          (cons :jobs-sleep (function sleep))
+          (cons :jobs-inherited-token (function %jobs-inherited-token))
+          (cons :jobs-verify-inheritance (lambda (id fd)
+                                           (%jobs-verify-inheritance jobs-state-path id fd)))
           (cons :clock clock)
           (cons :sleeper sleeper)
           (cons :workspace-host workspace-host)

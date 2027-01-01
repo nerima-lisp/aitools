@@ -20,13 +20,17 @@
                  (:file "bg-query-flow")
                  (:file "bg-stop-flow")
                  (:file "wait-flow")
-                 (:file "signal-flow")))
+                 (:file "signal-flow")
+                 (:file "jobs-ledger")
+                 (:file "jobs-flow")))
    (:module "infrastructure" :serial t
     :components ((:file "package") (:file "host")
                  (:file "signal-host-helpers")
                  #+linux (:file "pidfd-syscall")
                  (:file "signal-host")
-                 (:file "runner") (:file "bg-launcher") (:file "boundaries")))))
+                 (:file "runner") (:file "bg-launcher")
+                 (:file "jobs-host") (:file "jobs-environment")
+                 (:file "jobs-spawn") (:file "boundaries")))))
 
 (defsystem "aitools/feature/process/presentation"
   :description "Process CLI commands."
@@ -76,6 +80,7 @@
                    #+(and linux (or x86-64 arm64)) (:file "process-pidfd-test")
                    (:file "process-boundaries-test")
                    (:file "process-boundary-state-test")
+                   (:file "process-jobs-test")
                    (:file "process-boundary-launch-test")
                    (:file "process-boundary-launch-trace-test") (:file "process-boundary-contract-test")))
      (:module "e2e" :pathname "e2e/" :serial t

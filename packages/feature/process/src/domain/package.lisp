@@ -94,6 +94,9 @@
    #:job-reservation-cpus
    #:job-terminal
    #:job-terminal-kind
+   #:job-state-kind
+   #:job-state-cpus
+   #:restore-job-state
    #:advance-job
    ;; log-slice.lisp
    #:log-slice
