@@ -39,9 +39,7 @@
       (unless fd (return-from %jobs-with-child-terminal (funcall function nil)))
       (let ((original (funcall getpgid 0)) (transferred nil))
         (labels ((transfer ()
-                   ;; Group 0 cannot be named here, so a lent terminal
-                   ;; could not be returned to it.
-                   (when (and (plusp original) (eql original (%jobs-terminal-group fd)))
+                   (when (eql original (%jobs-terminal-group fd))
                      (%jobs-set-terminal-group fd pid)
                      (setf transferred t)))
                  (restore ()
@@ -55,5 +53,12 @@
                    (transfer)
                    (%jobs-signal-child-group pid sb-unix:sigcont)))
           (unwind-protect
-               (progn (transfer) (funcall function #'resume))
+               (progn
+                 ;; Group 0 is outside this PID namespace: a lent terminal could
+                 ;; not be returned to it, and a command reading the terminal
+                 ;; would stop and be resumed without end.
+                 (when (zerop original)
+                   (%jobs-io-error "The controlling terminal cannot be lent to the command: the caller's process group is outside this PID namespace."))
+                 (transfer)
+                 (funcall function #'resume))
             (unwind-protect (restore) (sb-posix:close fd))))))))

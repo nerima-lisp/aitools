@@ -98,15 +98,34 @@
           (lambda (pid) (declare (ignore pid)) (error "unreadable"))))
       (expect (aitools.process.infrastructure::%jobs-process-info 1) :to-be nil)))
 
-  (it "keeps the child's terminal when the caller's group has no number here"
-    (call-with-simulated-terminal
-     0
-     (lambda (record recorded take)
-       (declare (ignore take))
-       (aitools.process.infrastructure::%jobs-with-child-terminal
-        555 (lambda (resume) (funcall resume))
-        (lambda (pid signal) (funcall record :stop pid signal))
-        (lambda (pid) (declare (ignore pid)) 0))
-       (expect (funcall recorded)
-               :to-equal (list (list :stop (sb-posix:getpid) sb-unix:sigstop)
-                               (list :continue 555 sb-unix:sigcont)))))))
+  (it "fails a foreground job under a terminal it cannot lend, releasing its CPUs"
+    (call-with-jobs-test-boundaries
+     (lambda (boundaries path)
+       (declare (ignore path))
+       (call-with-simulated-terminal
+        0
+        (lambda (record recorded take)
+          (declare (ignore take))
+          (let ((supervisor
+                  (%jobs-child-overlay
+                   boundaries
+                   :jobs-with-terminal
+                   (lambda (pid function)
+                     (aitools.process.infrastructure::%jobs-with-child-terminal
+                      pid function
+                      (lambda (target signal) (funcall record :stop target signal))
+                      (lambda (target) (declare (ignore target)) 0)))
+                   :jobs-release-gate
+                   (lambda (fd) (declare (ignore fd)) (funcall record :released)))))
+            (expect (starts-with-p
+                     "The controlling terminal cannot be lent"
+                     (boundary-error-message
+                      (lambda ()
+                        (aitools.process.application:jobs-supervise
+                         supervisor '("true") :foreground nil 1 1 10000
+                         (function identity) (constantly nil)))))
+                    :to-be t)
+            (expect (funcall recorded) :to-equal nil)
+            (let ((entry (jobs-init-entry supervisor)))
+              (expect (aitools.process.application::%job-kind entry) :to-be :failed)
+              (expect (aitools.process.application::%job-cpus entry) :to-be 0)))))))))
