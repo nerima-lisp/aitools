@@ -392,7 +392,8 @@ state, stage = sys.argv[1:]
 assert os.environ["AITOOLS_JOBS_TEST_STATE"] == state
 def foreground_marker(name):
     assert os.tcgetpgrp(0) == os.getpgrp() == os.getpid()
-    print(name + "-ready", flush=True)
+    # The SIGCONT handler may interrupt this write, which print cannot reenter.
+    os.write(1, (name + "-ready\n").encode())
 if stage == "stop":
     signal.signal(signal.SIGCONT, lambda *_: foreground_marker("resumed"))
 foreground_marker(stage)
