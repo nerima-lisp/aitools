@@ -46,6 +46,10 @@ cannot be guessed and pre-created; falls back to pid and clock if unreadable."
             (loop for byte across bytes do (format out "~2,'0X" byte)))))
     (error () (format nil "~36R-~36R" (sb-posix:getpid) (get-internal-real-time)))))
 
+(defun %remove-file (path)
+  (%process-boundary-io ("removing ~A" path)
+    (uiop:delete-file-if-exists path)))
+
 ;;; -------------------------------------------------------------- sockets
 
 (defun %connectable-p (make-socket address port)
