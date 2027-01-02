@@ -91,3 +91,8 @@
           (expect (aitools.process.domain:advance-job unknown :permit) :to-be unknown)
           (expect (aitools.process.domain:job-terminal-kind lost) :to-be :lost)
           (expect (aitools.process.domain:advance-job lost :owner-gone :confirmed t) :to-be lost))))))
+
+(describe "jobs state kinds"
+  (it "refuses a value that is not a job state"
+    (signals error (aitools.process.domain:job-state-kind :queued))
+    (signals error (aitools.process.domain:advance-job :queued :permit))))

@@ -7,31 +7,37 @@
 (defparameter *dummy-token* "ghp_abcdefghijklmnopqrstuvwxyz0123456789"
   "A GitHub-token-shaped dummy value in a format redaction detects, not a real secret.")
 
+(defun dispatch-process-command (boundaries argv stdout stderr)
+  "Dispatch `aitools ARGV` against the process commands bound to BOUNDARIES,
+running a wait pattern query in this process. Returns the exit code."
+  (let ((registry (aitools.protocol.application:make-command-registry)))
+    (aitools.process.presentation:register-process-commands
+     registry
+     (cl-boundary-kit:boundary-context-with
+      boundaries :jobs-wait-query
+      (lambda (id pattern deadline)
+        (aitools.process.application::%jobs-scan-pattern boundaries id pattern deadline))))
+    (aitools/cli:dispatch (cl-cli:make-app :name "aitools"
+                                           :commands (aitools/cli:finalize-app-commands registry))
+                          registry (cons "aitools" argv) :stdout stdout :stderr stderr)))
+
 (defun invoke (argv &key state-directory cwd jobs-state-path)
   "Dispatch `aitools ARGV` against the process commands with production
 boundary context. CWD, when given, wires in a production workspace host whose working
 directory is CWD. Returns (VALUES EXIT-CODE ENVELOPE), ENVELOPE parsed from
 whichever stream the command wrote."
-  (let ((registry (aitools.protocol.application:make-command-registry)))
-    (let ((boundaries
-            (aitools.process.composition::make-process-dependencies
-             :state-directory-function (and state-directory (lambda () state-directory))
-             :jobs-state-path jobs-state-path
-             :workspace-host (and cwd (aitools.workspace.infrastructure:make-host-workspace-boundaries
-                                       :current-directory (lambda () (string-right-trim "/" (namestring cwd))))))))
-      (aitools.process.presentation:register-process-commands
-       registry
-       (cl-boundary-kit:boundary-context-with
-        boundaries :jobs-wait-query
-        (lambda (id pattern deadline)
-          (aitools.process.application::%jobs-scan-pattern boundaries id pattern deadline)))))
-    (let* ((app (cl-cli:make-app :name "aitools" :commands (aitools/cli:finalize-app-commands registry)))
-           (stdout (make-string-output-stream))
-           (stderr (make-string-output-stream))
-           (code (aitools/cli:dispatch app registry (cons "aitools" argv) :stdout stdout :stderr stderr))
-           (text (let ((out (get-output-stream-string stdout)))
-                   (if (plusp (length out)) out (get-output-stream-string stderr)))))
-      (values code (json-kit:parse text)))))
+  (let* ((boundaries
+           (aitools.process.composition::make-process-dependencies
+            :state-directory-function (and state-directory (lambda () state-directory))
+            :jobs-state-path jobs-state-path
+            :workspace-host (and cwd (aitools.workspace.infrastructure:make-host-workspace-boundaries
+                                      :current-directory (lambda () (string-right-trim "/" (namestring cwd)))))))
+         (stdout (make-string-output-stream))
+         (stderr (make-string-output-stream))
+         (code (dispatch-process-command boundaries argv stdout stderr))
+         (text (let ((out (get-output-stream-string stdout)))
+                 (if (plusp (length out)) out (get-output-stream-string stderr)))))
+    (values code (json-kit:parse text))))
 
 (defun value (envelope &rest path)
   "Follow PATH (strings for object keys, integers for array indexes)."

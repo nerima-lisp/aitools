@@ -130,3 +130,25 @@
                       (expect code :not :to-be 0)
                       (expect (value envelope "error" "code") :to-equal expected))))))))
      :prefix "aitools-jobs-query")))
+
+(describe "jobs listing and log details (integration)"
+  (it "reports a queued job's waiting time only within the same boot"
+    (call-with-flow-ledger
+     (lambda (boundaries)
+       (let ((entry (jobs-test-register boundaries :background)))
+         (multiple-value-bind (ledger now boot)
+             (aitools.process.application::jobs-snapshot boundaries)
+           (declare (ignore now))
+           (flet ((wait-ms (boot)
+                    (cdr (assoc "wait_ms"
+                                (aitools.process.application::%jobs-item
+                                 (aitools.process.application::%jobs-entry ledger 1) ledger
+                                 (+ (aitools.process.application::job-entry-enqueued entry) 5) boot)
+                                :test (function string=)))))
+             (expect (wait-ms boot) :to-be 5)
+             (expect (integerp (wait-ms (make-string 36 :initial-element #\z))) :to-be nil)))))))
+  (it "starts the visible part of a redrawn line after its last carriage return"
+    (loop for (octets start) in '(((97 13 98) 1) ((97 13 200) 0) ((97 13 13) 0) ((13 13) 0))
+          do (expect (aitools.process.application::%jobs-visible-log-start
+                      (coerce octets '(vector (unsigned-byte 8))))
+                     :to-be start))))
