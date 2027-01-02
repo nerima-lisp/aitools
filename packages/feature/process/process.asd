@@ -56,6 +56,7 @@
      (:file "unit/process/domain-test")
      (:file "unit/process/domain-records-test")
      (:file "unit/process/jobs-policy-test")
+     (:file "unit/process/jobs-slot-types-test")
      (:file "unit/process/domain-coverage-test")
      (:file "unit/process/flows-test")
      (:file "unit/process/wait-flow-test")
