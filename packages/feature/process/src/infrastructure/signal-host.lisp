@@ -25,9 +25,8 @@
         (%darwin-process-identity pid bytes)))))
 
 #+darwin
-(defun %host-list-pids ()
-  (let* ((capacity 65536)
-         (bytes (make-array (* capacity 4) :element-type '(unsigned-byte 8))))
+(defun %host-list-pids (&optional (capacity 65536))
+  (let ((bytes (make-array (* capacity 4) :element-type '(unsigned-byte 8))))
     (let ((count (sb-alien:alien-funcall
                   (sb-alien:extern-alien "proc_listallpids"
                     (function sb-alien:int (* sb-alien:unsigned-char) sb-alien:int))

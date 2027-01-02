@@ -108,12 +108,12 @@
                        (return-from %jobs-run-exec errno))))))))))
     (if denied sb-posix:eacces sb-posix:enoent)))
 
-(defun %jobs-keep-reservation-descriptor (lifetime)
+(defun %jobs-keep-reservation-descriptor (lifetime &optional (listing "/dev/fd"))
   "Leave a replacing command the standard descriptors and LIFETIME as 3."
   (if (= lifetime 3)
       (sb-posix:fcntl lifetime sb-posix:f-setfd 0)
       (sb-posix:dup2 lifetime 3))
-  (let ((directory (sb-posix:opendir "/dev/fd")))
+  (let ((directory (sb-posix:opendir listing)))
     (unwind-protect
          (loop for entry = (sb-posix:readdir directory)
                until (sb-alien:null-alien entry)

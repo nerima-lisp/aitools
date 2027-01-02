@@ -147,4 +147,30 @@
                                  (lambda () (aitools.process.infrastructure::%remove-file occupied))))
                  :to-be t)))
      :prefix "aitools-process"))
-)
+
+  #+darwin
+  (it "lists running processes and refuses a truncated listing"
+    (expect (not (null (member (sb-posix:getpid)
+                               (aitools.process.infrastructure::%host-list-pids))))
+            :to-be t)
+    (expect (boundary-error-message
+             (lambda () (aitools.process.infrastructure::%host-list-pids 1)))
+            :to-equal "process list unavailable or truncated"))
+
+  (it "keeps waiting on a quiet borrowed input until the command ends"
+    (multiple-value-bind (read-fd write-fd) (sb-posix:pipe)
+      (unwind-protect
+           (with-open-stream (source (sb-sys:make-fd-stream read-fd :input t
+                                                            :element-type '(unsigned-byte 8)))
+             (let ((checks 0))
+               (cl-weave:with-mocked-functions
+                   (((symbol-function 'process-kit:process-alive-p)
+                     (lambda (process)
+                       (declare (ignore process))
+                       (< (incf checks) 3))))
+                 (expect (sb-gray:stream-read-byte
+                          (make-instance 'aitools.process.infrastructure::%borrowed-binary-input
+                                         :source source :process nil))
+                         :to-be :eof))
+               (expect checks :to-be 3)))
+        (sb-posix:close write-fd)))))
