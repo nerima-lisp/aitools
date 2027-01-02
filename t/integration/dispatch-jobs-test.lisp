@@ -5,15 +5,17 @@
 (in-package #:aitools.integration.batch-test)
 
 (describe "aitools dispatch: jobs run refusals"
-  (it "answers a rejected jobs run request with plain text and status 2"
+  ;; The parser rejects the first request; the command handler rejects the second.
+  (it-each ((("--min-cpu" "0" "--" "true")) (("true")))
+      "answers jobs run ~{~A~^ ~} with plain text and status 2"
+      (arguments)
     (aitools.test.support:with-workspace (*root* state-home :chdir t)
       (declare (ignore state-home))
       (multiple-value-bind (app registry) (aitools/cli:build-app)
         (let ((out (make-string-output-stream))
               (err (make-string-output-stream)))
           (expect (aitools/cli:dispatch app registry
-                                        (list "aitools" "--root" *root*
-                                              "jobs" "run" "--min-cpu" "0" "--" "true")
+                                        (list* "aitools" "--root" *root* "jobs" "run" arguments)
                                         :stdout out :stderr err)
                   :to-be 2)
           (expect (get-output-stream-string out) :to-equal "")
