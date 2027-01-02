@@ -25,9 +25,10 @@ short wait keeps a held lock from delaying the child's observation."
   "Supervise the managed work until it ends, then reap the direct child. A
 background job's work is its whole process group, so the exited child stays
 unreaped, which keeps the group number allocated, until no other member remains.
-Return the exit code, signal, launch errno, and child exit time. Work that
-survives KILL is given up at a stop deadline, returned as the fifth value; the
-exit time is then NIL unless the direct child could be reaped."
+Return the exit code, signal, launch errno, and child exit time. A background
+job's work that survives KILL is given up at a stop deadline, returned as the
+fifth value; the exit time is then NIL unless the direct child could be reaped.
+A foreground job is never given up: its caller receives the child's status."
   (let ((reported nil) (launch-error nil)
         (group (eq (job-entry-mode entry) :background))
         (kill-after nil) (give-up-at nil)
@@ -61,7 +62,7 @@ exit time is then NIL unless the direct child could be reaped."
                  (stop :kill)
                  (setf give-up-at (%jobs-deadline-in boundaries +jobs-confirm-ms+))))
              (abandoned ()
-               (and give-up-at
+               (and group give-up-at
                     (>= (process-boundary-call boundaries :jobs-now) give-up-at)
                     give-up-at))
              (forward ()
