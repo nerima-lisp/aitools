@@ -163,9 +163,11 @@
     (expect (not (null (member (sb-posix:getpid)
                                (aitools.process.infrastructure::%host-list-pids))))
             :to-be t)
-    (expect (boundary-error-message
-             (lambda () (aitools.process.infrastructure::%host-list-pids 1)))
-            :to-equal "process list unavailable or truncated"))
+    ;; Room for no PID lists nothing; room for one is filled, so possibly truncated.
+    (dolist (capacity '(0 1))
+      (expect (boundary-error-message
+               (lambda () (aitools.process.infrastructure::%host-list-pids capacity)))
+              :to-equal "process list unavailable or truncated")))
 
   (it "keeps waiting on a quiet borrowed input until the command ends"
     (multiple-value-bind (read-fd write-fd) (sb-posix:pipe)
