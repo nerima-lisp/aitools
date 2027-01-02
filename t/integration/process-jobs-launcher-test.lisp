@@ -186,14 +186,7 @@ result and the paths tried."
                 (expect (sb-posix:fcntl 3 sb-posix:f-getfd) :to-be 0)
                 (sb-posix:fcntl 3 sb-posix:f-setfd 1)
                 (aitools.process.infrastructure::%jobs-keep-reservation-descriptor 3)
-                (expect (sb-posix:fcntl 3 sb-posix:f-getfd) :to-be 0)
-                ;; A real directory lists "." and "..", which /dev/fd on Darwin lacks.
-                (aitools.test.support:call-with-temporary-directory
-                 (lambda (listing)
-                   (aitools.process.infrastructure::%jobs-keep-reservation-descriptor
-                    3 (uiop:native-namestring listing))
-                   (expect (sb-posix:fcntl 3 sb-posix:f-getfd) :to-be 0))
-                 :prefix "aitools-process"))
+                (expect (sb-posix:fcntl 3 sb-posix:f-getfd) :to-be 0))
            (sb-posix:close high))))))
   (it "gives an inherited command its reservation before it replaces the process"
     (let ((calls nil))

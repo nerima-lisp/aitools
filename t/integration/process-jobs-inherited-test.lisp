@@ -178,3 +178,19 @@
                       :jobs-verify-inheritance (constantly t)
                       :jobs-owner-alive-p (constantly t)))
                     :to-be nil))))))))
+
+(describe "jobs reservation descriptor sweep (integration)"
+  ;; A real directory lists "." and "..", which /dev/fd on Darwin lacks.
+  (it "passes over a listing's non-numeric names"
+    (call-with-descriptors
+     (list (cons 3 nil))
+     (lambda ()
+       (let ((lifetime (jobs-test-high-descriptor 0)))
+         (unwind-protect
+              (aitools.test.support:call-with-temporary-directory
+               (lambda (listing)
+                 (aitools.process.infrastructure::%jobs-keep-reservation-descriptor
+                  lifetime (uiop:native-namestring listing))
+                 (expect (sb-posix:fcntl 3 sb-posix:f-getfd) :to-be 0))
+               :prefix "aitools-process")
+           (sb-posix:close lifetime)))))))
