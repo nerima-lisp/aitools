@@ -165,6 +165,7 @@ class JobsRegressions(JobsHarness):
 
         cancel = None
         for _ in range(5):
+            time.sleep(.05)  # Let a holder resumed below release the lock.
             os.kill(supervisor, signal.SIGSTOP)
             try:
                 with open(self.state / "lock", "r+b") as lock:
@@ -393,7 +394,7 @@ assert os.environ["AITOOLS_JOBS_TEST_STATE"] == state
 def foreground_marker(name):
     assert os.tcgetpgrp(0) == os.getpgrp() == os.getpid()
     # The SIGCONT handler may interrupt this write, which print cannot reenter.
-    os.write(1, (name + "-ready\n").encode())
+    os.write(1, (name + "-ready\\n").encode())
 if stage == "stop":
     signal.signal(signal.SIGCONT, lambda *_: foreground_marker("resumed"))
 foreground_marker(stage)
