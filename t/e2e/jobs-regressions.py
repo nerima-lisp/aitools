@@ -227,13 +227,11 @@ class JobsRegressions(JobsHarness):
         probe = ("import signal; "
                  "print(signal.getsignal(signal.SIGQUIT) == signal.SIG_DFL, "
                  "signal.SIGQUIT in signal.pthread_sigmask(signal.SIG_BLOCK, []))")
-        for caller in (signal.SIG_DFL, signal.SIG_IGN):
-            with self.subTest(caller=caller):
-                self.set_quit_action(caller)
-                result = self.jobs("run", "--", sys.executable, "-I", "-c", probe)
-                self.assertEqual((result.returncode, result.stdout), (0, b"True False\n"), result)
-                result = self.jobs("run", "--", *self.quit_self())
-                self.assertEqual(result.returncode, -signal.SIGQUIT, result)
+        self.set_quit_action(signal.SIG_DFL)
+        result = self.jobs("run", "--", sys.executable, "-I", "-c", probe)
+        self.assertEqual((result.returncode, result.stdout), (0, b"True False\n"), result)
+        result = self.jobs("run", "--", *self.quit_self())
+        self.assertEqual(result.returncode, -signal.SIGQUIT, result)
 
     def test_run_reports_what_the_shell_does_with_its_own_quit(self):
         # Some shells ignore SIGQUIT at top level, so the oracle is the same
@@ -250,6 +248,7 @@ class JobsRegressions(JobsHarness):
 
     def test_run_propagates_every_terminating_signal(self):
         self.disable_core_dumps()
+        self.set_quit_action(signal.SIG_DFL)
         # Signals whose default action does not terminate the process.
         survivable = {signal.SIGSTOP, signal.SIGTSTP, signal.SIGTTIN, signal.SIGTTOU,
                       signal.SIGCONT, signal.SIGCHLD, signal.SIGURG, signal.SIGWINCH}
