@@ -135,3 +135,16 @@
                             (:child_process "process.run" :unavailable)
                             (:child_process "process.run" :error)))))
     :prefix "aitools-process")))
+
+(describe "aitools process host helpers (integration)"
+  (it "reports a file it cannot remove as a port error"
+    (aitools.test.support:call-with-temporary-directory
+     (lambda (directory)
+       (let ((occupied (merge-pathnames "occupied" directory)))
+         (ensure-directories-exist (merge-pathnames "occupied/kept" directory))
+         (expect (starts-with-p (format nil "removing ~A failed: " occupied)
+                                (boundary-error-message
+                                 (lambda () (aitools.process.infrastructure::%remove-file occupied))))
+                 :to-be t)))
+     :prefix "aitools-process"))
+)

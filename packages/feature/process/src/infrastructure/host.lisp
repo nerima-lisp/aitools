@@ -48,7 +48,8 @@ cannot be guessed and pre-created; falls back to pid and clock if unreadable."
 
 (defun %remove-file (path)
   (%process-boundary-io ("removing ~A" path)
-    (uiop:delete-file-if-exists path)))
+    (when (probe-file path)
+      (delete-file path))))
 
 ;;; -------------------------------------------------------------- sockets
 
