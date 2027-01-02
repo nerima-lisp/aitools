@@ -171,10 +171,8 @@ past its commit point, so its message says recovery will complete it."
           (:dispatch
            (let ((name (%full-command-name invocation)))
              (if (equal name "jobs.run")
-                 (if *structured-envelope-capture*
-                     (%write-error name "argument.invalid" "jobs run cannot execute inside batch." stderr)
-                     (let ((aitools.process.presentation:*foreground-job-diagnostics* stderr))
-                       (funcall (command-handler (invocation-command invocation)) invocation)))
+                 (let ((aitools.process.presentation:*foreground-job-diagnostics* stderr))
+                   (funcall (command-handler (invocation-command invocation)) invocation))
                  (%call-with-command-trace
                   name (option-value invocation :trace)
                   (lambda () (%run-dispatched-command invocation stdout stderr)))))))) (cli-unknown-command (condition)

@@ -71,6 +71,7 @@
                                                           (:file "dispatch-recovery-failure-test")
                                                           (:file "dispatch-invocation-test")
                                                           (:file "batch-test")
+                                                          (:file "dispatch-jobs-test" :depends-on ("batch-test"))
                                                           (:file "s5-review-batch-test" :depends-on ("batch-test"))
                                                           (:file "s5-review-options-test" :depends-on ("batch-test"))
                                                           (:file "s5-review-similarity-test" :depends-on ("s5-review-options-test"))
