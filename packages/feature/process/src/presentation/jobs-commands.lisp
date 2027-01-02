@@ -36,7 +36,7 @@
                  (aitools.process.application:jobs-supervise
                   boundaries argv :foreground name minimum maximum timeout
                   (constantly nil)
-                  (lambda () (aitools.process.application::process-boundary-call boundaries :jobs-close-standard-fds)))))
+                  (lambda () (aitools.process.application::process-boundary-call boundaries :jobs-release-caller-descriptors)))))
             (case state
               (:finished (if signal (aitools.process.application::process-boundary-call boundaries :jobs-propagate-signal signal)
                              (or status 1)))

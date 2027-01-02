@@ -217,6 +217,22 @@ result and the paths tried."
       (sb-posix:close write)
       (expect (jobs-test-read-all read) :to-be nil))))
 (describe "jobs detached descriptors (integration)"
+  (it "keeps a session leader's output and releases every descriptor otherwise"
+    (flet ((released (&rest session)
+             (destructuring-bind (read write) (jobs-test-pipe)
+               (let ((devices nil))
+                 (call-with-descriptors
+                  (list (cons 0 read) (cons 1 write) (cons 2 write))
+                  (lambda ()
+                    (apply (function aitools.process.infrastructure::%jobs-release-caller-descriptors)
+                           session)
+                    (setf devices (loop with null = (sb-posix:stat-rdev (sb-posix:stat "/dev/null"))
+                                        for fd below 3
+                                        collect (= (sb-posix:stat-rdev (sb-posix:fstat fd)) null)))))
+                 (mapc (function sb-posix:close) (list write read)) devices))))
+      (expect (released (constantly (sb-posix:getpid))) :to-equal '(t nil nil))
+      (expect (released (constantly (sb-posix:getppid))) :to-equal '(t t t))
+      (expect (first (released)) :to-be t)))
   (it "keeps the null device when it lands on a closed standard descriptor"
     (destructuring-bind (read write) (jobs-test-pipe)
       (let ((devices nil))

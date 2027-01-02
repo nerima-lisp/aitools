@@ -137,7 +137,7 @@
          (expect resumed :to-be 1))))))
 
 (describe "jobs foreground release (integration)"
-  (it "closes the standard descriptors once the command has started"
+  (it "releases the caller descriptors once the command has started"
     (call-with-flow-ledger
      (lambda (boundaries)
        (let ((closed 0))
@@ -155,7 +155,7 @@
                                       (declare (ignore pid stopped))
                                       (values t 0 nil nil))
                    :jobs-group-ended-p (constantly t)
-                   :jobs-close-standard-fds (lambda () (incf closed)))
+                   :jobs-release-caller-descriptors (lambda () (incf closed)))
                   (lambda (function) (funcall function))
                   "jobs" "run" "--max-cpu" "1" "--" "true")
                  :to-be 0)

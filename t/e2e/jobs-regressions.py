@@ -307,6 +307,47 @@ class JobsRegressions(JobsHarness):
         result = self.jobs("run", "--", *self.shell("kill -PIPE $$; exit 77"))
         self.assertEqual(result.returncode, -signal.SIGPIPE, result)
 
+    def run_pipeline(self, script, **options):
+        """Start a foreground job whose output and error share one pipe."""
+        process = subprocess.Popen(
+            [BINARY, "jobs", "run", "--", *self.shell(script)], env=self.environment,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            **options,
+        )
+        self.addCleanup(process.stdout.close)
+        self.addCleanup(process.wait, 60)
+        return process
+
+    def read_to_end(self, stream, seconds=5):
+        deadline = time.monotonic() + seconds
+        received = b""
+        while True:
+            ready = select.select([stream], [], [], max(0, deadline - time.monotonic()))[0]
+            self.assertTrue(ready, f"the pipe stayed open after {received!r}")
+            chunk = os.read(stream.fileno(), 4096)
+            if not chunk:
+                return received
+            received += chunk
+
+    def test_session_leader_outlives_the_end_of_its_output(self):
+        # Nix starts a builder in its own session, takes the end of its output
+        # as its exit, and kills whatever is still there.
+        process = self.run_pipeline("printf done", start_new_session=True)
+        self.assertEqual(self.read_to_end(process.stdout), b"done")
+        process.kill()
+        self.assertEqual(process.wait(8), 0)
+
+    def test_command_closing_its_output_ends_the_callers_pipe(self):
+        self.addCleanup((self.state / "release").touch)
+        process = self.run_pipeline(
+            'printf early; exec >&- 2>&-; step=0; '
+            'while test ! -f "$1/release"; do step=$((step+1)); test $step -lt 1000 || exit 99; '
+            'sleep 0.02; done')
+        self.assertEqual(self.read_to_end(process.stdout), b"early")
+        self.assertIsNone(process.poll())
+        (self.state / "release").touch()
+        self.assertEqual(process.wait(8), 0)
+
     def test_closed_descriptor_descendant_holds_reservation(self):
         script = """
 import os, pathlib, sys, time

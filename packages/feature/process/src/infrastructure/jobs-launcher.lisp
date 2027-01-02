@@ -179,9 +179,16 @@ fails, with the errno."
             (process-kit:close-process-streams worker)))
       (process-kit:process-error () (values nil "environment.unavailable")))))
 
-(defun %jobs-close-standard-fds ()
+(defun %jobs-close-standard-fds (&optional (fds '(0 1 2)))
   (let ((null (sb-posix:open "/dev/null" (logior sb-posix:o-rdwr +jobs-close-on-exec+))))
     (unwind-protect
-         (dotimes (fd 3)
+         (dolist (fd fds)
            (unless (= fd null) (sb-posix:dup2 null fd)))
       (when (> null 2) (sb-posix:close null)))))
+
+(defun %jobs-release-caller-descriptors (&optional (getsid (function sb-posix:getsid)))
+  "Leave the caller's descriptors to a started command, so that their ends follow
+its use of them. A session leader keeps its output: whatever started it, as Nix
+starts a builder, may take the end of that output as its exit and kill it."
+  (%jobs-close-standard-fds
+   (if (= (funcall getsid 0) (sb-posix:getpid)) (list 0) (list 0 1 2))))

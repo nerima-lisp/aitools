@@ -86,6 +86,7 @@
                             (lambda (values) (if (first values) :ok :unavailable))))
           (cons :jobs-foreground (function %jobs-in-foreground))
           (cons :jobs-close-standard-fds (function %jobs-close-standard-fds))
+          (cons :jobs-release-caller-descriptors (function %jobs-release-caller-descriptors))
           (cons :jobs-propagate-signal (function %jobs-propagate-signal))
           (cons :clock clock)
           (cons :sleeper sleeper)
