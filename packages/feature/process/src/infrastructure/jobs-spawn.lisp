@@ -116,10 +116,10 @@
                (%jobs-spawn-actions-destroy actions)))
         (%jobs-spawn-attr-destroy attributes)))))
 
-(defun %jobs-poll-child (pid &optional observe-stops)
+(defun %jobs-poll-child (pid &optional observe-stops (wait (function sb-posix:waitpid)))
   (handler-case
       (multiple-value-bind (waited status)
-          (sb-posix:waitpid pid (logior sb-posix:wnohang (if observe-stops sb-posix:wuntraced 0)))
+          (funcall wait pid (logior sb-posix:wnohang (if observe-stops sb-posix:wuntraced 0)))
         (when (= waited pid)
           (cond ((sb-posix:wifexited status) (values t (sb-posix:wexitstatus status) nil))
                 ((sb-posix:wifsignaled status) (values t nil (sb-posix:wtermsig status)))

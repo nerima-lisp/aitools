@@ -120,7 +120,7 @@ defaults and the empty mask that a spawned child gets."
       (%jobs-spawn-check
        (%jobs-pthread-sigmask #+linux 1 #+darwin 2 mask (sb-sys:int-sap 0))))))
 
-(defun %jobs-propagate-signal (signal)
+(defun %jobs-propagate-signal (signal &optional (kill (function sb-posix:kill)))
   "Terminate this process with the child's SIGNAL."
   ;; This process holds the command's arguments and environment in memory.
   (%jobs-disable-core-dumps)
@@ -129,5 +129,5 @@ defaults and the empty mask that a spawned child gets."
     ;; for the signals the runtime handles, so restore SIG_DFL through libc.
     (%jobs-libc-signal signal (sb-sys:int-sap 0))
     (%jobs-unblock-signal signal))
-  (sb-posix:kill (sb-posix:getpid) signal)
+  (funcall kill (sb-posix:getpid) signal)
   (+ 128 signal))

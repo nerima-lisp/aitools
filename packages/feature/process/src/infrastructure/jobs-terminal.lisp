@@ -24,15 +24,15 @@
           ((= (sb-alien:get-errno) sb-posix:enotty) nil)
           (t (%jobs-errno "reading the terminal foreground group" (sb-alien:get-errno))))))
 
-(defun %jobs-open-terminal ()
+(defun %jobs-open-terminal (&optional (path "/dev/tty"))
   (handler-case
-      (sb-posix:open "/dev/tty" (logior sb-posix:o-rdwr sb-posix:o-noctty +jobs-close-on-exec+))
+      (sb-posix:open path (logior sb-posix:o-rdwr sb-posix:o-noctty +jobs-close-on-exec+))
     (sb-posix:syscall-error (condition)
       (unless (member (sb-posix:syscall-errno condition)
                       (list sb-posix:enxio sb-posix:enodev sb-posix:enotty))
         (error condition)))))
 
-(defun %jobs-with-child-terminal (pid function)
+(defun %jobs-with-child-terminal (pid function &optional (kill (function sb-posix:kill)))
   (%process-boundary-io ("managing the jobs controlling terminal")
     (let ((fd (%jobs-open-terminal)))
       (unless fd (return-from %jobs-with-child-terminal (funcall function nil)))
@@ -48,7 +48,7 @@
                        (%jobs-set-terminal-group fd original))))
                  (resume ()
                    (restore)
-                   (sb-posix:kill (sb-posix:getpid) sb-unix:sigstop)
+                   (funcall kill (sb-posix:getpid) sb-unix:sigstop)
                    (transfer)
                    (%jobs-signal-child-group pid sb-unix:sigcont)))
           (unwind-protect
