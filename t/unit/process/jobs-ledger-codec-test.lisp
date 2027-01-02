@@ -27,9 +27,14 @@
              (aitools.process.application::%parse-job-record
               (codec-record '(4 "unknown") '(19 "target-changed") '(20 "dedicated"))))
             :to-be t))
+  (it-each ((9 1) (11 1) (11 0))
+      "reads back field ~D holding ~D, as written under an init process"
+      (index value)
+    (expect (aitools.process.application::%parse-job-record (codec-record (list index value)))
+            :to-be-truthy))
   (it-each ((((0 0))) (((1 0))) (((2 0))) (((1 3))) (((3 -1))) (((12 -1))) (((12 1000)))
             (((4 "paused"))) (((4 7))) (((6 "batch"))) (((7 ""))) (((8 "short"))) (((8 7)))
-            (((9 1))) (((10 -1))) (((11 1))) (((20 "shared"))) (((13 -1))) (((14 -1)))
+            (((9 0))) (((10 -1))) (((11 -1))) (((11 1) (20 "dedicated"))) (((20 "shared"))) (((13 -1))) (((14 -1)))
             (((15 -1))) (((16 256))) (((17 0))) (((16 0) (17 1))) (((18 0)))
             (((19 "other"))) (((19 "target-changed"))) (((5 3))))
       "rejects a record changed by ~S"

@@ -57,6 +57,9 @@
                      :confirmed (or (eq kind :queued)
                                     (and (funcall lifetime-ended (%job-id entry))
                                          (or (eq kind :held)
+                                             ;; A group below 2 is never a command's, so no
+                                             ;; command was permitted under this record.
+                                             (< (job-entry-group entry) 2)
                                              (process-boundary-call
                                               boundaries :jobs-group-ended-p
                                               (job-entry-group entry))))))))

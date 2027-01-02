@@ -32,13 +32,16 @@
                       (list sb-posix:enxio sb-posix:enodev sb-posix:enotty))
         (error condition)))))
 
-(defun %jobs-with-child-terminal (pid function &optional (kill (function sb-posix:kill)))
+(defun %jobs-with-child-terminal (pid function &optional (kill (function sb-posix:kill))
+                                                          (getpgid (function sb-posix:getpgid)))
   (%process-boundary-io ("managing the jobs controlling terminal")
     (let ((fd (%jobs-open-terminal)))
       (unless fd (return-from %jobs-with-child-terminal (funcall function nil)))
-      (let ((original (sb-posix:getpgid 0)) (transferred nil))
+      (let ((original (funcall getpgid 0)) (transferred nil))
         (labels ((transfer ()
-                   (when (eql original (%jobs-terminal-group fd))
+                   ;; Group 0 cannot be named here, so a lent terminal
+                   ;; could not be returned to it.
+                   (when (and (plusp original) (eql original (%jobs-terminal-group fd)))
                      (%jobs-set-terminal-group fd pid)
                      (setf transferred t)))
                  (restore ()

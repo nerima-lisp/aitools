@@ -61,9 +61,16 @@
                     (zerop (aref bytes 36)))
            (sb-ext:octets-to-string bytes :end 36 :external-format :ascii)))))))
 
+(defun %jobs-process-info (pid)
+  "%SAFE-PROCESS-INFO that also reads PID 1, which a jobs command is when it is
+the init process of a PID namespace."
+  (or (%safe-process-info pid)
+      #+linux (and (eql pid 1)
+                   (handler-case (%linux-process-info pid) (error () nil)))))
+
 (defun %jobs-self ()
   (let* ((pid (sb-posix:getpid))
-         (info (%safe-process-info pid))
+         (info (%jobs-process-info pid))
          (started (and info (aitools.process.domain:process-identity-start info))))
     (unless (and started (= (sb-posix:geteuid) (aitools.process.domain:process-identity-uid info)))
       (%jobs-io-error "The jobs supervisor identity is unavailable."))
@@ -75,10 +82,12 @@
       (= (sb-posix:syscall-errno condition) sb-posix:esrch))))
 
 (defun %jobs-group-ended-p (group)
-  (%jobs-absent-p (- group)))
+  "Whether the process group GROUP is gone. kill(2) reads -1 as every process and
+0 as the caller's group, so neither number can be asked about."
+  (and (>= group 2) (%jobs-absent-p (- group))))
 
 (defun %jobs-owner-ended-p (pid started)
-  (let ((info (%safe-process-info pid)))
+  (let ((info (%jobs-process-info pid)))
     (if info
         (or (/= (sb-posix:geteuid) (aitools.process.domain:process-identity-uid info))
             (let ((actual (aitools.process.domain:process-identity-start info)))
@@ -86,7 +95,7 @@
         (%jobs-absent-p pid))))
 
 (defun %jobs-owner-alive-p (pid started)
-  (let ((info (%safe-process-info pid)))
+  (let ((info (%jobs-process-info pid)))
     (and info
          (= (sb-posix:geteuid) (aitools.process.domain:process-identity-uid info))
          (equal started (aitools.process.domain:process-identity-start info)))))

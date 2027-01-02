@@ -13,8 +13,8 @@
                                       :cancel-grace 1 :stop-refused t)
                                 (valid-job-entry-arguments)))))
       (expect (aitools.process.application::job-entry-name entry) :to-equal "label")))
-  (it-each (((:request 1)) ((:state 1)) ((:mode :batch)) ((:name 1)) ((:boot 1)) ((:owner 1))
-            ((:owner-start -1)) ((:group 1)) ((:dedicated-group 1)) ((:enqueued -1))
+  (it-each (((:request 1)) ((:state 1)) ((:mode :batch)) ((:name 1)) ((:boot 1)) ((:owner 0))
+            ((:owner-start -1)) ((:group -1)) ((:dedicated-group 1)) ((:enqueued -1))
             ((:started -1)) ((:wait-ms -1)) ((:run-ms -1)) ((:exit-code 256)) ((:signal 0))
             ((:signal 65)) ((:cancel-grace 0)) ((:stop-refused 1)))
       "rejects invalid job entry fields ~S"

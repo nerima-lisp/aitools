@@ -103,6 +103,7 @@
                    (:file "process-jobs-flow-test")
                    (:file "process-jobs-inherited-test")
                    (:file "process-jobs-capabilities-test")
+                   (:file "process-jobs-init-test")
                    (:file "process-boundary-contract-test")))
      (:module "e2e" :pathname "e2e/" :serial t
       :components ((:file "process-env-cases") (:file "jobs-cases")))))))
