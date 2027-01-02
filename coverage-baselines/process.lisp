@@ -7,7 +7,7 @@
   (:kind :branch :package "AITOOLS.PROCESS.APPLICATION" :symbol "JOB-ENTRY"
    :reason "SB-COVER does not instrument DEFSTRUCT-generated slot type checks; job record tests exercise valid and invalid values for every declared slot type." :expected-uncovered-count 24)
   (:kind :branch :package "AITOOLS.PROCESS.APPLICATION" :symbol "JOB-LEDGER"
-   :reason "SB-COVER does not instrument DEFSTRUCT-generated slot type checks; job record tests exercise valid and invalid capacity and last-number values." :expected-uncovered-count 4)
+   :reason "SB-COVER does not instrument DEFSTRUCT-generated slot type checks; job record tests exercise valid and invalid values for the capacity, last, entries and omitted slots." :expected-uncovered-count 4)
   (:kind :branch :package "AITOOLS.PROCESS.APPLICATION" :symbol "RUN-REQUEST"
    :reason "SB-COVER does not instrument DEFSTRUCT-generated slot type checks; request tests exercise valid and invalid values for the declared slot types." :expected-uncovered-count 16)
   (:kind :expression :package "AITOOLS.PROCESS.APPLICATION" :symbol "SIGNAL-COMMAND/K"
