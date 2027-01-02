@@ -4,6 +4,10 @@
  :coverage-exclusions
  ((:kind :expression :package "AITOOLS.PROCESS.APPLICATION" :symbol "%CALL-WITH-DURATION-MS"
    :reason "SB-COVER does not mark the omitted allow-zero default in the lambda list; duration tests omit the option and verify zero is accepted." :expected-uncovered-count 1)
+  (:kind :branch :package "AITOOLS.PROCESS.APPLICATION" :symbol "JOB-ENTRY"
+   :reason "SB-COVER does not instrument DEFSTRUCT-generated slot type checks; job record tests exercise valid and invalid values for every declared slot type." :expected-uncovered-count 24)
+  (:kind :branch :package "AITOOLS.PROCESS.APPLICATION" :symbol "JOB-LEDGER"
+   :reason "SB-COVER does not instrument DEFSTRUCT-generated slot type checks; job record tests exercise valid and invalid capacity and last-number values." :expected-uncovered-count 4)
   (:kind :branch :package "AITOOLS.PROCESS.APPLICATION" :symbol "RUN-REQUEST"
    :reason "SB-COVER does not instrument DEFSTRUCT-generated slot type checks; request tests exercise valid and invalid values for the declared slot types." :expected-uncovered-count 16)
   (:kind :expression :package "AITOOLS.PROCESS.APPLICATION" :symbol "SIGNAL-COMMAND/K"
@@ -25,4 +29,4 @@
   (:kind :expression :package "AITOOLS.PROCESS.DOMAIN" :symbol "DECODE-OUTPUT-OCTETS"
    :reason "SB-COVER does not mark the omitted end default in the keyword lambda list; decoder tests omit the range and verify the whole octet vector is decoded." :expected-uncovered-count 1)
   (:kind :branch :package "AITOOLS.PROCESS.DOMAIN" :symbol "WAIT-CONDITION"
-   :reason "SB-COVER does not instrument DEFSTRUCT-generated slot type checks; wait-condition tests exercise valid and invalid values for every declared slot type." :expected-uncovered-count 10)))
+   :reason "SB-COVER does not instrument DEFSTRUCT-generated slot type checks; wait-condition tests exercise valid and invalid values for every declared slot type." :expected-uncovered-count 8)))

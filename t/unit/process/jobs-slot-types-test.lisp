@@ -22,6 +22,12 @@
     (signals type-error
       (apply (function aitools.process.application::make-job-entry)
              (append arguments (valid-job-entry-arguments)))))
+  (it "accepts a job ledger with every field set"
+    (let ((ledger (aitools.process.application::make-job-ledger
+                   :capacity 4 :last 2 :entries (list nil) :omitted 1)))
+      (expect (list (aitools.process.application::job-ledger-capacity ledger)
+                    (aitools.process.application::job-ledger-last ledger))
+              :to-equal '(4 2))))
   (it-each (((:capacity -1)) ((:last -1)) ((:entries 1)) ((:omitted -1)))
       "rejects invalid job ledger fields ~S"
       (arguments)
