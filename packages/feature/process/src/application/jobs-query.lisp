@@ -157,6 +157,7 @@
     line))
 
 (defun %jobs-visible-log-start (line)
+  (declare (type (simple-array (unsigned-byte 8) (*)) line))
   ;; An ASCII byte after a ground-state CR proves that the redraw discarded
   ;; everything before that CR. Escape introducers defeat this shortcut.
   (or (and (not (position 27 line)) (not (position #x9b line))
@@ -186,6 +187,7 @@
                  (setf chunks nil line-size 0)
                  (report line (%jobs-visible-log-start line) (length line))))
              (scan-window (bytes)
+               (declare (type (simple-array (unsigned-byte 8) (*)) bytes))
                (loop with end = (length bytes)
                      for start = 0 then (1+ lf)
                      while (< start end)
