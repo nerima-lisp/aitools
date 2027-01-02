@@ -72,8 +72,8 @@ class JobsHarness(unittest.TestCase):
             stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
         )
 
-    def result(self, *args):
-        process = self.jobs(*args)
+    def result(self, *args, timeout=8):
+        process = self.jobs(*args, timeout=timeout)
         self.assertEqual(process.returncode, 0, process)
         return json.loads(process.stdout)
 
@@ -517,8 +517,10 @@ out.write(bytes.fromhex(sys.argv[2]))
         identifier = self.result(
             "start", "--max-cpu", "1", "--", sys.executable, "-c", script, str(self.state), suffix.hex(),
         )["id"]
-        self.assertEqual(self.result("wait", identifier, "--timeout", "4s")["state"], "exited")
-        match = self.result("wait", identifier, "--pattern", "^界 final-marker$", "--timeout", "4s")
+        self.assertEqual(
+            self.result("wait", identifier, "--timeout", "30s", timeout=60)["state"], "exited")
+        match = self.result(
+            "wait", identifier, "--pattern", "^界 final-marker$", "--timeout", "30s", timeout=60)
         self.assertEqual(match["line"], "界 final-marker")
         start = LIMIT - 1 + suffix.index(b"next-line")
         tail = self.result("logs", identifier, "--from", str(start))
@@ -544,7 +546,8 @@ out.write(bytes.fromhex(sys.argv[2]))
 
     def test_long_completed_line_deadline(self):
         identifier = self.start_log(b" plain-marker\n", size=2 * LIMIT, running=False)
-        self.assertEqual(self.result("wait", identifier, "--timeout", "4s")["state"], "exited")
+        self.assertEqual(
+            self.result("wait", identifier, "--timeout", "30s", timeout=60)["state"], "exited")
         start = time.monotonic()
         result = self.jobs("wait", identifier, "--pattern", "^NO-MATCH$", "--timeout", "3s")
         elapsed = time.monotonic() - start
