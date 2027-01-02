@@ -30,6 +30,11 @@
      (lambda (workspace)
        (%jobs-run-regression-class workspace "SupervisionRegressions"))))
 
+  (it "delivers each signal to the command of a nested run once"
+    (call-with-workspace
+     (lambda (workspace)
+       (%jobs-run-regression-class workspace "NestedRunRegressions"))))
+
   (it "rejects mismatched isolation in the supervisor and worker before registration or execution"
     (call-with-workspace
      (lambda (workspace)
