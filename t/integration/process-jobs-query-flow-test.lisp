@@ -211,6 +211,7 @@ or NIL, and the foreground diagnostics."
        (loop for (expected . snapshots)
                in (list (list "alpha ready" '("al" 1 1) (list (format nil "alpha ready~%") 1 2))
                         (list "alpha ready" '("alpha ready" 1 1) (list (format nil "alpha ready~%") 1 2))
+                        (list "alpha ready" '("al" 1 1) '("al" 1 1) (list (format nil "alpha ready~%") 1 2))
                         (list "environment.io" '("abc" 1 1) '("a" 1 2))
                         (list "environment.io" '("abc" 1 1) '("abc" 1 2))
                         (list "environment.io" '("abc" 1 1) '("abcd" 2 2)))

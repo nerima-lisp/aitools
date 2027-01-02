@@ -91,6 +91,13 @@
       (expect (aitools.process.infrastructure::%jobs-owner-ended-p 1 started) :to-be nil)
       (expect (aitools.process.infrastructure::%jobs-owner-ended-p 1 (1+ started)) :to-be t)))
 
+  #+linux
+  (it "leaves an unreadable init process unidentified"
+    (cl-weave:with-mocked-functions
+        (((symbol-function 'aitools.process.infrastructure::%linux-process-info)
+          (lambda (pid) (declare (ignore pid)) (error "unreadable"))))
+      (expect (aitools.process.infrastructure::%jobs-process-info 1) :to-be nil)))
+
   (it "keeps the child's terminal when the caller's group has no number here"
     (call-with-simulated-terminal
      0
