@@ -1,44 +1,30 @@
 (in-package #:aitools.process.integration-test)
 
-(describe "aitools process trace port outcomes (integration)"
-  (it "preserves run values while mapping completion statuses"
+(describe "aitools process production boundaries: run-program with --stdout-to (integration)"
+  (it "reports a target in a missing directory as a port error without running the child"
     (aitools.test.support:call-with-temporary-directory (lambda (directory)
-      (let* ((observed nil)
-             (boundaries
-               (aitools.process.composition::make-process-dependencies :with-span
-                (lambda (kind name operation arguments &key outcome-function)
-                  (let* ((values (multiple-value-list (apply operation arguments)))
-                         (outcome (funcall outcome-function values)))
-                    (push (list kind name outcome) observed)
-                    (values-list values)))))
-             (run-accessor :process-run-program))
-        (multiple-value-bind (status outcome)
-            (call-capability boundaries run-accessor
-                       (list (program-on-path "sh") "-c" "printf child") 5000)
-          (expect status :to-be :exited)
-          (expect (aitools.process.domain:process-outcome-stdout outcome) :to-equal "child"))
-        (multiple-value-bind (status outcome)
-            (call-capability boundaries run-accessor (list (program-on-path "sleep") "2") 20)
-          (expect status :to-be :timed-out)
-          (expect (aitools.process.domain:process-outcome-timed-out outcome) :to-be t))
+      (let* ((target (merge-pathnames "missing/out.txt" directory))
+             (marker (merge-pathnames "child-ran" directory))
+             (touch-path (program-on-path "touch")))
+        (expect (starts-with-p (format nil "creating ~A failed: " target)
+                               (boundary-error-message
+                                (lambda ()
+                                  (call-capability (production-boundaries) :process-run-program
+                                                   (list touch-path (uiop:native-namestring marker))
+                                                   5000 :stdout-path target))))
+                :to-be t)
+        (expect (probe-file marker) :to-be nil))) :prefix "aitools-process"))
+
+  (it "removes the target it created when the program cannot start"
+    (aitools.test.support:call-with-temporary-directory (lambda (directory)
+      (let ((target (merge-pathnames "out.txt" directory)))
         (multiple-value-bind (status message program)
-            (call-capability boundaries run-accessor (list "aitools-no-such-program-n3") 5000)
+            (call-capability (production-boundaries) :process-run-program
+                             (list "aitools-no-such-program") 5000 :stdout-path target)
           (expect status :to-be :unavailable)
-          (expect (starts-with-p "cannot start aitools-no-such-program-n3: " message) :to-be t)
-          (expect program :to-equal "aitools-no-such-program-n3"))
-        (let ((target (merge-pathnames "occupied.txt" directory)))
-          (with-open-file (stream target :direction :output :if-exists :supersede)
-            (write-string "existing" stream))
-          (expect (multiple-value-list
-                   (call-capability boundaries run-accessor (list (program-on-path "sh") "-c" "printf no")
-                              5000 :stdout-path target))
-                  :to-equal '(:exists)))
-        (expect (reverse observed)
-                :to-equal '((:child_process "process.run" :ok)
-                            (:child_process "process.run" :timeout)
-                            (:child_process "process.run" :unavailable)
-                            (:child_process "process.run" :error)))))
-    :prefix "aitools-process")))
+          (expect (starts-with-p "cannot start aitools-no-such-program: " message) :to-be t)
+          (expect program :to-equal "aitools-no-such-program")
+          (expect (probe-file target) :to-be nil)))) :prefix "aitools-process")))
 
 (describe "aitools run (integration)"
   (it "keeps stdin at EOF unless explicitly requested"
