@@ -209,10 +209,47 @@ class JobsRegressions(JobsHarness):
         self.assertEqual(process.wait(timeout=8), 7)
         self.assert_finished("job-1", "exited", 7)
 
-    def test_run_propagates_every_terminating_signal(self):
+    def disable_core_dumps(self):
         limits = resource.getrlimit(resource.RLIMIT_CORE)
         resource.setrlimit(resource.RLIMIT_CORE, (0, limits[1]))
         self.addCleanup(resource.setrlimit, resource.RLIMIT_CORE, limits)
+
+    def set_quit_action(self, action):
+        self.addCleanup(signal.signal, signal.SIGQUIT, signal.signal(signal.SIGQUIT, action))
+
+    def quit_self(self):
+        return (sys.executable, "-I", "-c",
+                f"import os; os.kill(os.getpid(), {int(signal.SIGQUIT)})")
+
+    def test_run_gives_the_command_a_default_quit_signal(self):
+        self.disable_core_dumps()
+        # No shell in between: a shell may change the disposition itself.
+        probe = ("import signal; "
+                 "print(signal.getsignal(signal.SIGQUIT) == signal.SIG_DFL, "
+                 "signal.SIGQUIT in signal.pthread_sigmask(signal.SIG_BLOCK, []))")
+        for caller in (signal.SIG_DFL, signal.SIG_IGN):
+            with self.subTest(caller=caller):
+                self.set_quit_action(caller)
+                result = self.jobs("run", "--", sys.executable, "-I", "-c", probe)
+                self.assertEqual((result.returncode, result.stdout), (0, b"True False\n"), result)
+                result = self.jobs("run", "--", *self.quit_self())
+                self.assertEqual(result.returncode, -signal.SIGQUIT, result)
+
+    def test_run_reports_what_the_shell_does_with_its_own_quit(self):
+        # Some shells ignore SIGQUIT at top level, so the oracle is the same
+        # command without aitools.
+        self.disable_core_dumps()
+        self.set_quit_action(signal.SIG_DFL)
+        command = self.shell(f"kill -{int(signal.SIGQUIT)} $$")
+        direct = subprocess.run(command, env=self.environment, stdin=subprocess.DEVNULL,
+                                capture_output=True, timeout=8)
+        self.assertIn(direct.returncode, (0, -signal.SIGQUIT), direct)
+        managed = self.jobs("run", "--", *command)
+        self.assertEqual(managed.returncode, direct.returncode,
+                         (os.path.realpath("/bin/sh"), direct, managed))
+
+    def test_run_propagates_every_terminating_signal(self):
+        self.disable_core_dumps()
         # Signals whose default action does not terminate the process.
         survivable = {signal.SIGSTOP, signal.SIGTSTP, signal.SIGTTIN, signal.SIGTTOU,
                       signal.SIGCONT, signal.SIGCHLD, signal.SIGURG, signal.SIGWINCH}
@@ -220,7 +257,12 @@ class JobsRegressions(JobsHarness):
             survivable |= {signal.SIGIO, signal.SIGINFO}
         for number in sorted(signal.valid_signals() - survivable):
             with self.subTest(signal=int(number)):
-                result = self.jobs("run", "--", *self.shell(f"kill -{int(number)} $$"))
+                script = f"kill -{int(number)} $$"
+                if number == signal.SIGQUIT:
+                    # exec restores the default unless the shell received the
+                    # signal already ignored.
+                    script = f"exec {shlex.join(self.quit_self())}"
+                result = self.jobs("run", "--", *self.shell(script))
                 self.assertEqual(result.returncode, -number, result)
 
     def test_run_acceptance_errors_exit_2(self):
