@@ -51,7 +51,8 @@
           (cons :jobs-owner-alive-p (function %jobs-owner-alive-p))
           (cons :jobs-group-ended-p (function %jobs-group-ended-p))
           (cons :jobs-close-lifetime (function sb-posix:close))
-          (cons :jobs-start-inherited (function %jobs-start-inherited))
+          (cons :jobs-release-caller-signals (function %jobs-release-caller-signals))
+          (cons :jobs-exec-inherited (function %jobs-exec-inherited))
           (cons :jobs-prepare-command
                 (lambda (argv mode id cpus lifetime)
                   (%jobs-gated-command jobs-state-path (uiop:native-namestring sb-ext:*runtime-pathname*)

@@ -30,8 +30,16 @@
                                            (merge-pathnames (concatenate 'string id ".alive") path))
                                           sb-posix:o-rdwr))
                 (candidate unrelated)
-                (boundaries (jobs-test-overlay boundaries :jobs-inherited-token
-                                               (lambda () (values id candidate)))))
+                (replaced nil)
+                ;; A real replacement would end the test image.
+                (boundaries (jobs-test-overlay
+                             boundaries
+                             :jobs-inherited-token (lambda () (values id candidate))
+                             :jobs-release-caller-signals (constantly nil)
+                             :jobs-exec-inherited
+                             (lambda (argv job cpus fd)
+                               (push (list argv job cpus fd) replaced)
+                               sb-posix:eacces))))
            (unwind-protect
                 (progn
                   (aitools.process.application::jobs-reserve boundaries job)
@@ -45,7 +53,8 @@
                      boundaries (list "false") :foreground nil 1 1 10000
                      (lambda (entry) (declare (ignore entry)) (error "Unexpected registration."))
                      (lambda () nil)))
-                   :to-equal '(:finished 1 nil))
+                   :to-equal (list :failed nil nil sb-posix:eacces))
+                  (expect replaced :to-equal (list (list '("false") id 1 inherited)))
                   (expect (aitools.process.application::job-ledger-last
                            (aitools.process.application::jobs-snapshot boundaries))
                           :to-be 1))

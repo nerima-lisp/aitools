@@ -194,7 +194,3 @@ of its group remain."
     (sb-posix:syscall-error (condition)
       (unless (= (sb-posix:syscall-errno condition) sb-posix:esrch)
         (error condition)))))
-
-(defun %jobs-start-inherited (argv id cpus lifetime)
-  (%process-boundary-io ("starting the inherited command")
-    (%jobs-spawn argv (%jobs-environment cpus id 3) (list (cons 3 lifetime)))))

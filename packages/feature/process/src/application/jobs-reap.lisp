@@ -63,7 +63,7 @@ Return the exit code, signal, launch errno, and child exit time."
                (when (and reported (not launch-error))
                  (let ((signal (%jobs-interrupt boundaries)))
                    (when signal
-                     (process-boundary-call boundaries :jobs-forward-signal pid signal t))))))
+                     (process-boundary-call boundaries :jobs-forward-signal pid signal))))))
       (loop
         (check-exec)
         (multiple-value-bind (exited lingering) (if group (observe) (values nil nil))

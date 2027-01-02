@@ -21,6 +21,28 @@ SCRATCH = Path(sys.argv.pop(1)).resolve()
 BASH = sys.argv.pop(1)
 LIMIT = 16 * 1024 * 1024
 
+ONE_TERMINATION = """
+import os, pathlib, signal, sys, time
+state = pathlib.Path(sys.argv[1])
+received = []
+def receive(*_):
+    received.append(True)
+    if len(received) > 1:
+        os._exit(9)
+signal.signal(int(sys.argv[2]), receive)
+(state / "command.tmp").write_text(str(os.getpid()))
+os.rename(state / "command.tmp", state / "command")
+for _ in range(500):
+    if received:
+        break
+    time.sleep(.02)
+else:
+    os._exit(99)
+time.sleep(.5)  # Cleanup that a second delivery would cut short.
+(state / "cleaned").touch()
+os._exit(5)
+"""
+
 
 def process_ended(pid):
     """Whether PID has exited, reaped or not."""
@@ -690,6 +712,88 @@ class SupervisionRegressions(JobsHarness):
         self.assertEqual((outcome["state"], outcome["exit_code"]), ("exited", 3))
         self.assertTrue(process_ended(descendant))
         self.assert_finished(identifier, "exited", 3)
+
+
+class NestedRunRegressions(JobsHarness):
+    recorded_pid = SupervisionRegressions.recorded_pid
+    record_pid = SupervisionRegressions.record_pid
+    popen = SupervisionRegressions.popen
+
+    def nested_run(self, *command, prelude=""):
+        """A run whose command becomes a second, nested run of COMMAND."""
+        return self.popen([
+            BINARY, "jobs", "run", "--",
+            *self.shell(self.record_pid("nested") + prelude + 'shift; exec "$@"'),
+            BINARY, "jobs", "run", "--", *command])
+
+    def assert_one_delivery(self, number, deliver):
+        for name in ("command", "nested", "cleaned"):
+            (self.state / name).unlink(missing_ok=True)
+        process = self.nested_run(
+            sys.executable, "-c", ONE_TERMINATION, str(self.state), str(int(number)))
+        command = self.recorded_pid("command")
+        deliver(process, self.recorded_pid("nested"), command)
+        self.assertEqual(process.wait(timeout=8), 5)
+        self.assertTrue((self.state / "cleaned").exists())
+
+    def test_signal_to_the_supervisor_reaches_the_nested_command_once(self):
+        for number in (signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(signal=number):
+                self.assert_one_delivery(
+                    number, lambda process, nested, command: process.send_signal(number))
+
+    def test_signal_to_the_group_reaches_the_nested_command_once(self):
+        def deliver(process, nested, command):
+            group = os.getpgid(command)
+            self.assertNotEqual(group, os.getpgrp())
+            os.killpg(group, signal.SIGTERM)
+
+        self.assert_one_delivery(signal.SIGTERM, deliver)
+
+    def test_signal_to_the_nested_run_reaches_the_command_once(self):
+        self.assert_one_delivery(
+            signal.SIGTERM, lambda process, nested, command: os.kill(nested, signal.SIGTERM))
+
+    def test_managed_cancel_reaches_the_nested_command_once(self):
+        def deliver(process, nested, command):
+            outcome = self.result("cancel", "job-1", "--grace", "5s")
+            self.assertEqual((outcome["state"], outcome["changed"], outcome["exit_code"]),
+                             ("cancelled", True, 5))
+
+        self.assert_one_delivery(signal.SIGTERM, deliver)
+
+    def test_nested_run_propagates_a_terminating_signal(self):
+        process = self.nested_run("/bin/sh", "-c", 'echo $$ > "$0"; exec sleep 20',
+                                  str(self.state / "command"))
+        self.wait_for(lambda: (self.state / "command").exists()
+                      and (self.state / "command").read_text().strip())
+        command = self.recorded_pid("command")
+        process.send_signal(signal.SIGTERM)
+        self.assertEqual(process.wait(timeout=8), -signal.SIGTERM)
+        self.assertTrue(process_ended(command))
+
+    def test_nested_launch_errors(self):
+        plain = self.state / "plain"
+        plain.write_text("")
+        for command, status in ((str(self.state / "absent"), 127), (str(plain), 126)):
+            with self.subTest(status=status):
+                process = self.nested_run(command)
+                self.assertEqual(process.wait(timeout=8), status, process.stderr.read())
+
+    def test_nested_command_gets_only_the_reservation_descriptor(self):
+        script = ('test "$AITOOLS_JOB_LIFETIME_FD" = 3 || exit 11; (true >&3) 2>/dev/null || exit 12; '
+                  '(true >&9) 2>/dev/null && exit 13; exit 0')
+        process = self.nested_run(
+            "/bin/sh", "-c", script, prelude='exec 9>"$1/extra"; ')
+        self.assertEqual(process.wait(timeout=8), 0, process.stderr.read())
+
+    def test_nested_command_starts_with_default_dispositions(self):
+        for number in (signal.SIGHUP, signal.SIGUSR1, signal.SIGPIPE):
+            with self.subTest(signal=number):
+                process = self.nested_run(
+                    "/bin/sh", "-c", f"kill -{int(number)} $$; exit 0",
+                    prelude=f'trap "" {number.name[3:]}; ')
+                self.assertEqual(process.wait(timeout=8), -number)
 
 
 if __name__ == "__main__":

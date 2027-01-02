@@ -15,26 +15,21 @@
                                              (job-entry-owner entry) (job-entry-owner-start entry)))
              (values entry fd))))))))
 
-(defun %jobs-run-inherited (boundaries entry fd argv minimum maximum command-started)
+(defun %jobs-run-inherited (boundaries entry fd argv minimum maximum)
+  "Replace this process with ARGV under the parent's reservation, so that each
+signal sent to it or to its group reaches the command once."
   (let ((cpus (%job-cpus entry)))
     (unless (and (or (null minimum) (and (typep minimum '(integer 1 *)) (<= minimum cpus)))
                  (or (null maximum) (and (typep maximum '(integer 1 *)) (>= maximum cpus))))
       (error 'jobs-invalid :message "The inherited reservation does not fit the requested CPU bounds."))
-    (when (%jobs-interrupt boundaries)
-      (return-from %jobs-run-inherited (values :cancelled nil nil)))
-    (multiple-value-bind (pid launch-error)
-        (process-boundary-call boundaries :jobs-start-inherited argv (%job-id entry) cpus fd)
-      (unless pid
-        (return-from %jobs-run-inherited (values :failed nil nil launch-error)))
-      (funcall command-started)
-      (loop
-        (multiple-value-bind (ended exit-code signal)
-            (process-boundary-call boundaries :jobs-poll-child pid)
-          (when ended (return (values :finished exit-code signal))))
-        (let ((caller-signal (%jobs-interrupt boundaries)))
-          (when caller-signal
-            (process-boundary-call boundaries :jobs-forward-signal pid caller-signal nil)))
-        (process-boundary-call boundaries :jobs-sleep 0.02)))))
+    (process-boundary-call boundaries :jobs-release-caller-signals)
+    ;; A signal recorded before this check cancels. A later one acts on the
+    ;; command, which takes over this PID.
+    (if (%jobs-interrupt boundaries)
+        (values :cancelled nil nil)
+        (values :failed nil nil
+                (process-boundary-call boundaries :jobs-exec-inherited
+                                       argv (%job-id entry) cpus fd)))))
 
 (defun %jobs-confirm-completed (boundaries entry wait deadline)
   "Whether the managed processes are gone. A background job is rechecked until
@@ -95,7 +90,7 @@ abandons the record, which reconciliation later settles as lost."
     (multiple-value-bind (parent fd) (%jobs-inherited-job boundaries)
       (when parent
         (return-from jobs-supervise
-          (%jobs-run-inherited boundaries parent fd argv minimum maximum command-started)))))
+          (%jobs-run-inherited boundaries parent fd argv minimum maximum)))))
   (multiple-value-bind (entry lifetime)
       (jobs-register boundaries mode name minimum maximum timeout)
     (unwind-protect

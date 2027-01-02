@@ -57,18 +57,40 @@ status into 0."
       (sb-sys:enable-interrupt signal #'receive-caller-signal))
     (funcall function)))
 
-(defun %jobs-forward-signal (pid signal group)
-  "Pass a caller's signal to the unreaped child PID. GROUP says the child leads
-its own group; a shared group already received the terminal's SIGINT and SIGQUIT."
+(defun %jobs-forward-signal (pid signal)
+  "Pass a caller's signal to the unreaped child PID, and to its group if it leads one."
   (handler-case
-      (cond (group (%jobs-stop-direct-child
-                    (if (eql pid (%jobs-child-process-group pid)) (- pid) pid) signal))
-            ((not (member signal (list sb-unix:sigint sb-unix:sigquit)))
-             (%jobs-stop-direct-child pid signal)))
+      (%jobs-stop-direct-child
+       (if (eql pid (%jobs-child-process-group pid)) (- pid) pid) signal)
     ;; Darwin answers EPERM for a group holding only its exited leader.
     (sb-posix:syscall-error (condition)
       (unless (= (sb-posix:syscall-errno condition) sb-posix:eperm)
         (error condition)))))
+
+(defun %jobs-release-caller-signals ()
+  "Give the caller signals their default action, so that a command replacing this
+process meets any later one itself."
+  (dolist (signal (list sb-unix:sigint sb-unix:sigquit sb-unix:sigterm sb-unix:sighup))
+    (%jobs-libc-signal signal (sb-sys:int-sap 0))))
+
+(sb-alien:define-alien-routine ("sigaction" %jobs-sigaction) sb-alien:int
+  (signal sb-alien:int) (action sb-alien:system-area-pointer) (old sb-alien:system-area-pointer))
+
+(defun %jobs-reset-inherited-signals ()
+  "execve keeps ignored dispositions and the signal mask. Give the command the
+defaults and the empty mask that a spawned child gets."
+  ;; Larger than struct sigaction on both systems; its first word is the handler.
+  (sb-alien:with-alien ((previous (array sb-alien:unsigned-long 32))
+                        (signals (array sb-alien:unsigned-long 16)))
+    (loop for signal from 1 below #+linux 65 #+darwin 32
+          when (and (zerop (%jobs-sigaction signal (sb-sys:int-sap 0)
+                                            (sb-alien:alien-sap previous)))
+                    (= 1 (sb-alien:deref previous 0)))
+            do (%jobs-libc-signal signal (sb-sys:int-sap 0)))
+    (let ((mask (sb-alien:alien-sap signals)))
+      (%jobs-sigemptyset mask)
+      (%jobs-spawn-check
+       (%jobs-pthread-sigmask #+linux 2 #+darwin 3 mask (sb-sys:int-sap 0))))))
 
 (defun %jobs-disable-core-dumps ()
   (sb-alien:with-alien ((limit (array sb-alien:unsigned-long 2)))

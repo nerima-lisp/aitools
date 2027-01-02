@@ -143,22 +143,31 @@
        (multiple-value-bind (job lifetime)
            (aitools.process.application::jobs-register boundaries :foreground nil 1 1 10000)
          (unwind-protect
-              (let* ((started nil)
+              (let* ((calls nil)
+                     (caller-signal sb-unix:sigterm)
+                     (job (aitools.process.application::jobs-reserve boundaries job))
                      (supervisor
                        (%jobs-child-overlay
                         boundaries
-                        :jobs-take-interrupt (constantly sb-unix:sigterm)
-                        :jobs-start-inherited
+                        :jobs-release-caller-signals (lambda () (push :release calls))
+                        :jobs-take-interrupt
+                        (lambda () (push :check calls) caller-signal)
+                        :jobs-exec-inherited
                         (lambda (&rest args)
                           (declare (ignore args))
-                          (setf started t)
-                          (values 42 nil)))))
-                (expect (multiple-value-list
-                         (aitools.process.application::%jobs-run-inherited
-                          supervisor (aitools.process.application::jobs-reserve boundaries job)
-                          0 '("true") nil nil (constantly nil)))
-                        :to-equal '(:cancelled nil nil))
-                (expect started :to-be nil))
+                          (push :exec calls)
+                          sb-posix:enoent))))
+                (flet ((run ()
+                         (setf calls nil)
+                         (multiple-value-list
+                          (aitools.process.application::%jobs-run-inherited
+                           supervisor job 0 '("true") nil nil))))
+                  (expect (run) :to-equal '(:cancelled nil nil))
+                  (expect (reverse calls) :to-equal '(:release :check))
+                  ;; Caller signals are released before the last check, so none is lost.
+                  (setf caller-signal nil)
+                  (expect (run) :to-equal (list :failed nil nil sb-posix:enoent))
+                  (expect (reverse calls) :to-equal '(:release :check :exec))))
            (call-capability boundaries :jobs-close-lifetime lifetime))))))
 
   (it "ends a blocked record wait with the child's status"

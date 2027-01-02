@@ -85,9 +85,8 @@
   (%jobs-stop-direct-child pid sb-unix:sigkill)
   (%jobs-reap-owned-child pid))
 
-(defun %jobs-run-exec (argv)
+(defun %jobs-run-exec (argv &optional (environment (sb-ext:posix-environ)))
   (let ((program (first argv))
-        (environment (sb-ext:posix-environ))
         (denied nil))
     (%call-with-job-c-strings
      argv
@@ -108,6 +107,30 @@
                       ((not (member errno (list sb-posix:enoent sb-posix:enotdir)))
                        (return-from %jobs-run-exec errno))))))))))
     (if denied sb-posix:eacces sb-posix:enoent)))
+
+(defun %jobs-keep-reservation-descriptor (lifetime)
+  "Leave a replacing command the standard descriptors and LIFETIME as 3."
+  (if (= lifetime 3)
+      (sb-posix:fcntl lifetime sb-posix:f-setfd 0)
+      (sb-posix:dup2 lifetime 3))
+  (let ((directory (sb-posix:opendir "/dev/fd")))
+    (unwind-protect
+         (loop for entry = (sb-posix:readdir directory)
+               until (sb-alien:null-alien entry)
+               do (let ((name (sb-posix:dirent-name entry)))
+                    (when (and (every #'digit-char-p name) (> (parse-integer name) 3))
+                      (%jobs-close-on-exec (parse-integer name)))))
+      (sb-posix:closedir directory))))
+
+(defun %jobs-exec-inherited (argv id cpus lifetime)
+  "Replace this process with ARGV under the reservation ID. Return only when that
+fails, with the errno."
+  (%process-boundary-io ("starting the inherited command")
+    (let ((environment (%jobs-environment cpus id 3)))
+      (%jobs-verify-spawn-state environment)
+      (%jobs-keep-reservation-descriptor lifetime)
+      (%jobs-reset-inherited-signals)
+      (%jobs-run-exec argv environment))))
 
 (defun jobs-worker-main (arguments)
   (unless (and (rest arguments)

@@ -26,7 +26,8 @@
                                               :jobs-exec-status
                                               :jobs-discard-gated-worker
                                               :jobs-with-terminal
-                                              :jobs-start-inherited
+                                              :jobs-release-caller-signals
+                                              :jobs-exec-inherited
                                               :jobs-observe-state
                                               :jobs-read-log-snapshot
                                               :jobs-wait-query
@@ -59,5 +60,5 @@
                              (t (expect (functionp capability) :to-be t)))
                            key))
                        keys)))
-                (expect (length keys) :to-be 23)
+                (expect (length keys) :to-be 24)
                 (expect provided :to-equal keys))))
