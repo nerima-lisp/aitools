@@ -9,7 +9,7 @@
   (:kind :expression :package "AITOOLS.PROCESS.APPLICATION" :symbol "SIGNAL-COMMAND/K"
    :reason "SB-COVER does not mark the omitted signal default in the DEFINE-FLOW lambda list; flow tests omit signal and verify TERM is sent." :expected-uncovered-count 1)
   (:kind :branch :package "AITOOLS.PROCESS.APPLICATION" :symbol "WAIT-REQUEST"
-   :reason "SB-COVER does not instrument DEFSTRUCT-generated slot type checks; wait request tests exercise valid and invalid values for the declared slot types." :expected-uncovered-count 10)
+   :reason "SB-COVER does not instrument DEFSTRUCT-generated slot type checks; wait request tests exercise valid and invalid values for the declared slot types." :expected-uncovered-count 6)
   (:kind :expression :package "AITOOLS.PROCESS.APPLICATION" :symbol "WAIT-REQUEST"
    :reason "SB-COVER does not mark the omitted timeout default in the DEFSTRUCT constructor; tests construct a request without options and assert the default." :expected-uncovered-count 1)
   (:kind :branch :package "AITOOLS.PROCESS.DOMAIN" :symbol "LOG-SLICE"
