@@ -92,6 +92,14 @@ defaults and the empty mask that a spawned child gets."
       (%jobs-spawn-check
        (%jobs-pthread-sigmask #+linux 2 #+darwin 3 mask (sb-sys:int-sap 0))))))
 
+#+linux
+(defun %jobs-prctl (option second third fourth fifth)
+  (sb-alien:alien-funcall
+   (sb-alien:extern-alien "prctl" (function sb-alien:int sb-alien:int
+                                            sb-alien:unsigned-long sb-alien:unsigned-long
+                                            sb-alien:unsigned-long sb-alien:unsigned-long))
+   option second third fourth fifth))
+
 (defun %jobs-disable-core-dumps ()
   (sb-alien:with-alien ((limit (array sb-alien:unsigned-long 2)))
     (setf (sb-alien:deref limit 0) 0
@@ -100,16 +108,9 @@ defaults and the empty mask that a spawned child gets."
     (unless (zerop (%jobs-setrlimit 4 (sb-alien:alien-sap limit)))
       (%jobs-errno "disabling core dumps" (sb-alien:get-errno))))
   ;; Linux ignores RLIMIT_CORE when core_pattern pipes to a program, but never
-  ;; dumps a process that is not dumpable. PR_SET_DUMPABLE is 4.
+  ;; dumps a process that is not dumpable.
   #+linux
-  (unless (zerop (sb-alien:alien-funcall
-                  (sb-alien:extern-alien "prctl" (function sb-alien:int sb-alien:int
-                                                           sb-alien:unsigned-long
-                                                           sb-alien:unsigned-long
-                                                           sb-alien:unsigned-long
-                                                           sb-alien:unsigned-long))
-                  4 0 0 0 0))
-    (%jobs-errno "disabling core dumps" (sb-alien:get-errno))))
+  (%jobs-require-undumpable (function %jobs-prctl)))
 
 (defun %jobs-unblock-signal (signal)
   (sb-alien:with-alien ((signals (array sb-alien:unsigned-long 16)))

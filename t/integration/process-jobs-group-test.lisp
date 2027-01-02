@@ -48,3 +48,24 @@ SCRIPT. The group is killed and the leader reaped afterwards."
       (expect (alone 1 43) :to-be nil)
       (expect (alone 2 42) :to-be nil)
       (expect (alone 16 43) :to-be nil))))
+
+(describe "jobs spawn descriptors (integration)"
+  (it "gives a spawned child its mappings and no other inheritable descriptor"
+    (let ((source (sb-posix:open "/dev/null" sb-posix:o-wronly))
+          (fds nil))
+      (unwind-protect
+           (flet ((inheritable ()
+                    (first (push (sb-posix:fcntl source sb-posix:f-dupfd 100) fds))))
+             (let ((mapped (inheritable))
+                   (extra (inheritable)))
+               (multiple-value-bind (pid errno)
+                   (aitools.process.infrastructure::%jobs-spawn
+                    (list "/bin/sh" "-c"
+                          (format nil "test -e /dev/fd/3 || exit 3; test ! -e /dev/fd/~D" extra))
+                    (sb-ext:posix-environ) (list (cons 3 mapped)))
+                 (unless pid (error "Could not start the child: errno ~D." errno))
+                 (expect (sb-posix:wexitstatus
+                          (nth-value 1 (aitools.process.infrastructure::%jobs-reap-owned-child pid)))
+                         :to-equal 0))))
+        (mapc #'sb-posix:close fds)
+        (sb-posix:close source)))))

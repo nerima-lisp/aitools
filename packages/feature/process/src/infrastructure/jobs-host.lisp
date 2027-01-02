@@ -49,12 +49,8 @@
     count))
 
 (defun %jobs-boot-id ()
-  (or
-   #+linux
-   (%process-boundary-io ("reading the jobs boot identifier")
-     (with-open-file (stream "/proc/sys/kernel/random/boot_id")
-       (let ((id (read-line stream nil)))
-         (and id (= (length id) 36) id))))
+  (%jobs-require-boot-id
+   #+linux (%jobs-read-boot-id "/proc/sys/kernel/random/boot_id")
    #+darwin
    (let ((bytes (make-array 37 :element-type '(unsigned-byte 8))))
      (sb-sys:with-pinned-objects (bytes)
@@ -63,8 +59,7 @@
                                              (sb-alien:addr length) (sb-sys:int-sap 0) 0))
                     (= length 37)
                     (zerop (aref bytes 36)))
-           (sb-ext:octets-to-string bytes :end 36 :external-format :ascii)))))
-   (%jobs-io-error "The jobs boot identifier is unavailable.")))
+           (sb-ext:octets-to-string bytes :end 36 :external-format :ascii)))))))
 
 (defun %jobs-self ()
   (let* ((pid (sb-posix:getpid))
@@ -99,10 +94,9 @@
 (defun %jobs-state-matches-p (expected)
   (string= expected (or (sb-posix:getenv "AITOOLS_JOBS_TEST_STATE") "")))
 
-(defun %jobs-state-directory ()
-  (or (sb-posix:getenv "AITOOLS_JOBS_TEST_STATE")
-      (format nil "~A/aitools-jobs-~D" #+linux "/var/tmp" #+darwin "/private/var/tmp"
-              (sb-posix:geteuid))))
+(defun %jobs-state-directory (&optional (getenv (function sb-posix:getenv)))
+  (or (funcall getenv "AITOOLS_JOBS_TEST_STATE")
+      (%jobs-default-state-directory #+linux :linux #+darwin :darwin (sb-posix:geteuid))))
 
 (defun %jobs-check-fd (fd directory-p)
   (let* ((stat (sb-posix:fstat fd))

@@ -85,8 +85,8 @@
     (unless (assoc fd mappings)
       (%jobs-spawn-check (%jobs-spawn-inherit actions fd))))
   #+linux
-  (%jobs-spawn-check (%jobs-spawn-closefrom actions
-                                          (1+ (reduce #'max mappings :key #'car :initial-value 2)))))
+  (%jobs-spawn-check
+   (%jobs-spawn-closefrom actions (%jobs-first-unmapped-descriptor mappings))))
 
 (defun %jobs-spawn (argv environment mappings &key isolated)
   (%jobs-verify-spawn-state environment)
@@ -167,13 +167,8 @@ or partial listing proves nothing, so the group stays in use."
 #+linux
 (defun %jobs-group-lingering-p (leader)
   "Whether the group of the exited, unreaped LEADER may have another member."
-  (handler-case
-      (loop for pid in (%host-list-pids)
-            thereis (and (/= pid leader)
-                         ;; A process gone since the listing may have left a child it omits.
-                         (handler-case (= leader (sb-posix:getpgid pid))
-                           (sb-posix:syscall-error () t))))
-    (aitools.process.application:process-port-error () t)))
+  (%jobs-listed-group-lingering-p leader (function %host-list-pids)
+                                  (function sb-posix:getpgid)))
 
 (defun %jobs-observe-child (pid)
   "Whether the group leader PID has exited and, if it has, whether other members

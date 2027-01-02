@@ -32,7 +32,7 @@
                  #+linux (:file "pidfd-syscall")
                  (:file "signal-host")
                  (:file "runner")
-                 (:file "jobs-host") (:file "jobs-files") (:file "jobs-environment")
+                 (:file "jobs-platform") (:file "jobs-host") (:file "jobs-files") (:file "jobs-environment")
                  (:file "jobs-spawn")
                  (:file "jobs-signals") (:file "jobs-terminal") (:file "jobs-launcher") (:file "jobs-wait-worker") (:file "boundaries")))))
 
@@ -57,6 +57,7 @@
      (:file "unit/process/domain-records-test")
      (:file "unit/process/jobs-policy-test")
      (:file "unit/process/jobs-slot-types-test")
+     (:file "unit/process/jobs-platform-test")
      (:file "unit/process/domain-coverage-test")
      (:file "unit/process/flows-test")
      (:file "unit/process/wait-flow-test")
