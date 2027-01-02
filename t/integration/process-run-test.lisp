@@ -1,5 +1,8 @@
 (in-package #:aitools.process.integration-test)
 
+(defun file-mode (path)
+  (logand #o777 (sb-posix:stat-mode (sb-posix:lstat (uiop:native-namestring path)))))
+
 (describe "aitools process production boundaries: run-program with --stdout-to (integration)"
   (it "reports a target in a missing directory as a port error without running the child"
     (aitools.test.support:call-with-temporary-directory (lambda (directory)
@@ -24,7 +27,21 @@
           (expect status :to-be :unavailable)
           (expect (starts-with-p "cannot start aitools-no-such-program: " message) :to-be t)
           (expect program :to-equal "aitools-no-such-program")
-          (expect (probe-file target) :to-be nil)))) :prefix "aitools-process")))
+          (expect (probe-file target) :to-be nil)))) :prefix "aitools-process"))
+
+  (it "creates a private target and refuses a dangling symlink without creating its destination"
+    (aitools.test.support:call-with-temporary-directory (lambda (directory)
+      (let ((output (merge-pathnames "out.txt" directory))
+            (link (merge-pathnames "link" directory))
+            (destination (merge-pathnames "destination" directory))
+            (argv (list (program-on-path "true"))))
+        (expect (call-capability (production-boundaries) :process-run-program argv 5000 :stdout-path output)
+                :to-be :exited)
+        (expect (file-mode output) :to-be #o600)
+        (sb-posix:symlink (uiop:native-namestring destination) (uiop:native-namestring link))
+        (expect (call-capability (production-boundaries) :process-run-program argv 5000 :stdout-path link)
+                :to-be :exists)
+        (expect (probe-file destination) :to-be nil))) :prefix "aitools-process")))
 
 (describe "aitools run (integration)"
   (it "keeps stdin at EOF unless explicitly requested"

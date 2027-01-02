@@ -28,9 +28,6 @@
     (write-string text out))
   path)
 
-(defun file-mode (path)
-  (logand #o777 (sb-posix:stat-mode (sb-posix:lstat (uiop:native-namestring path)))))
-
 (describe "aitools process production boundaries: wait input (integration)"
   (it "reads a record from one descriptor despite unlink or replacement after open"
     (aitools.test.support:call-with-temporary-directory (lambda (directory)
