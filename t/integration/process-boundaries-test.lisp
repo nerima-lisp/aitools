@@ -148,6 +148,16 @@
                  :to-be t)))
      :prefix "aitools-process"))
 
+  (it "ignores a file that is already gone"
+    (aitools.test.support:call-with-temporary-directory
+     (lambda (directory)
+       (expect (boundary-error-message
+                (lambda ()
+                  (aitools.process.infrastructure::%remove-file
+                   (merge-pathnames "gone" directory))))
+               :to-be :no-error))
+     :prefix "aitools-process"))
+
   #+darwin
   (it "lists running processes and refuses a truncated listing"
     (expect (not (null (member (sb-posix:getpid)
