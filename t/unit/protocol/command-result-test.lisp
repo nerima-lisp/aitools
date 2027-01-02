@@ -83,3 +83,27 @@
       (signals error
         (normalize-command-continuations continuations))))
 
+(defun %budget-response (kind code)
+  "A command result of KIND, carrying error CODE when KIND is :ERROR."
+  (call-with-command-result/k
+   (lambda (&key on-ok on-partial on-error)
+     (ecase kind
+       (:ok (funcall on-ok '()))
+       (:partial (funcall on-partial '()))
+       (:error (funcall on-error code "message"))))))
+
+(describe "aitools.protocol.application command-result-with-output-budget"
+  (it-each (((:ok nil)) ((:partial nil)) ((:error "environment.busy")))
+      "attaches the remaining budget to the response ~S"
+      (arguments)
+    (let* ((budget (lambda () 1))
+           (result (command-result-with-output-budget (apply (function %budget-response) arguments)
+                                                      budget)))
+      (expect (command-result-output-budget result) :to-be budget)
+      (expect (command-result-kind result) :to-be (first arguments))))
+
+  (it "leaves a timeout response, and a response without a budget, as they are"
+    (let ((expired (%budget-response :error "environment.timeout"))
+          (ok (%budget-response :ok nil)))
+      (expect (command-result-with-output-budget expired (lambda () 1)) :to-be expired)
+      (expect (command-result-with-output-budget ok nil) :to-be ok))))

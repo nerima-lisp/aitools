@@ -16,4 +16,5 @@
   (:import-from #:aitools.protocol.application
                 #:normalize-command-continuations
                 #:call-with-command-result/k #:command-result-kind #:command-result-fields
+                #:command-result-output-budget #:command-result-with-output-budget
                 #:redact-json-value #:render-command-summary #:render-command-detail))
