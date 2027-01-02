@@ -1,6 +1,7 @@
 (in-package #:aitools.process.application)
 
 (defconstant +jobs-settle-budget-ms+ 30000)
+(defconstant +jobs-confirm-ms+ 5000)
 (defconstant +jobs-attempt-ms+ 100)
 
 (defun %jobs-deadline-in (boundaries milliseconds)

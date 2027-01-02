@@ -80,6 +80,8 @@
                    (:file "process-boundary-state-test")
                    (:file "process-jobs-test")
                    (:file "process-jobs-supervision-test")
+                   (:file "process-jobs-abandon-test")
+                   (:file "process-jobs-ordering-test")
                    (:file "process-jobs-interrupt-test")
                    (:file "process-jobs-group-test")
                    (:file "process-jobs-lifecycle-test")

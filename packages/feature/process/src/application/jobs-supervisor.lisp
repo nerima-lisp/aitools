@@ -50,12 +50,15 @@ DEADLINE, which stays fixed across lock retries; WAIT bounds one lock wait."
         (process-boundary-call boundaries :jobs-sleep (/ (min remaining 20) 1000))))))
 
 (defun %jobs-record-and-finish (boundaries entry running lifetime-closer
-                                exit-code signal errno observed-at)
+                                exit-code signal errno observed-at given-up)
   "Record a reaped child's result, then release its reservation once the managed
-processes are confirmed gone. A caller signal received while the lock is busy
-abandons the record, which reconciliation later settles as lost."
+processes are confirmed gone. GIVEN-UP is the expired deadline of a stop that
+KILL did not complete: one check is made, and an unconfirmed job keeps its
+reservation. A caller signal received while the lock is busy abandons the
+record, which reconciliation later settles as lost."
   (let ((recorded
           (or errno
+              (not observed-at)
               (%jobs-settle
                boundaries nil
                (lambda (wait)
@@ -63,7 +66,8 @@ abandons the record, which reconciliation later settles as lost."
                :interruptible t))))
     (funcall lifetime-closer)
     (when recorded
-      (let ((confirm-deadline (%jobs-deadline-in boundaries 5000)))
+      (let ((confirm-deadline
+              (or given-up (%jobs-deadline-in boundaries +jobs-confirm-ms+))))
         (%jobs-settle
          boundaries nil
          (lambda (wait)
@@ -133,7 +137,7 @@ abandons the record, which reconciliation later settles as lost."
                                           (jobs-finish boundaries entry :owner-gone
                                                        :stop-refused t :lock-deadline wait)))
                                        (error condition))))))
-                        (multiple-value-bind (exit-code signal errno observed-at)
+                        (multiple-value-bind (exit-code signal errno observed-at given-up)
                             (if (eq mode :foreground)
                                 (process-boundary-call boundaries :jobs-with-terminal pid #'run-worker)
                                 (run-worker nil))
@@ -142,7 +146,7 @@ abandons the record, which reconciliation later settles as lost."
                            (lambda ()
                              (process-boundary-call boundaries :jobs-close-lifetime lifetime)
                              (setf lifetime nil))
-                           exit-code signal errno observed-at)
+                           exit-code signal errno observed-at given-up)
                           (if errno (values :failed nil nil errno)
                               (values :finished exit-code signal))))
                    (process-boundary-call boundaries :jobs-close-lifetime gate)
